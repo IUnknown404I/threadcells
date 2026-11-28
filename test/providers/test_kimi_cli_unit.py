@@ -818,9 +818,7 @@ class TestKimiCliProviderBuildCommand:
         with patch("cli_agent_orchestrator.providers.kimi_cli.Path.home", return_value=tmp_path):
             command = provider._build_kimi_command()
 
-        # Should still produce a valid command
-        assert "kimi --yolo" in command
-        assert "--mcp-config" in command
+        assert "cli_agent_orchestrator.providers.kimi_mcp --yolo" in command
 
     @patch("cli_agent_orchestrator.providers.kimi_cli.load_agent_profile")
     def test_mcp_timeout_already_high(self, mock_load, tmp_path):
@@ -1085,22 +1083,28 @@ class TestKimiCliProviderPatterns:
         assert IDLE_PROMPT_TAIL_LINES <= 100  # Not unreasonably large
 
 
-def test_managed_kimi_config_uses_anonymous_file(monkeypatch):
+def test_managed_kimi_config_uses_anonymous_file(monkeypatch, tmp_path):
     import json
 
     from cli_agent_orchestrator.providers import kimi_mcp
 
+    for name in kimi_mcp.MCP_RUNTIME_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CAO_API_PORT", "12345")
+    monkeypatch.setenv("KIMI_SHARE_DIR", str(tmp_path))
+    (tmp_path / "mcp.json").write_text('{"mcpServers": {}}')
     monkeypatch.setenv("CAO_TERMINAL_AUTH_TOKEN", "synthetic-capability")
     monkeypatch.setenv("CAO_TERMINAL_ID", "child")
 
     def inspect_launch(program, argv):
         assert program == "kimi"
         assert "synthetic-capability" not in str(argv)
-        assert argv[-2] == "--mcp-config-file"
+        assert argv[-4:-1] == ["--mcp-config-file", str(tmp_path / "mcp.json"), "--mcp-config-file"]
         config = json.loads(Path(argv[-1]).read_text())
         assert config["mcpServers"]["cao-mcp-server"]["env"] == {
             "CAO_TERMINAL_ID": "child",
             "CAO_TERMINAL_AUTH_TOKEN": "synthetic-capability",
+            "CAO_API_PORT": "12345",
         }
 
     monkeypatch.setattr(kimi_mcp.os, "execvp", inspect_launch)

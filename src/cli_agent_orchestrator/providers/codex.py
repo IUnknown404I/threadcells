@@ -25,7 +25,10 @@ from cli_agent_orchestrator.runtime_generation import (
     RUNTIME_GENERATION_ENV,
 )
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
-from cli_agent_orchestrator.utils.mcp_runtime import canonicalize_cao_mcp_server_config
+from cli_agent_orchestrator.utils.mcp_runtime import (
+    MCP_RUNTIME_ENV,
+    canonicalize_cao_mcp_server_config,
+)
 from cli_agent_orchestrator.utils.terminal import wait_for_shell
 
 logger = logging.getLogger(__name__)
@@ -1696,7 +1699,7 @@ class CodexProvider(BaseProvider):
                         env_vars = cfg.get("env_vars", [])
                         required_env_vars: tuple[str, ...] = ("CAO_TERMINAL_ID",)
                         if server_name == "cao-mcp-server":
-                            required_env_vars += ("CAO_TERMINAL_AUTH_TOKEN",)
+                            required_env_vars += ("CAO_TERMINAL_AUTH_TOKEN", *MCP_RUNTIME_ENV)
                         for required_env in required_env_vars:
                             if required_env not in env_vars:
                                 env_vars = list(env_vars) + [required_env]

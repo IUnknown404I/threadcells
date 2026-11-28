@@ -137,8 +137,11 @@ class TestGeminiCliProviderInitialization:
 
         settings = json.loads(settings_file.read_text())
         assert "cao-mcp-server" in settings["mcpServers"]
-        assert settings["mcpServers"]["cao-mcp-server"]["command"] == "npx"
-        assert settings["mcpServers"]["cao-mcp-server"]["env"]["CAO_TERMINAL_ID"] == "term-1"
+        assert settings["mcpServers"]["cao-mcp-server"]["command"] == "threadcells-mcp-server"
+        assert (
+            settings["mcpServers"]["cao-mcp-server"]["env"]["CAO_TERMINAL_ID"]
+            == "${CAO_TERMINAL_ID}"
+        )
         # Command should be plain gemini launch (no chained mcp add)
         call_args = mock_tmux.send_keys.call_args_list[1]
         command = call_args[0][2]
@@ -712,12 +715,17 @@ class TestGeminiCliProviderBuildCommand:
         assert command == "gemini --yolo --sandbox false"
 
     @patch("cli_agent_orchestrator.providers.gemini_cli.load_agent_profile")
-    def test_build_command_with_mcp_config(self, mock_load, tmp_path):
+    def test_build_command_with_mcp_config(self, mock_load, tmp_path, monkeypatch):
         """Test command with MCP server writes to settings.json, not gemini mcp add."""
+        for name in ("CAO_API_HOST", "CAO_API_PORT", "CAO_HOME_DIR"):
+            monkeypatch.delenv(name, raising=False)
         mock_profile = MagicMock()
         mock_profile.model = None
         mock_profile.system_prompt = None
-        mock_profile.mcpServers = {"test-server": {"command": "npx", "args": ["test-pkg"]}}
+        mock_profile.mcpServers = {
+            "test-server": {"command": "npx", "args": ["test-pkg"]},
+            "cao-mcp-server": {"command": "threadcells-mcp-server"},
+        }
         mock_load.return_value = mock_profile
 
         settings_dir = tmp_path / ".gemini"
@@ -738,6 +746,11 @@ class TestGeminiCliProviderBuildCommand:
         assert settings["mcpServers"]["test-server"]["command"] == "npx"
         assert settings["mcpServers"]["test-server"]["args"] == ["test-pkg"]
         assert settings["mcpServers"]["test-server"]["env"]["CAO_TERMINAL_ID"] == "term-1"
+        assert settings["mcpServers"]["cao-mcp-server"]["env"] == {
+            "CAO_TERMINAL_ID": "${CAO_TERMINAL_ID}",
+            "CAO_TERMINAL_AUTH_TOKEN": "${CAO_TERMINAL_AUTH_TOKEN}",
+        }
+        assert "CAO_TERMINAL_AUTH_TOKEN" not in settings["mcpServers"]["test-server"]["env"]
 
     @patch("cli_agent_orchestrator.providers.gemini_cli.load_agent_profile")
     def test_build_command_with_pydantic_mcp_config(self, mock_load, tmp_path):

@@ -122,7 +122,7 @@ def test_registry_revisions_are_immutable_and_launch_snapshot_is_exact(registry_
     # A live terminal keeps its admitted revision and effective tool list after restart.
     from cli_agent_orchestrator.providers.manager import ProviderManager
 
-    registry_service.save_profile(
+    third = registry_service.save_profile(
         _profile(model="new-model"), actor="operator", trusted_operator=True
     )
     restored = ProviderManager().get_provider("snapshot-terminal")
@@ -142,7 +142,7 @@ def test_registry_revisions_are_immutable_and_launch_snapshot_is_exact(registry_
         assert [row.id for row in revisions] == [
             first["revision_id"],
             second["revision_id"],
-            registry_service.get_profile("custom-reviewer")["revision_id"],
+            third["revision_id"],
         ]
 
 
@@ -308,6 +308,95 @@ def test_custom_privileged_revision_gets_server_owned_launch_policy(registry_db)
     assert resolution.owner_grant_required is True
     assert resolution.snapshot["launch_policy"] == {"owner_grant_required": True}
     assert registry_service.get_profile("custom-owner")["owner_authorization_required"] is True
+
+
+@pytest.mark.parametrize("consumed", [False, True])
+def test_recreated_owner_profile_requires_its_consumed_grant(registry_db, consumed):
+    from cli_agent_orchestrator.providers.codex import ProviderError
+    from cli_agent_orchestrator.providers.manager import ProviderManager
+
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    registry_service.save_profile(
+        _profile(
+            profile_id="custom-owner",
+            execution_mode="owner_executor",
+            owner_authorization_required=True,
+        ),
+        actor="operator",
+        trusted_operator=True,
+    )
+    launch = registry_service.resolve_launch("custom-owner", "codex")
+    grant = database.issue_owner_launch_grant(
+        launch_id="owner-launch",
+        agent_profile="custom-owner",
+        provider="codex",
+        canonical_worktree="/project",
+        requested_session_name=None,
+    )
+    database.create_terminal(
+        "owner-terminal",
+        "session",
+        "window",
+        "codex",
+        "custom-owner",
+        context_role="supervisor",
+        profile_revision_id=launch.profile_revision_id,
+        provider_config_revision_id=launch.provider_config_revision_id,
+        launch_snapshot=launch.snapshot,
+        privileged_launch=consumed,
+        owner_grant_token=grant if consumed else None,
+        owner_grant_launch_id="owner-launch" if consumed else None,
+        owner_grant_canonical_worktree="/project",
+    )
+    restored = ProviderManager().get_provider("owner-terminal")
+    if consumed:
+        assert "STRUCTURED OWNER AUTHORIZATION" in restored._build_codex_command()
+    else:
+        with pytest.raises(ProviderError, match="require an owner grant"):
+            restored._build_codex_command()
+
+
+def test_restored_legacy_unrestricted_builtin_is_inspectable_but_cannot_relaunch(registry_db):
+    from cli_agent_orchestrator.providers.codex import ProviderError
+    from cli_agent_orchestrator.providers.manager import ProviderManager
+
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    registry_service.save_profile(
+        _profile(
+            profile_id="old-reviewer",
+            authority={
+                "approval_policy": "never",
+                "sandbox_mode": "danger-full-access",
+                "unrestricted_tools_authorized": False,
+            },
+        ),
+        actor="packaged_builtin",
+        trusted_operator=True,
+        built_in=True,
+    )
+    launch = registry_service.resolve_launch("old-reviewer", "codex")
+    assert not launch.owner_grant_required
+    database.create_terminal(
+        "old-terminal",
+        "session",
+        "window",
+        "codex",
+        "old-reviewer",
+        context_role="supervisor",
+        profile_revision_id=launch.profile_revision_id,
+        provider_config_revision_id=launch.provider_config_revision_id,
+        launch_snapshot=launch.snapshot,
+    )
+    manager = ProviderManager()
+    restored = manager.get_provider("old-terminal")
+    assert manager.get_provider("old-terminal") is restored
+    with pytest.raises(ProviderError, match="require an owner grant"):
+        restored._build_codex_command()
+    assert database.get_terminal_metadata("old-terminal")["launch_snapshot"] == launch.snapshot
 
 
 def test_public_provider_projection_redacts_secret_reference_values(registry_db):

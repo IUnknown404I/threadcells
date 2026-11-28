@@ -29,7 +29,7 @@ def test_default_delegation_requests_managed_reviewer_worktree_but_explicit_dire
         }
     )
     directory = _response({"working_directory": "/project"})
-    created = _response({"id": "child"}, 201)
+    created = _response({"id": "child", "provider": "claude_code"}, 201)
     with (
         patch.dict(os.environ, {"CAO_TERMINAL_ID": "parent"}),
         patch(
@@ -40,7 +40,7 @@ def test_default_delegation_requests_managed_reviewer_worktree_but_explicit_dire
             "cli_agent_orchestrator.mcp_server.server.requests.post", return_value=created
         ) as post,
     ):
-        assert _create_terminal("reviewer") == ("child", "codex")
+        assert _create_terminal("reviewer") == ("child", "claude_code")
     assert post.call_args.args[0].endswith("/sessions/stable-session-lifetime/terminals")
     assert post.call_args.kwargs["params"]["managed_worktree_kind"] == "reviewer"
     assert post.call_args.kwargs["params"]["working_directory"] == "/project"

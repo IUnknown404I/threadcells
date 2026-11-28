@@ -9,6 +9,7 @@ CAO_MCP_SERVER_COMMAND = (
     or os.environ.get("THREADMESH_MCP_SERVER_COMMAND")
     or "threadcells-mcp-server"
 )
+MCP_RUNTIME_ENV = ("CAO_API_HOST", "CAO_API_PORT", "CAO_HOME_DIR")
 TRUSTED_MCP_SERVER_IDS = frozenset({CAO_MCP_SERVER_NAME})
 
 
@@ -25,6 +26,7 @@ def managed_stdio_config(terminal_id: str = "${CAO_TERMINAL_ID}") -> dict[str, A
     return {
         "command": CAO_MCP_SERVER_COMMAND,
         "env": {
+            **{key: "${" + key + "}" for key in MCP_RUNTIME_ENV if key in os.environ},
             "CAO_TERMINAL_ID": terminal_id,
             "CAO_TERMINAL_AUTH_TOKEN": "${CAO_TERMINAL_AUTH_TOKEN}",
         },

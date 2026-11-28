@@ -311,14 +311,7 @@ def _toml_scalar(value: Any) -> str:
             f"got {type(value).__name__}"
         )
 
-    escaped = (
-        value.replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\t", "\\t")
-        .replace("\r", "\\r")
-        .replace("\n", "\\n")
-    )
-    return f'"{escaped}"'
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 _CODEX_CONFIG_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -1671,13 +1664,19 @@ class CodexProvider(BaseProvider):
                             cfg = server_config.model_dump(exclude_none=True)
                         cfg = canonicalize_cao_mcp_server_config(server_name, cfg)
                         if "command" in cfg:
-                            command_parts.extend(["-c", f'{prefix}.command="{cfg["command"]}"'])
+                            command_parts.extend(
+                                ["-c", f"{prefix}.command={_toml_scalar(cfg['command'])}"]
+                            )
                         if "args" in cfg:
-                            args_toml = "[" + ", ".join(f'"{a}"' for a in cfg["args"]) + "]"
+                            args_toml = (
+                                "[" + ", ".join(_toml_scalar(arg) for arg in cfg["args"]) + "]"
+                            )
                             command_parts.extend(["-c", f"{prefix}.args={args_toml}"])
                         if "env" in cfg and cfg["env"]:
                             for env_key, env_val in cfg["env"].items():
-                                command_parts.extend(["-c", f'{prefix}.env.{env_key}="{env_val}"'])
+                                command_parts.extend(
+                                    ["-c", f"{prefix}.env.{env_key}={_toml_scalar(env_val)}"]
+                                )
                         if server_name == "cao-mcp-server":
                             # A Codex MCP subprocess can outlive an API service
                             # restart.  Bind it to the API generation that
@@ -1710,7 +1709,7 @@ class CodexProvider(BaseProvider):
                         for required_env in required_env_vars:
                             if required_env not in env_vars:
                                 env_vars = list(env_vars) + [required_env]
-                        env_vars_toml = "[" + ", ".join(f'"{v}"' for v in env_vars) + "]"
+                        env_vars_toml = "[" + ", ".join(_toml_scalar(v) for v in env_vars) + "]"
                         command_parts.extend(["-c", f"{prefix}.env_vars={env_vars_toml}"])
                         # Codex deserializes tool_timeout_sec via Option<f64>; a TOML
                         # integer is silently rejected and falls back to its 60s default.

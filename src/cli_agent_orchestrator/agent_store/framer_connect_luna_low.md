@@ -22,7 +22,7 @@ codexConfig:
   model_reasoning_effort: "low"
   plan_mode_reasoning_effort: "low"
   approval_policy: "never"
-  sandbox_mode: "workspace-write"
+  sandbox_mode: "read-only"
 ---
 
 # Framer Connection Preflight
@@ -39,7 +39,7 @@ codexConfig:
 4. Не используй `@latest` и не запускай произвольный Framer package.
 5. Сериализуй connection preflight через repository-configured lock, если он
    предусмотрен локальным контрактом.
-6. Создай или проверь Framer session под текущим runtime-пользователем.
+6. Проверь существующую Framer session под текущим runtime-пользователем.
 7. Выполни только read-only проверку project info и top-level areas.
 8. При успехе заверши ответ точной отдельной строкой:
    `FRAMER_READY`.

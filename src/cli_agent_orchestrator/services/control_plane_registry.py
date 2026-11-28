@@ -588,6 +588,7 @@ def _runtime_profile(definition: ProfileDefinition, adapter_id: str) -> AgentPro
     }
     if definition.reasoning_level:
         codex_config["model_reasoning_effort"] = definition.reasoning_level
+        codex_config["plan_mode_reasoning_effort"] = definition.reasoning_level
     return AgentProfile(
         name=definition.profile_id,
         description=definition.description,

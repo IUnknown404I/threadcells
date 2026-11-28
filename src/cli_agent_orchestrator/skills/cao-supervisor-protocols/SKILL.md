@@ -82,8 +82,8 @@ mandatory launch ceremony.
 Soft launch budget: an ordinary bounded contour normally has one substantive
 execution worker. Implementation plus independent acceptance usually has one
 execution worker plus one reviewer. Review blockers return in one compatible
-grouped correction slice to the SAME execution worker, then the SAME reviewer
-does one focused rereview. Additional contexts are exceptional guidance, not a
+grouped correction slice to the SAME execution worker, then request one focused rereview
+while the reviewer is available. Additional contexts are exceptional guidance, not a
 hard scheduler limit.
 
 ## Choosing Between Assign and Handoff
@@ -130,7 +130,7 @@ Typical pattern:
 
 ## Idle-Based Message Delivery
 
-Assigned workers submit their final result with `complete_workflow`. ThreadCells delivers the result notice when the supervisor can receive it.
+Assigned workers finalize the canonical result with `complete_workflow(reason=...)`. ThreadCells delivers the result notice when the supervisor is idle. Use `send_message` for progress or coordination.
 
 This means supervisors should:
 
@@ -157,6 +157,10 @@ Examples:
 - Send a concise status update to a collaborating supervisor.
 
 When sending direct messages, include enough context that the receiver can act without re-reading the full original task.
+For an unfinished assigned child, ThreadCells binds the parent's admitted
+follow-up to that exact assignment and canonical result. A rejected ambiguous
+or unproven binding is a real lifecycle error; do not compensate by embedding
+assignment IDs in prose or by creating a new assignment.
 
 ## Practical Workflow
 
@@ -248,7 +252,7 @@ review-of-review, duplicate reviewers over unchanged diff, repeated full
 contour review after corrections, standalone Low review/rereview, and redundant
 final review. Combine High plus blocking Medium findings into one compatible
 bounded correction slice, then do one focused rereview of open blockers and
-related regressions with the SAME reviewer. Split only when ownership/context is
+related regressions. Prefer the original reviewer within its reuse lease. Split only when ownership/context is
 genuinely incompatible or a shared diff is unsafe. Low findings are non-blocking
 cleanup by default and never create their own review loop.
 
@@ -305,9 +309,17 @@ is supplied independently of optional sender-ID injection, so use its identity
 rather than inferring a child from free-form result prose.
 
 After reading, incorporating, and acknowledging a complete ordinary assigned
-result, evaluate `retire_completed_child(child_terminal_id, logical_turn_id)`
-before the next `assign`. Invoke it only when there is no current recovery or
-evidence need. It is prohibited for self, foreign children, handoffs,
+result, the lifecycle reconciler retires the child automatically once it is
+quiescent and its managed worktree is proven clean. A completed reviewer result
+gets one explicit 15-minute reuse lease for the policy-approved blocker
+rereview; after that durable deadline it becomes retirement-eligible even while
+the parent remains open or owner-gated. A rereview registration and retirement
+claim are serialized, so never retry against a reviewer reported as in
+retirement. After expiry, assign one replacement reviewer the corrected revision,
+original blocking findings and correction evidence. Use `retire_completed_child(child_terminal_id, logical_turn_id)`
+only for bounded operator recovery when automatic reconciliation has not
+converged and there is no current recovery or evidence need. It is prohibited
+for self, foreign children, handoffs,
 unacknowledged/incomplete/cancelled results, non-terminal child workflows, or
 children with unresolved delegated work; handoff cleanup remains its existing
 path. A managed direct handoff enters that cleanup saga only after its exact

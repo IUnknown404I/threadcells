@@ -68,6 +68,7 @@ from cli_agent_orchestrator.clients.database import (
     reserve_completed_assigned_child_retirement_exit,
     revalidate_completed_assigned_child_retirement,
     revalidate_historical_assigned_child_retirement,
+    schedule_assigned_child_continuation,
     schedule_managed_handoff_continuation,
     set_workflow_terminal_state,
     terminal_has_critical_owner_authority,
@@ -2480,6 +2481,21 @@ else:
         return result
 
 
+def _assigned_send_receipt(continuation, sender_id, receiver_id):
+    scheduled_message = continuation["message"]
+    return {
+        "success": True,
+        "duplicate": bool(continuation.get("duplicate")),
+        "message_id": (scheduled_message.id if scheduled_message is not None else None),
+        "sender_id": sender_id,
+        "receiver_id": receiver_id,
+        "logical_turn_id": continuation["turn_id"],
+        "assignment_id": continuation["assignment_id"],
+        "result_id": continuation["result_id"],
+        "assigned_child_continuation": True,
+    }
+
+
 # Implementation function for send_message
 def _send_message_impl(
     receiver_id: str,
@@ -2507,6 +2523,30 @@ def _send_message_impl(
             # Generic messages use the HTTP API below, whose persistence
             # boundary owns this same cross-process fence.
             with workflow_execution_admission_fence():
+                assigned_continuation = schedule_assigned_child_continuation(
+                    sender_id,
+                    receiver_id,
+                    message,
+                    workflow_effect_id=effect["id"],
+                    workflow_turn_id=logical_turn_id,
+                )
+                if assigned_continuation.get("managed"):
+                    if not assigned_continuation.get("accepted"):
+                        return {
+                            "success": False,
+                            "reason_code": assigned_continuation["reason_code"],
+                            "assigned_child_continuation": True,
+                            "error": "assigned child continuation was not admitted",
+                        }
+                    scheduled_message = assigned_continuation.get("message")
+                    if scheduled_message is not None:
+                        try:
+                            inbox_service.check_and_send_pending_messages(receiver_id)
+                        except Exception as exc:
+                            logger.warning(
+                                "Immediate assigned continuation delivery failed: %s", exc
+                            )
+                    return _assigned_send_receipt(assigned_continuation, sender_id, receiver_id)
                 continuation = schedule_managed_handoff_continuation(
                     sender_id, receiver_id, message
                 )
@@ -2571,13 +2611,30 @@ async def send_message(
     """
     effect = _claim_privileged_effect(logical_turn_id, "send_message", receiver_id, message)
     if effect is None:
-        return _privileged_effect_rejection(logical_turn_id, "send_message", receiver_id, message)
+        rejection = _privileged_effect_rejection(
+            logical_turn_id, "send_message", receiver_id, message
+        )
+        sender_id = os.environ.get("CAO_TERMINAL_ID")
+        if rejection.get("reason_code") == "DUPLICATE_EFFECT" and sender_id:
+            receipt = schedule_assigned_child_continuation(
+                sender_id,
+                receiver_id,
+                message,
+                workflow_turn_id=logical_turn_id,
+                replay_effect_key=_workflow_effect_key("send_message", receiver_id, message),
+            )
+            if receipt.get("duplicate"):
+                return _assigned_send_receipt(receipt, sender_id, receiver_id)
+        return rejection
     try:
         result = _send_message_impl(receiver_id, message, effect, logical_turn_id)
     except Exception:
         _finish_privileged_effect(effect, "indeterminate")
         raise
-    _finish_privileged_effect(effect, "completed" if result.get("success") else "indeterminate")
+    outcome = "completed" if result.get("success") else "indeterminate"
+    if not result.get("success") and result.get("assigned_child_continuation"):
+        outcome = "not_admitted"
+    _finish_privileged_effect(effect, outcome)
     return result
 
 

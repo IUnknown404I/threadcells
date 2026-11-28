@@ -130,7 +130,7 @@ Typical pattern:
 
 ## Idle-Based Message Delivery
 
-Assigned workers submit their final result with `complete_workflow`. ThreadCells delivers the result notice when the supervisor can receive it.
+Assigned workers finalize the canonical result with `complete_workflow(reason=...)`. ThreadCells delivers the result notice when the supervisor is idle. Use `send_message` for progress or coordination.
 
 This means supervisors should:
 
@@ -157,6 +157,10 @@ Examples:
 - Send a concise status update to a collaborating supervisor.
 
 When sending direct messages, include enough context that the receiver can act without re-reading the full original task.
+For an unfinished assigned child, ThreadCells binds the parent's admitted
+follow-up to that exact assignment and canonical result. A rejected ambiguous
+or unproven binding is a real lifecycle error; do not compensate by embedding
+assignment IDs in prose or by creating a new assignment.
 
 ## Practical Workflow
 

@@ -15,7 +15,7 @@ Compile a partir de un commit de código fuente limpio y exacto; después verifi
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
 python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+  --candidate "$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 ```
 
 El candidato debe contener código Python, activos Web empaquetados, el paquete Docs incluido en la lista permitida, identidad de compilación, checksums y metadatos de release de la misma revisión.

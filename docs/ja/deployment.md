@@ -14,7 +14,7 @@ ThreadCells のデプロイメントは、検証済みの不変候補をロー�
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
 python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+  --candidate "$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 ```
 
 候補には、同じリビジョン由来の Python コード、パッケージ化された Web アセット、許可リスト済み Docs バンドル、ビルド ID、チェックサム、リリースメタデータが含まれている必要があります。

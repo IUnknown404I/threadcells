@@ -14,7 +14,7 @@ ThreadCells 部署会将已验证的不可变候选版本提升到本地运行�
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
 python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+  --candidate "$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 ```
 
 候选版本应包含来自同一修订版本的 Python 代码、打包 Web 资源、allowlist 中的 Docs bundle、构建身份、校验和和发布元数据。

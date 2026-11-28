@@ -22,7 +22,7 @@ source_sha256: sha256:b79a8b44d314c23a231bed5fe6dcd1eb4f20f6b47b62c75ffedd3d57da
 
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+candidate="$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

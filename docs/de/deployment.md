@@ -14,7 +14,7 @@ Erstellen Sie aus einem exakten sauberen Source-Commit und prüfen Sie den Kandi
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
 python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+  --candidate "$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 ```
 
 Der Kandidat soll Python-Code, paketierte Web-Assets, das erlaubte Docs-Bundle, Build-Identität, Prüfsummen und Release-Metadaten aus derselben Revision enthalten.

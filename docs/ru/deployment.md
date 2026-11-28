@@ -14,7 +14,7 @@ source_sha256: sha256:c4e37986e788a27225c18a8f116f32557ecae8316ddad85fff5ed37280
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
 python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+  --candidate "$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 ```
 
 Кандидат должен содержать Python-код, упакованные Web-ресурсы, Docs bundle из allowlist, идентичность сборки, контрольные суммы и метаданные релиза из одной ревизии.

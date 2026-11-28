@@ -14,7 +14,7 @@ Faça o build a partir de um único commit-fonte limpo e exato e verifique o can
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
 python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+  --candidate "$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 ```
 
 O candidato deve conter código Python, ativos Web empacotados, o bundle de Docs permitido, identidade de build, checksums e metadados de release da mesma revisão.

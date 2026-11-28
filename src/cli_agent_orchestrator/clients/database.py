@@ -28151,14 +28151,13 @@ def create_assigned_child_completion_result_message(
         if assignment.status == ChildAssignmentStatus.CANCELLED.value:
             return None, False
         parent_workflow = _open_workflow(db, assignment.parent_terminal_id, create=False)
-        if (
-            parent_workflow is None
-            or parent_workflow.status != WORKFLOW_OPEN
-            or (
-                assignment.request_workflow_id is not None
-                and parent_workflow.id != assignment.request_workflow_id
-            )
-        ):
+        if parent_workflow is None or parent_workflow.status != WORKFLOW_OPEN:
+            return None, True
+        parent_replaced = (
+            assignment.request_workflow_id is not None
+            and parent_workflow.id != assignment.request_workflow_id
+        )
+        if parent_replaced and assignment.status != ChildAssignmentStatus.AWAITING_RESULT.value:
             return None, True
 
         active_children, failed_children = _parent_completion_barrier_in_transaction(
@@ -28192,7 +28191,12 @@ def create_assigned_child_completion_result_message(
             workflow_turn_id=workflow_turn_id,
             workflow_effect_id=effect.id,
         )
-        if reason not in {"ACCEPTED", "DUPLICATE_EFFECT"}:
+        if parent_replaced and reason == "PARENT_NOT_ELIGIBLE":
+            # Preserve the original assignment's artifact without leaving a
+            # pending callback barrier on the replacement parent workflow.
+            assignment.status = ChildAssignmentStatus.RESULT_SUPERSEDED.value
+            assignment.updated_at = datetime.now()
+        elif reason not in {"ACCEPTED", "DUPLICATE_EFFECT"}:
             raise ValueError(reason)
         db.commit()
         return inbox_msg, duplicate

@@ -9217,6 +9217,11 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
     if rollover:
         with database.SessionLocal() as db:
             assert db.query(InboxModel).filter_by(result_id=canonical_result_id).count() == 0
+            assert db.get(database.ChildAssignmentModel, assignment_id).status == "result_superseded"
+        assert database.get_parent_completion_barrier(parent) == (0, 0)
+        archived = database.get_delegation_result(canonical_result_id)
+        assert archived["status"] == "complete"
+        assert archived["document"]["body_markdown"] == "final assigned result"
         return
 
     result = database.get_delegation_result(canonical_result_id)

@@ -1,7 +1,7 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:b79a8b44d314c23a231bed5fe6dcd1eb4f20f6b47b62c75ffedd3d57da9c27e9
+source_sha256: sha256:e7dbb10d09a3ff9f699c708a1e0cd5e0364ba08d00f57cb786f2fdecf988ae97
 ---
 # Обновление ThreadCells
 

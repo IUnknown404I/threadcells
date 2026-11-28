@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:743197681835410eabe0447ebffec94013848a9c7f69634bdce538e23b88f503
+source_sha256: sha256:5e63de0e8b5f69596b8ca1530014f3c00483358a9deab993c366f8547084e495
 ---
 # ThreadCells クイックセットアップ
 

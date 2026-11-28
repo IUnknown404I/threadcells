@@ -20,6 +20,17 @@ def resolve_trusted_mcp_server_refs(server_names: list[str]) -> dict[str, dict[s
     return {name: {"type": "stdio", "command": CAO_MCP_SERVER_COMMAND} for name in server_names}
 
 
+def managed_stdio_config(terminal_id: str = "${CAO_TERMINAL_ID}") -> dict[str, Any]:
+    """A local ThreadCells sidecar. The CLI expands references in its own terminal."""
+    return {
+        "command": CAO_MCP_SERVER_COMMAND,
+        "env": {
+            "CAO_TERMINAL_ID": terminal_id,
+            "CAO_TERMINAL_AUTH_TOKEN": "${CAO_TERMINAL_AUTH_TOKEN}",
+        },
+    }
+
+
 def canonicalize_cao_mcp_server_config(server_name: str, config: dict[str, Any]) -> dict[str, Any]:
     """Return a copy of a server config pinned to ThreadCells's local command.
 

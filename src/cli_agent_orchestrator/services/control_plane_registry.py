@@ -577,6 +577,42 @@ def _profile_from_legacy(profile: AgentProfile) -> ProfileDefinition:
     )
 
 
+def _runtime_profile(definition: ProfileDefinition, adapter_id: str) -> AgentProfile:
+    mcp_servers = resolve_trusted_mcp_server_refs(definition.mcp_server_refs)
+    if "mcp_tool" in definition.timeouts:
+        for server in mcp_servers.values():
+            server["tool_timeout_sec"] = float(definition.timeouts["mcp_tool"])
+    codex_config: dict[str, Any] = {
+        "approval_policy": definition.authority.approval_policy,
+        "sandbox_mode": definition.authority.sandbox_mode,
+    }
+    if definition.reasoning_level:
+        codex_config["model_reasoning_effort"] = definition.reasoning_level
+    return AgentProfile(
+        name=definition.profile_id,
+        description=definition.description,
+        provider=adapter_id,
+        system_prompt=definition.instructions,
+        role=definition.role,
+        execution_mode=definition.execution_mode,
+        owner_authorization_required=definition.owner_authorization_required,
+        mcpServers=mcp_servers or None,
+        allowedTools=list(definition.allowed_tools),
+        model=definition.model,
+        codexConfig=codex_config,
+    )
+
+
+def restore_runtime_profile(revision_id: str, profile_id: str, adapter_id: str) -> AgentProfile:
+    """Materialize the exact immutable profile admitted for this terminal."""
+    with database.SessionLocal() as db:
+        row = db.get(database.ProfileRevisionModel, revision_id)
+        if row is None or row.profile_id != profile_id:
+            raise RegistryNotFoundError("terminal profile revision unavailable")
+        definition = ProfileDefinition.model_validate_json(row.document_json)
+    return _runtime_profile(definition, adapter_id)
+
+
 def resolve_launch(profile_id: str, fallback_provider: str) -> LaunchResolution:
     if not registry_is_initialized():
         initialize_control_plane_registries()
@@ -596,29 +632,7 @@ def resolve_launch(profile_id: str, fallback_provider: str) -> LaunchResolution:
         raise RegistryConflictError("provider configuration is disabled")
     provider_document = dict(provider_record["document"])
     adapter_id = str(provider_document.get("adapter_id") or fallback_provider)
-    mcp_servers = resolve_trusted_mcp_server_refs(definition.mcp_server_refs)
-    if "mcp_tool" in definition.timeouts:
-        for server in mcp_servers.values():
-            server["tool_timeout_sec"] = float(definition.timeouts["mcp_tool"])
-    codex_config: dict[str, Any] = {
-        "approval_policy": definition.authority.approval_policy,
-        "sandbox_mode": definition.authority.sandbox_mode,
-    }
-    if definition.reasoning_level:
-        codex_config["model_reasoning_effort"] = definition.reasoning_level
-    runtime_profile = AgentProfile(
-        name=definition.profile_id,
-        description=definition.description,
-        provider=adapter_id,
-        system_prompt=definition.instructions,
-        role=definition.role,
-        execution_mode=definition.execution_mode,
-        owner_authorization_required=definition.owner_authorization_required,
-        mcpServers=mcp_servers or None,
-        allowedTools=list(definition.allowed_tools),
-        model=definition.model,
-        codexConfig=codex_config,
-    )
+    runtime_profile = _runtime_profile(definition, adapter_id)
     from cli_agent_orchestrator.services.launch_authority import requires_owner_launch_grant
 
     owner_grant_required = requires_owner_launch_grant(

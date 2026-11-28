@@ -623,6 +623,7 @@ class TestClaudeCodeProviderMisc:
         mcp_data = json.loads(mcp_json_str)
         server_env = mcp_data["mcpServers"]["cao-mcp-server"]["env"]
         assert server_env["CAO_TERMINAL_ID"] == "term-42"
+        assert server_env["CAO_TERMINAL_AUTH_TOKEN"] == "${CAO_TERMINAL_AUTH_TOKEN}"
 
     @patch("cli_agent_orchestrator.providers.claude_code.load_agent_profile")
     def test_build_command_mcp_preserves_existing_env(self, mock_load):

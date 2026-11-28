@@ -2,6 +2,9 @@
 name: code_supervisor
 description: Coordinates coding tasks across agents.
 role: supervisor  # @cao-mcp-server, fs_read, fs_list. For fine-grained control, see docs/tool-restrictions.md
+codexConfig:
+  approval_policy: "never"
+  sandbox_mode: "workspace-write"
 mcpServers:
   cao-mcp-server:
     type: stdio

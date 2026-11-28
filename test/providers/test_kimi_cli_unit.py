@@ -142,7 +142,7 @@ class TestKimiCliProviderInitialization:
 
         call_args = mock_tmux.send_keys.call_args
         command = call_args[0][2]
-        assert "--mcp-config" in command
+        assert "cli_agent_orchestrator.providers.kimi_mcp" in command
         # No --config flag in command (breaks OAuth authentication)
         assert "--config" not in command
 
@@ -1083,3 +1083,25 @@ class TestKimiCliProviderPatterns:
         """Test tail lines constant is reasonable for Kimi's TUI layout."""
         assert IDLE_PROMPT_TAIL_LINES >= 40  # Must cover tall terminals (46+ rows)
         assert IDLE_PROMPT_TAIL_LINES <= 100  # Not unreasonably large
+
+
+def test_managed_kimi_config_uses_anonymous_file(monkeypatch):
+    import json
+
+    from cli_agent_orchestrator.providers import kimi_mcp
+
+    monkeypatch.setenv("CAO_TERMINAL_AUTH_TOKEN", "synthetic-capability")
+    monkeypatch.setenv("CAO_TERMINAL_ID", "child")
+
+    def inspect_launch(program, argv):
+        assert program == "kimi"
+        assert "synthetic-capability" not in str(argv)
+        assert argv[-2] == "--mcp-config-file"
+        config = json.loads(Path(argv[-1]).read_text())
+        assert config["mcpServers"]["cao-mcp-server"]["env"] == {
+            "CAO_TERMINAL_ID": "child",
+            "CAO_TERMINAL_AUTH_TOKEN": "synthetic-capability",
+        }
+
+    monkeypatch.setattr(kimi_mcp.os, "execvp", inspect_launch)
+    kimi_mcp.main()

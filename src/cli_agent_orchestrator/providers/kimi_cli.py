@@ -31,6 +31,7 @@ import os
 import re
 import shlex
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -39,6 +40,7 @@ from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
+from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_NAME
 from cli_agent_orchestrator.utils.terminal import wait_for_shell, wait_until_status
 
 logger = logging.getLogger(__name__)
@@ -246,6 +248,14 @@ class KimiCliProvider(BaseProvider):
 
                     mcp_config = {}
                     for server_name, server_config in profile.mcpServers.items():
+                        if server_name == CAO_MCP_SERVER_NAME:
+                            # The launcher supplies this server on an anonymous descriptor.
+                            command_parts[:1] = [
+                                sys.executable,
+                                "-m",
+                                "cli_agent_orchestrator.providers.kimi_mcp",
+                            ]
+                            continue
                         if isinstance(server_config, dict):
                             mcp_config[server_name] = dict(server_config)
                         else:
@@ -260,7 +270,8 @@ class KimiCliProvider(BaseProvider):
                             env["CAO_TERMINAL_ID"] = self.terminal_id
                             mcp_config[server_name]["env"] = env
 
-                    command_parts.extend(["--mcp-config", json.dumps(mcp_config)])
+                    if mcp_config:
+                        command_parts.extend(["--mcp-config", json.dumps(mcp_config)])
 
             except Exception as e:
                 raise ProviderError(f"Failed to load agent profile '{self._agent_profile}': {e}")

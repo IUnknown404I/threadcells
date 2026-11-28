@@ -47,7 +47,7 @@ From `cao-mcp-server`, supervisors orchestrate work with:
 - `handoff(agent_profile, message)` for synchronous work that blocks until the worker finishes
 - `send_message(receiver_id, message)` for direct messages to an existing terminal
 
-Your own terminal ID is available in the `CAO_TERMINAL_ID` environment variable. Use it when you need workers to send results back to you.
+ThreadCells routes the result to the parent that dispatched the task.
 
 ## Canonical Fast-Path Default
 

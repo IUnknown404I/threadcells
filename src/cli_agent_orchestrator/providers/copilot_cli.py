@@ -17,7 +17,7 @@ from libtmux.exc import LibTmuxException
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.providers.base import BaseProvider
-from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_COMMAND
+from cli_agent_orchestrator.utils.mcp_runtime import managed_stdio_config
 from cli_agent_orchestrator.utils.terminal import wait_for_shell
 
 logger = logging.getLogger(__name__)
@@ -177,10 +177,9 @@ class CopilotCliProvider(BaseProvider):
     def _build_runtime_mcp_config(self) -> str:
         merged_servers: dict = {}
         merged_servers["cao-mcp-server"] = {
-            "command": CAO_MCP_SERVER_COMMAND,
+            **managed_stdio_config(self.terminal_id),
             "args": [],
             "disabled": False,
-            "env": {"CAO_TERMINAL_ID": self.terminal_id},
         }
         return json.dumps({"mcpServers": merged_servers}, ensure_ascii=False)
 

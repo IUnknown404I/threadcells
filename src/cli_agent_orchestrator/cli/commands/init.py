@@ -14,6 +14,39 @@ from cli_agent_orchestrator.constants import SKILLS_DIR
 _BUILTIN_SKILL_TEXT_MIGRATIONS = {
     "cao-worker-protocols": (
         (
+            "blocking work where the orchestrator captures your final output automatically",
+            "blocking work that returns your validated result to the parent",
+        ),
+        (
+            "Depending on provider and CAO behavior, a handoff may be made explicit in the task text. For example, Codex workers currently receive a `[CAO Handoff]` prefix for blocking handoffs. Other providers may rely on the task wording and orchestration context instead.",
+            "The dispatch message identifies the handoff and any provider-specific final output format.",
+        ),
+        (
+            "When the task is a blocking handoff, complete the work and present the result in your normal response. The orchestrator captures that response automatically.",
+            "Complete a managed handoff by calling `submit_handoff_result_v1(logical_turn_id=..., document=...)` with the admitted turn and your V1 result. After acceptance, finish the provider turn using the output format in the dispatch message.",
+        ),
+        (
+            "return the completed output directly and let the orchestrator handle delivery.",
+            "submit the V1 result and finish the provider turn.",
+        ),
+        (
+            "handoff, return the final report normally: CAO records it only after its stable\n"
+            "final-output validation succeeds.",
+            "managed handoff, an accepted V1 submission completes the child workflow and\n"
+            "queues delivery to the eligible parent.",
+        ),
+        (
+            "Reviewer, architect, and strategist reports should use this v1 JSON object when\n"
+            "their provider can emit JSON directly: `summary`, `body_markdown`,\n"
+            "`changed_files`, `checks` (objects with `command` and `outcome`), `risks`, and\n"
+            "`blockers`. Omit unknown fields instead of inventing them. Ordinary prose remains\n"
+            "compatible and is retained as `legacy_text`; CAO never attempts to infer a\n"
+            "fictional structured report from it.",
+            "The V1 document includes `format` (set to `v1`), `summary`, `body_markdown`,\n"
+            "`changed_files`, `checks`, `risks` and `blockers`. Supply empty lists for\n"
+            "empty collections. Each check includes its command and outcome.",
+        ),
+        (
             "When the task came through `assign`, the task message should include a callback terminal ID. After you finish the work:\n\n1. Extract the callback terminal ID from the task message.\n2. Format the result clearly and concisely.\n3. Call `complete_workflow(reason=...)` with the completed result. This explicit\n   terminal effect creates and delivers the assignment's canonical result.\n\nDo not stop after writing a normal response if the assignment explicitly requires a callback. The requesting terminal depends on the canonical assigned-result notice. `send_message` is only ordinary progress or coordination and never finalizes an assignment.\n\nAssigned tasks may include callback instructions directly in the main message or in an appended suffix such as `[Assigned by terminal ...]`. Treat that callback terminal ID as authoritative.\n\nYour own `CAO_TERMINAL_ID` identifies your terminal, not the callback target. Send results to the receiver specified in the task.",
             "Use the admitted logical turn to submit the deliverable with\n`complete_workflow(logical_turn_id=..., reason=...)`. ThreadCells binds delivery\nto the parent that assigned the work. Use `send_message` for progress updates.",
         ),
@@ -23,6 +56,10 @@ _BUILTIN_SKILL_TEXT_MIGRATIONS = {
         ),
     ),
     "cao-supervisor-protocols": (
+        (
+            "Your own terminal ID is available in the `CAO_TERMINAL_ID` environment variable. Use it when you need workers to send results back to you.",
+            "ThreadCells routes the result to the parent that dispatched the task.",
+        ),
         (
             "Assigned workers usually return results through `send_message`. Those inbox messages are delivered to the supervisor automatically when the supervisor terminal becomes idle.",
             "Assigned workers submit their final result with `complete_workflow`. ThreadCells delivers the result notice when the supervisor can receive it.",
@@ -50,6 +87,42 @@ _BUILTIN_SKILL_TEXT_MIGRATIONS = {
         ),
     ),
     "cao-session-management": (
+        (
+            "--headless --yolo",
+            "--headless --auto-approve",
+        ),
+        (
+            "`--yolo` skips confirmation prompts. Required when launching from an agent — interactive\n"
+            "prompts will stall the session.",
+            "`--auto-approve` confirms the launch with the selected profile’s tool permissions.",
+        ),
+        (
+            "**assign** (non-blocking) — conductor sends task and returns immediately. The worker\n"
+            "is expected to call `send_message` back to the conductor's terminal ID when done.\n"
+            "Each terminal only knows its own ID via `$CAO_TERMINAL_ID`.",
+            "**assign** returns after dispatch. The worker submits the deliverable with\n"
+            "`complete_workflow(logical_turn_id=..., reason=...)`. The conductor reads the\n"
+            "result by ID, incorporates it and calls `acknowledge_assigned_result`.",
+        ),
+        (
+            "**Stuck conductor** — conductor is waiting on a worker that stopped responding. Check\n"
+            "the worker's status first, then decide: prompt it to continue and send results back,\n"
+            "or ask it to resend if it already finished. Never re-delegate work that may still be\n"
+            "running — it risks duplicate work.\n"
+            "```bash\n"
+            "cao session status SESSION --workers\n"
+            "cao session status SESSION --terminal <worker-terminal-id>\n"
+            'cao session send SESSION "continue your work, then send results to terminal <conductor-terminal-id>" --terminal <worker-terminal-id>\n'
+            "```\n"
+            "Get the conductor's terminal ID from `cao session status SESSION --json`.",
+            "**Stuck conductor** — inspect the original worker and its durable result before retrying.\n"
+            "For an open assignment, continue the admitted turn. For a waiting handoff, resume\n"
+            "the returned wait slice. A delivered result can be read again by its result ID.\n"
+            "```bash\n"
+            "cao session status SESSION --workers\n"
+            "cao session status SESSION --terminal <worker-terminal-id>\n"
+            "```",
+        ),
         (
             "**handoff** (blocking) — conductor sends task and waits for a validated worker\n"
             "result. A `state: waiting` response means the live worker retained its durable\n"

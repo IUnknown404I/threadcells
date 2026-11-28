@@ -13,14 +13,14 @@ This skill explains how workers should interpret assigned versus handed-off work
 
 Workers receive tasks through one of two orchestration modes:
 
-- `handoff`: blocking work where the orchestrator captures your final output automatically
+- `handoff`: blocking work that returns your validated result to the parent
 - `assign`: non-blocking work where you must actively return results to the requesting terminal
 
-Depending on provider and CAO behavior, a handoff may be made explicit in the task text. For example, Codex workers currently receive a `[CAO Handoff]` prefix for blocking handoffs. Other providers may rely on the task wording and orchestration context instead.
+The dispatch message identifies the handoff and any provider-specific final output format.
 
 ## Rules for Handoff Tasks
 
-When the task is a blocking handoff, complete the work and present the result in your normal response. The orchestrator captures that response automatically.
+Complete a managed handoff by calling `submit_handoff_result_v1(logical_turn_id=..., document=...)` with the admitted turn and your V1 result. After acceptance, finish the provider turn using the output format in the dispatch message.
 
 Do not call `send_message` for ordinary handoff completion unless the task explicitly asks for additional side-channel communication.
 
@@ -57,7 +57,7 @@ the repository-local task-prompt efficiency policy.
 - Use `complete_workflow` exactly once for the final assigned report. Use
   `send_message` only for non-final progress or coordination.
 - Keep callback messages structured so the supervisor can merge them into a larger workflow.
-- For handoff tasks, return the completed output directly and let the orchestrator handle delivery.
+- For handoff tasks, submit the V1 result and finish the provider turn.
 
 ## Telegram Notification Ownership
 
@@ -109,14 +109,11 @@ work.
 Your assigned `complete_workflow` callback is recorded as one immutable
 delegation result. Submit the final structured report once; a transport retry may
 repeat it safely, but do not send a changed replacement after completion. For a
-handoff, return the final report normally: CAO records it only after its stable
-final-output validation succeeds. The supervisor reads the resulting `result_id`
+managed handoff, an accepted V1 submission completes the child workflow and
+queues delivery to the eligible parent. The supervisor reads the resulting `result_id`
 from its callback envelope; workers do not invent result IDs or rely on Inbox
 text as the durable source of truth.
 
-Reviewer, architect, and strategist reports should use this v1 JSON object when
-their provider can emit JSON directly: `summary`, `body_markdown`,
-`changed_files`, `checks` (objects with `command` and `outcome`), `risks`, and
-`blockers`. Omit unknown fields instead of inventing them. Ordinary prose remains
-compatible and is retained as `legacy_text`; CAO never attempts to infer a
-fictional structured report from it.
+The V1 document includes `format` (set to `v1`), `summary`, `body_markdown`,
+`changed_files`, `checks`, `risks` and `blockers`. Supply empty lists for
+empty collections. Each check includes its command and outcome.

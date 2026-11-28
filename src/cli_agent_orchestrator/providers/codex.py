@@ -884,6 +884,7 @@ class CodexProvider(BaseProvider):
         super().__init__(terminal_id, session_name, window_name, allowed_tools, skill_prompt)
         self._initialized = False
         self._agent_profile = agent_profile
+        self.relaunch_blocked_reason: str | None = None
         self._resolved_profile = resolved_profile
         self._structured_owner_authorized = structured_owner_authorized
         # A visible idle footer is not sufficient proof that Codex has stopped
@@ -1404,6 +1405,10 @@ class CodexProvider(BaseProvider):
             return
         if attempt_state != "reserved":
             raise ProviderError("Codex reconnect attempt state is invalid")
+        command = self._build_codex_command(
+            resume_session_id=resume_identity,
+            reconnect_attempt_token=attempt_token,
+        )
         pane_command = tmux_client.get_pane_current_command(self.session_name, self.window_name)
         if pane_command is None:
             raise ProviderError("Codex pane command is unavailable during reconnect")
@@ -1428,10 +1433,6 @@ class CodexProvider(BaseProvider):
 
         if not mark_launch_dispatched():
             raise ProviderError("Codex sidecar reconnect lost ownership before resume")
-        command = self._build_codex_command(
-            resume_session_id=resume_identity,
-            reconnect_attempt_token=attempt_token,
-        )
         marker = f"{SIDECAR_RECONNECTED_PREFIX}{ACTIVE_RUNTIME_GENERATION}__"
         launch_marker = (
             f"{SIDECAR_RECONNECT_LAUNCH_PREFIX}{ACTIVE_RUNTIME_GENERATION}_{attempt_token}__"
@@ -1596,6 +1597,8 @@ class CodexProvider(BaseProvider):
         Returns properly escaped shell command string that can be safely sent via tmux.
         Uses codex's -c developer_instructions flag to inject agent system prompts.
         """
+        if self.relaunch_blocked_reason:
+            raise ProviderError(self.relaunch_blocked_reason)
         # Profiles override these defaults below. Keep unattended sessions bounded.
         command_parts = [
             "codex",

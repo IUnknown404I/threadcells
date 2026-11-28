@@ -119,6 +119,19 @@ def test_registry_revisions_are_immutable_and_launch_snapshot_is_exact(registry_
     assert metadata["launch_snapshot_status"] == "available"
     assert metadata["launch_snapshot"] == resolution.snapshot
 
+    # A live terminal keeps its admitted revision and effective tool list after restart.
+    from cli_agent_orchestrator.providers.manager import ProviderManager
+
+    registry_service.save_profile(
+        _profile(model="new-model"), actor="operator", trusted_operator=True
+    )
+    restored = ProviderManager().get_provider("snapshot-terminal")
+    command = restored._build_codex_command()
+    assert "new-model" not in command
+    assert "report findings." in command
+    assert 'sandbox_mode="read-only"' in command
+    assert restored._allowed_tools == resolution.snapshot["tools"]
+
     with registry_db() as db:
         revisions = (
             db.query(database.ProfileRevisionModel)
@@ -126,7 +139,11 @@ def test_registry_revisions_are_immutable_and_launch_snapshot_is_exact(registry_
             .order_by(database.ProfileRevisionModel.revision_number)
             .all()
         )
-        assert [row.id for row in revisions] == [first["revision_id"], second["revision_id"]]
+        assert [row.id for row in revisions] == [
+            first["revision_id"],
+            second["revision_id"],
+            registry_service.get_profile("custom-reviewer")["revision_id"],
+        ]
 
 
 def test_packaged_bootstrap_restores_complete_accepted_profile_inventory(registry_db):
@@ -138,6 +155,14 @@ def test_packaged_bootstrap_restores_complete_accepted_profile_inventory(registr
     assert {record["profile_id"] for record in records} == EXPECTED_BUILTIN_PROFILE_IDS
     assert len(records) == 18
     assert all(record["built_in"] and record["enabled"] for record in records)
+
+    for profile_id in ("developer", "code_supervisor"):
+        assert (
+            registry_service.resolve_launch(profile_id, "codex").profile.codexConfig[
+                "approval_policy"
+            ]
+            == "never"
+        )
 
     specialist = registry_service.resolve_launch("developer_sol_medium", fallback_provider="codex")
     assert specialist.profile.model == "gpt-6.2-sol"

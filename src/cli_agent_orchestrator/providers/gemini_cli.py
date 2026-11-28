@@ -40,6 +40,7 @@ from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
+from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_NAME, managed_stdio_config
 from cli_agent_orchestrator.utils.terminal import wait_for_shell, wait_until_status
 
 logger = logging.getLogger(__name__)
@@ -378,6 +379,8 @@ class GeminiCliProvider(BaseProvider):
             env["CAO_TERMINAL_ID"] = self.terminal_id
             entry["env"] = env
 
+            if server_name == CAO_MCP_SERVER_NAME:
+                entry = managed_stdio_config()
             settings["mcpServers"][server_name] = entry
             self._mcp_server_names.append(server_name)
 

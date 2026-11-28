@@ -32,12 +32,11 @@ Every `cao launch` MUST include:
   expansion of `~` or variables before the value reaches cao).
 
 ```bash
-cao launch --agents <profile> --headless --yolo \
+cao launch --agents <profile> --headless --auto-approve \
   --session-name <name> --working-directory '<path>' "<task>"
 ```
 
-`--yolo` skips confirmation prompts. Required when launching from an agent — interactive
-prompts will stall the session.
+`--auto-approve` confirms the launch with the selected profile’s tool permissions.
 
 For SOP-driven workflows (Kiro provider): launch with `/prompts` to discover
 available SOPs, then send the matched SOP name prefixed with `@` (e.g.,
@@ -81,9 +80,9 @@ an old slice only reports its recorded outcome and does not wait again. Do not
 resend its task or create a duplicate. A tmux pane can outlive the provider
 process, so `lifecycle: exited` is not resumable even if the pane still exists.
 
-**assign** (non-blocking) — conductor sends task and returns immediately. The worker
-is expected to call `send_message` back to the conductor's terminal ID when done.
-Each terminal only knows its own ID via `$CAO_TERMINAL_ID`.
+**assign** returns after dispatch. The worker submits the deliverable with
+`complete_workflow(logical_turn_id=..., reason=...)`. The conductor reads the
+result by ID, incorporates it and calls `acknowledge_assigned_result`.
 
 By default the conductor uses sync (handoff). You can override this by explicitly
 asking it to use async or sync protocol when sending it a task.
@@ -99,16 +98,13 @@ cao session send SESSION "<follow-up question>" --terminal <worker-terminal-id>
 
 **Wrong working directory** — agents won't find files, builds fail with confusing errors.
 
-**Stuck conductor** — conductor is waiting on a worker that stopped responding. Check
-the worker's status first, then decide: prompt it to continue and send results back,
-or ask it to resend if it already finished. Never re-delegate work that may still be
-running — it risks duplicate work.
+**Stuck conductor** — inspect the original worker and its durable result before retrying.
+For an open assignment, continue the admitted turn. For a waiting handoff, resume
+the returned wait slice. A delivered result can be read again by its result ID.
 ```bash
 cao session status SESSION --workers
 cao session status SESSION --terminal <worker-terminal-id>
-cao session send SESSION "continue your work, then send results to terminal <conductor-terminal-id>" --terminal <worker-terminal-id>
 ```
-Get the conductor's terminal ID from `cao session status SESSION --json`.
 
 ## Workflow state
 

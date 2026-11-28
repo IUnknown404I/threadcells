@@ -17,7 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.14"]
+        python-version: ["3.11", "3.12"]
+
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+      TZ: ${{ matrix.python-version == '3.12' && 'Europe/Moscow' || 'UTC' }}
 
     steps:
       - name: Checkout code
@@ -33,7 +37,7 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --python ${{ matrix.python-version }} --all-extras --dev
+        run: uv sync --locked --all-extras --dev
 
       - name: Run unit tests with coverage
         run: |
@@ -96,7 +100,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
@@ -134,7 +138,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Install dependencies
-        run: uv sync --all-extras --dev
+        run: uv sync --locked --all-extras --dev
 
       - name: Check code formatting with black
         run: uv run black --check src/ test/

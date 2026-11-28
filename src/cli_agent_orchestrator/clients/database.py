@@ -13709,7 +13709,8 @@ def schedule_assigned_child_continuation(
     child_terminal_id: str,
     message: str,
     *,
-    workflow_effect_id: int,
+    workflow_effect_id: Optional[int] = None,
+    replay_effect_key: Optional[str] = None,
     workflow_turn_id: int,
 ) -> Dict[str, Any]:
     """Bind one parent follow-up to the exact unfinished assigned attempt.
@@ -13729,9 +13730,15 @@ def schedule_assigned_child_continuation(
             db.query(WorkflowEffectModel)
             .join(WorkflowModel, WorkflowModel.id == WorkflowEffectModel.workflow_id)
             .filter(
-                WorkflowEffectModel.id == workflow_effect_id,
+                (
+                    WorkflowEffectModel.effect_key == replay_effect_key
+                    if replay_effect_key is not None
+                    else WorkflowEffectModel.id == workflow_effect_id
+                ),
                 WorkflowEffectModel.effect_kind == "send_message",
-                WorkflowEffectModel.state == "claimed",
+                WorkflowEffectModel.state.in_(
+                    ("claimed", "completed") if replay_effect_key is not None else ("claimed",)
+                ),
                 WorkflowEffectModel.workflow_turn_id == workflow_turn_id,
                 WorkflowModel.root_terminal_id == parent_terminal_id,
                 WorkflowModel.status == WORKFLOW_OPEN,
@@ -13783,6 +13790,7 @@ def schedule_assigned_child_continuation(
                 or duplicate_result is None
                 or duplicate_message is None
                 or duplicate_assignment.parent_terminal_id != parent_terminal_id
+                or duplicate_assignment.request_workflow_id != effect.workflow_id
                 or duplicate_assignment.child_terminal_id != child_terminal_id
                 or duplicate_result.parent_terminal_id != parent_terminal_id
                 or duplicate_result.child_terminal_id != child_terminal_id
@@ -13805,6 +13813,9 @@ def schedule_assigned_child_continuation(
                 "turn_id": duplicate_turn.id,
                 "message": _inbox_model_to_message(duplicate_message),
             }
+
+        if replay_effect_key is not None:
+            return {"managed": False}
 
         candidates = (
             db.query(ChildAssignmentModel)
@@ -13839,6 +13850,7 @@ def schedule_assigned_child_continuation(
             assignment.request_workflow_effect_id is None
             or assignment.child_workflow_id is None
             or assignment.child_workflow_turn_id is None
+            or effect.workflow_id != assignment.request_workflow_id
             or result.parent_workflow_id != assignment.request_workflow_id
             or result.parent_terminal_id != parent_terminal_id
             or result.child_terminal_id != child_terminal_id
@@ -13849,6 +13861,22 @@ def schedule_assigned_child_continuation(
                 "managed": True,
                 "accepted": False,
                 "reason_code": "ASSIGNED_CONTINUATION_IDENTITY_UNPROVEN",
+            }
+
+        receiver = db.get(TerminalModel, child_terminal_id)
+        if (
+            receiver is None
+            or receiver.runtime_lifecycle
+            in {"recovery_required", "exit_pending", "exited", "recovery_fenced"}
+            or not _workspace_accepts_new_work(db, parent_terminal_id)
+            or not _workspace_accepts_new_work(db, child_terminal_id)
+            or not _retirement_quiescence_allows_commit(db, child_terminal_id)
+        ):
+            db.rollback()
+            return {
+                "managed": True,
+                "accepted": False,
+                "reason_code": "ASSIGNED_CONTINUATION_UNAVAILABLE",
             }
 
         child_workflow = _open_workflow(db, child_terminal_id, create=False)
@@ -18554,6 +18582,7 @@ def _assigned_continuation_authority_descends_from_assignment(
                 or effect.state not in {"claimed", "completed"}
                 or effect_workflow is None
                 or effect_workflow.root_terminal_id != assignment.parent_terminal_id
+                or effect.workflow_id != assignment.request_workflow_id
             ):
                 return False
         elif current.kind == "execution_resume":
@@ -18615,6 +18644,28 @@ def _assigned_continuation_authority_descends_from_assignment(
             return False
         current = parent
     return False
+
+
+def _assigned_result_completion_workflow(db, assignment, result):
+    """Resolve the completing child turn when a parent follow-up owns the result."""
+    if result.delegation_kind != "assign" or result.workflow_effect_id is None:
+        return None
+    effect = db.get(WorkflowEffectModel, result.workflow_effect_id)
+    if (
+        effect is None
+        or effect.effect_kind != "complete_workflow"
+        or effect.state not in {"claimed", "completed"}
+    ):
+        return None
+    turn = db.get(WorkflowTurnModel, effect.workflow_turn_id)
+    if (
+        turn is None
+        or turn.child_assignment_id != assignment.id
+        or turn.workflow_id != effect.workflow_id
+        or not _assigned_continuation_authority_descends_from_assignment(db, assignment, turn.id)
+    ):
+        return None
+    return db.get(WorkflowModel, effect.workflow_id)
 
 
 def _validated_result_callback_transport(
@@ -18681,6 +18732,10 @@ def _validated_result_callback_transport(
                 cast(str, assignment.child_terminal_id),
             )
         )
+        continued_workflow = _assigned_result_completion_workflow(db, assignment, result)
+        if continued_workflow is not None:
+            child_workflow = continued_workflow
+            child_authority_valid = True
         request_effect = (
             db.get(WorkflowEffectModel, assignment.request_workflow_effect_id)
             if assignment.request_workflow_effect_id is not None
@@ -25954,6 +26009,8 @@ def _assignment_for_child_workflow(
             else None
         )
     )
+    if authority_turn is not None and authority_turn.workflow_id != child_workflow_id:
+        return None
     if (
         exact is not None
         and exact.child_workflow_turn_id is not None
@@ -28279,7 +28336,10 @@ def _review_acknowledgement_reason(
         if result is not None and result.workflow_effect_id is not None
         else None
     )
-    child_workflow = db.get(WorkflowModel, assignment.child_workflow_id)
+    continued_workflow = (
+        _assigned_result_completion_workflow(db, assignment, result) if result is not None else None
+    )
+    child_workflow = continued_workflow or db.get(WorkflowModel, assignment.child_workflow_id)
     expected_subject = hashlib.sha256(
         "\x1f".join(
             (
@@ -28308,17 +28368,20 @@ def _review_acknowledgement_reason(
         or result.child_terminal_id != assignment.child_terminal_id
         or child_effect is None
         or child_workflow is None
-        or child_effect.workflow_id != assignment.child_workflow_id
+        or child_effect.workflow_id != child_workflow.id
         or child_effect.workflow_turn_id is None
         or child_effect.effect_kind
         not in {"send_message", "complete_workflow", "submit_handoff_result_v1"}
         or child_effect.state not in {"claimed", "completed"}
-        or not _child_workflow_authority_descends_from_assignment(
-            db,
-            child_workflow,
-            cast(int, assignment.child_workflow_turn_id),
-            cast(str, assignment.child_terminal_id),
-            authority_turn_id=cast(int, child_effect.workflow_turn_id),
+        or (
+            continued_workflow is None
+            and not _child_workflow_authority_descends_from_assignment(
+                db,
+                child_workflow,
+                cast(int, assignment.child_workflow_turn_id),
+                cast(str, assignment.child_terminal_id),
+                authority_turn_id=cast(int, child_effect.workflow_turn_id),
+            )
         )
         or not hmac.compare_digest(expected_subject, assignment.review_subject_id)
     ):

@@ -9109,7 +9109,10 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
     assert claim_workflow_turn_receipt(child, open_final)
 
     followup_effect = claim_workflow_effect(
-        parent, progress_turn, "send_message", "finish the original assignment"
+        parent,
+        progress_turn,
+        "send_message",
+        mcp_server._workflow_effect_key("send_message", child, "finish the original assignment"),
     )
     assert followup_effect is not None
     scheduled = schedule_assigned_child_continuation(
@@ -9141,6 +9144,14 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
         followup_effect["claim_token"],
         "completed",
     )
+
+    monkeypatch.setenv("CAO_TERMINAL_ID", parent)
+    replay_response = asyncio.run(
+        mcp_server.send_message(progress_turn, child, "finish the original assignment")
+    )
+    assert replay_response["duplicate"] is True
+    assert replay_response["logical_turn_id"] == followup_turn
+    assert replay_response["result_id"] == canonical_result_id
 
     assert observe_workflow_final(child) is not None
     followup_claim = claim_workflow_turn(child, inbox_message_id=scheduled["message"].id)
@@ -9198,6 +9209,11 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
         )
 
     result_turn = database.get_workflow_turn_for_inbox(result_notice.id)["turn_id"]
+    with database.SessionLocal() as db:
+        callback = db.get(WorkflowTurnModel, result_turn)
+        assert database._validated_result_callback_transport(
+            db, db.get(WorkflowModel, callback.workflow_id), callback, parent, allow_delivered=False
+        )
     assert activate_workflow_turn_for_inbox(result_notice.id) == result_turn
     assert mark_workflow_turn_sent_for_inbox(result_notice.id)
     assert database.update_pending_message_status(
@@ -9292,6 +9308,43 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
     assert second_followup["assignment_id"] != assignment_id
     assert second_followup["result_id"] != canonical_result_id
     assert database.get_delegation_result(canonical_result_id)["status"] == "complete"
+
+
+@pytest.mark.parametrize("blocked", ["exited", "different_parent_workflow"])
+def test_assigned_followup_rejects_unavailable_or_unrelated_work(workflow_db, monkeypatch, blocked):
+    parent, child = "parent-guard", "child-guard"
+    parent_turn = _start_admitted_input(parent)
+    _ensure_running_test_terminal(child)
+    request = claim_workflow_effect(parent, parent_turn, "assign", child)
+    assert register_child_assignment(
+        parent,
+        child,
+        workflow_turn_id=parent_turn,
+        workflow_effect_id=request["id"],
+        request_message="work",
+    )
+    assert finish_workflow_effect(parent, request["id"], request["claim_token"], "completed")
+    with database.SessionLocal() as db:
+        if blocked == "exited":
+            db.get(database.TerminalModel, child).runtime_lifecycle = "exited"
+        else:
+            db.query(WorkflowModel).filter_by(root_terminal_id=parent).one().status = (
+                database.WORKFLOW_TERMINAL
+            )
+        db.commit()
+    if blocked == "different_parent_workflow":
+        parent_turn = _start_admitted_input(parent)
+    monkeypatch.setenv("CAO_TERMINAL_ID", parent)
+    for _ in range(2):
+        rejected = asyncio.run(mcp_server.send_message(parent_turn, child, "follow up"))
+        assert rejected["reason_code"] == (
+            "ASSIGNED_CONTINUATION_UNAVAILABLE"
+            if blocked == "exited"
+            else "ASSIGNED_CONTINUATION_IDENTITY_UNPROVEN"
+        )
+    with database.SessionLocal() as db:
+        assert db.query(WorkflowTurnModel).filter_by(kind="assigned_followup").count() == 0
+        assert db.query(InboxModel).filter_by(kind="assigned_followup_continuation").count() == 0
 
 
 def test_assigned_followup_rejects_ambiguous_active_relation_without_writes(workflow_db):

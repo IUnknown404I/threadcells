@@ -458,6 +458,15 @@ def test_legacy_import_is_receipt_gated_and_not_rescanned(registry_db, tmp_path,
         assert json.loads(receipt.detail_json)["status"] == "seeded"
 
 
+def test_framer_preflight_launch_preserves_read_only_authority_and_low_effort(registry_db):
+    resolution = registry_service.resolve_launch("framer_connect_luna_low", "codex")
+    profile = resolution.profile
+    assert profile.model == resolution.snapshot["model"] == "gpt-6-luna"
+    assert profile.codexConfig["sandbox_mode"] == "read-only"
+    assert profile.codexConfig["plan_mode_reasoning_effort"] == "low"
+    assert profile.codexConfig["model_reasoning_effort"] == "low"
+
+
 def test_builtins_are_immutable_and_duplicate_creates_custom_identity(registry_db):
     registry_service.initialize_control_plane_registries(
         build_provider_adapter_registry(discover=False)

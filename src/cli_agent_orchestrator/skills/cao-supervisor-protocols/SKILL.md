@@ -82,8 +82,8 @@ mandatory launch ceremony.
 Soft launch budget: an ordinary bounded contour normally has one substantive
 execution worker. Implementation plus independent acceptance usually has one
 execution worker plus one reviewer. Review blockers return in one compatible
-grouped correction slice to the SAME execution worker, then the SAME reviewer
-does one focused rereview. Additional contexts are exceptional guidance, not a
+grouped correction slice to the SAME execution worker, then request one focused rereview
+while the reviewer is available. Additional contexts are exceptional guidance, not a
 hard scheduler limit.
 
 ## Choosing Between Assign and Handoff
@@ -252,7 +252,7 @@ review-of-review, duplicate reviewers over unchanged diff, repeated full
 contour review after corrections, standalone Low review/rereview, and redundant
 final review. Combine High plus blocking Medium findings into one compatible
 bounded correction slice, then do one focused rereview of open blockers and
-related regressions with the SAME reviewer. Split only when ownership/context is
+related regressions. Prefer the original reviewer within its reuse lease. Split only when ownership/context is
 genuinely incompatible or a shared diff is unsafe. Low findings are non-blocking
 cleanup by default and never create their own review loop.
 
@@ -315,7 +315,8 @@ gets one explicit 15-minute reuse lease for the policy-approved blocker
 rereview; after that durable deadline it becomes retirement-eligible even while
 the parent remains open or owner-gated. A rereview registration and retirement
 claim are serialized, so never retry against a reviewer reported as in
-retirement. Use `retire_completed_child(child_terminal_id, logical_turn_id)`
+retirement. After expiry, assign one replacement reviewer the corrected revision,
+original blocking findings and correction evidence. Use `retire_completed_child(child_terminal_id, logical_turn_id)`
 only for bounded operator recovery when automatic reconciliation has not
 converged and there is no current recovery or evidence need. It is prohibited
 for self, foreign children, handoffs,

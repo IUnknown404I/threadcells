@@ -4,6 +4,7 @@ import json
 import os
 import shlex
 import sys
+import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
@@ -542,6 +543,27 @@ class TestCodexBuildCommand:
         assert "HOME" in command
         assert "PATH" in command
         assert "CAO_TERMINAL_ID" in command
+
+    def test_mcp_launch_preserves_literal_command_arguments_and_environment(self):
+        profile = MagicMock()
+        profile.model = profile.system_prompt = profile.codexConfig = None
+        command_path = r"C:\Program Files\connector.exe"
+        args = ['folder "A"', r"C:\data\notes", "line one\nline two"]
+        profile.mcpServers = {
+            "docs": {"command": command_path, "args": args, "env": {"LABEL": args[0]}}
+        }
+        with patch(
+            "cli_agent_orchestrator.providers.codex.load_agent_profile", return_value=profile
+        ):
+            command = CodexProvider("child", "session", "pane", "worker")._build_codex_command()
+        argv = shlex.split(command)
+        overrides = [part for part in argv if part.startswith("mcp_servers.docs.")]
+        parsed = tomllib.loads("\n".join(overrides))["mcp_servers"]["docs"]
+        assert (parsed["command"], parsed["args"], parsed["env"]["LABEL"]) == (
+            command_path,
+            args,
+            args[0],
+        )
 
     @patch("cli_agent_orchestrator.providers.codex.load_agent_profile")
     def test_build_command_empty_system_prompt(self, mock_load_profile):

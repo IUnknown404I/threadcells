@@ -1,7 +1,7 @@
 ---
 slug: profiles
 source: docs/PROFILES.md
-source_sha256: sha256:c378cfce9445d9171027ab61113863019c5478942bbdf218c8cdd1a6a608c552
+source_sha256: sha256:c23e1a8f1490933f05ed80ecf0b194b299fc60d957e19a24d5f216067ffbd32b
 ---
 # 配置文件
 
@@ -37,7 +37,9 @@ ThreadCells 为常见角色提供不可变配置文件，包括日常和更强�
 - `reviewer_sol_high`：用于有风险或集成变更的独立审查。
 - `critical_sol_xhigh_owner`：具有独立授权边界的例外所有者执行器配置文件。
 
-内置配置文件不可变，因此熟悉的 ID 不会悄然改变含义。若要自定义，请复制它；副本会获得自定义标识。
+要自定义内置配置，可以先复制一份。软件包升级可能会在同一 ID 下启用新修订版。已有启动记录仍保留当时使用的修订版。
+
+Terra、Sol 和 Luna 配置分别使用 GPT-6.1 Terra、GPT-6.2 Sol 和 GPT-6 Luna。为保持兼容，`critical_sol_xhigh_owner` 沿用原 ID，在所有者单次授权后使用 GPT-6.2 Astra。具名 Codex 审查配置的 shell 只有读取权限，常规具名开发配置可以写入工作区。
 
 ## 选择配置文件
 

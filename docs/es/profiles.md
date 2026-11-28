@@ -1,7 +1,7 @@
 ---
 slug: profiles
 source: docs/PROFILES.md
-source_sha256: sha256:c378cfce9445d9171027ab61113863019c5478942bbdf218c8cdd1a6a608c552
+source_sha256: sha256:c23e1a8f1490933f05ed80ecf0b194b299fc60d957e19a24d5f216067ffbd32b
 ---
 
 # Perfiles
@@ -38,7 +38,9 @@ Ejemplos:
 - `reviewer_sol_high`: revisión independiente para cambios arriesgados o integrados.
 - `critical_sol_xhigh_owner`: un perfil excepcional de propietario-ejecutor con un límite de autorización separado.
 
-Los perfiles integrados son inmutables para que un ID conocido no pueda cambiar de significado silenciosamente. Para personalizar uno, duplícalo; la copia recibe una identidad personalizada.
+Puedes duplicar un perfil integrado para personalizarlo. Una actualización del paquete puede activar una nueva revisión con el mismo ID. Los registros de lanzamientos anteriores conservan la revisión utilizada.
+
+Los perfiles Terra, Sol y Luna utilizan GPT-6.1 Terra, GPT-6.2 Sol y GPT-6 Luna, respectivamente. El perfil `critical_sol_xhigh_owner` conserva su ID y usa GPT-6.2 Astra con una autorización de un solo uso del propietario. Los revisores con perfil Codex específico tienen acceso de solo lectura en la consola. Los perfiles habituales de desarrollo pueden escribir en el espacio de trabajo.
 
 ## Elegir un perfil
 

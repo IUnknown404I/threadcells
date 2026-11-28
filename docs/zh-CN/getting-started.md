@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:a4c81e8bd4fefedc1d467fc750f56bb182141e03033f97bce0bc6dbf0db52155
+source_sha256: sha256:743197681835410eabe0447ebffec94013848a9c7f69634bdce538e23b88f503
 ---
 # ThreadCells 快速设置
 
@@ -11,7 +11,7 @@ source_sha256: sha256:a4c81e8bd4fefedc1d467fc750f56bb182141e03033f97bce0bc6dbf0d
 
 ## 1. 检查主机
 
-ThreadCells 当前面向 Ubuntu/Debian Linux，需要 Python 3、Git、tmux、用于 Web 构建的 Node.js/npm，以及至少一个受支持的提供商 CLI。Codex 是主要测试的提供商。
+ThreadCells 当前面向 Ubuntu/Debian Linux，需要 Python 3.11 或更高版本、Git、tmux、用于 Web 构建的 Node.js/npm，以及至少一个受支持的提供商 CLI。Codex 是主要测试的提供商。
 
 在仓库根目录中运行：
 

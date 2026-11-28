@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:a4c81e8bd4fefedc1d467fc750f56bb182141e03033f97bce0bc6dbf0db52155
+source_sha256: sha256:743197681835410eabe0447ebffec94013848a9c7f69634bdce538e23b88f503
 ---
 
 # Configuração rápida do ThreadCells
@@ -12,7 +12,7 @@ Para pré-requisitos, explicações de falhas e instalação como serviço, use 
 
 ## 1. Verifique o host
 
-Atualmente, o ThreadCells é direcionado a Linux Ubuntu/Debian com Python 3, Git, tmux, Node.js/npm para a compilação Web e ao menos uma CLI de provedor compatível. Codex é o principal provedor testado.
+Atualmente, o ThreadCells é direcionado a Linux Ubuntu/Debian com Python 3.11 ou superior, Git, tmux, Node.js/npm para a compilação Web e ao menos uma CLI de provedor compatível. Codex é o principal provedor testado.
 
 Na raiz do repositório:
 

@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:d7e1ff9e3580a834a850e28935f7de107301a5360063c7b296a5f7ec1bb18ae8
+source_sha256: sha256:8dab3e55699bb7cdfd6b0ab4c10f73c0af76446f6aa61e32e634869c3177666a
 ---
 # Установка
 
@@ -15,7 +15,7 @@ source_sha256: sha256:d7e1ff9e3580a834a850e28935f7de107301a5360063c7b296a5f7ec1b
 
 Установите или проверьте:
 
-- Python 3 и поддержку `venv`;
+- Python 3.11 или новее и поддержку `venv`;
 - Git;
 - tmux;
 - Node.js и npm для сборки упакованного веб-интерфейса;

@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:8dab3e55699bb7cdfd6b0ab4c10f73c0af76446f6aa61e32e634869c3177666a
+source_sha256: sha256:7a8e51ea4978fff81c4933ed286a1de7f19c8d5037244b0d84a9bd72eb32846a
 ---
 # 安装
 
@@ -64,7 +64,7 @@ ThreadCells 可以注册其 CLI 缺失的适配器。这不是安装失败；只
 
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.4.2a0-local"
+candidate="$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

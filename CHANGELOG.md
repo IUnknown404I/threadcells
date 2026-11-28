@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0-alpha] - 2026-11-29
+
+### Fixed
+
+- Preserve canonical assignment results across follow-ups, retries, restarts, and replacement parent workflows.
+- Route managed workers to the active API and preserve the admitted terminal identity during launch.
+- Retire completed reviewers after their 15-minute reuse window. Route a later focused rereview to one replacement reviewer.
+- Restore packaged profile authority and preserve reasoning levels in Codex plan mode. Run the Framer preflight in a read-only sandbox.
+- Preserve literal MCP connector arguments and environment values when launching Codex.
+- Update locked Python and npm dependencies to address reported vulnerabilities.
+
 ## [0.4.2-alpha] - 2026-09-19
 
 ### Changed

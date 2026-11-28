@@ -12,7 +12,25 @@ from cli_agent_orchestrator.clients.database import init_db
 from cli_agent_orchestrator.constants import SKILLS_DIR
 
 _BUILTIN_SKILL_TEXT_MIGRATIONS = {
+    "cao-worker-protocols": (
+        (
+            "When the task came through `assign`, the task message should include a callback terminal ID. After you finish the work:\n\n1. Extract the callback terminal ID from the task message.\n2. Format the result clearly and concisely.\n3. Call `complete_workflow(reason=...)` with the completed result. This explicit\n   terminal effect creates and delivers the assignment's canonical result.\n\nDo not stop after writing a normal response if the assignment explicitly requires a callback. The requesting terminal depends on the canonical assigned-result notice. `send_message` is only ordinary progress or coordination and never finalizes an assignment.\n\nAssigned tasks may include callback instructions directly in the main message or in an appended suffix such as `[Assigned by terminal ...]`. Treat that callback terminal ID as authoritative.\n\nYour own `CAO_TERMINAL_ID` identifies your terminal, not the callback target. Send results to the receiver specified in the task.",
+            "Use the admitted logical turn to submit the deliverable with\n`complete_workflow(logical_turn_id=..., reason=...)`. ThreadCells binds delivery\nto the parent that assigned the work. Use `send_message` for progress updates.",
+        ),
+        (
+            "- Parse the callback terminal ID before you start expensive work.",
+            "- Check the task scope and its current logical turn.",
+        ),
+    ),
     "cao-supervisor-protocols": (
+        (
+            "Assigned workers usually return results through `send_message`. Those inbox messages are delivered to the supervisor automatically when the supervisor terminal becomes idle.",
+            "Assigned workers submit their final result with `complete_workflow`. ThreadCells delivers the result notice when the supervisor can receive it.",
+        ),
+        (
+            "When you use `assign`, include the callback terminal ID in the task message. Tell the worker exactly which terminal should receive the result and instruct the worker to use `send_message`.\n\nExample pattern:\n\n```text\nAnalyze dataset A. Send results back to terminal abc123 using send_message.\n```\n\nSome CAO deployments also append an automatic callback suffix to assigned messages. Treat that appended context as helpful reinforcement, but still write task messages that are explicit and self-contained.",
+            "Give the worker a bounded task and expected deliverable. After delivery, read the immutable result, incorporate it, and call `acknowledge_assigned_result` from the parent turn.",
+        ),
         (
             "A handoff wait is a bounded slice, not evidence that its worker stopped. If it\n"
             "returns `state: waiting`, retain the returned `terminal_id` and later call\n"

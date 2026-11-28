@@ -26,18 +26,9 @@ Do not call `send_message` for ordinary handoff completion unless the task expli
 
 ## Rules for Assigned Tasks
 
-When the task came through `assign`, the task message should include a callback terminal ID. After you finish the work:
-
-1. Extract the callback terminal ID from the task message.
-2. Format the result clearly and concisely.
-3. Call `complete_workflow(reason=...)` with the completed result. This explicit
-   terminal effect creates and delivers the assignment's canonical result.
-
-Do not stop after writing a normal response if the assignment explicitly requires a callback. The requesting terminal depends on the canonical assigned-result notice. `send_message` is only ordinary progress or coordination and never finalizes an assignment.
-
-Assigned tasks may include callback instructions directly in the main message or in an appended suffix such as `[Assigned by terminal ...]`. Treat that callback terminal ID as authoritative.
-
-Your own `CAO_TERMINAL_ID` identifies your terminal, not the callback target. Send results to the receiver specified in the task.
+Use the admitted logical turn to submit the deliverable with
+`complete_workflow(logical_turn_id=..., reason=...)`. ThreadCells binds delivery
+to the parent that assigned the work. Use `send_message` for progress updates.
 
 ## Message Formatting
 
@@ -62,7 +53,7 @@ the repository-local task-prompt efficiency policy.
 
 ## Reliability Guidelines
 
-- Parse the callback terminal ID before you start expensive work.
+- Check the task scope and its current logical turn.
 - Use `complete_workflow` exactly once for the final assigned report. Use
   `send_message` only for non-final progress or coordination.
 - Keep callback messages structured so the supervisor can merge them into a larger workflow.

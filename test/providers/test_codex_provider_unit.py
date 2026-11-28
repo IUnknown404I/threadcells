@@ -31,7 +31,8 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 def _assert_managed_session_hook(command: str) -> list[str]:
     parts = shlex.split(command)
-    expected = ["codex", "--yolo"]
+    expected = ["codex", "-c", 'approval_policy="never"', "-c", 'sandbox_mode="workspace-write"']
+    assert "--yolo" not in parts
     if not _codex_wrapper_preapplies_hook_trust():
         expected.append("--dangerously-bypass-hook-trust")
     expected.extend(["--no-alt-screen", "--disable", "shell_snapshot"])
@@ -158,7 +159,8 @@ class TestCodexProviderInitialization:
         assert mock_tmux.send_keys.call_count == 2
         mock_tmux.send_keys.assert_any_call("test-session", "window-0", "echo ready")
         launch = mock_tmux.send_keys.call_args_list[1].args[2]
-        assert launch.startswith("codex --yolo")
+        assert launch.startswith("codex ")
+        assert "--yolo" not in shlex.split(launch)
         _assert_managed_session_hook(launch.partition("; codex_startup_status=")[0])
         assert "__CAO_CODEX_STARTUP_EXIT_test1234_1__" in launch
         mock_trust.assert_called_once_with(timeout=20.0)

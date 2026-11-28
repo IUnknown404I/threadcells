@@ -140,7 +140,7 @@ def test_packaged_bootstrap_restores_complete_accepted_profile_inventory(registr
     assert all(record["built_in"] and record["enabled"] for record in records)
 
     specialist = registry_service.resolve_launch("developer_sol_medium", fallback_provider="codex")
-    assert specialist.profile.model == "gpt-5.6-sol"
+    assert specialist.profile.model == "gpt-6.2-sol"
     assert specialist.profile.execution_mode == "executor"
     assert specialist.profile.codexConfig["model_reasoning_effort"] == "medium"
     assert specialist.snapshot["timeouts"] == {"mcp_tool": 1800}

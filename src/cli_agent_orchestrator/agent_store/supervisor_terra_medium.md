@@ -2,14 +2,14 @@
 name: supervisor_terra_medium
 description: Default everyday orchestrator for ordinary workflows.
 provider: codex
-model: gpt-5.6-terra
+model: gpt-6.1-terra
 role: supervisor
 execution_mode: orchestrator
 owner_authorization_required: false
 codexConfig:
   model_reasoning_effort: medium
   approval_policy: never
-  sandbox_mode: danger-full-access
+  sandbox_mode: workspace-write
 mcpServers:
   cao-mcp-server:
     type: stdio

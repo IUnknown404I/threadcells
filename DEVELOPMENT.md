@@ -4,7 +4,7 @@ This guide covers setting up your development environment and running tests for 
 
 ## Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - [uv](https://docs.astral.sh/uv/) - Fast Python package installer and resolver
 - Git
 - tmux 3.2+ (for running the orchestrator and integration tests)
@@ -227,7 +227,7 @@ Create a pull request on GitHub. CI will automatically run tests and code qualit
 ### Comprehensive Workflow (`ci.yml`)
 
 Runs on all pushes to `main` and all PRs targeting `main`:
-- **Unit tests**: Python 3.10, 3.11, 3.12 matrix with coverage
+- **Unit tests**: Python 3.11, 3.12, 3.14 matrix with coverage
 - **Code quality**: black, isort, mypy
 - **Security scan**: Trivy vulnerability scanner (CRITICAL/HIGH)
 - **Dependency review**: License and vulnerability checks on PRs
@@ -243,7 +243,7 @@ Each provider has a dedicated workflow that runs only when its files change:
 | `test-kiro-cli-provider.yml` | `test_kiro_cli_unit.py` | `providers/kiro_cli.py`, `test/providers/**` |
 | `test-q-cli-provider.yml` | `test_q_cli_unit.py` | `providers/q_cli.py`, `test/providers/**` |
 
-Each includes unit tests (Python 3.10/3.11/3.12) and code quality checks (black, isort, mypy).
+Each includes unit tests (Python 3.11/3.12/3.14) and code quality checks (black, isort, mypy).
 
 ## Working with the Q CLI Provider
 

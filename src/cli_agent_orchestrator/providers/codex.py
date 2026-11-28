@@ -1596,14 +1596,13 @@ class CodexProvider(BaseProvider):
         Returns properly escaped shell command string that can be safely sent via tmux.
         Uses codex's -c developer_instructions flag to inject agent system prompts.
         """
-        # --yolo (alias for --dangerously-bypass-approvals-and-sandbox):
-        # bypass approval prompts and sandboxing. CAO agents run in
-        # non-interactive tmux sessions where interactive approval prompts
-        # block handoff/assign flows. This mirrors Claude Code's
-        # --dangerously-skip-permissions and Gemini CLI's --yolo flags.
+        # Profiles override these defaults below. Keep unattended sessions bounded.
         command_parts = [
             "codex",
-            "--yolo",
+            "-c",
+            'approval_policy="never"',
+            "-c",
+            'sandbox_mode="workspace-write"',
         ]
         if not _codex_wrapper_preapplies_hook_trust():
             command_parts.append("--dangerously-bypass-hook-trust")

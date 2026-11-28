@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.14"]
 
     steps:
       - name: Checkout code
@@ -156,6 +156,16 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v4
+        with:
+          version: '0.13.10'
+
+      - name: Audit the locked Python dependencies
+        run: uv audit --locked
+
+      - name: Audit both npm dependency trees
+        run: |
+          npm --prefix web audit --package-lock-only
+          npm --prefix website audit --package-lock-only
 
       - name: Generate requirements.txt for scanning
         run: |

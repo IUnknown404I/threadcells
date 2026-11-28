@@ -2,7 +2,7 @@
 name: critical_sol_xhigh_owner
 description: OWNER ONLY — exceptional direct critical architecture and implementation.
 provider: codex
-model: gpt-5.6-sol
+model: gpt-6.2-astra
 role: supervisor
 execution_mode: owner_executor
 owner_authorization_required: true

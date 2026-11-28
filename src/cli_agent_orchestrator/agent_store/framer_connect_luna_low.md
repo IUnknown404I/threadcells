@@ -5,7 +5,7 @@ provider: codex
 role: developer
 execution_mode: executor
 owner_authorization_required: false
-model: gpt-5.6-luna
+model: gpt-6-luna
 allowedTools:
   - "@builtin"
   - "fs_read"
@@ -22,7 +22,7 @@ codexConfig:
   model_reasoning_effort: "low"
   plan_mode_reasoning_effort: "low"
   approval_policy: "never"
-  sandbox_mode: "danger-full-access"
+  sandbox_mode: "workspace-write"
 ---
 
 # Framer Connection Preflight

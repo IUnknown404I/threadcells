@@ -42,7 +42,7 @@ class TestAssignSenderIdInjection:
         assert mock_send.call_args[0][2] == "assign"
         assert sent_message.startswith("Analyze the logs")
         assert "[Assigned by terminal supervisor-abc123" in sent_message
-        assert "send results back to terminal supervisor-abc123 using send_message]" in sent_message
+        assert "complete_workflow(" in sent_message
         assert sent_message.endswith("NO_TG_NOTIFY")
 
     @patch("cli_agent_orchestrator.mcp_server.server.ENABLE_SENDER_ID_INJECTION", False)
@@ -170,12 +170,11 @@ class TestBuildAssignDescription:
         assert "CAO_TERMINAL_ID" not in desc
         assert "send results back" not in desc
 
-    def test_sender_id_disabled_includes_manual_callback_instructions(self):
-        """When injection is off, the description instructs the caller to include callback info."""
+    def test_sender_id_disabled_describes_durable_completion(self):
+        """Completion follows the durable assignment even without sender ID injection."""
         desc = _build_assign_description(enable_sender_id=False, enable_workdir=False)
-        assert "CAO_TERMINAL_ID" in desc
-        assert "send results back" in desc
-        assert "Example message:" in desc
+        assert "complete_workflow" in desc
+        assert "send_message" not in desc
 
     def test_sender_id_disabled_omits_auto_injection_mention(self):
         """When injection is off, no mention of automatic appending."""
@@ -244,14 +243,14 @@ class TestBuildAssignDescription:
     def test_sender_id_false_workdir_true(self):
         """Injection off, workdir on: manual callback instructions + Working Directory."""
         desc = _build_assign_description(enable_sender_id=False, enable_workdir=True)
-        assert "CAO_TERMINAL_ID" in desc
+        assert "complete_workflow" in desc
         assert "## Working Directory" in desc
         assert "working_directory:" in desc
 
     def test_sender_id_false_workdir_false(self):
         """Both flags off: manual callback instructions, no Working Directory section."""
         desc = _build_assign_description(enable_sender_id=False, enable_workdir=False)
-        assert "CAO_TERMINAL_ID" in desc
+        assert "complete_workflow" in desc
         assert "## Working Directory" not in desc
         assert "working_directory:" not in desc
 

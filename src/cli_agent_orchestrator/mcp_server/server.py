@@ -974,10 +974,11 @@ def _direct_assign_payload(message: str) -> str:
     """Build the exact payload retained by the assigned workflow turn."""
     if ENABLE_SENDER_ID_INJECTION:
         sender_id = os.environ.get("CAO_TERMINAL_ID", "unknown")
-        message += (
-            f"\n\n[Assigned by terminal {sender_id}. "
-            f"When done, send results back to terminal {sender_id} using send_message]"
-        )
+        message += f"\n\n[Assigned by terminal {sender_id}]"
+    message += (
+        "\n\nComplete this assignment with complete_workflow(logical_turn_id=<current "
+        "logical turn>, reason=<substantive result>). ThreadCells delivers it to the parent."
+    )
     return _with_no_tg_notify(message)
 
 
@@ -2296,20 +2297,13 @@ def _assign_impl(
 
 def _build_assign_description(enable_sender_id: bool, enable_workdir: bool) -> str:
     """Build the assign tool description based on feature flags."""
-    # Build tool description overview.
+    desc = (
+        "Assigns a task to another agent without blocking. "
+        "The worker calls complete_workflow with its logical turn and final result. "
+        "Read the delivered result and acknowledge it after incorporating it."
+    )
     if enable_sender_id:
-        desc = """\
-Assigns a task to another agent without blocking.
-
-The sender's terminal ID and callback instructions will automatically be appended to the message."""
-    else:
-        desc = """\
-Assigns a task to another agent without blocking.
-
-In the message to the worker agent include instruction to send results back via send_message tool.
-**IMPORTANT**: The terminal id of each agent is available in environment variable CAO_TERMINAL_ID.
-When assigning, first find out your own CAO_TERMINAL_ID value, then include the terminal_id value in the message to the worker agent to allow callback.
-Example message: "Analyze the logs. When done, send results back to terminal ee3f93b3 using send_message tool.\""""
+        desc += " The sender's terminal ID will automatically be appended."
 
     if enable_workdir:
         desc += """
@@ -2324,7 +2318,7 @@ Example message: "Analyze the logs. When done, send results back to terminal ee3
 
 Args:
     agent_profile: Agent profile for the worker terminal
-    message: Task message (include callback instructions)"""
+    message: Task scope and expected deliverable"""
 
     if enable_workdir:
         desc += """
@@ -2348,11 +2342,7 @@ Returns:
 _assign_description = _build_assign_description(
     ENABLE_SENDER_ID_INJECTION, ENABLE_WORKING_DIRECTORY
 )
-_assign_message_field_desc = (
-    "The task message to send to the worker agent."
-    if ENABLE_SENDER_ID_INJECTION
-    else "The task message to send. Include callback instructions for the worker to send results back."
-)
+_assign_message_field_desc = "Task scope and expected deliverable for the assigned worker."
 
 if ENABLE_WORKING_DIRECTORY:
 

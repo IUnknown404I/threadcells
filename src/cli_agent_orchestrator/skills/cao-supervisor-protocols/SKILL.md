@@ -130,7 +130,7 @@ Typical pattern:
 
 ## Idle-Based Message Delivery
 
-Assigned workers usually return results through `send_message`. Those inbox messages are delivered to the supervisor automatically when the supervisor terminal becomes idle.
+Assigned workers submit their final result with `complete_workflow`. ThreadCells delivers the result notice when the supervisor can receive it.
 
 This means supervisors should:
 
@@ -144,15 +144,7 @@ If you need multiple worker results, dispatch them all first, then end the turn.
 
 ## Callback Pattern
 
-When you use `assign`, include the callback terminal ID in the task message. Tell the worker exactly which terminal should receive the result and instruct the worker to use `send_message`.
-
-Example pattern:
-
-```text
-Analyze dataset A. Send results back to terminal abc123 using send_message.
-```
-
-Some CAO deployments also append an automatic callback suffix to assigned messages. Treat that appended context as helpful reinforcement, but still write task messages that are explicit and self-contained.
+Give the worker a bounded task and expected deliverable. After delivery, read the immutable result, incorporate it, and call `acknowledge_assigned_result` from the parent turn.
 
 ## Direct Supervisor Communication
 

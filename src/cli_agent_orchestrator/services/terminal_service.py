@@ -317,7 +317,17 @@ def _capture_created_runtime_identity(
     session_name: str, window_name: str, terminal_id: str, runtime_generation: str
 ):
     """Capture and validate the process identity created for one launch."""
-    target = tmux_client.exact_runtime_target(session_name, window_name)
+    # tmux exposes the pane PID before exec installs the new shell environment.
+    # Retry only a missing identity during creation. A conflicting identity is final.
+    deadline = time.monotonic() + 1.0
+    while True:
+        try:
+            target = tmux_client.exact_runtime_target(session_name, window_name)
+            break
+        except PaneTargetError as exc:
+            if exc.reason_code != "RUNTIME_IDENTITY_UNKNOWN" or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.025)
     if (
         target.terminal_id != terminal_id
         or target.runtime_generation != runtime_generation
@@ -1124,6 +1134,49 @@ RUNTIME_SKILL_PROMPT_PROVIDERS = {
     ProviderType.KIMI_CLI.value,
 }
 
+
+def build_runtime_skill_prompt(
+    provider: str,
+    project_context: dict[str, Any] | None,
+    managed_worktree_kind: str | None,
+    launch_worktree: str | None,
+    recovery_takeover_id: str | None,
+) -> str | None:
+    """Render skills and workspace instructions from the admitted terminal context."""
+    project_instructions = None
+    if project_context:
+        description = project_context.get("description")
+        workspace_line = (
+            f"\nManaged workspace: {launch_worktree}"
+            if managed_worktree_kind == "supervisor"
+            else ""
+        )
+        project_instructions = (
+            "Project Context\n"
+            f"Project: {project_context['name']}\n"
+            f"Canonical source authority: {project_context['path']}"
+            + workspace_line
+            + (f"\nDescription: {description}" if description else "")
+            + "\nPerform normal writes only in this terminal's launch workspace."
+        )
+    prompt_parts = []
+    if provider in RUNTIME_SKILL_PROMPT_PROVIDERS:
+        prompt_parts.append(build_skill_catalog())
+    if project_instructions:
+        prompt_parts.append(project_instructions)
+    if recovery_takeover_id:
+        prompt_parts.append(
+            "Recovery Takeover\n"
+            "This supervisor replaces a fenced, unusable predecessor for the same work "
+            "context. Inspect the existing Git/workflow history before mutating, preserve "
+            "all pre-existing state, and do not replay completed effects."
+        )
+    skill_prompt = "\n\n".join(part for part in prompt_parts if part)
+    if not skill_prompt and provider not in RUNTIME_SKILL_PROMPT_PROVIDERS:
+        skill_prompt = None
+    return skill_prompt
+
+
 SHELL_COMMANDS = {"bash", "sh", "dash", "zsh", "fish"}
 EXIT_CONFIRMATION_TIMEOUT_SECONDS = 5.0
 EXIT_CONFIRMATION_POLL_SECONDS = 0.1
@@ -1899,37 +1952,9 @@ def _create_terminal_after_admission(
                 profile = load_agent_profile(agent_profile)
             except FileNotFoundError:
                 profile = None
-        project_instructions = None
-        if project_context:
-            description = project_context.get("description")
-            workspace_line = (
-                f"\nManaged workspace: {launch_worktree}"
-                if managed_worktree_kind == "supervisor"
-                else ""
-            )
-            project_instructions = (
-                "Project Context\n"
-                f"Project: {project_context['name']}\n"
-                f"Canonical source authority: {project_context['path']}"
-                + workspace_line
-                + (f"\nDescription: {description}" if description else "")
-                + "\nPerform normal writes only in this terminal's launch workspace."
-            )
-        prompt_parts = []
-        if provider in RUNTIME_SKILL_PROMPT_PROVIDERS:
-            prompt_parts.append(build_skill_catalog())
-        if project_instructions:
-            prompt_parts.append(project_instructions)
-        if recovery_takeover_id:
-            prompt_parts.append(
-                "Recovery Takeover\n"
-                "This supervisor replaces a fenced, unusable predecessor for the same work "
-                "context. Inspect the existing Git/workflow history before mutating, preserve "
-                "all pre-existing state, and do not replay completed effects."
-            )
-        skill_prompt: Optional[str] = "\n\n".join(part for part in prompt_parts if part)
-        if not skill_prompt and provider not in RUNTIME_SKILL_PROMPT_PROVIDERS:
-            skill_prompt = None
+        skill_prompt = build_runtime_skill_prompt(
+            provider, project_context, managed_worktree_kind, launch_worktree, recovery_takeover_id
+        )
 
         # Step 3c: Resolve allowed_tools from profile if not explicitly provided
         if allowed_tools is None and profile is not None:

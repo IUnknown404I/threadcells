@@ -9,6 +9,7 @@ CAO_MCP_SERVER_COMMAND = (
     or os.environ.get("THREADMESH_MCP_SERVER_COMMAND")
     or "threadcells-mcp-server"
 )
+MCP_RUNTIME_ENV = ("CAO_API_HOST", "CAO_API_PORT", "CAO_HOME_DIR")
 TRUSTED_MCP_SERVER_IDS = frozenset({CAO_MCP_SERVER_NAME})
 
 
@@ -18,6 +19,18 @@ def resolve_trusted_mcp_server_refs(server_names: list[str]) -> dict[str, dict[s
     if unknown:
         raise ValueError(f"unregistered MCP server reference: {unknown[0]}")
     return {name: {"type": "stdio", "command": CAO_MCP_SERVER_COMMAND} for name in server_names}
+
+
+def managed_stdio_config(terminal_id: str = "${CAO_TERMINAL_ID}") -> dict[str, Any]:
+    """A local ThreadCells sidecar. The CLI expands references in its own terminal."""
+    return {
+        "command": CAO_MCP_SERVER_COMMAND,
+        "env": {
+            **{key: "${" + key + "}" for key in MCP_RUNTIME_ENV if key in os.environ},
+            "CAO_TERMINAL_ID": terminal_id,
+            "CAO_TERMINAL_AUTH_TOKEN": "${CAO_TERMINAL_AUTH_TOKEN}",
+        },
+    }
 
 
 def canonicalize_cao_mcp_server_config(server_name: str, config: dict[str, Any]) -> dict[str, Any]:

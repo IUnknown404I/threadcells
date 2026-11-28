@@ -548,13 +548,18 @@ class TestCopilotCliProviderMisc:
         provider = CopilotCliProvider("test1234", "test-session", "window-0")
         assert provider.exit_cli() == "/exit"
 
-    def test_build_runtime_mcp_config_includes_terminal_id(self):
+    def test_build_runtime_mcp_config_includes_terminal_id(self, monkeypatch):
+        for name in ("CAO_API_HOST", "CAO_API_PORT", "CAO_HOME_DIR"):
+            monkeypatch.delenv(name, raising=False)
         provider = CopilotCliProvider("abc12345", "test-session", "window-0")
         runtime_cfg = json.loads(provider._build_runtime_mcp_config())
         assert "cao-mcp-server" in runtime_cfg["mcpServers"]
         assert runtime_cfg["mcpServers"]["cao-mcp-server"]["command"] == "threadcells-mcp-server"
         assert runtime_cfg["mcpServers"]["cao-mcp-server"]["args"] == []
-        assert runtime_cfg["mcpServers"]["cao-mcp-server"]["env"]["CAO_TERMINAL_ID"] == "abc12345"
+        assert runtime_cfg["mcpServers"]["cao-mcp-server"]["env"] == {
+            "CAO_TERMINAL_ID": "abc12345",
+            "CAO_TERMINAL_AUTH_TOKEN": "${CAO_TERMINAL_AUTH_TOKEN}",
+        }
 
     def test_cleanup_resets_initialized_state(self):
         provider = CopilotCliProvider("test1234", "test-session", "window-0")

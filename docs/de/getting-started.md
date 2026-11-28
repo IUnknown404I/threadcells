@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:a4c81e8bd4fefedc1d467fc750f56bb182141e03033f97bce0bc6dbf0db52155
+source_sha256: sha256:743197681835410eabe0447ebffec94013848a9c7f69634bdce538e23b88f503
 ---
 
 # ThreadCells-Schnellstart
@@ -12,7 +12,7 @@ Für Voraussetzungen, Fehlererklärungen und Dienstinstallation nutze den vollst
 
 ## 1. Host prüfen
 
-ThreadCells zielt derzeit auf Ubuntu/Debian Linux mit Python 3, Git, tmux, Node.js/npm für den Web-Build und mindestens einer unterstützten Provider-CLI. Codex ist der primär getestete Provider.
+ThreadCells zielt derzeit auf Ubuntu/Debian Linux mit Python 3.11 oder neuer, Git, tmux, Node.js/npm für den Web-Build und mindestens einer unterstützten Provider-CLI. Codex ist der primär getestete Provider.
 
 Im Repository-Stamm:
 

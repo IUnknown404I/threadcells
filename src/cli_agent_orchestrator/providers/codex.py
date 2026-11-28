@@ -25,7 +25,10 @@ from cli_agent_orchestrator.runtime_generation import (
     RUNTIME_GENERATION_ENV,
 )
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
-from cli_agent_orchestrator.utils.mcp_runtime import canonicalize_cao_mcp_server_config
+from cli_agent_orchestrator.utils.mcp_runtime import (
+    MCP_RUNTIME_ENV,
+    canonicalize_cao_mcp_server_config,
+)
 from cli_agent_orchestrator.utils.terminal import wait_for_shell
 
 logger = logging.getLogger(__name__)
@@ -884,6 +887,7 @@ class CodexProvider(BaseProvider):
         super().__init__(terminal_id, session_name, window_name, allowed_tools, skill_prompt)
         self._initialized = False
         self._agent_profile = agent_profile
+        self.relaunch_blocked_reason: str | None = None
         self._resolved_profile = resolved_profile
         self._structured_owner_authorized = structured_owner_authorized
         # A visible idle footer is not sufficient proof that Codex has stopped
@@ -1404,6 +1408,17 @@ class CodexProvider(BaseProvider):
             return
         if attempt_state != "reserved":
             raise ProviderError("Codex reconnect attempt state is invalid")
+        command = self._build_codex_command(
+            resume_session_id=resume_identity,
+            reconnect_attempt_token=attempt_token,
+        )
+        # The existing pane may still carry the endpoint of the previous API.
+        runtime_env = [
+            f"{name}={shlex.quote(os.environ[name])}"
+            for name in MCP_RUNTIME_ENV
+            if name in os.environ
+        ]
+        command = " ".join([*runtime_env, command])
         pane_command = tmux_client.get_pane_current_command(self.session_name, self.window_name)
         if pane_command is None:
             raise ProviderError("Codex pane command is unavailable during reconnect")
@@ -1428,10 +1443,6 @@ class CodexProvider(BaseProvider):
 
         if not mark_launch_dispatched():
             raise ProviderError("Codex sidecar reconnect lost ownership before resume")
-        command = self._build_codex_command(
-            resume_session_id=resume_identity,
-            reconnect_attempt_token=attempt_token,
-        )
         marker = f"{SIDECAR_RECONNECTED_PREFIX}{ACTIVE_RUNTIME_GENERATION}__"
         launch_marker = (
             f"{SIDECAR_RECONNECT_LAUNCH_PREFIX}{ACTIVE_RUNTIME_GENERATION}_{attempt_token}__"
@@ -1596,14 +1607,15 @@ class CodexProvider(BaseProvider):
         Returns properly escaped shell command string that can be safely sent via tmux.
         Uses codex's -c developer_instructions flag to inject agent system prompts.
         """
-        # --yolo (alias for --dangerously-bypass-approvals-and-sandbox):
-        # bypass approval prompts and sandboxing. CAO agents run in
-        # non-interactive tmux sessions where interactive approval prompts
-        # block handoff/assign flows. This mirrors Claude Code's
-        # --dangerously-skip-permissions and Gemini CLI's --yolo flags.
+        if self.relaunch_blocked_reason:
+            raise ProviderError(self.relaunch_blocked_reason)
+        # Profiles override these defaults below. Keep unattended sessions bounded.
         command_parts = [
             "codex",
-            "--yolo",
+            "-c",
+            'approval_policy="never"',
+            "-c",
+            'sandbox_mode="workspace-write"',
         ]
         if not _codex_wrapper_preapplies_hook_trust():
             command_parts.append("--dangerously-bypass-hook-trust")
@@ -1694,7 +1706,7 @@ class CodexProvider(BaseProvider):
                         env_vars = cfg.get("env_vars", [])
                         required_env_vars: tuple[str, ...] = ("CAO_TERMINAL_ID",)
                         if server_name == "cao-mcp-server":
-                            required_env_vars += ("CAO_TERMINAL_AUTH_TOKEN",)
+                            required_env_vars += ("CAO_TERMINAL_AUTH_TOKEN", *MCP_RUNTIME_ENV)
                         for required_env in required_env_vars:
                             if required_env not in env_vars:
                                 env_vars = list(env_vars) + [required_env]

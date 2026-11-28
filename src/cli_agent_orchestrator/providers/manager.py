@@ -43,28 +43,31 @@ class ProviderManager:
         structured_owner_authorized: bool = False,
     ) -> BaseProvider:
         """Create and store provider instance."""
+        context = ProviderLaunchContext(
+            terminal_id=terminal_id,
+            tmux_session=tmux_session,
+            tmux_window=tmux_window,
+            agent_profile=agent_profile,
+            allowed_tools=allowed_tools,
+            skill_prompt=skill_prompt,
+            model=model,
+            resolved_profile=resolved_profile,
+            structured_owner_authorized=structured_owner_authorized,
+        )
+        provider = self._instantiate(provider_type, context, provider_configuration)
+        self._providers[terminal_id] = provider
+        logger.info(f"Created {provider_type} provider for terminal: {terminal_id}")
+        return provider
+
+    def _instantiate(
+        self,
+        provider_type: str,
+        context: ProviderLaunchContext,
+        configuration: Optional[Mapping[str, Any]],
+    ) -> BaseProvider:
+        terminal_id = context.terminal_id
         try:
-            provider = self.adapter_registry.create(
-                provider_type,
-                ProviderLaunchContext(
-                    terminal_id=terminal_id,
-                    tmux_session=tmux_session,
-                    tmux_window=tmux_window,
-                    agent_profile=agent_profile,
-                    allowed_tools=allowed_tools,
-                    skill_prompt=skill_prompt,
-                    model=model,
-                    resolved_profile=resolved_profile,
-                    structured_owner_authorized=structured_owner_authorized,
-                ),
-                configuration=provider_configuration,
-            )
-
-            # Store in direct mapping
-            self._providers[terminal_id] = provider
-            logger.info(f"Created {provider_type} provider for terminal: {terminal_id}")
-            return provider
-
+            return self.adapter_registry.create(provider_type, context, configuration=configuration)
         except ProviderAdapterError as e:
             logger.error(
                 "Failed to create provider %s for terminal %s: %s",
@@ -115,14 +118,66 @@ class ProviderManager:
             )
 
             provider_configuration = get_provider_configuration_revision(revision_id)["document"]
-        provider = self.create_provider(
-            metadata["provider"],
-            terminal_id,
-            metadata["tmux_session"],
-            metadata["tmux_window"],
-            metadata["agent_profile"],
-            provider_configuration=provider_configuration,
+        profile = None
+        skill_prompt = None
+        owner_authorized = False
+        allowed_tools = metadata.get("allowed_tools")
+        profile_revision = metadata.get("profile_revision_id")
+        if profile_revision:
+            from cli_agent_orchestrator.clients.database import terminal_consumed_owner_grant
+            from cli_agent_orchestrator.services.control_plane_registry import (
+                restore_runtime_profile,
+            )
+            from cli_agent_orchestrator.services.terminal_service import build_runtime_skill_prompt
+
+            profile = restore_runtime_profile(
+                profile_revision, metadata["agent_profile"], metadata["provider"]
+            )
+            snapshot = metadata.get("launch_snapshot") or {}
+            if allowed_tools is None:
+                allowed_tools = snapshot.get("tools", profile.allowedTools)
+            project = None
+            if metadata.get("project_name") and metadata.get("project_path"):
+                project = {
+                    "name": metadata["project_name"],
+                    "path": metadata["project_path"],
+                    "description": metadata.get("project_description"),
+                }
+            skill_prompt = build_runtime_skill_prompt(
+                metadata["provider"],
+                project,
+                metadata.get("managed_worktree_kind"),
+                metadata.get("launch_worktree"),
+                metadata.get("recovery_takeover_id"),
+            )
+            owner_authorized = terminal_consumed_owner_grant(terminal_id)
+        context = ProviderLaunchContext(
+            terminal_id=terminal_id,
+            tmux_session=metadata["tmux_session"],
+            tmux_window=metadata["tmux_window"],
+            agent_profile=metadata["agent_profile"],
+            resolved_profile=profile,
+            structured_owner_authorized=owner_authorized,
+            allowed_tools=allowed_tools,
+            skill_prompt=skill_prompt,
+            model=profile.model if profile else None,
         )
+        provider = self._instantiate(metadata["provider"], context, provider_configuration)
+        if metadata["provider"] == ProviderType.CODEX.value and metadata.get("agent_profile"):
+            from cli_agent_orchestrator.providers.codex import CodexProvider
+            from cli_agent_orchestrator.services.launch_authority import requires_owner_launch_grant
+
+            if isinstance(provider, CodexProvider):
+                if profile is None:
+                    provider.relaunch_blocked_reason = (
+                        "historical Codex profile revision unavailable"
+                    )
+                elif not owner_authorized and (
+                    requires_owner_launch_grant(profile) or "*" in (allowed_tools or [])
+                ):
+                    provider.relaunch_blocked_reason = (
+                        "historical Codex permissions require an owner grant"
+                    )
         # Only a direct handoff relation can restore Codex's no-visible-user
         # completion path.  A generic terminal must keep an idle footer as
         # IDLE after restart, even if it has historical assistant output.
@@ -131,7 +186,8 @@ class ProviderManager:
         ):
             provider.mark_input_received()
         logger.info(f"Created provider on-demand for terminal {terminal_id}")
-        return provider
+        # Concurrent readers can only observe a fully restored and fenced instance.
+        return self._providers.setdefault(terminal_id, provider)
 
     def cleanup_provider(self, terminal_id: str) -> None:
         """Cleanup provider and remove from map (used when terminal is deleted)."""

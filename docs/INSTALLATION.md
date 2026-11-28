@@ -10,7 +10,7 @@ The current technical preview supports a single Ubuntu/Debian Linux host. Thread
 
 Install or verify:
 
-- Python 3 and `venv` support;
+- Python 3.11 or newer and `venv` support;
 - Git;
 - tmux;
 - Node.js and npm for building the packaged Web UI;

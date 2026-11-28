@@ -96,7 +96,7 @@ def _document(**overrides):
     return HandoffResultDocumentV1.model_validate(values)
 
 
-def _setup_handoff(monkeypatch, reset=True, *, autoflush=True):
+def _setup_handoff(monkeypatch, reset=True, *, autoflush=True, provider="codex"):
     if reset:
         _isolated_db(monkeypatch, autoflush=autoflush)
     token = "t" * 43
@@ -114,7 +114,7 @@ def _setup_handoff(monkeypatch, reset=True, *, autoflush=True):
                     id="child",
                     tmux_session="s",
                     tmux_window="c",
-                    provider="codex",
+                    provider=provider,
                     auth_token_sha256=hashlib.sha256(token.encode()).hexdigest(),
                     provider_runtime_compatibility_generation=ACTIVE_RUNTIME_GENERATION,
                 ),
@@ -231,8 +231,9 @@ def test_exhausted_handoff_notifies_open_parent_and_fences_late_submission(monke
     assert get_parent_completion_barrier("parent") == (1, 0)
 
 
-def test_authenticated_submission_is_idempotent_and_structured_first(monkeypatch):
-    token, turn = _setup_handoff(monkeypatch)
+@pytest.mark.parametrize("provider", ["codex", "claude_code"])
+def test_authenticated_submission_is_idempotent_and_structured_first(monkeypatch, provider):
+    token, turn = _setup_handoff(monkeypatch, provider=provider)
     document = _document()
 
     first = submit_handoff_result_v1(token, turn, document)

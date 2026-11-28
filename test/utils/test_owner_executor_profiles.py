@@ -19,7 +19,7 @@ def test_sol_supervisor_is_orchestrator_not_owner_executor():
     profile = load_agent_profile("supervisor_sol_medium")
 
     assert profile.provider == "codex"
-    assert profile.model == "gpt-5.6-sol"
+    assert profile.model == "gpt-6.2-sol"
     assert profile.codexConfig["model_reasoning_effort"] == "medium"
     assert profile.execution_mode == "orchestrator"
     assert profile.owner_authorization_required is False
@@ -33,7 +33,7 @@ def test_critical_profile_is_privileged_owner_executor():
     profile = load_agent_profile("critical_sol_xhigh_owner")
 
     assert profile.provider == "codex"
-    assert profile.model == "gpt-5.6-sol"
+    assert profile.model == "gpt-6.2-astra"
     assert profile.codexConfig["model_reasoning_effort"] == "xhigh"
     assert profile.execution_mode == "owner_executor"
     assert profile.owner_authorization_required is True

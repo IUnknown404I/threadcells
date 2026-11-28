@@ -130,8 +130,10 @@ class TestHandoffMessageContext:
     @patch("cli_agent_orchestrator.mcp_server.server.wait_until_terminal_status")
     @patch("cli_agent_orchestrator.mcp_server.server._create_terminal")
     @patch.dict(os.environ, {"CAO_TERMINAL_ID": ""})
-    def test_claude_code_provider_no_handoff_context(self, mock_create, mock_wait, mock_send):
-        """Claude Code provider should NOT prepend any handoff context."""
+    def test_claude_code_provider_receives_structured_submission_instruction(
+        self, mock_create, mock_wait, mock_send
+    ):
+        """Claude workers receive the same submission contract without Codex display framing."""
         mock_create.return_value = ("dev-terminal-2", "claude_code")
         mock_wait.side_effect = [True, True]
         mock_send.return_value = None
@@ -145,12 +147,13 @@ class TestHandoffMessageContext:
 
             result = asyncio.run(_handoff_impl("developer", "Implement hello world"))
 
-        # Non-Codex providers receive the payload plus the mandatory child
-        # Telegram ownership directive; the internal API adds admission.
+        # The child receives submission instructions independently of Codex display framing.
         mock_send.assert_called_once()
         sent_message = mock_send.call_args[0][1]
         assert mock_send.call_args[0][2] == "handoff"
-        assert sent_message.startswith("Implement hello world")
+        assert "Implement hello world" in sent_message
+        assert "submit_handoff_result_v1(" in sent_message
+        assert "CAO_RESULT_V1" not in sent_message
         assert sent_message.endswith("NO_TG_NOTIFY")
 
 
@@ -313,7 +316,9 @@ def test_stale_stdio_handoff_reconnects_reinitializes_then_creates_one_child_and
     @patch("cli_agent_orchestrator.mcp_server.server.wait_until_terminal_status")
     @patch("cli_agent_orchestrator.mcp_server.server._create_terminal")
     @patch.dict(os.environ, {"CAO_TERMINAL_ID": ""})
-    def test_kiro_cli_provider_no_handoff_context(self, mock_create, mock_wait, mock_send):
+    def test_kiro_cli_provider_receives_structured_submission_instruction(
+        self, mock_create, mock_wait, mock_send
+    ):
         """Kiro CLI provider should NOT prepend any handoff context."""
         mock_create.return_value = ("dev-terminal-3", "kiro_cli")
         mock_wait.side_effect = [True, True]
@@ -331,7 +336,9 @@ def test_stale_stdio_handoff_reconnects_reinitializes_then_creates_one_child_and
         mock_send.assert_called_once()
         sent_message = mock_send.call_args[0][1]
         assert mock_send.call_args[0][2] == "handoff"
-        assert sent_message.startswith("Implement hello world")
+        assert "Implement hello world" in sent_message
+        assert "submit_handoff_result_v1(" in sent_message
+        assert "CAO_RESULT_V1" not in sent_message
         assert sent_message.endswith("NO_TG_NOTIFY")
 
     @patch("cli_agent_orchestrator.mcp_server.server._send_direct_input")
@@ -1173,3 +1180,21 @@ class TestResumableHandoffWait:
         assert result.next_wait_slice_id == 0
         mock_send.assert_called_once()
         mock_await.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "message", ["NO_TG_NOTIFY\nbody", "body\nNO_TG_NOTIFY", "NO_TG_NOTIFY\nbody\nNO_TG_NOTIFY"]
+)
+def test_notification_directive_remains_last_after_dispatch_framing(message):
+    from cli_agent_orchestrator.mcp_server.server import (
+        _direct_assign_payload,
+        _direct_handoff_payload,
+    )
+
+    for payload in (
+        _direct_assign_payload(message),
+        _direct_handoff_payload("codex", message),
+        _direct_handoff_payload("kiro_cli", message),
+    ):
+        assert payload.splitlines().count("NO_TG_NOTIFY") == 1
+        assert payload.endswith("NO_TG_NOTIFY")

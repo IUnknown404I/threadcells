@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:a4c81e8bd4fefedc1d467fc750f56bb182141e03033f97bce0bc6dbf0db52155
+source_sha256: sha256:743197681835410eabe0447ebffec94013848a9c7f69634bdce538e23b88f503
 ---
 # Быстрая настройка ThreadCells
 
@@ -11,7 +11,7 @@ source_sha256: sha256:a4c81e8bd4fefedc1d467fc750f56bb182141e03033f97bce0bc6dbf0d
 
 ## 1. Проверьте хост
 
-Сейчас ThreadCells рассчитан на Ubuntu/Debian Linux с Python 3, Git, tmux, Node.js/npm для сборки веб-интерфейса и CLI хотя бы одного поддерживаемого провайдера. Основной протестированный провайдер — Codex.
+Сейчас ThreadCells рассчитан на Ubuntu/Debian Linux с Python 3.11 или новее, Git, tmux, Node.js/npm для сборки веб-интерфейса и CLI хотя бы одного поддерживаемого провайдера. Основной протестированный провайдер — Codex.
 
 Из корня репозитория:
 

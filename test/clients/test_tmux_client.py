@@ -180,7 +180,9 @@ class TestCreateSession:
 
 
 class TestCreateWindow:
-    def test_create_window_success(self, tmux, tmp_path):
+    def test_create_window_success(self, tmux, tmp_path, monkeypatch):
+        monkeypatch.setenv("CAO_API_PORT", "19989")
+        monkeypatch.setenv("CAO_HOME_DIR", str(tmp_path))
         mock_window = MagicMock()
         mock_window.name = "agent-window"
         mock_session = MagicMock()
@@ -189,6 +191,9 @@ class TestCreateWindow:
 
         result = tmux.create_window("ses", "agent-window", "tid2", str(tmp_path))
 
+        env = mock_session.new_window.call_args.kwargs["environment"]
+        assert env["CAO_API_PORT"] == "19989"
+        assert env["CAO_HOME_DIR"] == str(tmp_path)
         assert result == "agent-window"
         assert tmux.server.cmd.call_args_list == [
             call("set-environment", "-t", "ses", "-u", "THREADCELLS_OPERATOR_SECRET_FILE"),

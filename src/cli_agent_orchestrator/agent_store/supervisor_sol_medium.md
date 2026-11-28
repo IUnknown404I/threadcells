@@ -2,14 +2,14 @@
 name: supervisor_sol_medium
 description: High-reasoning orchestration for important, risky, cross-module, and architecture-sensitive workflows.
 provider: codex
-model: gpt-5.6-sol
+model: gpt-6.2-sol
 role: supervisor
 execution_mode: orchestrator
 owner_authorization_required: false
 codexConfig:
   model_reasoning_effort: medium
   approval_policy: never
-  sandbox_mode: danger-full-access
+  sandbox_mode: workspace-write
 mcpServers:
   cao-mcp-server:
     type: stdio

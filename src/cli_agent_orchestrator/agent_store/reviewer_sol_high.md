@@ -5,7 +5,7 @@ provider: codex
 role: reviewer
 execution_mode: reviewer
 owner_authorization_required: false
-model: gpt-5.6-sol
+model: gpt-6.2-sol
 allowedTools:
   - "@builtin"
   - "fs_read"
@@ -22,7 +22,7 @@ codexConfig:
   model_reasoning_effort: "high"
   plan_mode_reasoning_effort: "high"
   approval_policy: "never"
-  sandbox_mode: "danger-full-access"
+  sandbox_mode: "read-only"
 ---
 
 # Critical Sol Reviewer

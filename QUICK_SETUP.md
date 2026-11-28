@@ -6,7 +6,7 @@ For prerequisites, failure explanations, and service installation, use the full 
 
 ## 1. Check the host
 
-ThreadCells currently targets Ubuntu/Debian Linux with Python 3, Git, tmux, Node.js/npm for the Web build, and at least one supported provider CLI. Codex is the primary tested provider.
+ThreadCells currently targets Ubuntu/Debian Linux with Python 3.11 or newer, Git, tmux, Node.js/npm for the Web build, and at least one supported provider CLI. Codex is the primary tested provider.
 
 From the repository root:
 

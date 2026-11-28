@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, Iterable, Optional
 
 from sqlalchemy import text
@@ -921,9 +921,8 @@ def list_interactions(
     # space separator.  Keep the comparison value in that same representation:
     # an ISO ``T`` sorts after every time on the same date and would otherwise
     # admit rows created later than this cursor snapshot.
-    snapshot = (
-        datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ", timespec="microseconds")
-    )
+    # Workflow timestamps in existing SQLite files use naive host-local time.
+    snapshot = datetime.now().isoformat(sep=" ", timespec="microseconds")
     after = ""
     cursor_parameters: Dict[str, Any] = {}
     direction = "ASC" if mode == "current" else "DESC"

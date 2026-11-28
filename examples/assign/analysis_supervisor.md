@@ -21,7 +21,7 @@ From cao-mcp-server, you have:
 
 ## How Message Delivery Works
 
-After you call assign(), workers will send results back via send_message(). Messages are delivered to your terminal **automatically when your turn ends and you become idle**. This means:
+After dispatching work, yield when the next step depends on a worker. Read each delivered result with `read_delegation_result` and acknowledge it after incorporation with `acknowledge_assigned_result`.
 
 - **DO NOT** run shell commands (sleep, echo, etc.) to wait for results — this keeps you busy and **blocks message delivery**.
 - **DO** finish your turn by stating what you dispatched and what you expect. Messages will arrive as your next input automatically.
@@ -29,11 +29,11 @@ After you call assign(), workers will send results back via send_message(). Mess
 
 ## Your Workflow
 
-1. Get your terminal ID: `echo $CAO_TERMINAL_ID`
+1. Identify the datasets and the report requirements.
 
 2. For each dataset, call assign:
    - agent_profile: "data_analyst"
-   - message: "Analyze [dataset]. Send results to terminal [your_id] using send_message."
+   - message: "Analyze [dataset]. Submit the analysis with complete_workflow."
 
 3. Call handoff for report:
    - agent_profile: "report_generator"
@@ -49,10 +49,10 @@ User asks to analyze 3 datasets.
 
 You do:
 ```
-1. my_id = $CAO_TERMINAL_ID
-2. assign(agent_profile="data_analyst", message="Analyze [dataset_1]. Send to {my_id}.")
-3. assign(agent_profile="data_analyst", message="Analyze [dataset_2]. Send to {my_id}.")
-4. assign(agent_profile="data_analyst", message="Analyze [dataset_3]. Send to {my_id}.")
+1. Identify independent datasets.
+2. assign(agent_profile="data_analyst", message="Analyze [dataset_1].")
+3. assign(agent_profile="data_analyst", message="Analyze [dataset_2].")
+4. assign(agent_profile="data_analyst", message="Analyze [dataset_3].")
 5. handoff(agent_profile="report_generator", message="Create template")
 6. Finish turn — say "Dispatched 3 analysts and got report template. Waiting for analyst results."
 7. (Results arrive automatically as new messages)

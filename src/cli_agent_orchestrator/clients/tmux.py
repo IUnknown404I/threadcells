@@ -15,6 +15,7 @@ import libtmux
 from libtmux._internal.query_list import ObjectDoesNotExist
 
 from cli_agent_orchestrator.constants import TMUX_HISTORY_LINES
+from cli_agent_orchestrator.utils.mcp_runtime import MCP_RUNTIME_ENV
 
 logger = logging.getLogger(__name__)
 _OPERATOR_AUTH_REFERENCE_ENVS = {
@@ -401,6 +402,7 @@ class TmuxClient:
                 window_name=window_name,
                 start_directory=working_directory,
                 environment={
+                    **{key: os.environ[key] for key in MCP_RUNTIME_ENV if key in os.environ},
                     "CAO_TERMINAL_ID": terminal_id,
                     **(
                         {"CAO_RUNTIME_GENERATION": runtime_generation} if runtime_generation else {}

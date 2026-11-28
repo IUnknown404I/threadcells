@@ -881,7 +881,7 @@ def _create_terminal(
         response.raise_for_status()
         terminal = response.json()
 
-    return terminal["id"], provider
+    return terminal["id"], terminal.get("provider", provider)
 
 
 class TerminalAdmissionError(RuntimeError):
@@ -937,7 +937,12 @@ def _direct_handoff_payload(provider: str, message: str) -> str:
     """Build the exact payload retained by the handoff workflow turn."""
     message = _with_no_tg_notify(message)
     if provider != "codex":
-        return message
+        return (
+            "[CAO Handoff] Submit the final result with "
+            "submit_handoff_result_v1(logical_turn_id=<current logical-turn>, "
+            "document=<V1 object>). After acceptance, finish the provider turn.\n\n"
+            f"{message}"
+        )
     supervisor_id = os.environ.get("CAO_TERMINAL_ID", "unknown")
     return (
         f"[CAO Handoff] Supervisor terminal ID: {supervisor_id}. "
@@ -972,12 +977,14 @@ def _send_direct_input_handoff(
 
 def _direct_assign_payload(message: str) -> str:
     """Build the exact payload retained by the assigned workflow turn."""
+    message = _strip_edge_notify_directives(message)
     if ENABLE_SENDER_ID_INJECTION:
         sender_id = os.environ.get("CAO_TERMINAL_ID", "unknown")
-        message += (
-            f"\n\n[Assigned by terminal {sender_id}. "
-            f"When done, send results back to terminal {sender_id} using send_message]"
-        )
+        message += f"\n\n[Assigned by terminal {sender_id}]"
+    message += (
+        "\n\nComplete this assignment with complete_workflow(logical_turn_id=<current "
+        "logical turn>, reason=<substantive result>). ThreadCells delivers it to the parent."
+    )
     return _with_no_tg_notify(message)
 
 
@@ -993,10 +1000,17 @@ def _send_direct_input_assign(terminal_id: str, message: str, binding: str) -> D
 
 def _with_no_tg_notify(message: str) -> str:
     """Make every delegated payload comply with Telegram ownership policy."""
-    non_empty = [line.strip() for line in message.splitlines() if line.strip()]
-    if non_empty and (non_empty[0] == "NO_TG_NOTIFY" or non_empty[-1] == "NO_TG_NOTIFY"):
-        return message
-    return f"{message.rstrip()}\n\nNO_TG_NOTIFY"
+    return f"{_strip_edge_notify_directives(message)}\n\nNO_TG_NOTIFY"
+
+
+def _strip_edge_notify_directives(message: str) -> str:
+    lines = message.splitlines()
+    start, end = 0, len(lines)
+    while start < end and lines[start].strip() in {"", "NO_TG_NOTIFY"}:
+        start += 1
+    while end > start and lines[end - 1].strip() in {"", "NO_TG_NOTIFY"}:
+        end -= 1
+    return "\n".join(lines[start:end])
 
 
 def _send_to_inbox(receiver_id: str, message: str) -> Dict[str, Any]:
@@ -2033,13 +2047,12 @@ async def submit_handoff_result_v1(
         description="Strict V1 result document; no relation or result identifiers are caller supplied"
     ),
 ) -> Dict[str, Any]:
-    """Stage one authenticated strict V1 result for this direct-handoff child.
+    """Finalize the admitted direct handoff with its authenticated V1 result.
 
     This local endpoint trusts the bearer capability injected by agentctl to
     identify its managed terminal; it does not authenticate a model or accept
-    caller-selected terminal/result identities. A recorded submission is not
-    handoff completion. The normal stable provider observation and cleanup
-    path finalizes it before any parent wake.
+    caller-selected terminal/result identities. The accepted submission atomically records the result,
+    completes the child workflow and queues delivery to an eligible parent.
     """
     token = os.environ.get("CAO_TERMINAL_AUTH_TOKEN")
     if not token:
@@ -2203,7 +2216,7 @@ def _assign_impl(
                     }
                 if review_authority is not None:
                     message = (
-                        f"{message.rstrip()}\n\n"
+                        f"{_strip_edge_notify_directives(message)}\n\n"
                         "[CAO immutable review authority: "
                         f"attempt_id={review_authority['attempt_id']} "
                         f"subject_id={review_authority['subject_id']} "
@@ -2296,20 +2309,13 @@ def _assign_impl(
 
 def _build_assign_description(enable_sender_id: bool, enable_workdir: bool) -> str:
     """Build the assign tool description based on feature flags."""
-    # Build tool description overview.
+    desc = (
+        "Assigns a task to another agent without blocking. "
+        "The worker calls complete_workflow with its logical turn and final result. "
+        "Read the delivered result and acknowledge it after incorporating it."
+    )
     if enable_sender_id:
-        desc = """\
-Assigns a task to another agent without blocking.
-
-The sender's terminal ID and callback instructions will automatically be appended to the message."""
-    else:
-        desc = """\
-Assigns a task to another agent without blocking.
-
-In the message to the worker agent include instruction to send results back via send_message tool.
-**IMPORTANT**: The terminal id of each agent is available in environment variable CAO_TERMINAL_ID.
-When assigning, first find out your own CAO_TERMINAL_ID value, then include the terminal_id value in the message to the worker agent to allow callback.
-Example message: "Analyze the logs. When done, send results back to terminal ee3f93b3 using send_message tool.\""""
+        desc += " The sender's terminal ID will automatically be appended."
 
     if enable_workdir:
         desc += """
@@ -2324,7 +2330,7 @@ Example message: "Analyze the logs. When done, send results back to terminal ee3
 
 Args:
     agent_profile: Agent profile for the worker terminal
-    message: Task message (include callback instructions)"""
+    message: Task scope and expected deliverable"""
 
     if enable_workdir:
         desc += """
@@ -2348,11 +2354,7 @@ Returns:
 _assign_description = _build_assign_description(
     ENABLE_SENDER_ID_INJECTION, ENABLE_WORKING_DIRECTORY
 )
-_assign_message_field_desc = (
-    "The task message to send to the worker agent."
-    if ENABLE_SENDER_ID_INJECTION
-    else "The task message to send. Include callback instructions for the worker to send results back."
-)
+_assign_message_field_desc = "Task scope and expected deliverable for the assigned worker."
 
 if ENABLE_WORKING_DIRECTORY:
 
@@ -2891,7 +2893,7 @@ async def complete_workflow(
     ),
     reason: str = Field(default="", description="Concise terminal completion reason"),
 ) -> Dict[str, Any]:
-    """Explicitly mark this top-level workflow terminal after all approved work."""
+    """Complete the admitted workflow turn. Assigned workers put the final deliverable in reason."""
     terminal_id = os.environ.get("CAO_TERMINAL_ID")
     if not terminal_id:
         return {"success": False, "error": "CAO_TERMINAL_ID is required"}

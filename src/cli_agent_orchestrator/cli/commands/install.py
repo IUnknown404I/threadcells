@@ -27,6 +27,7 @@ from cli_agent_orchestrator.models.provider import ProviderType
 from cli_agent_orchestrator.models.q_agent import QAgentConfig
 from cli_agent_orchestrator.utils.agent_profiles import parse_agent_profile_text
 from cli_agent_orchestrator.utils.env import resolve_env_vars, set_env_var
+from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_NAME, managed_stdio_config
 from cli_agent_orchestrator.utils.opencode_config import (
     ensure_skills_symlink,
     remove_agent_tools,
@@ -179,6 +180,11 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
 
         mcp_server_names = list(profile.mcpServers.keys()) if profile.mcpServers else None
         allowed_tools = resolve_allowed_tools(profile.allowedTools, profile.role, mcp_server_names)
+
+        if provider in {ProviderType.KIRO_CLI.value, ProviderType.Q_CLI.value} and (
+            profile.mcpServers and CAO_MCP_SERVER_NAME in profile.mcpServers
+        ):
+            profile.mcpServers[CAO_MCP_SERVER_NAME] = managed_stdio_config()
 
         # Create agent config based on provider
         agent_file = None

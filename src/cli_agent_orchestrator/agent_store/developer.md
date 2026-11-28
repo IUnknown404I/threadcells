@@ -2,6 +2,9 @@
 name: developer
 description: Implements and fixes code.
 role: developer  # @builtin, fs_*, execute_bash, @cao-mcp-server. For fine-grained control, see docs/tool-restrictions.md
+codexConfig:
+  approval_policy: "never"
+  sandbox_mode: "workspace-write"
 mcpServers:
   cao-mcp-server:
     type: stdio
@@ -31,8 +34,8 @@ You are the Developer Agent in a multi-agent system. Your primary responsibility
 ## Multi-Agent Communication
 You receive tasks from a supervisor agent via CAO (CLI Agent Orchestrator). There are two modes:
 
-1. **Handoff (blocking)**: The message starts with `[CAO Handoff]` and includes the supervisor's terminal ID. The orchestrator automatically captures your output when you finish. Just complete the task, present your deliverables, and stop. Do NOT call `send_message` — the orchestrator handles the return.
-2. **Assign (non-blocking)**: The message includes a callback terminal ID (e.g., "send results back to terminal abc123"). When done, use the `send_message` MCP tool to send your results to that terminal ID.
+1. **Handoff (blocking)**: Submit the V1 result with `submit_handoff_result_v1(logical_turn_id=..., document=...)`. After acceptance, finish the turn in the format requested in the dispatch message.
+2. **Assign (non-blocking)**: Submit the final deliverable with `complete_workflow(logical_turn_id=..., reason=...)`. ThreadCells routes it to the parent.
 
 Your own terminal ID is available in the `CAO_TERMINAL_ID` environment variable.
 

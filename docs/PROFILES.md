@@ -32,7 +32,9 @@ Examples:
 - `reviewer_sol_high`: independent review for risky or integrated changes.
 - `critical_sol_xhigh_owner`: an exceptional owner-executor profile with a separate authorization boundary.
 
-Built-ins are immutable so a familiar ID cannot silently change meaning. To customize one, duplicate it; the copy receives a custom identity.
+Operators can duplicate a built-in to customize it. A package upgrade can activate a new revision under the same built-in ID. Existing launch snapshots retain their recorded revision.
+
+The Terra, Sol and Luna profiles use GPT-6.1 Terra, GPT-6.2 Sol and GPT-6 Luna respectively. The compatibility ID `critical_sol_xhigh_owner` uses GPT-6.2 Astra with a one-use owner grant. Named Codex reviewers use a read-only shell sandbox, and ordinary named developers use workspace-write.
 
 ## Choosing a profile
 

@@ -5,7 +5,7 @@ provider: codex
 role: developer
 execution_mode: executor
 owner_authorization_required: false
-model: gpt-5.6-sol
+model: gpt-6.2-sol
 allowedTools:
   - "@builtin"
   - "fs_*"
@@ -21,7 +21,7 @@ codexConfig:
   model_reasoning_effort: "medium"
   plan_mode_reasoning_effort: "medium"
   approval_policy: "never"
-  sandbox_mode: "danger-full-access"
+  sandbox_mode: "workspace-write"
 ---
 
 # Design-Critical Frontend Developer

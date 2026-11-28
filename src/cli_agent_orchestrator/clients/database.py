@@ -6723,6 +6723,22 @@ def terminal_auth_token_matches(terminal_id: str, token: str) -> bool:
         )
 
 
+def terminal_consumed_owner_grant(terminal_id: str) -> bool:
+    """Check the persisted grant receipt bound to this terminal, including takeover."""
+    with SessionLocal() as db:
+        return (
+            db.query(OwnerLaunchGrantModel.id)
+            .join(TerminalModel, TerminalModel.owner_grant_id == OwnerLaunchGrantModel.id)
+            .filter(
+                TerminalModel.id == terminal_id,
+                OwnerLaunchGrantModel.consumed_terminal_id == terminal_id,
+                OwnerLaunchGrantModel.consumed_at.is_not(None),
+            )
+            .first()
+            is not None
+        )
+
+
 def terminal_has_critical_owner_authority(terminal_id: str) -> bool:
     """Verify the immutable owner-executor launch receipt without exposing it."""
     if not isinstance(terminal_id, str) or not terminal_id:

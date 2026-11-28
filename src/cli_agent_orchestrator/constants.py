@@ -108,7 +108,10 @@ SERVER_PORT = int(os.environ.get("CAO_API_PORT", "9889"))
 SERVER_VERSION = "0.4.2-alpha"
 
 
-API_BASE_URL = f"http://{SERVER_HOST}:{SERVER_PORT}"
+_url_host = (
+    f"[{SERVER_HOST}]" if ":" in SERVER_HOST and not SERVER_HOST.startswith("[") else SERVER_HOST
+)
+API_BASE_URL = f"http://{_url_host}:{SERVER_PORT}"
 
 # CORS allowed origins for web-based clients
 CORS_ORIGINS = [

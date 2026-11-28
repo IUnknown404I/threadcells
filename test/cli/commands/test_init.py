@@ -128,7 +128,10 @@ class TestSeedDefaultSkills:
             "terminal ID; resume that exact child with `await_handoff(terminal_id, timeout)`.\n"
             "Do not resend its task or create a duplicate. A tmux pane can outlive the\n"
             "provider process, so `lifecycle: exited` is not resumable even if the pane still\n"
-            "exists.\n\nOperator-local appendix.\n",
+            "exists.\n\n"
+            "**assign** (non-blocking) — conductor sends task and returns immediately. The worker\n"
+            "is expected to call `send_message` back to the conductor's terminal ID when done.\n"
+            "Each terminal only knows its own ID via `$CAO_TERMINAL_ID`.\n\nOperator-local appendix.\n",
             encoding="utf-8",
         )
         (existing_dir / "custom.txt").write_text("keep me", encoding="utf-8")
@@ -152,6 +155,8 @@ class TestSeedDefaultSkills:
 
         migrated = (existing_dir / "SKILL.md").read_text(encoding="utf-8")
         assert "wait_slice_id=next_wait_slice_id" in migrated
+        assert "complete_workflow(logical_turn_id=..., reason=...)" in migrated
+        assert "expected to call `send_message`" not in migrated
         assert "Operator-local appendix." in migrated
         assert (existing_dir / "custom.txt").read_text(encoding="utf-8") == "keep me"
         supervisor = (supervisor_dir / "SKILL.md").read_text(encoding="utf-8")

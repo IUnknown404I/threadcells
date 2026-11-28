@@ -9042,8 +9042,9 @@ def test_f14_restart_after_assigned_completion_before_wake_recovers_one_parent_t
     assert asyncio.run(mcp_server.claim_workflow_turn_receipt(parent_turn))["accepted"] is True
 
 
+@pytest.mark.parametrize("review, rollover", [(False, False), (True, False), (False, True)])
 def test_assigned_followup_retains_result_authority_through_final_delivery_and_restart(
-    workflow_db, monkeypatch
+    workflow_db, monkeypatch, tmp_path, review, rollover
 ):
     """The incident sequence finalizes the precreated result and advances its parent."""
     parent, child = "parent-assigned-followup", "child-assigned-followup"
@@ -9051,6 +9052,35 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
     request = claim_workflow_effect(parent, parent_turn, "assign", child)
     assert request is not None
     _ensure_running_test_terminal(child)
+    if review:
+        repo = tmp_path / "review-source"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.org",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "subject",
+            ],
+            check=True,
+        )
+        revision = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+        ).strip()
+        with database.SessionLocal() as db:
+            terminal = db.get(database.TerminalModel, child)
+            terminal.agent_profile = "reviewer_sol_high"
+            terminal.launch_worktree = terminal.managed_worktree_source = str(repo)
+            terminal.managed_worktree_kind = "reviewer"
+            terminal.managed_worktree_commit = revision
+            db.commit()
     assert register_child_assignment(
         parent,
         child,
@@ -9167,6 +9197,13 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
     )
     assert claim_workflow_turn_receipt(child, followup_turn)
 
+    if rollover:
+        with database.SessionLocal() as db:
+            db.query(WorkflowModel).filter_by(root_terminal_id=parent).one().status = (
+                database.WORKFLOW_TERMINAL
+            )
+            db.commit()
+        _start_admitted_input(parent)
     monkeypatch.setenv("CAO_TERMINAL_ID", child)
     with (
         patch.object(mcp_server.inbox_service, "check_and_send_pending_messages"),
@@ -9176,6 +9213,11 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
             mcp_server.complete_workflow(followup_turn, "final assigned result")
         )
     assert completed["success"] is True
+
+    if rollover:
+        with database.SessionLocal() as db:
+            assert db.query(InboxModel).filter_by(result_id=canonical_result_id).count() == 0
+        return
 
     result = database.get_delegation_result(canonical_result_id)
     assert result is not None
@@ -9232,6 +9274,10 @@ def test_assigned_followup_retains_result_authority_through_final_delivery_and_r
         )
     )
     assert acknowledged["success"] is True
+    if review:
+        assert result["review"]["revision"] == revision
+        return
+
     successor = observe_workflow_final(parent)
     assert isinstance(successor, int) and successor > result_turn
 
@@ -9324,6 +9370,11 @@ def test_assigned_followup_rejects_unavailable_or_unrelated_work(workflow_db, mo
         request_message="work",
     )
     assert finish_workflow_effect(parent, request["id"], request["claim_token"], "completed")
+    binding = issue_workflow_input_binding(
+        child, "work", child_assignment_workflow_effect_id=request["id"]
+    )
+    assert bind_child_assignment_input_turn(child, binding)
+    assert claim_workflow_turn_receipt(child, resolve_workflow_input_binding(child, binding))
     with database.SessionLocal() as db:
         if blocked == "exited":
             db.get(database.TerminalModel, child).runtime_lifecycle = "exited"

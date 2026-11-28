@@ -25614,7 +25614,17 @@ def _queue_delegation_result_notice(
     if assignment.result_message_id is not None:
         return db.query(InboxModel).filter_by(id=assignment.result_message_id).first()
     parent_workflow = _open_workflow(db, assignment.parent_terminal_id, create=False)
-    if parent_workflow is None or parent_workflow.status != WORKFLOW_OPEN:
+    if (
+        parent_workflow is None
+        or parent_workflow.status != WORKFLOW_OPEN
+        or (
+            assignment.request_workflow_id is not None
+            and (
+                parent_workflow.id != assignment.request_workflow_id
+                or result.parent_workflow_id != parent_workflow.id
+            )
+        )
+    ):
         return None
 
     now = datetime.now()
@@ -28141,7 +28151,14 @@ def create_assigned_child_completion_result_message(
         if assignment.status == ChildAssignmentStatus.CANCELLED.value:
             return None, False
         parent_workflow = _open_workflow(db, assignment.parent_terminal_id, create=False)
-        if parent_workflow is None or parent_workflow.status != WORKFLOW_OPEN:
+        if (
+            parent_workflow is None
+            or parent_workflow.status != WORKFLOW_OPEN
+            or (
+                assignment.request_workflow_id is not None
+                and parent_workflow.id != assignment.request_workflow_id
+            )
+        ):
             return None, True
 
         active_children, failed_children = _parent_completion_barrier_in_transaction(

@@ -317,7 +317,17 @@ def _capture_created_runtime_identity(
     session_name: str, window_name: str, terminal_id: str, runtime_generation: str
 ):
     """Capture and validate the process identity created for one launch."""
-    target = tmux_client.exact_runtime_target(session_name, window_name)
+    # tmux exposes the pane PID before exec installs the new shell environment.
+    # Retry only a missing identity during creation. A conflicting identity is final.
+    deadline = time.monotonic() + 1.0
+    while True:
+        try:
+            target = tmux_client.exact_runtime_target(session_name, window_name)
+            break
+        except PaneTargetError as exc:
+            if exc.reason_code != "RUNTIME_IDENTITY_UNKNOWN" or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.025)
     if (
         target.terminal_id != terminal_id
         or target.runtime_generation != runtime_generation

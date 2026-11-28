@@ -297,3 +297,32 @@ def test_last_session_exit_then_privileged_managed_session_coldstart_succeeds(
             capture_output=True,
             text=True,
         )
+
+
+def test_new_pane_waits_for_its_own_shell_identity(monkeypatch):
+    from cli_agent_orchestrator.clients.tmux import PaneTargetError
+
+    target = MagicMock(
+        terminal_id="child", runtime_generation="generation", generation_inherited=True
+    )
+    lookup = MagicMock(
+        side_effect=[
+            PaneTargetError("RUNTIME_IDENTITY_UNKNOWN", "shell has not executed yet"),
+            target,
+        ]
+    )
+    monkeypatch.setattr(terminal_service.tmux_client, "exact_runtime_target", lookup)
+    assert (
+        terminal_service._capture_created_runtime_identity(
+            "session", "window", "child", "generation"
+        )
+        is target
+    )
+    mismatch = PaneTargetError("RUNTIME_GENERATION_MISMATCH", "different generation")
+    lookup.side_effect = mismatch
+    with pytest.raises(PaneTargetError) as rejected:
+        terminal_service._capture_created_runtime_identity(
+            "session", "window", "child", "generation"
+        )
+    assert rejected.value is mismatch
+    assert lookup.call_count == 3

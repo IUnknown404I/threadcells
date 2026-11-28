@@ -3827,6 +3827,13 @@ def main():
     seed_default_skills()
     host = args.host or SERVER_HOST
     port = args.port or SERVER_PORT
+    # Workers connect back to this listener, including when the CLI overrides
+    # the defaults inherited from the shell or from an older tmux session.
+    os.environ.update(
+        CAO_API_HOST={"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host),
+        CAO_API_PORT=str(port),
+        CAO_HOME_DIR=str(CAO_HOME_DIR.resolve()),
+    )
     uvicorn.run(app, host=host, port=port)
 
 

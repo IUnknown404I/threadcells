@@ -1412,6 +1412,13 @@ class CodexProvider(BaseProvider):
             resume_session_id=resume_identity,
             reconnect_attempt_token=attempt_token,
         )
+        # The existing pane may still carry the endpoint of the previous API.
+        runtime_env = [
+            f"{name}={shlex.quote(os.environ[name])}"
+            for name in MCP_RUNTIME_ENV
+            if name in os.environ
+        ]
+        command = " ".join([*runtime_env, command])
         pane_command = tmux_client.get_pane_current_command(self.session_name, self.window_name)
         if pane_command is None:
             raise ProviderError("Codex pane command is unavailable during reconnect")

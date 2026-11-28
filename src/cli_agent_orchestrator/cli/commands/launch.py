@@ -12,7 +12,6 @@ from cli_agent_orchestrator.constants import (
     DEFAULT_PROVIDER,
     PROVIDERS,
     SERVER_HOST,
-    SERVER_PORT,
 )
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.utils.terminal import poll_until_done, wait_until_terminal_status
@@ -275,7 +274,7 @@ def launch(
 
         # Call API to create session — pass working_directory only if explicitly
         # provided. When omitted, the server defaults to its own CWD.
-        url = f"http://{SERVER_HOST}:{SERVER_PORT}/sessions"
+        url = f"{API_BASE_URL}/sessions"
         params = {
             "provider": provider,
             "agent_profile": agents,

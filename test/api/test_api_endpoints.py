@@ -7,6 +7,7 @@ flow_daemon, lifespan, and the main() entry point.
 
 import asyncio
 import json
+import os
 import re
 import subprocess
 import sys
@@ -3062,6 +3063,11 @@ class TestLifespan:
 class TestMainEntryPoint:
     """Tests for the main() CLI entry point."""
 
+    @pytest.fixture(autouse=True)
+    def isolate_child_environment(self):
+        with patch.dict(os.environ):
+            yield
+
     def test_main_default_args(self):
         """main() runs uvicorn with default host/port."""
         with (
@@ -3095,6 +3101,8 @@ class TestMainEntryPoint:
             main()
 
             mock_uvicorn.assert_called_once_with(app, host="0.0.0.0", port=9999)
+            assert os.environ["CAO_API_HOST"] == "127.0.0.1"
+            assert os.environ["CAO_API_PORT"] == "9999"
 
     def test_main_with_agents_dir(self):
         """main() sets KIRO_AGENTS_DIR when --agents-dir is provided."""

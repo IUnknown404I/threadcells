@@ -6,9 +6,8 @@ import click
 import requests
 
 from cli_agent_orchestrator.constants import (
+    API_BASE_URL,
     DATABASE_FILE,
-    SERVER_HOST,
-    SERVER_PORT,
     SESSION_PREFIX,
 )
 
@@ -36,7 +35,7 @@ def info():
         if session_name and session_name.startswith(SESSION_PREFIX):
             try:
                 # Call API to get session details
-                url = f"http://{SERVER_HOST}:{SERVER_PORT}/sessions/{session_name}"
+                url = f"{API_BASE_URL}/sessions/{session_name}"
                 response = requests.get(url)
 
                 if response.status_code == 200:

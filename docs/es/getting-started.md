@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:5e63de0e8b5f69596b8ca1530014f3c00483358a9deab993c366f8547084e495
+source_sha256: sha256:94a15d270b4399f5b225b42d9d6a53a90f5f6154ee7a7064d7b0868cf4918813
 ---
 
 # Configuración rápida de ThreadCells
@@ -28,7 +28,7 @@ npm --version
 
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
+candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

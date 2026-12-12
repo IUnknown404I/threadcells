@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:7a8e51ea4978fff81c4933ed286a1de7f19c8d5037244b0d84a9bd72eb32846a
+source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e515d57
 ---
 
 # Installation
@@ -65,7 +65,7 @@ Im Repository-Stamm:
 
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
+candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

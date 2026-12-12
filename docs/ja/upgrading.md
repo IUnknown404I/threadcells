@@ -1,7 +1,7 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:e7dbb10d09a3ff9f699c708a1e0cd5e0364ba08d00f57cb786f2fdecf988ae97
+source_sha256: sha256:cab891837084b3c3e3a1d4d804dfea869b782849871394b501d6cb43a7f79abe
 ---
 # ThreadCells のアップグレード
 
@@ -22,7 +22,7 @@ source_sha256: sha256:e7dbb10d09a3ff9f699c708a1e0cd5e0364ba08d00f57cb786f2fdecf9
 
 ```bash
 python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.5.0a0-local"
+candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

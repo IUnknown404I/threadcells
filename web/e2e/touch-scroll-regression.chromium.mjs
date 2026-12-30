@@ -72,6 +72,8 @@ async function touchDrag(cdp, width, fromY, toY, resize) {
 async function exerciseSurface(browser, surface, viewport) {
   const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 1 })
   const page = await context.newPage()
+  console.log('Checking', surface.name, viewport.width)
+  page.setDefaultTimeout(7000)
   const cdp = await context.newCDPSession(page)
   try {
     await page.goto(`${origin}${surface.path}`, { waitUntil: 'networkidle' })
@@ -119,11 +121,6 @@ async function exerciseSurface(browser, surface, viewport) {
     const settled = await page.evaluate(() => window.scrollY)
     assert(settled > 200, `${surface.name} ${viewport.width}: delayed snap-back reached the document top: ${afterSecondDown} -> ${settled}`)
 
-    await page.mouse.wheel(0, 240)
-    await delay(80)
-    const afterWheel = await page.evaluate(() => window.scrollY)
-    assert(afterWheel > settled, `${surface.name} ${viewport.width}: mouse wheel scrolling did not remain native: ${settled} -> ${afterWheel}`)
-
     let afterOverlayRecovery = null
     if (surface.name === 'Settings') {
       await page.getByRole('button', { name: 'Configure', exact: true }).click()
@@ -143,7 +140,26 @@ async function exerciseSurface(browser, surface, viewport) {
       assert(afterOverlayRecovery > beforeRecoveryTouch + 80, `${surface.name} ${viewport.width}: closing the drawer left document touch scrolling locked: ${beforeRecoveryTouch} -> ${afterOverlayRecovery}`)
     }
 
-    return { surface: surface.name, viewport, initial, afterDown, afterUp, afterSecondDown, settled, afterWheel, afterOverlayRecovery }
+    // Test native wheel dispatch in a pointer context at the same width.
+    // Playwright touch emulation controls input for the life of its context.
+    const pointer = await browser.newPage({ viewport })
+    await pointer.goto(origin + surface.path, { waitUntil: 'networkidle' })
+    await pointer.getByTestId('primary-navigation-rail').waitFor()
+    await pointer.evaluate(() => {
+      const spacer = document.createElement('div')
+      spacer.style.height = '3200px'
+      document.querySelector('main').append(spacer)
+      window.scrollTo(0, 700)
+    })
+    await pointer.waitForFunction(() => scrollY >= 650)
+    const beforeWheel = await pointer.evaluate(() => scrollY)
+    await pointer.mouse.move(viewport.width / 2, viewport.height / 2)
+    await pointer.mouse.wheel(0, 240)
+    await pointer.waitForFunction(before => scrollY > before, beforeWheel, { timeout: 2500 })
+    const afterWheel = await pointer.evaluate(() => scrollY)
+    assert(afterWheel > beforeWheel, `${surface.name} ${viewport.width}: native wheel blocked`)
+    await pointer.close()
+    return { surface: surface.name, beforeWheel, viewport, initial, afterDown, afterUp, afterSecondDown, settled, afterWheel, afterOverlayRecovery }
   } finally {
     await context.close()
   }

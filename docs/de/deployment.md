@@ -1,20 +1,23 @@
 ---
 slug: deployment
 source: docs/DEPLOYMENT.md
-source_sha256: sha256:5014731f3742531f40330851806ea3d079db5566849287a46a42caddb925e6ac
+source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a75e8e9a
 ---
 # Lokales Deployment
 
 Ein ThreadCells-Deployment übernimmt einen geprüften unveränderlichen Kandidaten in die lokale Laufzeit. Es impliziert weder Veröffentlichung, Git-Push/Tag, Paket-Release noch öffentliche Netzwerkexposition.
+
+Für einen neuen Server nutze zuerst den [Schnellstart](../QUICK_SETUP.md). Die folgenden Schritte setzen ein Dienstkonto, eine Basislaufzeit, Richtlinien und systemd-Units voraus. Sie erfordern die Zustimmung des Host-Eigentümers.
 
 ## Kandidatendisziplin
 
 Erstellen Sie aus einem exakten sauberen Source-Commit und prüfen Sie den Kandidaten vor dem Staging:
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
+python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 
 Der Kandidat soll Python-Code, paketierte Web-Assets, das erlaubte Docs-Bundle, Build-Identität, Prüfsummen und Release-Metadaten aus derselben Revision enthalten.

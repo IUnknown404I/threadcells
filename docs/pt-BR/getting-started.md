@@ -1,84 +1,43 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:94a15d270b4399f5b225b42d9d6a53a90f5f6154ee7a7064d7b0868cf4918813
+source_sha256: sha256:a2268fd6a06529d2c90103ddb4c7cc668b44f484aa3bd6b956fed06788976770
 ---
+# Início rápido do ThreadCells
 
-# Configuração rápida do ThreadCells
+Use uma conta comum em um servidor Ubuntu ou Debian de confiança. Instale Python 3.11 ou posterior, Git, tmux, [uv](https://docs.astral.sh/uv/getting-started/installation/) e [Node.js 24 com npm](https://nodejs.org/en/download). Você pode explorar o console antes de entrar na conta do provedor.
 
-Este é o caminho compatível mais rápido de um checkout do código-fonte até um servidor local do ThreadCells. Ele compila um candidato local imutável, verifica seu conteúdo, instala-o sob o repositório atual e escuta apenas em loopback.
-
-Para pré-requisitos, explicações de falhas e instalação como serviço, use o [guia completo de instalação](docs/INSTALLATION.md).
-
-## 1. Verifique o host
-
-Atualmente, o ThreadCells é direcionado a Linux Ubuntu/Debian com Python 3.11 ou superior, Git, tmux, Node.js/npm para a compilação Web e ao menos uma CLI de provedor compatível. Codex é o principal provedor testado.
-
-Na raiz do repositório:
+## Clone o repositório e inicie o servidor
 
 ```bash
-python3 --version
-git --version
-tmux -V
-node --version
-npm --version
+git clone https://github.com/IUnknown404I/threadcells.git
+cd threadcells
+python3 scripts/quickstart.py --check
+python3 scripts/quickstart.py
 ```
 
-## 2. Compile e verifique um candidato
+A verificação aponta as ferramentas ausentes e informa se a porta está ocupada, sem instalar nada. O último comando baixa as dependências, compila a interface e o pacote Python a partir do commit atual, verifica os arquivos e os instala em `.threadcells`. O servidor roda em primeiro plano. Os serviços do sistema e as regras do firewall permanecem intactos.
+
+Antes de iniciar, pare qualquer outro servidor ThreadCells que use o mesmo diretório de dados. Acrescente `--install-only` para encerrar após a instalação ou `--port 19889` para usar outra porta local. Consulte [Instalação](docs/INSTALLATION.md) para compilar manualmente ou resolver problemas.
+
+## Abra o console
+
+No servidor, acesse `http://127.0.0.1:9889`. Em um notebook, substitua `user@server` pelo destino SSH e mantenha esse túnel aberto enquanto usa o mesmo endereço no navegador.
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
-python3 scripts/verify_local_candidate.py --candidate "$candidate"
+ssh -N -L 127.0.0.1:9889:127.0.0.1:9889 user@server
 ```
 
-Resultado esperado: a verificação é concluída com sucesso para o manifest, arquivos, checksums e Web UI empacotada do candidato. Um candidato é um diretório autocontido com formato de lançamento; mantê-lo imutável torna a compilação em execução identificável e o rollback mais prático.
-
-## 3. Visualize e depois instale
+Confira o servidor em outro terminal. A resposta esperada é HTTP 200.
 
 ```bash
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells"
+curl -fsS http://127.0.0.1:9889/health
 ```
 
-Resultado esperado: a execução de simulação explica seus destinos sem alterá-los; depois, a instalação cria `.threadcells` com um ambiente Python e comandos do ThreadCells.
+O console não tem uma tela geral de login. Mantenha a porta restrita à interface local. Veja outras opções em [Acesso remoto](docs/REMOTE_ACCESS.md).
 
-## 4. Execute diagnósticos
+## Execute um agente e retome o trabalho
 
-```bash
-"$PWD/.threadcells/venv/bin/threadcells" doctor
-```
+Com a mesma conta, instale a [CLI do provedor](docs/PROVIDERS.md) e faça login. Siga o guia [Seu primeiro agente](docs/FIRST_AGENT.md) e depois pratique a delegação com o [exemplo inicial](examples/threadcells-starter/README.md).
 
-Resolva as verificações obrigatórias que falharem antes de iniciar agentes. Um provedor opcional pode continuar ausente; ele aparecerá como **CLI not installed** na UI.
-
-## 5. Inicie o servidor
-
-```bash
-"$PWD/.threadcells/venv/bin/threadcells-server" --host 127.0.0.1 --port 9889
-```
-
-Abra `http://127.0.0.1:9889`.
-
-Resultado esperado: Home carrega, Settings → About mostra a identidade da compilação em execução e esta documentação fica disponível em Docs.
-
-Mantenha host e porta estritamente em loopback nesta primeira execução. Para outro computador, não mude o listener para `0.0.0.0`; use [Acesso remoto](docs/REMOTE_ACCESS.md).
-
-O modelo operacional é deliberadamente breve: crie uma sessão, escolha um agente ou supervisor, dê-lhe o trabalho, acompanhe o fluxo de trabalho e intervenha somente diante de uma decisão explícita do proprietário ou de uma revisão final. A conclusão do provedor sozinha não fecha um fluxo de trabalho aberto.
-
-## 6. Inicie um trabalho útil
-
-Siga [Seu primeiro projeto e agente](docs/FIRST_AGENT.md). O [exemplo inicial seguro](examples/threadcells-starter/README.md) incluído também é um exercício delimitado de supervisor/desenvolvedor/revisor que não publica nem altera serviços.
-
-## Parar e retomar
-
-Pare o servidor em primeiro plano com `Ctrl-C`. Os terminais de agentes são apoiados por tmux e podem sobreviver à desconexão do navegador, mas não suponha que um servidor interrompido concluiu seus fluxos de trabalho. Reinicie o mesmo `threadcells-server` instalado, abra Agents e inspecione o estado atual e os resultados duráveis.
-
-## Próximas leituras
-
-- [Conceitos centrais](docs/CONCEPTS.md)
-- [Provedores](docs/PROVIDERS.md) e [Perfis](docs/PROFILES.md)
-- [Capacidade e modelo de recursos](docs/RESOURCE_MODEL.md)
-- [Housekeeping](docs/HOUSEKEEPING.md)
-- [Notificações do Telegram](docs/TELEGRAM_NOTIFICATIONS.md)
-- [Backup e restauração](docs/BACKUP_AND_RESTORE.md)
-- [Modelo de segurança](docs/SECURITY_MODEL.md)
+Pare o servidor com `Ctrl-C`. Execute `python3 scripts/quickstart.py` novamente para reutilizar a versão instalada. Em Agentes, verifique quais terminais continuam ativos no tmux. Por padrão, o banco de dados e o histórico ficam fora do repositório. Faça uma cópia de segurança antes de [atualizar](docs/UPGRADING.md).

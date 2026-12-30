@@ -123,6 +123,9 @@ try {
   const manyFirst = page.getByTestId(`session-status-first-${manySession.id}`)
   const manyLast = page.getByTestId(`session-status-last-${manySession.id}`)
   const manyTotal = page.getByTestId(`session-status-total-${manySession.id}`)
+  await manyTotal.waitFor()
+  assert.equal(await manyFirst.isVisible(), false, 'collapse keeps totals and defers boundary details')
+  await page.getByTestId(`session-title-row-${manySession.id}`).click()
   await manyFirst.waitFor()
 
   assert.deepEqual(await terminalIds(fewFirst), ['few-agent-0'])
@@ -145,6 +148,7 @@ try {
     await page.reload()
     const recoveryFirst = page.getByTestId(`session-status-first-${recoverySession.id}`)
     const recoveryTotal = page.getByTestId(`session-status-total-${recoverySession.id}`)
+    await page.getByTestId(`session-title-row-${recoverySession.id}`).click()
     await recoveryFirst.waitFor()
     assert.equal(await recoveryFirst.getByText(terminalLabel, { exact: true }).count(), 1)
     assert.equal(await recoveryTotal.getByText(sessionLabel, { exact: true }).count(), 1)
@@ -164,7 +168,7 @@ try {
   }
   await page.evaluate(() => localStorage.setItem('threadcells.app.locale', 'en'))
   await page.reload()
-  await page.getByTestId(`session-status-first-${manySession.id}`).waitFor()
+  await manyTotal.waitFor()
 
   for (const width of [1440, 834, 390]) {
     await page.setViewportSize({ width, height: 960 })
@@ -189,7 +193,8 @@ try {
     'expanded agents did not preserve oldest-to-newest creation order',
   )
   await page.reload()
-  await page.getByTestId(`session-status-first-${manySession.id}`).waitFor()
+  await page.getByTestId(`session-title-row-${manySession.id}`).click()
+  await manyFirst.waitFor()
   assert.deepEqual(await terminalIds(page.getByTestId(`session-status-first-${manySession.id}`)), ['many-agent-00'])
   assert.deepEqual(await terminalIds(page.getByTestId(`session-status-last-${manySession.id}`)), ['many-agent-71'])
 

@@ -98,7 +98,7 @@ try {
   const page = await browser.newPage()
   const locales = [
     { code: 'en', agents: 'Agents', action: 'Delete session', dialog: 'Delete Session?', cancel: 'Cancel' },
-    { code: 'ru', agents: 'Агенты', action: 'Удалить сессию', dialog: 'Удалить Session?', cancel: 'Отмена' },
+    { code: 'ru', agents: 'Агенты', action: 'Удалить сессию', dialog: 'Удалить сессию?', cancel: 'Отмена' },
   ]
   for (const locale of locales) {
     await page.goto(origin)

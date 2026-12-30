@@ -145,7 +145,7 @@ try {
   assert.equal(await b.evaluate(node => node.nextElementSibling?.dataset.testid || null), null, 'no detached detail may follow the Sessions list')
 
   const mainActionTestIds = terminalSpecs[sessions[1].name].map(item => `agent-actions-${item.id}`)
-  for (const width of [1440, 1200, 834, 390]) {
+  for (const width of [1440, 1200, 834, 390, 320]) {
     await page.setViewportSize({ width, height: 960 })
     const layouts = []
     for (const testId of mainActionTestIds) {
@@ -164,7 +164,9 @@ try {
           text: buttons.map(button => button.innerText.trim()),
           labelsVisible: labels.map(label => Boolean(label && getComputedStyle(label).display !== 'none')),
           labelsClipped: labels.map(label => Boolean(label && label.scrollWidth > label.clientWidth + 1)),
-          gaps: buttonBounds.slice(1).map((button, index) => Math.round(button.left - buttonBounds[index].right)),
+          gaps: buttonBounds.slice(1).flatMap((button, index) => button.top === buttonBounds[index].top
+            ? [Math.round(button.left - buttonBounds[index].right)] : []),
+          available: card.clientWidth - parseFloat(getComputedStyle(card).paddingLeft) - parseFloat(getComputedStyle(card).paddingRight),
           minButtonWidth: Math.min(...buttonBounds.map(button => button.width)),
           left: Math.round(bounds.left),
           right: Math.round(bounds.right),
@@ -177,20 +179,15 @@ try {
     for (const actionLayout of layouts) {
       assert.equal(actionLayout.buttonCount, 6, `agent actions must contain all six main actions at ${width}px`)
       assert.equal(Math.abs(actionLayout.rightGap) <= 1, true, `agent actions must remain flush right at ${width}px (gap ${actionLayout.rightGap}px)`)
-      assert.equal(actionLayout.rows, 1, `agent actions must remain on one row at ${width}px`)
+      assert.equal(actionLayout.rows, actionLayout.available < 344 ? 2 : 1, `agent actions must wrap only when needed at ${width}px`)
       assert.equal(actionLayout.contained, true, `agent actions must remain inside the card at ${width}px`)
       assert.equal(actionLayout.minButtonWidth >= 44, true, `agent action touch targets must remain at least 44px at ${width}px`)
       assert.equal(new Set(actionLayout.gaps).size, 1, `agent action gaps must be even at ${width}px`)
       assert.equal(Math.max(...actionLayout.gaps) <= 4, true, `agent action gaps must stay compact at ${width}px`)
       assert.deepEqual(actionLayout.text.slice(-3), ['', '', ''], `colored actions must be icon-only at ${width}px`)
-      if (actionLayout.cardWidth >= 480) {
-        assert.deepEqual(actionLayout.text.slice(0, 3), ['История', 'Почта', 'Вывод'], `desktop labels must be complete at ${width}px`)
-        assert.deepEqual(actionLayout.labelsVisible, [true, true, true], `desktop labels must be visible at ${width}px`)
-        assert.deepEqual(actionLayout.labelsClipped, [false, false, false], `desktop labels must not be ellipsized at ${width}px`)
-      } else {
-        assert.deepEqual(actionLayout.text.slice(0, 3), ['', '', ''], `narrow labels must compact as a group at ${width}px`)
-        assert.deepEqual(actionLayout.labelsVisible, [false, false, false], `narrow labels must be hidden as a group at ${width}px`)
-      }
+      assert.deepEqual(actionLayout.text.slice(0, 3), ['История', 'Почта', 'Вывод'], `labels must be complete at ${width}px`)
+      assert.deepEqual(actionLayout.labelsVisible, [true, true, true], `labels must be visible at ${width}px`)
+      assert.deepEqual(actionLayout.labelsClipped, [false, false, false], `labels must not be ellipsized at ${width}px`)
     }
     const stableGeometry = layouts.map(item => [item.left, item.right, item.width, item.gaps.join(',')])
     assert.equal(new Set(stableGeometry.map(item => JSON.stringify(item))).size, 1, `neighboring lifecycle states must align at ${width}px`)
@@ -211,7 +208,7 @@ try {
   }))
   assert.equal(gridLayout.cardWidth < 480, true, 'grid card must exercise the compact container-width mode')
   assert.equal(gridLayout.buttonCount, 6, 'grid card must retain all six main actions')
-  assert.deepEqual(gridLayout.visibleText, ['', '', '', '', '', ''], 'grid card must compact all labels together based on card width')
+  assert.deepEqual(gridLayout.visibleText, ['История', 'Почта', 'Вывод', '', '', ''], 'grid card must retain action labels')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'grid mode must not create page overflow at 834px')
   await b.screenshot({ path: `${evidenceDir}/834-b-grid.png` })
   await b.getByRole('button', { name: 'Список', exact: true }).click()
@@ -224,7 +221,7 @@ try {
   await b.getByRole('button', { name: `Свернуть ${displayName(sessions[1])}` }).click()
   assert.equal(await bDetail.count(), 0, 'clicking selected B must collapse it')
   assert.equal(await page.getByTestId(/agent-session-detail-/).count(), 0, 'no detached bottom detail may remain after collapse')
-  console.log(JSON.stringify({ evidenceDir, widths: [1440, 1200, 834, 390], assertions: ['mixed Ready, exited, owner_gate, and recovery states', 'six main actions without an empty Recovery slot', 'container-width compact mode including 834px grid cards', 'stable one-row right-aligned action strip', 'complete unclipped desktop labels', 'even compact gaps', '44px touch targets', 'Recovery outside the main strip', 'colored actions icon-only', 'no horizontal overflow'] }))
+  console.log(JSON.stringify({ evidenceDir, widths: [1440, 1200, 834, 390, 320], assertions: ['mixed Ready, exited, owner_gate, and recovery states', 'six main actions without an empty Recovery slot', 'container-width compact mode including 834px grid cards', 'right-aligned actions wrap below 344px of available space', 'complete unclipped labels at every width', 'even compact gaps', '44px touch targets', 'Recovery outside the main strip', 'colored actions icon-only', 'no horizontal overflow'] }))
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

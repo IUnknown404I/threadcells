@@ -63,7 +63,7 @@ def _candidate_with_pyproject(tmp_path: Path, pyproject: str) -> Path:
     return candidate
 
 
-def _valid_verification_candidate(tmp_path: Path) -> Path:
+def _valid_verification_candidate(tmp_path: Path, *, include_assets: bool = True) -> Path:
     candidate = tmp_path / "candidate"
     asset = candidate / "web" / "public" / "brand-asset.txt"
     asset.parent.mkdir(parents=True)
@@ -114,6 +114,9 @@ def _valid_verification_candidate(tmp_path: Path) -> Path:
         f"{asset_checksum}  ../web/public/brand-asset.txt\n", encoding="utf-8"
     )
     (candidate / "README.md").write_text("# Candidate\n", encoding="utf-8")
+    (candidate / "LICENSE").write_text("Apache-2.0\n", encoding="utf-8")
+    (candidate / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+    (candidate / "uv.lock").write_text("version = 1\n", encoding="utf-8")
     readme_checksum = hashlib.sha256((candidate / "README.md").read_bytes()).hexdigest()
     docs = candidate / "docs"
     docs.mkdir()
@@ -179,6 +182,15 @@ def _valid_verification_candidate(tmp_path: Path) -> Path:
     with ZipFile(
         packages / "threadcells-0.1.0-py3-none-any.whl", "w", compression=ZIP_DEFLATED
     ) as wheel:
+        wheel.writestr(
+            "cli_agent_orchestrator/web_ui/index.html", '<script src="/assets/app.js"></script>'
+        )
+        if include_assets:
+            wheel.writestr("cli_agent_orchestrator/web_ui/assets/app.js", "// app")
+            wheel.write(
+                candidate / "web/public/docs-bundle.json",
+                "cli_agent_orchestrator/web_ui/docs-bundle.json",
+            )
         for name in ("adapter-manifest", "capabilities", "profile", "provider-config"):
             wheel.writestr(f"cli_agent_orchestrator/public_schemas/v1/{name}.schema.json", "{}\n")
         wheel.writestr("cli_agent_orchestrator/api/main.py", '@app.get("/settings/{path:path}")\n')
@@ -248,19 +260,7 @@ def test_docs_bundle_check_ignores_only_the_self_referential_commit() -> None:
 def test_local_candidate_tools_are_safe_by_default(tmp_path: Path) -> None:
     installer = ROOT / "scripts" / "install-threadcells.sh"
     assert os.stat(installer).st_mode & stat.S_IXUSR
-    candidate = tmp_path / "candidate"
-    (candidate / "packages").mkdir(parents=True)
-    (candidate / "candidate-manifest.json").write_text("{}\n", encoding="utf-8")
-    (candidate / "LICENSE").write_text("Apache-2.0\n", encoding="utf-8")
-    (candidate / "uv.lock").write_text("version = 1\n", encoding="utf-8")
-    (candidate / "packages" / "threadcells-0.1.0a1-py3-none-any.whl").write_bytes(b"test")
-    checksum_entries = []
-    for path in sorted(candidate.rglob("*")):
-        if path.is_file():
-            checksum_entries.append(
-                f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(candidate)}\n"
-            )
-    (candidate / "SHA256SUMS").write_text("".join(checksum_entries), encoding="utf-8")
+    candidate = _valid_verification_candidate(tmp_path)
     prefix = tmp_path / "new-prefix"
     result = subprocess.run(
         [str(installer), "--source", str(candidate), "--dry-run", "--prefix", str(prefix)],
@@ -270,6 +270,19 @@ def test_local_candidate_tools_are_safe_by_default(tmp_path: Path) -> None:
         capture_output=True,
     )
     assert "no provider credentials" in result.stdout
+    assert not prefix.exists()
+    outdated_uv = tmp_path / "uv"
+    outdated_uv.write_text("#!/bin/sh\necho 'uv venv'\n", encoding="utf-8")
+    outdated_uv.chmod(0o700)
+    unsupported = subprocess.run(
+        [str(installer), "--source", str(candidate), "--dry-run", "--prefix", str(prefix)],
+        cwd=ROOT,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+        text=True,
+        capture_output=True,
+    )
+    assert unsupported.returncode != 0
+    assert "uv venv --relocatable" in unsupported.stderr
     assert not prefix.exists()
     existing = tmp_path / "existing-prefix"
     existing.mkdir()
@@ -281,6 +294,16 @@ def test_local_candidate_tools_are_safe_by_default(tmp_path: Path) -> None:
     )
     assert refused.returncode != 0
     assert "refusing to overwrite" in refused.stderr
+    (candidate / "unexpected.txt").write_text("unlisted\n", encoding="utf-8")
+    incomplete = subprocess.run(
+        [str(installer), "--source", str(candidate), "--prefix", str(prefix)],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    assert incomplete.returncode != 0
+    assert "inventory" in incomplete.stderr
+    assert not prefix.exists()
 
 
 def test_public_candidate_scope_has_no_publication_workflow_or_source_pack() -> None:
@@ -325,10 +348,11 @@ def test_candidate_pruning_keeps_public_website_assets_only(tmp_path: Path) -> N
     assert not (candidate / "website/node_modules").exists()
 
 
-def test_public_media_inventory_is_live_bounded_and_shared_by_docs() -> None:
+def test_public_media_inventory_is_isolated_bounded_and_shared_by_docs() -> None:
     names = {
         "threadcells-home",
         "threadcells-session-workflow",
+        "threadcells-history",
         "threadcells-agents",
         "threadcells-statistics",
         "threadcells-housekeeping",
@@ -358,12 +382,20 @@ def test_public_media_inventory_is_live_bounded_and_shared_by_docs() -> None:
     assert demo_master.stat().st_size < 2_000_000
     assert (website_demo / "threadcells-demo.webm").read_bytes() == demo_master.read_bytes()
     assert (website_demo / "threadcells-demo.mp4").stat().st_size < 2_000_000
-    assert not (ROOT / "launch-media" / "output" / "demo" / "threadcells-demo.gif").exists()
+    for clip in ("threadcells-demo.mp4", "threadcells-inbox.mp4", "threadcells-inbox.webm"):
+        video = demo_master.parent / clip
+        assert 10_000 < video.stat().st_size < 2_000_000
+        assert (website_demo / clip).read_bytes() == video.read_bytes()
+    for animation in ("threadcells-inbox.gif", "threadcells-history.gif"):
+        gif = demo_master.parent / animation
+        assert 10_000 < gif.stat().st_size < 3_000_000
+        assert gif.read_bytes().startswith(b"GIF89a")
 
     capture = (ROOT / "launch-media" / "capture-product.mjs").read_text(encoding="utf-8")
-    assert "live-loopback-production" in capture
-    assert "createFixtureServer" not in capture
-    assert "Synthetic launch-media fixture" not in capture
+    assert "THREADCELLS_LIVE_URL" not in capture
+    assert "demoApi()" in capture
+    assert "url.origin !== origin" in capture
+    assert "host: '127.0.0.1'" in capture
 
 
 def test_release_builder_and_public_config_are_host_neutral_and_offline() -> None:
@@ -391,11 +423,11 @@ def test_release_builder_and_public_config_are_host_neutral_and_offline() -> Non
     )
 
     builder = (ROOT / "scripts/build_local_candidate.py").read_text(encoding="utf-8")
-    assert '"uv",\n            "build",\n            "--offline"' in builder
     assert 'command(sys.executable, "scripts/validate_localizations.py")' in builder
     hook = (ROOT / "hatch_build.py").read_text(encoding="utf-8")
     assert 'os.environ.get("THREADCELLS_SOURCE_REVISION")' in hook
-    assert 'install.extend(("--offline", "--ignore-scripts"))' in hook
+    assert '"--ignore-scripts"' in hook
+    assert 'install.append("--offline")' in hook
     workflow = (ROOT / ".github/workflows/threadcells-local-candidate.yml").read_text(
         encoding="utf-8"
     )
@@ -509,6 +541,13 @@ def test_candidate_verifier_covers_nested_brand_checksum_file(tmp_path: Path) ->
     manifest = json.loads((candidate / "candidate-manifest.json").read_text(encoding="utf-8"))
     assert "brand/SHA256SUMS" in {entry["path"] for entry in manifest["files"]}
     assert "  brand/SHA256SUMS\n" in (candidate / "SHA256SUMS").read_text(encoding="utf-8")
+
+
+def test_candidate_verifier_rejects_wheel_without_web_payload(tmp_path: Path) -> None:
+    candidate = _valid_verification_candidate(tmp_path, include_assets=False)
+    errors = _candidate_verifier_module().verify(candidate)
+    assert "wheel is missing web UI assets" in errors
+    assert "wheel documentation differs from the verified candidate" in errors
 
 
 def test_candidate_verifier_rejects_tampered_brand_asset(tmp_path: Path) -> None:

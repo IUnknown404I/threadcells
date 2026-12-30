@@ -1,17 +1,22 @@
 # ThreadCells website
 
-The public ThreadCells landing is a Next.js App Router site that exports to plain static files. It requires no production Node server, API, database, authentication, CMS, analytics, or ThreadCells runtime.
+The ThreadCells website exports the landing page and documentation as static files. Use Node.js 24, npm and Python 3 for the build. Serve `website/out/` without a Node server, API, database or running ThreadCells instance.
 
 ```bash
 cd website
 npm ci
+npx playwright install chromium
+export NEXT_PUBLIC_BASE_PATH=/threadcells
 npm run check
 npm run test:links
 npm run test:browser
+npm run test:locales
 npm run test:lighthouse
 ```
 
-`npm run build` writes the deployable site to `website/out/`.
+Keep the same `NEXT_PUBLIC_BASE_PATH` for the build and browser checks. Unset it for a site served from the domain root. The browser scripts start a temporary loopback server. Analytics and its consent controls are limited to the canonical Pages host. The smoke test simulates that host locally and intercepts the Google script request.
+
+The landing page uses the typed dictionaries in `lib/landing/`. Update all seven dictionaries together. The screenshots and videos show the console with sample data. After a media refresh, build the site, run `npm run media:social` and rebuild to include the new share image. The capture updates the image’s SHA-256 digest in both `brand/ASSET_MANIFEST.json` and `brand/SHA256SUMS`. Review these changes with the image.
 
 The public Docs pages are statically generated from the repository-root `docs/DOCS_MANIFEST.json` allowlist and its canonical Markdown sources. `THREADCELLS_PRODUCT_ROOT` may point a reconciliation build at another accepted ThreadCells worktree; no second website copy of article content exists.
 

@@ -20,6 +20,7 @@ declare global {
 type Consent = 'accepted' | 'declined' | null
 
 const isProduction = () => process.env.NODE_ENV === 'production'
+const serverAnalytics = () => false
 
 function analyticsIsAllowedHere() {
   // A static export is also built in CI and previewed from arbitrary hosts. Only
@@ -103,21 +104,25 @@ function startAnalytics(consent: Consent) {
 
 export function AnalyticsConsent() {
   const [consentVersion, setConsentVersion] = useState(0)
+  const [sessionChoice, setSessionChoice] = useState<Consent>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const settings = useRef<HTMLDialogElement>(null)
   const currentConsent = useCallback(() => {
     void consentVersion
     return readConsent()
   }, [consentVersion])
-  const consent = useSyncExternalStore(subscribeToConsent, currentConsent, () => null)
+  const savedChoice = useSyncExternalStore(subscribeToConsent, currentConsent, () => null)
+  const consent = sessionChoice ?? savedChoice
+  const enabled = useSyncExternalStore(subscribeToConsent, analyticsIsAllowedHere, serverAnalytics)
   const locale = localeForPathname(usePathname())
   const copy = analyticsCopy[locale]
 
   useEffect(() => {
+    if (!enabled) return
     // The server snapshot is deliberately null. Re-read the client authority
     // before the one guarded config call so a saved Allow is granted before
     // config instead of being downgraded to the hydration default.
-    const effectiveConsent = readConsent()
+    const effectiveConsent = sessionChoice ?? readConsent()
     if (effectiveConsent !== 'accepted') clearAnalyticsCookies()
     startAnalytics(effectiveConsent)
     if (window.gtag) {
@@ -128,7 +133,7 @@ export function AnalyticsConsent() {
         ad_personalization: 'denied',
       })
     }
-  }, [consent])
+  }, [consent, enabled, sessionChoice])
 
   useEffect(() => {
     const dialog = settings.current
@@ -140,8 +145,9 @@ export function AnalyticsConsent() {
   const save = (next: Exclude<Consent, null>) => {
     try {
       window.localStorage.setItem(consentKey, next)
+      setSessionChoice(null)
     } catch {
-      // Consent remains active for this page even when storage is unavailable.
+      setSessionChoice(next)
     }
     setConsentVersion(version => version + 1)
     if (next === 'declined') clearAnalyticsCookies()
@@ -154,6 +160,8 @@ export function AnalyticsConsent() {
     })
     setSettingsOpen(false)
   }
+
+  if (!enabled) return null
 
   return (
     <>

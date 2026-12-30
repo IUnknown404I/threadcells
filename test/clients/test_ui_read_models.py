@@ -12,6 +12,7 @@ from cli_agent_orchestrator.clients.database import (
     ChildAssignmentModel,
     DelegationResultModel,
     InboxModel,
+    ManagedAttemptLifecycleModel,
     ProviderExecutionLeaseModel,
     RecoveryTakeoverModel,
     SessionDeletionReceiptModel,
@@ -1457,6 +1458,8 @@ def test_interaction_projection_preserves_current_and_history_axes(monkeypatch):
         history_dispositions
     )
     assert all(not item["current"] for item in history["items"])
+    assert all(item["queue"]["wait_reason"] is None for item in history["items"])
+    assert all(not item["queue"]["admission_pending"] for item in history["items"])
     assert not any(
         item["workflow"]["status"] in {"terminal", "cancelled"}
         and item["workflow"]["effect_state"] not in {"claimed", "indeterminate"}
@@ -2458,6 +2461,231 @@ def test_interaction_history_cursor_is_stable_bounded_and_query_constant(monkeyp
     assert third["next_cursor"] is None
 
 
+def test_history_search_is_literal_unicode_scoped_and_filters_before_paging(monkeypatch):
+    _install_database(monkeypatch)
+    stamp = datetime(2026, 8, 1)
+    with database.SessionLocal() as db:
+        db.add_all(
+            [
+                _interaction_terminal(),
+                _interaction_terminal("child"),
+                _interaction_terminal("other", session_id="other-session"),
+            ]
+        )
+        for receiver, message in [
+            ("owner", "ЁЖ 10%_1"),
+            ("owner", "ёж 10%_2"),
+            ("owner", "Ёж 10aa3"),
+            ("child", "Ёж 10%_4"),
+            ("other", "Ёж 10%_5"),
+            ("owner", "x" * 1200 + "Ёж 10%_6"),
+            ("owner", "unrelated"),
+        ]:
+            db.add(
+                InboxModel(
+                    sender_id="ui",
+                    receiver_id=receiver,
+                    message=message,
+                    status="delivered",
+                    created_at=stamp,
+                )
+            )
+        db.commit()
+
+    search = interaction_read_model_service.list_interactions
+    view = dict(
+        session_id="interaction-session",
+        mode="history",
+        terminal_id="owner",
+        query=" Е\u0308ж 10%_ ",
+        interaction_type="inbox",
+        limit=1,
+    )
+    first = search(**view)
+    assert [item["input_preview"] for item in first["items"]] == ["ёж 10%_2"]
+    assert first["total"] is None and first["next_cursor"]
+    page = {**view, "cursor": first["next_cursor"], "query": "ёж 10%_"}
+    second = search(**page)
+    assert second["snapshot_at"] == first["snapshot_at"]
+    assert [item["input_preview"] for item in second["items"]] == ["ЁЖ 10%_1"]
+    assert second["next_cursor"] is None
+    for changed in (
+        {"query": "ёж"},
+        {"interaction_type": None},
+        {"terminal_id": None},
+        {"session_id": "other-session"},
+    ):
+        with pytest.raises(ValueError, match="does not match"):
+            search(**{**page, **changed})
+    with pytest.raises(ValueError, match="only available in history"):
+        search(**{**view, "mode": "current"})
+
+
+def test_pre_search_cursor_remains_valid_for_legacy_sessions_only_without_filters(monkeypatch):
+    _install_database(monkeypatch)
+    owner = _interaction_terminal()
+    owner.session_id = None
+    stamp = datetime(2026, 8, 1)
+    with database.SessionLocal() as db:
+        db.add_all(
+            [
+                owner,
+                TerminalDeletionReceiptModel(
+                    terminal_id="retired", session_name=owner.tmux_session, window_name="retired"
+                ),
+            ]
+        )
+        for terminal in ("owner", "retired"):
+            db.add(
+                InboxModel(
+                    sender_id="ui",
+                    receiver_id=terminal,
+                    message="old",
+                    status="delivered",
+                    created_at=stamp,
+                )
+            )
+        db.commit()
+
+    view = {"session_id": "legacy:cao-interactions", "mode": "history"}
+    cursor = interaction_read_model_service._encode_cursor(
+        {
+            **view,
+            "v": "1",
+            "terminal_id": "",
+            "snapshot": "2026-08-02 12:00:00.000000",
+            "created": "2026-08-01 10:00:00.000000",
+            "id": "inbox:00000000000000000003",
+        }
+    )
+    search = interaction_read_model_service.list_interactions
+    page = search(**view, cursor=cursor)
+    assert {row["source"]["target_terminal_id"] for row in page["items"]} == {"owner", "retired"}
+    with pytest.raises(ValueError, match="does not match"):
+        search(**view, cursor=cursor, query="old")
+
+
+def test_history_search_reads_only_visible_result_summaries_and_one_attempt_snapshot(monkeypatch):
+    engine = _install_database(monkeypatch)
+    stamp = datetime(2026, 8, 1)
+    with database.SessionLocal() as db:
+        db.add_all([_interaction_terminal(), _interaction_terminal("child")])
+        for i in range(4):
+            assignment = ChildAssignmentModel(
+                parent_terminal_id="owner",
+                child_terminal_id="child",
+                status="handoff_result_acknowledged",
+                created_at=stamp + timedelta(minutes=i),
+                updated_at=stamp + timedelta(minutes=i),
+            )
+            db.add(assignment)
+            db.flush()
+            db.add(
+                ManagedAttemptLifecycleModel(
+                    assignment_id=assignment.id,
+                    attempt_id=assignment.attempt_id,
+                    parent_terminal_id="owner",
+                    child_terminal_id="child",
+                    delivery_attempt_count=i,
+                    state="completed",
+                    updated_at=stamp + timedelta(minutes=i),
+                )
+            )
+            db.add(
+                DelegationResultModel(
+                    id=f"result-{i}",
+                    child_assignment_id=assignment.id,
+                    delegation_kind="handoff",
+                    parent_terminal_id="owner",
+                    child_terminal_id="child",
+                    authorship="child_submission",
+                    status="complete",
+                    document_json=json.dumps(
+                        {"summary": f"Straße {i}", "body_markdown": "body-only"}
+                    ),
+                    content_purged_at=stamp if i == 3 else None,
+                    updated_at=stamp + timedelta(minutes=i),
+                )
+            )
+        db.commit()
+
+    search = interaction_read_model_service.list_interactions
+    view = dict(session_id="interaction-session", mode="history", query="STRASSE", limit=1)
+    statements = []
+
+    def record(_connection, _cursor, statement, _parameters, _context, _many):
+        if statement.lstrip().upper().startswith(("SELECT", "WITH")):
+            statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        first = search(**view)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert len(statements) == 1
+    assert first["items"][0]["result"]["summary"] == "Straße 2"
+    assert first["items"][0]["attempt"]["delivery_attempt_count"] == 2
+    assert first["items"][0]["task_type"] == "handoff"
+    with database.SessionLocal() as db:
+        result = db.get(DelegationResultModel, "result-1")
+        result.updated_at = datetime.fromisoformat(first["snapshot_at"]) + timedelta(seconds=1)
+        db.commit()
+    second = search(**view, cursor=first["next_cursor"])
+    assert [item["result"]["summary"] for item in second["items"]] == ["Straße 0"]
+    assert second["next_cursor"] is None
+    assert search(**{**view, "query": "body-only"})["items"] == []
+    purged = search(**{**view, "query": "CHILD", "interaction_type": "delegation"})["items"][0]
+    assert purged["result"]["available"] is False and purged["result"]["summary"] is None
+
+
+def test_history_distinguishes_assigned_input_from_operator_messages(monkeypatch):
+    _install_database(monkeypatch)
+    with database.SessionLocal() as db:
+        workflow = WorkflowModel(root_terminal_id="child", status="terminal")
+        inbox = InboxModel(sender_id="ui", receiver_id="child", message="note", status="failed")
+        db.add_all([_interaction_terminal(), _interaction_terminal("child"), workflow, inbox])
+        db.flush()
+        assigned = WorkflowTurnModel(
+            workflow_id=workflow.id,
+            dedupe_key="task",
+            kind="external_input",
+            payload="task",
+            state="sent",
+        )
+        cancelled = WorkflowTurnModel(
+            workflow_id=workflow.id,
+            dedupe_key="note",
+            kind="inbox_message",
+            inbox_message_id=inbox.id,
+            payload="note",
+            state="cancelled",
+        )
+        db.add_all([assigned, cancelled])
+        db.flush()
+        db.add(
+            ChildAssignmentModel(
+                parent_terminal_id="owner",
+                child_terminal_id="child",
+                child_workflow_id=workflow.id,
+                child_workflow_turn_id=assigned.id,
+                status="result_acknowledged",
+            )
+        )
+        db.commit()
+
+    history = interaction_read_model_service.list_interactions(
+        "interaction-session", mode="history", interaction_type="workflow_turn"
+    )
+    by_input = {item["input_preview"]: item for item in history["items"]}
+    assert by_input["task"]["source"] == {
+        "kind": "agent",
+        "terminal_id": "owner",
+        "target_terminal_id": "child",
+    }
+    assert by_input["note"]["source"]["kind"] == "operator"
+    assert by_input["note"]["final_disposition"] == "cancelled"
+
+
 def test_terminal_and_superseded_work_stays_history_while_authority_is_current(
     monkeypatch,
 ):
@@ -2688,10 +2916,12 @@ def test_session_page_adds_one_bounded_current_only_count_query(monkeypatch):
     assert {
         "ix_workflow_turns_workflow_created",
         "ix_inbox_receiver_status_created",
+        "ix_inbox_receiver_created",
         "ix_inbox_sender_status_created",
         "ix_child_assignments_parent_status_created",
         "ix_child_assignments_child_status_created",
         "ix_workflow_effects_workflow_turn_state",
+        "ix_workflow_effects_unresolved",
     }.issubset(indexes)
 
 

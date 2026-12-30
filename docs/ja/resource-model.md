@@ -1,13 +1,13 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:50fdcf87c80a11bbd1e8d9c210e584f2640a388c71882bd4b2bf06af0b27f725
+source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
 ---
 # 容量とリソースモデル
 
 ThreadCells は、コーディングエージェントの作業が異なる時点でホストの異なる部分に負荷をかけるため、容量を分離しています。モデルターンはプロバイダー容量を消費し、割り当てられたコーディングコンテキストはモデルがアイドル中もアクティブなままであり、ビルドはモデル出力が停止した後にマシンを飽和させることがあります。
 
-![独立した常駐、プロバイダー、作業、高負荷の上限を示すライブ Orchestration Capacity](/media/screenshots/threadcells-capacity.webp)
+![サンプル環境のリソース上限](/media/screenshots/threadcells-capacity.webp)
 
 すべての数値をまとめて増やしても、通常は速くなりません。モデルクォータの競合、メモリー圧迫、ディスクの負荷、同じ CPU を奪い合う高価な複数ビルドを引き起こす可能性があります。
 

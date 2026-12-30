@@ -1,365 +1,105 @@
-# Development Guide
+# Developing ThreadCells
 
-This guide covers setting up your development environment and running tests for the CLI Agent Orchestrator project.
+For a first run or a server installation, follow [Quick Setup](QUICK_SETUP.md).
+The instructions below run the source tree so you can test uncommitted edits.
+Use a disposable Linux account with its own home directory, Git checkout and
+tmux server. A local agent can read and change files accessible to that account.
 
-## Prerequisites
+## Set up a checkout
 
-- Python 3.11 or higher
-- [uv](https://docs.astral.sh/uv/) - Fast Python package installer and resolver
-- Git
-- tmux 3.2+ (for running the orchestrator and integration tests)
-
-## Getting Started
-
-### 1. Clone the Repository
+Start in the repository root on Ubuntu or Debian with Git, Python 3.11 or 3.12,
+uv, tmux and Node.js 24 with npm. CI exercises both Python versions. Use a
+feature branch for changes.
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git
-cd cli-agent-orchestrator/
+uv sync --locked --all-extras --dev
+npm ci --prefix web
+npm run build:docs --prefix web
 ```
 
-### 2. Install Dependencies
+For UI work follow the [web development guide](web/README.md). The
+[website](website/README.md) is a separate static export with its own lockfile.
+Use [the capture guide](launch-media/README.md) to record the console with
+fictional data.
 
-The project uses `uv` for package management. Install all dependencies including development packages:
+## Find the code
+
+| Change | Start here |
+| --- | --- |
+| HTTP routes, validation and terminal sockets | `src/cli_agent_orchestrator/api/` |
+| SQLite state and query indexes | `src/cli_agent_orchestrator/clients/database.py` |
+| History, message delivery, workflows and housekeeping | `src/cli_agent_orchestrator/services/` |
+| Provider adapters | `src/cli_agent_orchestrator/providers/` and `test/providers/` |
+| Browser interaction and accessibility | `web/src/components/` and `web/e2e/` |
+| Clean checkout, build and verification | `scripts/quickstart.py`, `scripts/build_local_candidate.py` and `hatch_build.py` |
+
+Keep compatibility with existing `cao` commands, configuration keys and stored
+state. Use ThreadCells for user-facing names. Keep examples free of real paths,
+credentials, logs and personal data.
+
+## Check a change
+
+Run the smallest relevant test while iterating. For example, when changing
+interaction history, run both the API and the browser checks.
 
 ```bash
-uv sync
+uv run --locked pytest --no-cov -q test/api/test_interaction_read_model.py
+npm test --prefix web -- src/test/interaction-history.test.tsx
+(cd web && npx playwright install chromium)
+npm run test:e2e:interaction-history-p1 --prefix web
 ```
 
-This command:
-- Creates a virtual environment (if one doesn't exist)
-- Installs all project dependencies
-- Installs development dependencies (pytest, coverage tools, linters, etc.)
+On a host managed by ThreadCells, put heavy operations through the configured
+admission limit. For example, run `uv run --locked threadcells-heavy-run -- npm run build --prefix web`.
+Avoid overlapping builds that write to the same output directory.
 
-### 3. Verify Installation
+The main [CI workflow](.github/workflows/ci.yml) defines the version matrix,
+time zones and coverage reports. Reproduce its unit-test scope and static checks
+from the checkout root.
 
 ```bash
-# Check that the CLI is available
-uv run cao --help
-
-# Run a quick test to ensure everything is working
-uv run pytest test/providers/test_q_cli_unit.py -v -k "test_initialization"
+uv run --locked pytest test/ --ignore=test/e2e \
+  --ignore=test/providers/test_q_cli_integration.py \
+  --ignore=test/providers/test_kiro_cli_integration.py -m "not e2e"
+uv run --locked black --check src/ test/
+uv run --locked isort --check-only src/ test/
+uv run --locked mypy src/
+npm test --prefix web
+npm run audit:i18n --prefix web
+npm run build --prefix web
 ```
 
-## Web UI Development
+Use `-x -vv` to stop at the first failure and `--lf` to rerun failures.
+Check the tmux version and provider prerequisites before treating a skipped
+integration test as coverage. Live provider tests require a dedicated authorized
+account and can spend credits or start processes.
 
-The web UI is a React + Vite + Tailwind app in `web/`.
+## Documentation and dependencies
+
+Edit the canonical source linked in [the documentation manifest](docs/DOCS_MANIFEST.json).
+Review all translated pages affected by the change, then update their source
+fingerprints using `python3 scripts/validate_localizations.py --print-fingerprints`
+as a reference. Keep the root README and the six localized READMEs aligned.
+Generate the reader bundle from source.
 
 ```bash
-# Install frontend dependencies
-cd web/
-npm install
-
-# Start dev server (hot-reloads on file changes)
-npm run dev        # http://localhost:5173
-
-# Build for production
-npm run build      # Outputs to web/dist/
+python3 scripts/validate_localizations.py
+python3 scripts/audit_public_surface.py
+npm run build:docs --prefix web
+python3 scripts/build_docs_bundle.py --output web/public/docs-bundle.json --check
 ```
 
-The Vite dev server proxies API calls to the backend at `localhost:9889`. Make sure `cao-server` is running before starting the frontend.
-
-## Running Tests
-
-### Unit Tests
-
-Unit tests are fast and use mocked dependencies:
+Use `uv add` or `uv add --dev` for Python dependencies and run npm in the
+relevant frontend directory. Inspect the manifest and lockfile diff together.
+A lockfile audit covers known advisories for the resolved packages.
 
 ```bash
-# Run all unit tests (excludes E2E and integration tests)
-uv run pytest test/ --ignore=test/e2e --ignore=test/providers/test_q_cli_integration.py -v
-
-# Run with coverage report
-uv run pytest test/ --ignore=test/e2e --cov=src --cov-report=term-missing -v
-
-# Run specific test file
-uv run pytest test/providers/test_claude_code_unit.py -v
-
-# Run specific test class
-uv run pytest test/providers/test_codex_provider_unit.py::TestCodexBuildCommand -v
+uv lock --check
+uv audit --locked
+npm audit --package-lock-only --prefix web
+npm audit --package-lock-only --prefix website
 ```
 
-### Integration Tests
-
-Integration tests require the provider CLI to be installed and authenticated:
-
-```bash
-# Run Q CLI integration tests (requires Q CLI setup)
-uv run pytest test/providers/test_q_cli_integration.py -v
-
-# Skip integration tests
-uv run pytest test/providers/ -m "not integration" -v
-```
-
-### E2E Tests
-
-E2E tests require a running CAO server, authenticated CLI tools, and tmux:
-
-```bash
-# Run all E2E tests
-uv run pytest -m e2e test/e2e/ -v
-
-# Run E2E tests for a specific provider
-uv run pytest -m e2e test/e2e/ -v -k codex
-```
-
-### Run All Tests
-
-```bash
-# Run all tests
-uv run pytest -v
-
-# Run tests with coverage for all modules
-uv run pytest --cov=src --cov-report=term-missing -v
-
-# Run tests in parallel (faster)
-uv run pytest -n auto
-```
-
-### Test Markers
-
-Tests are organized with pytest markers:
-
-```bash
-# Run only integration tests
-uv run pytest -m integration -v
-
-# Skip slow tests
-uv run pytest -m "not slow" -v
-
-# Run only async tests
-uv run pytest -m asyncio -v
-```
-
-## Code Quality
-
-### Formatting
-
-The project uses `black` for code formatting:
-
-```bash
-# Format all Python files
-uv run black src/ test/
-
-# Check formatting without making changes
-uv run black --check src/ test/
-```
-
-### Import Sorting
-
-The project uses `isort` for organizing imports:
-
-```bash
-# Sort imports
-uv run isort src/ test/
-
-# Check import sorting without making changes
-uv run isort --check-only src/ test/
-```
-
-### Type Checking
-
-The project uses `mypy` for static type checking:
-
-```bash
-# Run type checker
-uv run mypy src/
-```
-
-### Run All Quality Checks
-
-```bash
-# Format, sort imports, type check, and run tests
-uv run black src/ test/
-uv run isort src/ test/
-uv run mypy src/
-uv run pytest -v
-```
-
-## Development Workflow
-
-### 1. Create a Feature Branch
-
-```bash
-git checkout -b feature/your-feature-name
-```
-
-### 2. Make Changes
-
-Edit code in `src/cli_agent_orchestrator/`
-
-### 3. Add Tests
-
-Add or update tests in `test/`
-
-### 4. Run Tests Locally
-
-```bash
-# Run unit tests (fast, excludes E2E and integration)
-uv run pytest test/ --ignore=test/e2e --ignore=test/providers/test_q_cli_integration.py -v
-
-# Run all tests with coverage
-uv run pytest test/ --ignore=test/e2e --cov=src --cov-report=term-missing -v
-```
-
-### 5. Check Code Quality
-
-```bash
-uv run black src/ test/
-uv run isort src/ test/
-uv run mypy src/
-```
-
-### 6. Commit and Push
-
-```bash
-git add .
-git commit -m "Add feature: description"
-git push origin feature/your-feature-name
-```
-
-### 7. Create Pull Request
-
-Create a pull request on GitHub. CI will automatically run tests and code quality checks.
-
-## CI/CD
-
-### Comprehensive Workflow (`ci.yml`)
-
-Runs on all pushes to `main` and all PRs targeting `main`:
-- **Unit tests**: Python 3.11, 3.12, 3.14 matrix with coverage
-- **Code quality**: black, isort, mypy
-- **Security scan**: Trivy vulnerability scanner (CRITICAL/HIGH)
-- **Dependency review**: License and vulnerability checks on PRs
-
-### Provider-Specific Workflows (path-triggered)
-
-Each provider has a dedicated workflow that runs only when its files change:
-
-| Workflow | Tests | Trigger Paths |
-|---|---|---|
-| `test-codex-provider.yml` | `test_codex_provider_unit.py` | `providers/codex.py`, `test/providers/**` |
-| `test-claude-code-provider.yml` | `test_claude_code_unit.py` | `providers/claude_code.py`, `test/providers/**` |
-| `test-kiro-cli-provider.yml` | `test_kiro_cli_unit.py` | `providers/kiro_cli.py`, `test/providers/**` |
-| `test-q-cli-provider.yml` | `test_q_cli_unit.py` | `providers/q_cli.py`, `test/providers/**` |
-
-Each includes unit tests (Python 3.11/3.12/3.14) and code quality checks (black, isort, mypy).
-
-## Working with the Q CLI Provider
-
-### Regenerate Test Fixtures
-
-If Q CLI output format changes:
-
-```bash
-uv run python test/providers/fixtures/generate_fixtures.py
-```
-
-### Test Against Real Q CLI
-
-```bash
-# Ensure Q CLI is available
-which q
-
-# Ensure Q CLI is authenticated
-q status
-
-# Run integration tests
-uv run pytest test/providers/test_q_cli_integration.py -v
-```
-
-## Troubleshooting
-
-### Import Errors
-
-If you encounter import errors when running tests:
-
-```bash
-# Re-sync dependencies
-uv sync
-
-# If that doesn't work, remove the virtual environment and start fresh
-rm -rf .venv
-uv sync
-```
-
-### Test Failures
-
-```bash
-# Run with verbose output
-uv run pytest -vv
-
-# Run a specific failing test
-uv run pytest test/path/to/test.py::test_name -vv
-
-# Show print statements
-uv run pytest -s
-```
-
-### Coverage Issues
-
-```bash
-# Generate detailed coverage report
-uv run pytest --cov=src --cov-report=html
-# Open htmlcov/index.html in your browser
-
-# Show missing lines
-uv run pytest --cov=src --cov-report=term-missing
-```
-
-## Adding New Dependencies
-
-### Runtime Dependencies
-
-```bash
-# Add a new runtime dependency
-uv add package-name
-
-# Add with version constraint
-uv add "package-name>=1.0.0"
-```
-
-### Development Dependencies
-
-```bash
-# Add a new development dependency
-uv add --dev package-name
-```
-
-## Project Structure
-
-```
-cli-agent-orchestrator/
-├── src/
-│   └── cli_agent_orchestrator/     # Main source code
-│       ├── api/                    # FastAPI server
-│       ├── cli/                    # CLI commands
-│       ├── clients/                # Database and tmux clients
-│       ├── mcp_server/             # MCP server implementation
-│       ├── models/                 # Data models
-│       ├── providers/              # Agent providers (Q CLI, Claude Code)
-│       ├── services/               # Business logic services
-│       └── utils/                  # Utility functions
-├── test/                           # Test suite (511 tests, 84% coverage)
-│   ├── api/                       # API endpoint tests
-│   ├── cli/                       # CLI command tests
-│   ├── clients/                   # Client tests (database, tmux)
-│   ├── e2e/                       # End-to-end tests (require running CAO server)
-│   ├── mcp_server/                # MCP server tests
-│   ├── models/                    # Data model tests
-│   ├── providers/                 # Provider tests (unit + integration)
-│   ├── services/                  # Service layer tests
-│   └── utils/                     # Utility tests
-├── docs/                           # Documentation
-├── examples/                       # Example workflows
-├── pyproject.toml                  # Project configuration
-└── uv.lock                         # Locked dependencies
-```
-
-## Resources
-
-- [Project README](README.md)
-- [Test Documentation](test/README.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
-- [uv Documentation](https://docs.astral.sh/uv/)
-- [pytest Documentation](https://docs.pytest.org/)
+Review [contribution guidance](CONTRIBUTING.md), [security reporting](SECURITY.md)
+and [the release process](docs/RELEASE_PROCESS.md) before handing off a change.
+A local build and its test evidence can be reviewed without publishing a release.

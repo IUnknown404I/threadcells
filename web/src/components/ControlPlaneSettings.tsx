@@ -5,9 +5,9 @@ import { BUILD_IDENTITY } from '../buildIdentity'
 import { buildSafeDiagnosticReport, copyDiagnosticReport, downloadDiagnosticReport } from '../diagnosticReport'
 import { useStore } from '../store'
 import { providerRuntimeLabel } from '../providerAvailability'
-import { OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
+import { type OperatorAccess, OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
 import { ConfirmModal } from './ConfirmModal'
-import { SettingsPanel } from './SettingsPanel'
+import { SettingsDialog, SettingsPanel } from './SettingsPanel'
 import { TelegramSettings } from './TelegramSettings'
 import { useI18n, type TranslationKey } from '../i18n'
 import { resourceStateTranslationKey } from './StatusBadge'
@@ -28,49 +28,120 @@ function Artifact({ value, label }: { value: unknown; label?: string }) {
   const { t } = useI18n()
   if (!value) return null
   return <details className="rounded-xl border border-gray-700/60 bg-gray-900/50 p-3">
-<summary className="min-h-9 cursor-pointer text-xs font-medium text-gray-400">{label || t('settings.technicalDetails')}</summary>
-<pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs text-gray-300">{JSON.stringify(value, null, 2)}</pre>
+<summary className="min-h-11 cursor-pointer text-xs font-medium text-gray-400">{label || t('settings.technicalDetails')}</summary>
+<pre tabIndex={0} className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs text-gray-300">{JSON.stringify(value, null, 2)}</pre>
 </details>
+}
+
+function parseConfiguration(value: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(value)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new SyntaxError()
+  return parsed as Record<string, unknown>
+}
+
+function LoadFailure({ retry }: { retry: () => void }) {
+  const { t } = useI18n()
+  return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-700/40 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
+    {t('settings.requestFailed')}
+    <button type="button" className="min-h-11 px-2 text-sm font-semibold underline" onClick={retry}>{t('common.retry')}</button>
+  </div>
+}
+
+function RegistryResult({ value, onClose }: { value: unknown; onClose: () => void }) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState<TranslationKey | null>(null)
+  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied('common.copied')
+    } catch { setCopied('output.copyFailed') }
+  }
+  return <SettingsDialog title={t('settings.result')} onClose={onClose} allowFullscreen>
+    <div className="flex flex-wrap items-center gap-3">
+      <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-600 px-3 text-sm text-gray-200" onClick={copy}>
+        <Copy size={16} aria-hidden="true" />{t('common.copy')}
+      </button>
+      {copied && <span role="status" className="text-xs text-gray-300">{t(copied)}</span>}
+    </div>
+    <pre className="whitespace-pre-wrap rounded-xl bg-gray-950 p-3 text-sm text-gray-200">{text}</pre>
+  </SettingsDialog>
+}
+
+function useRegistry<T>(loadData: () => Promise<T>, initial: T, access: OperatorAccess, failure: TranslationKey) {
+  const { t } = useI18n()
+  const [data, setData] = useState(initial)
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [result, setResult] = useState<unknown>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const request = useRef(0)
+  const load = async () => {
+    const id = ++request.current
+    setState('loading')
+    try {
+      const next = await loadData()
+      if (request.current !== id) return
+      setData(next)
+      setState('ready')
+    } catch {
+      if (request.current === id) setState('error')
+    }
+  }
+  useEffect(() => { void load(); return () => { request.current++ } }, [])
+
+  const act = async (operation: () => Promise<unknown>, needsOperator = false, reload = needsOperator) => {
+    if (busy || (needsOperator && !access.status?.authenticated)) return
+    setBusy(true)
+    setError('')
+    try {
+      const value = await operation()
+      if (value !== undefined) setResult(value)
+      if (reload) await load()
+    } catch (reason) {
+      setError(reason instanceof SyntaxError ? t('settings.invalidJson') : t(failure))
+      if (needsOperator) await access.refresh()
+    } finally { setBusy(false) }
+  }
+
+  const notice = state === 'error' ? <LoadFailure retry={load} />
+    : state === 'loading' ? <p role="status" className="text-sm text-gray-400">{t('settings.loading')}</p> : null
+  const feedback = error ? <SettingsDialog title={t('settings.result')} onClose={() => setError('')}>
+    <p role="alert" className="text-sm text-red-300">{error}</p>
+  </SettingsDialog> : result !== null ? <RegistryResult value={result} onClose={() => setResult(null)} /> : null
+  return { data, state, busy, act, notice, feedback }
 }
 
 function ProfilesSettings() {
   const { t } = useI18n()
   const access = useOperatorAccess()
-  const [profiles, setProfiles] = useState<RegistryRecord[]>([])
+  const { data: profiles, state, busy, act, notice, feedback } = useRegistry<RegistryRecord[]>(() => api.listRegistryProfiles(true), [], access, 'registry.operationFailed')
+  const editor = useRef<HTMLTextAreaElement>(null)
   const [document, setDocument] = useState('')
   const [duplicate, setDuplicate] = useState(false)
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<'all' | 'built-in' | 'custom'>('all')
   const [advanced, setAdvanced] = useState(false)
-  const [result, setResult] = useState<unknown>(null)
-  const [error, setError] = useState('')
-  const load = () => api.listRegistryProfiles(true).then(setProfiles).catch(reason => setError(reason.message))
-  useEffect(() => { void load() }, [])
   const visible = useMemo(() => profiles.filter(profile => {
     const matchesKind = kind === 'all' || (kind === 'built-in' ? profile.built_in : !profile.built_in)
     const haystack = `${profile.profile_id} ${profile.display_name} ${profile.description || ''} ${profile.document.model || ''}`.toLowerCase()
     return matchesKind && haystack.includes(search.trim().toLowerCase())
   }), [profiles, search, kind])
-  const parsed = () => JSON.parse(document) as Record<string, unknown>
-  const act = async (operation: () => Promise<unknown>, needsOperator = false) => {
-    setError('')
-    if (needsOperator && !access.status?.authenticated) { setError(t('registry.unlock')); return }
-    try { setResult(await operation()); await load() } catch (reason: any) { setError(reason.message || t('registry.operationFailed')) }
-  }
-  const edit = async (profile: RegistryRecord) => {
-    try {
-      const exported = await api.exportProfile(profile.profile_id!)
-      setDocument(JSON.stringify(exported.document, null, 2))
-      setDuplicate(profile.built_in)
-      setAdvanced(true)
-    } catch (reason: any) { setError(reason.message || t('registry.loadDocumentFailed')) }
-  }
-  return <section className="space-y-4" aria-labelledby="profiles-settings-heading">
+  const edit = (profile: RegistryRecord) => act(async () => {
+    const exported = await api.exportProfile(profile.profile_id!)
+    setDocument(JSON.stringify(exported.document, null, 2))
+    setDuplicate(profile.built_in)
+    setAdvanced(true)
+    window.requestAnimationFrame(() => editor.current?.focus())
+  })
+  return <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]" aria-labelledby="profiles-settings-heading">
     <div>
 <h1 id="profiles-settings-heading" className="text-xl font-semibold text-white">{t('registry.title')}</h1>
 <p className="mt-1 text-sm text-gray-400">{t('registry.help')}</p>
 </div>
     <OperatorAccessCard access={access} compact />
+    {notice}
+    <fieldset disabled={busy} aria-busy={busy} className="min-w-0 space-y-4">
     <div className="flex flex-col gap-2 rounded-xl border border-gray-700/60 bg-gray-800/60 p-3 sm:flex-row sm:items-center">
       <label className="relative min-w-0 flex-1">
 <span className="sr-only">{t('registry.search')}</span>
@@ -87,7 +158,7 @@ function ProfilesSettings() {
     <div className="grid gap-3 lg:grid-cols-2">{visible.map(profile => <article key={profile.profile_id} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
 <div className="flex items-start justify-between gap-3">
 <div className="min-w-0">
-<h2 className="truncate font-mono text-sm text-emerald-300">{profile.profile_id}</h2>
+<h2 className="break-all font-mono text-sm text-emerald-300">{profile.profile_id}</h2>
 <p className="mt-1 text-xs leading-5 text-gray-400">{profile.description}</p>
 </div>
 <span className="shrink-0 rounded-full bg-gray-900 px-2 py-1 text-[11px] text-gray-400">{t(profile.built_in ? 'registry.builtIn' : 'registry.custom')} · r{profile.revision_number}</span>
@@ -107,7 +178,7 @@ function ProfilesSettings() {
 </div>
 <div>
 <dt className="text-gray-400">{t('registry.executionRole')}</dt>
-<dd className="mt-1 text-gray-300">{String(profile.document.execution_mode).replace(/_/g, ' ')}</dd>
+<dd className="mt-1 text-gray-300">{String(profile.document.execution_mode || t('common.default')).replace(/_/g, ' ')}</dd>
 </div>
 </dl>
 <div className="mt-3 flex flex-wrap gap-2">
@@ -115,7 +186,9 @@ function ProfilesSettings() {
 <button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void edit(profile)}>{t(profile.built_in ? 'registry.duplicate' : 'registry.editRevision')}</button>
 <button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void act(() => api.exportProfile(profile.profile_id!))}>{t('registry.redactedExport')}</button>{!profile.built_in && <button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg border border-gray-600 px-3 text-xs disabled:opacity-40" onClick={() => void act(() => api.setProfileEnabled(profile.profile_id!, !profile.enabled), true)}>{t(profile.enabled ? 'registry.disable' : 'common.enable')}</button>}</div>
 </article>)}</div>
-    {!visible.length && <div className="rounded-xl border border-dashed border-gray-700 p-8 text-center text-sm text-gray-400">{t('registry.noMatches')}</div>}
+    {state === 'ready' && !visible.length && <p role="status" className="rounded-xl border border-dashed border-gray-700 p-6 text-center text-sm text-gray-300">
+      {t(profiles.length ? 'registry.noMatches' : 'settings.profiles.empty')}
+    </p>}
     <section className="rounded-xl border border-gray-700/60 bg-gray-800/60">
 <button type="button" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)} className="flex min-h-12 w-full items-center justify-between px-4 text-left">
 <span>
@@ -124,40 +197,39 @@ function ProfilesSettings() {
 </span>
 <span className="text-gray-400">{advanced ? '−' : '+'}</span>
 </button>{advanced && <div className="space-y-3 border-t border-gray-700/50 p-4">
-<textarea aria-label={t('registry.profileJson')} value={document} onChange={event => setDocument(event.target.value)} rows={10} className="w-full rounded-lg border border-gray-700 bg-gray-950 p-3 font-mono text-xs text-gray-200" placeholder={t('registry.jsonPlaceholder')}/>
+<textarea ref={editor} aria-label={t('registry.profileJson')} value={document} onChange={event => setDocument(event.target.value)} rows={10} className="w-full rounded-lg border border-gray-700 bg-gray-950 p-3 font-mono text-xs text-gray-200" placeholder={t('registry.jsonPlaceholder')}/>
 <label className="flex min-h-11 items-center gap-3 text-xs text-gray-400">
 <input type="checkbox" checked={duplicate} onChange={event => setDuplicate(event.target.checked)} className="h-4 w-4 accent-emerald-500"/>{t('registry.duplicateBuiltIn')}</label>
 <div className="flex flex-wrap gap-2">
-<button className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm" onClick={() => void act(() => api.validateProfile(parsed()))}>{t('registry.validate')}</button>
-<button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm text-white disabled:opacity-40" onClick={() => void act(() => api.importProfile(parsed(), duplicate), true)}>{t('registry.importRevision')}</button>
+<button className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm" onClick={() => void act(() => api.validateProfile(parseConfiguration(document)))}>{t('registry.validate')}</button>
+<button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm text-white disabled:opacity-40" onClick={() => void act(() => api.importProfile(parseConfiguration(document), duplicate), true)}>{t('registry.importRevision')}</button>
 <button className="min-h-11 rounded-lg px-4 text-sm text-emerald-300" onClick={() => void act(() => api.getProfileAiPrompt())}>
 <span className="inline-flex items-center gap-2">
 <Sparkles size={14}/>{t('registry.aiPrompt')}</span>
 </button>
 </div>
 </div>}</section>
-    {error && <p role="alert" className="rounded-lg border border-red-700/50 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}<Artifact value={result}/>
+    </fieldset>
+    {feedback}
   </section>
 }
 
 function ProvidersSettings() {
   const { t } = useI18n()
   const access = useOperatorAccess()
-  const [settings, setSettings] = useState<ProviderSettings | null>(null)
+  const { data: settings, busy, state, act, notice, feedback } = useRegistry<ProviderSettings | null>(() => api.getProviderSettings(), null, access, 'providers.operationFailed')
   const [document, setDocument] = useState('')
   const [advanced, setAdvanced] = useState(false)
-  const [result, setResult] = useState<unknown>(null)
-  const [error, setError] = useState('')
-  const load = () => api.getProviderSettings().then(setSettings).catch(reason => setError(reason.message))
-  useEffect(() => { void load() }, [])
-  const act = async (operation: () => Promise<unknown>, needsOperator = false) => { setError(''); if (needsOperator && !access.status?.authenticated) { setError(t('providers.unlock')); return } try { setResult(await operation()); await load() } catch (reason: any) { setError(reason.message || t('providers.operationFailed')) } }
   return (
-    <section className="space-y-4" aria-labelledby="providers-settings-heading">
+    <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]" aria-labelledby="providers-settings-heading">
       <div>
         <h1 id="providers-settings-heading" className="text-xl font-semibold text-white">{t('providers.title')}</h1>
         <p className="mt-1 text-sm text-gray-400">{t('providers.help')}</p>
       </div>
       <OperatorAccessCard access={access} compact />
+      {notice}
+      {state === 'ready' && !settings?.configurations.length && <p role="status" className="rounded-xl border border-dashed border-gray-700 p-5 text-sm text-gray-300">{t('settings.emptyProviders')}</p>}
+      <fieldset disabled={busy} aria-busy={busy} className="min-w-0 space-y-4">
       <div className="grid gap-3 lg:grid-cols-2">
         {settings?.configurations.map(config => {
           const adapter = settings.adapters.find(item => item.adapter_id === config.document.adapter_id)
@@ -184,7 +256,7 @@ function ProvidersSettings() {
               <p className="mt-2 text-xs leading-5 text-gray-400">{String(adapter?.description || config.display_name)}</p>
               <p className="mt-2 text-xs text-gray-400">{t('providers.adapter')} {String(config.document.adapter_id)} · API {String(adapter?.plugin_api_version || settings.api_version)} · r{config.revision_number}</p>
               <div className="mt-3 flex gap-2">
-                <button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void act(() => api.preflightProvider(config.config_id!))}>{t('providers.refreshPreflight')}</button>
+                <button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void act(() => api.preflightProvider(config.config_id!), false, true)}>{t('providers.refreshPreflight')}</button>
                 <button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void act(() => api.exportProvider(config.config_id!))}>{t('registry.redactedExport')}</button>
               </div>
             </article>
@@ -203,13 +275,13 @@ function ProvidersSettings() {
         {advanced && <div className="space-y-3 border-t border-gray-700/50 p-4">
 <textarea aria-label={t('providers.configurationJson')} value={document} onChange={event => setDocument(event.target.value)} rows={8} className="w-full rounded-lg border border-gray-700 bg-gray-950 p-3 font-mono text-xs"/>
 <div className="flex flex-wrap gap-2">
-<button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm disabled:opacity-40" onClick={() => void act(() => api.importProvider(JSON.parse(document)), true)}>{t('registry.importRevision')}</button>
+<button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm disabled:opacity-40" onClick={() => void act(() => api.importProvider(parseConfiguration(document)), true)}>{t('registry.importRevision')}</button>
 <button className="min-h-11 rounded-lg px-4 text-sm text-emerald-300" onClick={() => void act(() => api.getProviderAiPrompt())}>{t('registry.aiPrompt')}</button>
 </div>
 </div>}
       </section>
-      {error && <p role="alert" className="rounded-lg border border-red-700/50 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}
-      <Artifact value={result} />
+      </fieldset>
+      {feedback}
     </section>
   )
 }
@@ -254,7 +326,7 @@ function housekeepingWarning(warning: string, t: (key: TranslationKey) => string
 function HousekeepingWarnings({ warnings, className = '' }: { warnings: string[]; className?: string }) {
   const { t } = useI18n()
   if (!warnings.length) return null
-  return <ul className={`list-disc space-y-1 pl-5 text-xs text-amber-200 ${className}`}>{warnings.map(warning => { const display = housekeepingWarning(warning, t); return <li key={warning}>
+  return <ul tabIndex={className.includes('overflow-auto') ? 0 : undefined} className={`list-disc space-y-1 pl-5 text-xs text-amber-200 ${className}`}>{warnings.map(warning => { const display = housekeepingWarning(warning, t); return <li key={warning}>
 <span>{display.message}</span>{display.diagnosticId && <span className="ml-1 text-amber-300/80">{t('housekeeping.diagnosticId')} <code className="break-all">{display.diagnosticId}</code>
 </span>}</li> })}</ul>
 }
@@ -332,12 +404,12 @@ function HousekeepingReport({ report }: { report: Record<string, any> | null }) 
       <section className="min-w-0 rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
         <h3 className="text-sm font-semibold text-gray-200">{t('housekeeping.protectedResources')}</h3>
         <p className="mt-1 text-xs text-gray-400">{tp('housekeeping.protectedResourcesCount', protectedResources.length)}</p>
-        {protectedResources.length ? <ul className="mt-2 max-h-40 min-w-0 list-disc space-y-1 overflow-auto pl-5 text-xs text-gray-300">{protectedResources.map((item: any, index: number) => <li key={`protected-${index}`} className="break-all">{item.canonical_identity ? `${item.canonical_identity}: ` : ''}{item.reason || t('housekeeping.protected')}{item.category ? ` · ${String(item.category)}` : ''}{item.bytes === undefined ? '' : ` · ${bytes(Number(item.bytes || 0))}`}</li>)}</ul> : <p className="mt-2 text-xs text-gray-400">{t('housekeeping.noneRecorded')}</p>}
+        {protectedResources.length ? <ul tabIndex={0} className="mt-2 max-h-40 min-w-0 list-disc space-y-1 overflow-auto pl-5 text-xs text-gray-300">{protectedResources.map((item: any, index: number) => <li key={`protected-${index}`} className="break-all">{item.canonical_identity ? `${item.canonical_identity}: ` : ''}{item.reason || t('housekeeping.protected')}{item.category ? ` · ${String(item.category)}` : ''}{item.bytes === undefined ? '' : ` · ${bytes(Number(item.bytes || 0))}`}</li>)}</ul> : <p className="mt-2 text-xs text-gray-400">{t('housekeeping.noneRecorded')}</p>}
       </section>
       <section className="min-w-0 rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
         <h3 className="text-sm font-semibold text-gray-200">{t('housekeeping.executionSkips')}</h3>
         <p className="mt-1 text-xs text-gray-400">{t('housekeeping.executionSkipCount', { count: executionSkips.length })}</p>
-        {executionSkips.length ? <ul className="mt-2 max-h-40 min-w-0 list-disc space-y-1 overflow-auto pl-5 text-xs text-cyan-200">{executionSkips.map((item: any, index: number) => <li key={`skip-${index}`} className="break-all">{item.candidate ? `${item.candidate}: ` : ''}{item.reason_code || 'EXECUTION_SKIPPED'}</li>)}</ul> : <p className="mt-2 text-xs text-gray-400">{t('housekeeping.noneRecorded')}</p>}
+        {executionSkips.length ? <ul tabIndex={0} className="mt-2 max-h-40 min-w-0 list-disc space-y-1 overflow-auto pl-5 text-xs text-cyan-200">{executionSkips.map((item: any, index: number) => <li key={`skip-${index}`} className="break-all">{item.candidate ? `${item.candidate}: ` : ''}{item.reason_code || 'EXECUTION_SKIPPED'}</li>)}</ul> : <p className="mt-2 text-xs text-gray-400">{t('housekeeping.noneRecorded')}</p>}
       </section>
       <section className="min-w-0 rounded-xl border border-amber-800/50 bg-amber-950/10 p-4">
         <h3 className="text-sm font-semibold text-amber-100">{t('housekeeping.diagnosticWarnings')}</h3>
@@ -347,16 +419,20 @@ function HousekeepingReport({ report }: { report: Record<string, any> | null }) 
       <section className="min-w-0 rounded-xl border border-red-900/50 bg-red-950/10 p-4">
         <h3 className="text-sm font-semibold text-red-100">{t('housekeeping.executionFailures')}</h3>
         <p className="mt-1 text-xs text-red-200/70">{t('housekeeping.failureCount', { count: executionFailures.length })}</p>
-        {executionFailures.length ? <ul className="mt-2 max-h-40 min-w-0 list-disc space-y-1 overflow-auto pl-5 text-xs text-red-300">{executionFailures.map((item: any, index: number) => <li key={`failure-${index}`} className="break-all">{item.candidate ? `${item.candidate}: ` : ''}{item.reason_code || 'EXECUTION_FAILURE'}</li>)}</ul> : <p className="mt-2 text-xs text-gray-400">{t('housekeeping.noFailures')}</p>}
+        {executionFailures.length ? <ul tabIndex={0} className="mt-2 max-h-40 min-w-0 list-disc space-y-1 overflow-auto pl-5 text-xs text-red-300">{executionFailures.map((item: any, index: number) => <li key={`failure-${index}`} className="break-all">{item.candidate ? `${item.candidate}: ` : ''}{item.reason_code || 'EXECUTION_FAILURE'}</li>)}</ul> : <p className="mt-2 text-xs text-gray-400">{t('housekeeping.noFailures')}</p>}
       </section>
     </div>
     <Artifact value={report} label={t('housekeeping.rawReport')}/>
   </div>
 }
 
-function Summary({ label, value, detail }: { label: string; value: string; detail?: string }) { return <div className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
-<dt className="text-xs text-gray-400">{label}</dt>
-<dd className="mt-1 text-base font-medium text-gray-100">{value}</dd>{detail && <dd className="mt-1 text-xs text-gray-400">{detail}</dd>}</div> }
+function Summary({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return <dl className="min-w-0 rounded-xl border border-gray-700/60 bg-gray-800/60 p-4 [overflow-wrap:anywhere]">
+    <dt className="text-xs text-gray-400">{label}</dt>
+    <dd className="mt-1 text-base font-medium text-gray-100">{value}</dd>
+    {detail && <dd className="mt-1 text-xs text-gray-400">{detail}</dd>}
+  </dl>
+}
 
 function planningError(reason: unknown, fallback: string) {
   return reason instanceof CaoApiError ? `${reason.title}. ${reason.description}` : fallback
@@ -367,6 +443,11 @@ function HousekeepingSettingsPage() {
   const access = useOperatorAccess()
   const [settings, setSettings] = useState<HousekeepingSettings | null>(null)
   const [capacity, setCapacity] = useState<OrchestrationCapacity | null>(null)
+  const { timeZone } = useTimeZone()
+  const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [policyState, setPolicyState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const historyRequest = useRef(0)
+  const loadRequest = useRef(0)
   const [mode, setMode] = useState<'frequent' | 'weekly' | 'pressure'>('frequent')
   const [plan, setPlan] = useState<HousekeepingPlan | null>(null)
   const [report, setReport] = useState<Record<string, any> | null>(null)
@@ -385,9 +466,35 @@ function HousekeepingSettingsPage() {
   const planningRef = useRef<'normal' | 'full' | null>(null)
   const planningAbortRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
-  const load = () => {
-    void api.getHousekeepingHistory().then(setHistory).catch(() => undefined)
-    return Promise.all([api.getHousekeepingSettings(), api.getHousekeepingReport(), api.getOrchestrationCapacity()]).then(([value, latest, resources]) => { setSettings(value); setReport(latest); setCapacity(resources) }).catch(reason => setError(reason.message))
+  const loadHistory = async (before?: number | null) => {
+    const id = ++historyRequest.current
+    setHistoryState('loading')
+    try {
+      const next = before ? await api.getHousekeepingHistory(10, before) : await api.getHousekeepingHistory()
+      if (id !== historyRequest.current) return
+      setHistory(current => before ? { items: [...current.items, ...next.items], next_before_id: next.next_before_id } : next)
+      setHistoryState('ready')
+    } catch {
+      if (id === historyRequest.current) setHistoryState('error')
+    }
+  }
+  const load = async () => {
+    const id = ++loadRequest.current
+    setError('')
+    void loadHistory()
+    try {
+      const [value, latest, resources] = await Promise.all([
+        api.getHousekeepingSettings(),
+        api.getHousekeepingReport().catch(() => null),
+        api.getOrchestrationCapacity().catch(() => null),
+      ])
+      if (id !== loadRequest.current) return
+      setSettings(value)
+      if (latest) setReport(latest)
+      setCapacity(resources)
+    } catch {
+      if (id === loadRequest.current) setError(t('settings.requestFailed'))
+    }
   }
   useEffect(() => { void load() }, [])
   useEffect(() => {
@@ -426,7 +533,19 @@ function HousekeepingSettingsPage() {
       if (timer) clearTimeout(timer)
     }
   }, [fullOperation?.operation_id])
-  const save = async () => { if (!settings || !access.status?.authenticated) return; setError(''); try { setSettings(await api.updateHousekeepingSettings(settings)) } catch (reason: any) { setError(reason.message || t('housekeeping.saveFailed')); await access.refresh() } }
+  const save = async () => {
+    if (!settings || !access.status?.authenticated || policyState === 'saving' || planning || running || fullRunning) return
+    setPolicyState('saving')
+    try {
+      setSettings(await api.updateHousekeepingSettings(settings))
+      setPlan(null)
+      setFullPlan(null)
+      setPolicyState('saved')
+    } catch {
+      setPolicyState('error')
+      await access.refresh()
+    }
+  }
   const startPlanning = (kind: 'normal' | 'full') => {
     if (planningRef.current) return null
     const controller = new AbortController()
@@ -533,7 +652,7 @@ function HousekeepingSettingsPage() {
     } finally { setFullRunning(false) }
   }
   const updatePolicy = (category: string, key: string, value: boolean | number) => { if (!settings) return; setSettings({ ...settings, policy: { ...settings.policy, [category]: { ...settings.policy[category], [key]: value } } }) }
-  if (!settings) return <p className="text-gray-400">{t('housekeeping.loading')}</p>
+  if (!settings) return error ? <LoadFailure retry={load} /> : <p role="status" className="text-gray-400">{t('housekeeping.loading')}</p>
   const used = capacity?.root_disk.used_percent ?? 0
   const diskState = capacity?.root_disk.state || (used >= 92 ? 'CRITICAL' : used >= 85 ? 'RED' : used >= 70 ? 'YELLOW' : 'GREEN')
   const planCandidates = Array.isArray(plan?.candidates) ? plan.candidates : []
@@ -649,8 +768,8 @@ function HousekeepingSettingsPage() {
           {!fullPlan.idle_gate.eligible && <ul className="list-disc space-y-1 pl-5 text-xs text-amber-200">{fullPlan.idle_gate.blockers.map((item, index) => <li key={`${item.terminal_id}-${item.reason_code}-${index}`}>{item.terminal_id ? `${t('housekeeping.full.agentBlocker', { id: item.terminal_id })} ` : ''}{item.reason_code}</li>)}</ul>}
           <HousekeepingWarnings warnings={fullPlan.warnings || []} />
           <details>
-<summary className="min-h-9 cursor-pointer text-xs text-red-200">{t('housekeeping.full.inspect')}</summary>
-<div className="mt-2 max-h-72 overflow-auto rounded-lg border border-gray-700">
+<summary className="min-h-11 cursor-pointer text-xs text-red-200">{t('housekeeping.full.inspect')}</summary>
+<div tabIndex={0} role="region" aria-label={t('housekeeping.inspectReasons')} className="mt-2 max-h-72 overflow-auto rounded-lg border border-gray-700">
 <table className="w-full min-w-[34rem] text-left text-xs">
 <thead className="sticky top-0 bg-gray-900 text-gray-400">
 <tr>
@@ -680,13 +799,13 @@ function HousekeepingSettingsPage() {
       <p className="text-xs leading-5 text-red-200">{t('housekeeping.full.permanent')}</p>
     </ConfirmModal>
   </>
-  return <section className="space-y-5" aria-labelledby="housekeeping-settings-heading">
+  return <section className="min-w-0 space-y-5 [overflow-wrap:anywhere]" aria-labelledby="housekeeping-settings-heading">
 <div>
 <h1 id="housekeeping-settings-heading" className="text-xl font-semibold text-white">{t('housekeeping.title')}</h1>
 <p className="mt-1 text-sm text-gray-400">{t('housekeeping.description')}</p>
 </div>
 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-<Summary label={t('housekeeping.diskHealth')} value={t(resourceStateTranslationKey(diskState))} detail={capacity ? t('housekeeping.diskUsed', { percent: used, gib: capacity.root_disk.free_gib }) : t('housekeeping.resourceUnavailable')} />
+<Summary label={t('housekeeping.diskHealth')} value={capacity ? t(resourceStateTranslationKey(diskState)) : t('output.unavailable')} detail={capacity ? t('housekeeping.diskUsed', { percent: used, gib: capacity.root_disk.free_gib }) : t('housekeeping.resourceUnavailable')} />
 <Summary label={t('housekeeping.safelyReclaimable')} value={plan ? bytes(plan.reclaimable_bytes) : t('housekeeping.buildPlan')} detail={plan ? t('housekeeping.actionableCandidates', { count: actionable.length }) : t('housekeeping.noEstimate')} />
 <Summary label={t('housekeeping.currentState')} value={t(running ? 'housekeeping.running' : 'status.idle')} detail={t(running ? 'housekeeping.operationProgress' : 'housekeeping.noOperation')} />
 <Summary label={t('housekeeping.lastRun')} value={report?.status === 'never_run' ? t('housekeeping.never') : report ? t(report.final_status === 'failed' || report.ok === false ? 'housekeeping.failedResult' : report.final_status === 'completed_with_issues' || report.completed_with_issues ? 'housekeeping.completedWarnings' : 'status.workflow.completed') : t('output.unavailable')} />
@@ -694,6 +813,8 @@ function HousekeepingSettingsPage() {
 <Summary label={t('housekeeping.backups')} value={t('housekeeping.protected')} detail={t('housekeeping.inventoryOnly')} />
 </div>
 <OperatorAccessCard access={access}/>
+<form onSubmit={event => { event.preventDefault(); void save() }} onChange={() => setPolicyState('idle')}>
+<fieldset className="min-w-0 space-y-5" disabled={policyState === 'saving' || Boolean(planning) || running || fullRunning}>
 <section aria-labelledby="cleanup-policy-heading">
 <div className="mb-3">
 <h2 id="cleanup-policy-heading" className="text-base font-semibold text-gray-100">{t('housekeeping.policy')}</h2>
@@ -712,7 +833,7 @@ function HousekeepingSettingsPage() {
 <span className="h-6 w-11 rounded-full bg-gray-700 transition peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-400 after:absolute after:ml-0.5 after:mt-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"/>
 </label>
 </div>{spec.fields.length > 0 && <div className="mt-4 space-y-3">{spec.fields.map(field => <label key={field.key} className="block text-xs text-gray-400">{t(field.labelKey)}<div className="mt-1 flex">
-<input aria-label={`${t(spec.labelKey)} ${t(field.labelKey)}`} type="number" min={1} max={field.unit === 'count' ? 100 : 365} step={field.unit === 'count' ? 1 : 0.5} value={unitValue(Number(policy[field.key]), field.unit)} onChange={event => updatePolicy(spec.key, field.key, backendValue(Number(event.target.value), field.unit))} className="min-h-11 min-w-0 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-3 text-sm"/>
+<input aria-label={`${t(spec.labelKey)} ${t(field.labelKey)}`} type="number" required min={1} max={field.unit === 'count' ? 100 : 365} step={field.unit === 'count' ? 1 : 0.5} value={unitValue(Number(policy[field.key]), field.unit)} onChange={event => updatePolicy(spec.key, field.key, backendValue(Number(event.target.value), field.unit))} className="min-h-11 min-w-0 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-3 text-sm"/>
 <span className="flex min-h-11 items-center rounded-r-lg border border-l-0 border-gray-700 bg-gray-900 px-3 text-xs text-gray-400">{t(`housekeeping.unit.${field.unit}` as TranslationKey)}</span>
 </div>
 </label>)}</div>}{protectedClass && <span className="mt-3 inline-flex rounded-full bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300">{t('housekeeping.protectedInventory')}</span>}</fieldset>})}</div>
@@ -720,8 +841,8 @@ function HousekeepingSettingsPage() {
 <section className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4" aria-labelledby="schedule-heading">
 <h2 id="schedule-heading" className="text-base font-semibold text-gray-100">{t('housekeeping.schedule')}</h2>
 <p className="mt-1 text-xs text-gray-400">{t('housekeeping.scheduleHelp')}</p>
-<div className="mt-4 grid gap-4 md:grid-cols-3">
-<fieldset>
+<div className="mt-4 grid min-w-0 grid-cols-1 gap-4 md:grid-cols-3">
+<fieldset className="min-w-0">
 <legend className="text-sm font-medium text-gray-200">{t('housekeeping.frequentMaintenance')}</legend>
 <p className="mt-1 text-xs text-gray-400">{t('housekeeping.frequentHelp')}</p>
 <div className="mt-3 flex">
@@ -733,11 +854,11 @@ function HousekeepingSettingsPage() {
 </select>
 </div>
 </fieldset>
-<fieldset>
+<fieldset className="min-w-0">
 <legend className="text-sm font-medium text-gray-200">{t('housekeeping.weeklyMaintenance')}</legend>
 <p className="mt-1 text-xs text-gray-400">{t('housekeeping.weeklyHelp')}</p>
 <div className="mt-3 flex">
-<select aria-label={t('housekeeping.weeklyDay')} value={weekly[1]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, weekly: `${event.target.value} ${weekly[2]} UTC` } })} className="min-h-11 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-2">{WEEKDAYS.map(day => <option key={day} value={day}>{t(weekdayKey(day))}</option>)}</select>
+<select aria-label={t('housekeeping.weeklyDay')} value={weekly[1]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, weekly: `${event.target.value} ${weekly[2]} UTC` } })} className="min-h-11 min-w-0 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-2">{WEEKDAYS.map(day => <option key={day} value={day}>{t(weekdayKey(day))}</option>)}</select>
 <input aria-label={t('housekeeping.weeklyTime')} type="time" value={weekly[2]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, weekly: `${weekly[1]} ${event.target.value} UTC` } })} className="min-h-11 min-w-0 flex-1 rounded-r-lg border border-l-0 border-gray-700 bg-gray-950 px-2"/>
 </div>
 </fieldset>
@@ -747,8 +868,14 @@ function HousekeepingSettingsPage() {
 <span className="mt-3 inline-flex rounded-full bg-red-500/10 px-2 py-1 text-xs text-red-300">{t('housekeeping.onRed')}</span>
 </div>
 </div>
-<button disabled={!access.status?.authenticated} className="mt-4 min-h-11 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white disabled:opacity-40" onClick={() => void save()}>{t('housekeeping.savePolicy')}</button>
+<button type="submit" disabled={!access.status?.authenticated} className="mt-4 min-h-11 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white disabled:opacity-40">
+  {t(policyState === 'saving' ? 'common.saving' : 'housekeeping.savePolicy')}
+</button>
+{policyState === 'saved' && <p role="status" className="mt-2 text-sm text-emerald-200">{t('settings.policySaved')}</p>}
+{policyState === 'error' && <p role="alert" className="mt-2 text-sm text-red-300">{t('housekeeping.saveFailed')}</p>}
 </section>
+</fieldset>
+</form>
 <section className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4" aria-labelledby="manual-operation-heading">
 <h2 id="manual-operation-heading" className="text-base font-semibold text-gray-100">{t('housekeeping.manual')}</h2>
 <ol className="mt-2 flex flex-col gap-1 text-xs text-gray-400 sm:flex-row sm:items-center">
@@ -759,13 +886,13 @@ function HousekeepingSettingsPage() {
 <li className={plan ? 'text-gray-300' : ''}>{t('housekeeping.stepExecute')}</li>
 </ol>
 <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-<label className="text-xs text-gray-400">{t('housekeeping.cleanupClass')}<select value={mode} onChange={event => { setMode(event.target.value as typeof mode); setPlan(null); setExecutionBlock(null) }} className="mt-1 block min-h-11 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 sm:w-auto">
+<label className="text-xs text-gray-400">{t('housekeeping.cleanupClass')}<select disabled={Boolean(planning) || running || fullRunning} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setPlan(null); setExecutionBlock(null) }} className="mt-1 block min-h-11 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 sm:w-auto">
 <option value="frequent">{t('housekeeping.mode.frequent')}</option>
 <option value="weekly">{t('housekeeping.mode.weekly')}</option>
 <option value="pressure">{t('housekeeping.mode.pressure')}</option>
 </select>
 </label>
-<button aria-busy={planning === 'normal'} disabled={Boolean(planning) || running || fullRunning} className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm disabled:opacity-50" onClick={() => void buildPlan()}>{planning === 'normal' ? <span className="inline-flex items-center gap-2">
+<button aria-busy={planning === 'normal'} disabled={Boolean(planning) || running || fullRunning || policyState === 'saving'} className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm disabled:opacity-50" onClick={() => void buildPlan()}>{planning === 'normal' ? <span className="inline-flex items-center gap-2">
 <Loader2 size={15} className="animate-spin" aria-hidden="true"/>{t('housekeeping.buildingPlan')}</span> : t('housekeeping.buildDryRun')}</button>
 <button aria-describedby={executeDisabledReason ? 'housekeeping-execute-reason' : undefined} disabled={Boolean(executeDisabledReason)} className="min-h-11 rounded-lg bg-amber-600 px-4 text-sm font-medium text-white disabled:opacity-40" onClick={() => void run()}>{running ? t('housekeeping.running') : t('housekeeping.execute')}</button>
 </div>{planning === 'normal' && <p role="status" className="mt-2 text-xs leading-5 text-gray-300">{t('housekeeping.scanning')}</p>}{executeDisabledReason && <p id="housekeeping-execute-reason" className="mt-2 text-xs leading-5 text-amber-200">{executeDisabledReason}</p>}{plan && <div className="mt-4 rounded-xl border border-emerald-800/40 bg-emerald-950/10 p-4">
@@ -780,8 +907,8 @@ function HousekeepingSettingsPage() {
 <div className="mt-2 flex flex-wrap gap-2">{Object.entries(protectedByClass).map(([category, amount]) => { const spec = POLICY_SPECS.find(item => item.key === category); return <span key={category} className="rounded-full bg-gray-900 px-2.5 py-1 text-xs text-gray-400">{spec ? t(spec.labelKey) : category}: {bytes(amount)}</span> })}</div>
 <HousekeepingWarnings warnings={planWarnings} className="mt-3" />
 <details className="mt-3">
-<summary className="min-h-9 cursor-pointer text-xs text-emerald-300">{t('housekeeping.inspectReasons')}</summary>
-<div className="mt-2 max-h-72 overflow-auto rounded-lg border border-gray-700">
+<summary className="min-h-11 cursor-pointer text-xs text-emerald-300">{t('housekeeping.inspectReasons')}</summary>
+<div tabIndex={0} role="region" aria-label={t('housekeeping.inspectReasons')} className="mt-2 max-h-72 overflow-auto rounded-lg border border-gray-700">
 <table className="w-full text-left text-xs">
 <thead className="sticky top-0 bg-gray-900 text-gray-400">
 <tr>
@@ -811,10 +938,14 @@ function HousekeepingSettingsPage() {
 <section aria-labelledby="housekeeping-history-heading">
 <h2 id="housekeeping-history-heading" className="mb-3 text-base font-semibold text-gray-100">{t('housekeeping.history')}</h2>
 <div className="space-y-2">{history.items.map(item => <details key={item.id} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-3">
-<summary className="min-h-9 cursor-pointer text-sm text-gray-200">{item.completed_at} · {item.mode} · {item.outcome} · {item.duration_seconds.toFixed(1)}s · {bytes(item.freed_bytes)}</summary>
+<summary className="min-h-11 cursor-pointer text-sm text-gray-200">{formatAbsoluteTimestamp(item.completed_at, locale, timeZone)} · {item.mode} · {item.outcome} · {t('housekeeping.seconds', { count: item.duration_seconds.toFixed(1) })} · {bytes(item.freed_bytes)}</summary>
 <div className="mt-3"><HousekeepingReport report={item.report}/></div>
-</details>)}{history.items.length === 0 && <p className="text-sm text-gray-400">{t('housekeeping.historyEmpty')}</p>}</div>
-{history.next_before_id && <button type="button" className="mt-3 min-h-11 rounded-lg border border-gray-600 px-4 text-sm text-gray-200" onClick={() => void api.getHousekeepingHistory(10, history.next_before_id).then(next => setHistory({ items: [...history.items, ...next.items], next_before_id: next.next_before_id }))}>{t('housekeeping.loadOlder')}</button>}
+</details>)}{historyState === 'ready' && history.items.length === 0 && <p className="text-sm text-gray-400">{t('housekeeping.historyEmpty')}</p>}</div>
+{historyState === 'error' && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-amber-200">
+  {t('settings.requestFailed')}
+  <button type="button" className="min-h-11 text-emerald-300 underline" onClick={() => void loadHistory(history.next_before_id)}>{t('common.retry')}</button>
+</div>}
+{historyState === 'ready' && history.next_before_id && <button type="button" className="mt-3 min-h-11 rounded-lg border border-gray-600 px-4 text-sm text-gray-200" onClick={() => void loadHistory(history.next_before_id)}>{t('housekeeping.loadOlder')}</button>}
 </section>{error && <p role="alert" className="rounded-lg border border-red-700/50 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}{fullCleanupDanger}</section>
 }
 
@@ -904,6 +1035,6 @@ function AboutSettings() {
 
 export function ControlPlaneSettings({ section, navigate }: { section: SettingsSection; navigate: (section: SettingsSection) => void }) {
   const { t } = useI18n()
-  return <div className="min-w-0 space-y-5">
+  return <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
 <nav aria-label={t('settings.sections')} className="grid grid-cols-2 gap-2 rounded-xl border border-gray-700/50 bg-gray-800/60 p-2 sm:grid-cols-3 lg:grid-cols-6">{SECTIONS.map(item => <a key={item.key} href={item.path} aria-current={section === item.key ? 'page' : undefined} onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(item.key) }} className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm ${section === item.key ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:bg-gray-700'}`}>{t(item.labelKey)}</a>)}</nav>{section === 'profiles' ? <ProfilesSettings/> : section === 'providers' ? <ProvidersSettings/> : section === 'housekeeping' ? <HousekeepingSettingsPage/> : section === 'telegram' ? <TelegramSettings/> : section === 'about' ? <AboutSettings/> : <SettingsPanel/>}</div>
 }

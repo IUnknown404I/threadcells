@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e515d57
+source_sha256: sha256:4600096557c876a78b7438a528c03a667b14ce9a3652ed894300ff4021b35cc3
 ---
 # インストール
 
@@ -18,9 +18,9 @@ source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e
 - Python 3.11 以降 と `venv` サポート。
 - Git。
 - tmux。
-- パッケージ済み Web UI をビルドするための Node.js と npm。
+- [npm を含む Node.js 24](https://nodejs.org/en/download) と `uv venv --relocatable` に対応する [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 - リリースおよびサービススクリプトで使われる一般的な POSIX ユーティリティ。
-- ThreadCells を実行するアカウント用にインストール・認証済みの、サポート対象プロバイダー CLI を一つ。
+- プロバイダー CLI はエージェントを起動するときに必要です。ThreadCells を実行するアカウントでログインしてください。
 
 重要なコマンドを確認します。
 
@@ -28,6 +28,7 @@ source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e
 python3 --version
 git --version
 tmux -V
+uv --version
 node --version
 npm --version
 ```
@@ -60,11 +61,12 @@ ThreadCells は、CLI が存在しないアダプターを登録できます。�
 
 ## 候補をビルドする
 
-リポジトリのルートから実行します。
+ローカルの変更がないリポジトリで実行します。`--fetch` は npm と uv によるビルド依存関係のダウンロードを許可します。両方のキャッシュがそろっていれば、このオプションを外してオフラインでビルドできます。インストール時には、バージョンを固定した Python 実行用パッケージをダウンロードする場合があります。
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 
@@ -75,7 +77,7 @@ python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ランタイムアカウントが実行できる絶対プレフィックスを選びます。以下のリポジトリローカルプレフィックスは評価に便利です。
 
 ```bash
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run
+"$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells" --dry-run
 "$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells"
 ```
 
@@ -86,26 +88,27 @@ dry run は意図的に先に実行します。ソースと対象を確認して
 ```bash
 "$PWD/.threadcells/venv/bin/threadcells" info
 "$PWD/.threadcells/venv/bin/threadcells" doctor
-"$PWD/.threadcells/venv/bin/threadcells" providers list
 ```
 
-`doctor` は読み取り専用です。不足している必須システムユーティリティを解決してください。プロバイダー出力は、既知のアダプターと、インストール済みで利用可能な CLI を区別する必要があります。
+`doctor` はローカルのツールを確認し、Codex CLI がない場合も報告します。その場合でもコンソールを開けます。サーバーの起動後に `providers list` を実行してください。
 
 ## ローカルで起動する
 
 ```bash
-"$PWD/.threadcells/venv/bin/threadcells-server" --host 127.0.0.1 --port 9889
+export PATH="$PWD/.threadcells/venv/bin:$PATH"
+threadcells-server --host 127.0.0.1 --port 9889
 ```
 
 別のシェルで実行します。
 
 ```bash
 curl -fsS http://127.0.0.1:9889/health
+"$PWD/.threadcells/venv/bin/threadcells" providers list
 ```
 
 `http://127.0.0.1:9889` を開きます。Settings → About を確認し、バージョンとリビジョンが検証した候補と一致することを確認してください。
 
-永続的なインストールには、[Deployment](DEPLOYMENT.md)で説明するリポジトリの正規サービス／デプロイ機構を使います。公開バインドアドレスを即興で設定してはいけません。
+手動インストールではフォアグラウンドのプロセスを実行したままにします。[デプロイ](DEPLOYMENT.md)では構成済みホストのバージョン切り替えを説明します。クイックスタートはシステムサービスをインストールしません。
 
 ## 初期の失敗
 

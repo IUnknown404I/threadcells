@@ -1,3 +1,4 @@
+import { sessionSummaries } from './session-summaries.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import http from 'node:http'
@@ -23,8 +24,11 @@ const capacity = { resource_state: 'GREEN', reasons: [], resident_supervisors: {
 await mkdir(evidenceDir, { recursive: true })
 const vite = await createViteServer({ root: webRoot, configFile: false, plugins: [(await import('@vitejs/plugin-react')).default()], define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.1.0-alpha.2') }, appType: 'spa', server: { middlewareMode: true, hmr: false } })
 const json = (response, value) => { response.writeHead(200, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
+const readSummary = sessionSummaries(homeSessions, homeTerminals)
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost')
+  const summary = readSummary(url)
+  if (request.method === 'GET' && summary) return json(response, summary)
   if (request.method === 'GET' && url.pathname === '/sessions') return json(response, homeSessions)
   if (request.method === 'GET' && url.pathname.startsWith('/sessions/')) {
     const name = decodeURIComponent(url.pathname.slice('/sessions/'.length))
@@ -93,10 +97,14 @@ try {
   await page.goto(origin)
   const firstHomeSession = page.getByRole('button', { name: 'Collapse home-newest', exact: true })
   const secondHomeSession = page.getByRole('button', { name: 'Expand home-older', exact: true })
+  const firstToggle = page.getByRole('button', { name: 'Expand home-newest', exact: true })
+  await firstToggle.waitFor()
+  assert.equal(await firstToggle.getAttribute('aria-expanded'), 'false', 'Home initially shows summaries without per-session requests')
+  await firstToggle.click()
   await firstHomeSession.waitFor()
-  assert.equal(await firstHomeSession.getAttribute('aria-expanded'), 'true', 'Home expands only its canonical top session initially')
+  assert.equal(await firstHomeSession.getAttribute('aria-expanded'), 'true', 'Home expands the selected session')
   assert.equal(await secondHomeSession.getAttribute('aria-expanded'), 'false', 'Home leaves later sessions collapsed')
-  assert.equal(await page.getByTestId('agent-detail-card-home-terminal-newest').count(), 1)
+  await page.getByTestId('agent-detail-card-home-terminal-newest').waitFor()
   assert.equal(await page.getByTestId('agent-detail-card-home-terminal-older').count(), 0)
   for (const { width, height } of [{ width: 834, height: 1112 }, { width: 390, height: 844 }]) {
     await page.setViewportSize({ width, height })
@@ -161,16 +169,16 @@ try {
     })
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.equal(overflow, 0, `Settings horizontal overflow at ${width}px: ${overflow}`)
-    assert.equal(footerLayout.background, 'rgb(12, 20, 33)', `footer branding background at ${width}px`)
+    assert.equal(footerLayout.background, 'rgba(0, 0, 0, 0)', `footer branding background at ${width}px`)
     assert.equal(footerLayout.paddingTop, 2, `footer top padding at ${width}px`)
     assert.equal(footerLayout.paddingBottom, 2, `footer bottom padding at ${width}px`)
-    assert(footerLayout.logoHeight >= 96, `footer logo size at ${width}px`)
+    assert(footerLayout.logoHeight === 64, `footer logo size at ${width}px`)
     assert.equal(footerLayout.alignment, 'center', `footer content alignment at ${width}px`)
     assert.equal(footerLayout.justification, 'space-between', `footer left/right group distribution at ${width}px`)
-    assert.equal(headerLayout.iconWidth, 64, `header icon width at ${width}px`)
-    assert.equal(headerLayout.iconHeight, 64, `header icon height at ${width}px`)
-    assert.equal(headerLayout.paddingTop, 0, `header top padding at ${width}px`)
-    assert.equal(headerLayout.paddingBottom, 0, `header bottom padding at ${width}px`)
+    assert.equal(headerLayout.iconWidth, width >= 640 ? 48 : 40, `header icon width at ${width}px`)
+    assert.equal(headerLayout.iconHeight, width >= 640 ? 48 : 40, `header icon height at ${width}px`)
+    assert.equal(headerLayout.paddingTop, width >= 1080 ? 12.8 : 8, `header top padding at ${width}px`)
+    assert.equal(headerLayout.paddingBottom, width >= 1080 ? 12.8 : 8, `header bottom padding at ${width}px`)
     assert(headerLayout.brandCenterDelta < 1, `brand content is vertically centered at ${width}px`)
     assert(headerLayout.statusCenterDelta < 1, `status content is vertically centered at ${width}px`)
     if (width >= 768) assert(footerLayout.rightEdge - footerLayout.leftEdge > footerLayout.contentWidth * 0.8, `footer groups occupy opposite sides at ${width}px`)
@@ -186,7 +194,7 @@ try {
     assert.equal(overflow, 0, `Project registration modal horizontal overflow at ${width}px: ${overflow}`)
     await page.screenshot({ path: `${evidenceDir}/register-project-${width}.png`, fullPage: true })
   }
-  console.log(JSON.stringify({ synthetic: true, evidenceDir, widths, projectUpdates, assertions: ['ThreadCells immutable footer identity', 'Home canonical first-session initial expansion', 'Home collapse survives status polling', 'Home expanded-card responsive containment', 'Telegram Settings responsive containment and operator lock', 'header 64px icon and zero vertical padding', 'header vertical centering', 'footer exact background, spacing, and justify-between groups', 'enlarged responsive horizontal logo', 'footer product links and icons', 'identity-safe CAO core to ThreadCells core rename', 'license conditionality', 'responsive Settings and footer layout', 'responsive project registration modal'] }))
+  console.log(JSON.stringify({ synthetic: true, evidenceDir, widths, projectUpdates, assertions: ['ThreadCells immutable footer identity', 'Home initially collapsed with user-triggered expansion', 'Home collapse survives status polling', 'Home expanded-card responsive containment', 'Telegram Settings responsive containment and operator lock', 'responsive header icon and balanced vertical padding', 'header vertical centering', 'footer exact background, spacing, and justify-between groups', 'compact horizontal logo', 'footer product links and icons', 'identity-safe CAO core to ThreadCells core rename', 'license conditionality', 'responsive Settings and footer layout', 'responsive project registration modal'] }))
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

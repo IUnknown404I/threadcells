@@ -18,12 +18,15 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Sequence, cast
 
 from cli_agent_orchestrator.services.operations_service import (
     _root_disk_status,
     load_operations_config,
 )
+
+if TYPE_CHECKING:
+    from cli_agent_orchestrator.services.housekeeping.models import HousekeepingPlan
 
 
 @dataclass
@@ -1179,7 +1182,7 @@ def plan_housekeeping(
     mode: str,
     now: float | None = None,
     proc_root: Path = Path("/proc"),
-):
+) -> HousekeepingPlan:
     from cli_agent_orchestrator.services.housekeeping.models import HousekeepingMode
     from cli_agent_orchestrator.services.housekeeping.planner import build_plan
 
@@ -1205,7 +1208,7 @@ def plan_housekeeping_serialized(
     mode: str,
     now: float | None = None,
     proc_root: Path = Path("/proc"),
-):
+) -> HousekeepingPlan:
     """Build one read-only plan without competing with another planner or execution."""
     cfg = dict(config or load_operations_config())
     lock_dir = Path(str(cfg["lock_dir"]))

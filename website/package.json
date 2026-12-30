@@ -1,15 +1,15 @@
 {
   "name": "threadcells-website",
-  "version": "0.6.0-alpha",
+  "version": "0.7.0-alpha",
   "private": true,
   "description": "Static public website and launch-media tooling for ThreadCells",
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/localize-html.mjs",
+    "build": "next build && node scripts/localize-html.mjs && node scripts/optimize-logos.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "check": "npm run validate:i18n && npm run typecheck && npm run lint && npm run build",
-    "validate:i18n": "python3 ../scripts/validate_localizations.py && node scripts/validate-landing-locales.mjs",
+    "validate:i18n": "node scripts/validate-landing-locales.mjs",
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:locales": "node scripts/locale-smoke.mjs",
     "test:links": "node scripts/check-links.mjs",
@@ -32,6 +32,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
     "lighthouse": "13.4.1",
+    "puppeteer-core": "25.19.0",
     "sharp": "0.35.5",
     "typescript": "6.0.3"
   },

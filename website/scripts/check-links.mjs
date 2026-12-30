@@ -26,25 +26,31 @@ let browser
 
 try {
   browser = await chromium.launch({ headless: true })
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, javaScriptEnabled: false })
+  const page = await context.newPage()
   const checkedResources = new Set()
   const routeHtml = new Map()
   const checkedRoutes = new Set()
   let links = 0
 
   for (const { route, locale, lang } of routes) {
-    const page = await context.newPage()
-    const response = await page.goto(`${server.origin}${route}`, { waitUntil: 'networkidle' })
+    // All public links and language metadata must be available in the static HTML.
+    const response = await page.goto(`${server.origin}${route}`, { waitUntil: 'domcontentloaded' })
     assert(response?.ok(), `${route || '/'} returned ${response?.status()}`)
     assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, `${route || '/'} has one h1`)
     assert.equal(await page.locator('html').getAttribute('lang'), lang, `${route || '/'} uses ${lang} html lang`)
     assert.equal(await page.locator('link[rel="canonical"]').count(), 1, `${route || '/'} has one canonical`)
+    for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) {
+      const url = await page.locator(selector).getAttribute('content')
+      assert(url?.endsWith('/media/threadcells-social.png'), `${route || '/'} includes the share image in ${selector}`)
+    }
     assert.equal(await page.locator('link[rel="alternate"][hreflang]').count(), locales.length, `${route || '/'} has every hreflang`)
     assert.equal(await page.locator('.language-menu [role="menuitem"]').count(), locales.length, `${route || '/'} has every locale selector entry`)
     assert.equal(await page.locator(`.language-menu [hreflang="${lang}"]`).getAttribute('aria-current'), 'page', `${route || '/'} selects ${locale}`)
     checkedRoutes.add(new URL(page.url()).pathname)
 
     const anchors = await page.locator('a').evaluateAll(elements => elements.map(anchor => ({ href: anchor.getAttribute('href'), text: anchor.textContent?.trim() || '' })))
+    const fragmentIds = await page.locator('[id]').evaluateAll(elements => elements.map(element => element.id))
     links += anchors.length
     for (const link of anchors) {
       assert(link.href, `Link has no href on ${route || '/'}: ${link.text}`)
@@ -53,8 +59,8 @@ try {
       const target = new URL(link.href, page.url())
       if (target.origin !== new URL(server.origin).origin) continue
       if (target.hash && target.pathname === new URL(page.url()).pathname) {
-        const id = decodeURIComponent(target.hash.slice(1)).replaceAll('"', '\\"')
-        assert.equal(await page.locator(`[id="${id}"]`).count(), 1, `Missing fragment target on ${route || '/'}: ${target.hash}`)
+        const id = decodeURIComponent(target.hash.slice(1))
+        assert.equal(fragmentIds.filter(fragment => fragment === id).length, 1, `Expected one fragment target on ${route || '/'}: ${target.hash}`)
       }
       const requestUrl = new URL(target.pathname, server.origin).toString()
       if (!checkedResources.has(requestUrl)) {
@@ -77,7 +83,6 @@ try {
       assert(resourceResponse.ok(), `Resource failed on ${route || '/'}: ${resource} (${resourceResponse.status()})`)
       checkedResources.add(requestUrl)
     }
-    await page.close()
   }
 
   assert.equal(routes.length, locales.length * (manifest.documents.length + 2), 'every locale index and manifest document are included')

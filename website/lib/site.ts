@@ -1,3 +1,5 @@
+import { localeCopy } from '@/lib/locales'
+
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '')
 
 const optionalUrl = (name: 'SITE_URL') => {
@@ -26,9 +28,8 @@ export const publicPagesUrl = 'https://iunknown404i.github.io/threadcells'
 
 export const site = {
   name: 'ThreadCells',
-  title: 'ThreadCells — Control plane for native CLI coding agents',
-  description:
-    'Run coding agents as a coordinated system. ThreadCells keeps workflows moving, protects durable history, and maintains its own orchestration environment on your Linux host.',
+  title: localeCopy.en.title,
+  description: localeCopy.en.description,
   siteUrl: optionalUrl('SITE_URL') || publicPagesUrl,
   githubUrl: publicRepositoryUrl,
   docsUrl: assetPath('/docs'),

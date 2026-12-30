@@ -1,13 +1,13 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:c1c50ae5d9e7937dff2794e49e2914929e7d02e4adb3de0c2f04c7cd5d656735
+source_sha256: sha256:7ceab152149303307a178a07c6b8341a817118597e9710b832a242b84ba9995e
 ---
 # Telegram 通知
 
 ThreadCells 可以向一个 Telegram 目标发送低噪声的生命周期通知。这是安装级别全局的 ThreadCells 能力：它不属于、不从中读取配置，也不依赖当前选定的项目。
 
-![实时 Telegram 通知设置，其中目标和凭据字段明确已脱敏](/media/screenshots/threadcells-telegram.webp)
+![尚未设置机器人或接收方的 Telegram 页面](/media/screenshots/threadcells-telegram.webp)
 
 ## 配置目标
 

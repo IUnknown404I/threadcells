@@ -1,14 +1,14 @@
 ---
 slug: statistics
 source: docs/STATISTICS.md
-source_sha256: sha256:4b8facbc779d119e0db62e2c3664eb538ad9fc4f6b0f841ef45f3576f62a17c6
+source_sha256: sha256:3c55b7faa58e5294ccd87517d4d089b452d048e5914b6e987b2199d66e8f22e1
 ---
 
 # Statistiken und Anbieternutzung
 
 Statistics fasst die Nutzung zusammen, die unterstützte Anbieter-CLIs tatsächlich ausgeben. Sie hilft zu beantworten, welche Sitzungen, Profile, Projekte und Anbieter Modell-Token verbraucht haben; sie ist kein Abrechnungsbuch und erfindet keine fehlenden Werte.
 
-![Live-ThreadCells-Statistik mit nach Betriebsidentität gruppierter, vom Anbieter gemeldeter Nutzung](/media/screenshots/threadcells-statistics.webp)
+![Beispiel für die Nutzung nach Terminal und Sitzung](/media/screenshots/threadcells-statistics.webp)
 
 ## Bedeutung der Zahlen
 

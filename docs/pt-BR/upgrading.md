@@ -1,11 +1,13 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:cab891837084b3c3e3a1d4d804dfea869b782849871394b501d6cb43a7f79abe
+source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d4336164b
 ---
 # Atualizando o ThreadCells
 
 Uma atualização é uma promoção controlada de candidato com rollback verificado, não uma sobrescrita no local de quaisquer arquivos que estejam em execução.
+
+Se você usou o [início rápido](../QUICK_SETUP.md), pare o servidor após as verificações abaixo. Guarde a cópia anterior para reverter a atualização e clone o commit revisado em outro diretório. Execute `python3 scripts/quickstart.py` com a mesma conta e o mesmo diretório de dados. Nunca use as duas versões ao mesmo tempo com o mesmo banco de dados. A preparação e a promoção a seguir aplicam-se apenas a servidores gerenciados.
 
 ## Antes da atualização
 
@@ -21,8 +23,9 @@ Uma atualização é uma promoção controlada de candidato com rollback verific
 A partir do commit-fonte pretendido:
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

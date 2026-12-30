@@ -19,6 +19,7 @@ function readJson(request) { return new Promise((resolve, reject) => { const chu
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
+  if (request.method === 'POST' && url.pathname === '/recovery-takeovers/capabilities') return json(response, { capabilities: [] })
   if (request.method === 'GET' && url.pathname === '/ui/overview') return json(response, { sessions: executionState ? 1 : 0, agents: executionState ? 3 : 0, active: executionState === 'active' ? 1 : 0, waiting: 0, owner_gate: 0, cancelled: executionState ? 1 : 0, completed: executionState ? 1 : 0 })
   if (request.method === 'GET' && url.pathname === '/ui/sessions') {
     const items = executionState ? [{ id: 'flow-run-session', name: 'flow-run-session', status: 'active', created_at: '2026-08-22T02:00:00Z', agent_count: 3, active_agent_count: executionState === 'active' ? 1 : 0, workflow_counts: executionState === 'active' ? { active: 1, completed: 1, cancelled: 1 } : { completed: 2, cancelled: 1 }, activity_counts: executionState === 'active' ? { ready: 1, exited: 2 } : { exited: 3 }, project_name: project.name, last_active: '2026-08-22T02:00:00Z', first_agent: { id: `flow-agent-0-${executionState}`, activity: executionState === 'active' ? 'ready' : 'exited', execution_state: 'ready', lifecycle: executionState === 'active' ? 'running' : 'exited', workflow_state: executionState }, last_agent: { id: 'flow-agent-2-cancelled', activity: 'exited', execution_state: 'ready', lifecycle: 'exited', workflow_state: 'cancelled' } }] : []
@@ -104,7 +105,7 @@ try {
   assert.equal(requests.toggles, 2)
 
   await page.getByTitle('Run flow now').last().click()
-  await page.getByText('Flow "release-review" launched an agent', { exact: true }).waitFor()
+  await page.getByText('Flow “release-review” launched an agent', { exact: true }).waitFor()
   assert.equal(requests.runs, 1)
 
   await page.reload()
@@ -115,25 +116,48 @@ try {
 
   listFailurePending = true
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await page.waitForTimeout(5_200)
+  // Focused tabs refetch immediately. Wait for the error before the next
+  // polling interval heals it, then verify the existing list survived.
+  const warning = page.getByRole('alert').filter({ hasText: 'Unable to refresh Flows' })
+  await warning.waitFor()
   await page.getByText('release-review', { exact: true }).waitFor()
-  await page.getByRole('alert').filter({ hasText: 'Unable to refresh Flows' }).waitFor()
+  await warning.waitFor({ state: 'hidden' })
 
   await page.getByRole('link', { name: 'Agents' }).click()
-  await page.getByRole('button', { name: 'Expand flow-run-session' }).click()
+  await page.getByRole('button', { name: 'Expand flow-run-session', exact: true }).click()
   await page.getByTestId('agent-detail-card-flow-agent-0-active').getByText('In progress / Active', { exact: true }).waitFor()
   await page.getByTestId('agent-detail-card-flow-agent-1-completed').getByText('Completed', { exact: true }).waitFor()
   await page.getByTestId('agent-detail-card-flow-agent-2-cancelled').getByText('Cancelled', { exact: true }).waitFor()
   executionState = 'completed'
-  await page.waitForTimeout(5_200)
+  await page.getByTestId('agent-detail-card-flow-agent-0-active').waitFor({ state: 'detached' })
   assert.equal(await page.getByTestId('agent-detail-card-flow-agent-0-active').count(), 0)
   assert(await page.getByText('Completed', { exact: true }).count() >= 1)
 
   const widths = []
-  for (const width of [1440, 834, 390]) {
+  for (const width of [1440, 834, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.getByRole('link', { name: 'Flows' }).click()
     await page.getByText('release-review', { exact: true }).waitFor()
+    const search = page.getByRole('searchbox')
+    await search.fill('release-review')
+    assert.equal(await page.getByText('existing-health-check', { exact: true }).count(), 0)
+    await search.clear()
+    if (process.env.THREADCELLS_FLOWS_EVIDENCE_DIR) {
+      await page.screenshot({ path: `${process.env.THREADCELLS_FLOWS_EVIDENCE_DIR}/flows-${width}.png` })
+    }
+    await createFlowOpener.click()
+    const dialog = page.getByRole('dialog', { name: 'Create Flow' })
+    assert.equal(await dialog.evaluate(el => el.scrollWidth - el.clientWidth), 0, `create dialog overflow at ${width}px`)
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('draft')
+    if (process.env.THREADCELLS_FLOWS_EVIDENCE_DIR) {
+      await page.screenshot({ path: `${process.env.THREADCELLS_FLOWS_EVIDENCE_DIR}/flows-create-${width}.png` })
+    }
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Keep editing' }).click()
+    assert.equal(await dialog.getByRole('textbox', { name: 'Name' }).inputValue(), 'draft')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Discard draft' }).click()
+    await dialog.waitFor({ state: 'detached' })
     widths.push({ width, overflow: await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) })
   }
   assert(widths.every(item => item.overflow === 0), `Flows viewport overflow: ${JSON.stringify(widths)}`)

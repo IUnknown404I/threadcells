@@ -27,10 +27,11 @@ const statistics = {
   profiles: [{ ...aggregate('developer', 1500), label: 'developer' }],
 }
 
-const vite = await createViteServer({ root: webRoot, configFile: false, plugins: [(await import('@vitejs/plugin-react')).default()], define: { __THREADCELLS_REVISION__: JSON.stringify('usage-statistics-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.1.0-alpha.2') }, appType: 'spa', server: { middlewareMode: true, hmr: false } })
+const vite = await createViteServer({ root: webRoot, configFile: false, plugins: [(await import('@vitejs/plugin-react')).default()], define: { __THREADCELLS_REVISION__: JSON.stringify('usage-statistics-evidence'), __THREADCELLS_VERSION__: JSON.stringify(process.env.npm_package_version || 'test') }, appType: 'spa', server: { middlewareMode: true, hmr: false } })
 function json(response, value) { response.writeHead(200, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost')
+  if (url.pathname === '/ui/overview') return json(response, { sessions: 0, agents: 0, active: 0, waiting: 0, owner_gate: 0, cancelled: 0, completed: 0 })
   if (request.method === 'GET' && url.pathname === '/sessions') return json(response, [])
   if (request.method === 'GET' && url.pathname === '/settings/branding') return json(response, runtimeBranding)
   if (request.method === 'GET' && url.pathname === '/usage/statistics') return json(response, statistics)
@@ -56,7 +57,7 @@ try {
   }
   await page.getByText('Unknown project').waitFor()
   await page.getByText('By project').scrollIntoViewIfNeeded()
-  for (const width of [1440, 834, 390]) {
+  for (const width of [1440, 834, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(() => window.scrollTo(0, 0))
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `Statistics must not create page overflow at ${width}px`)
@@ -68,10 +69,28 @@ try {
     assert.equal(await page.getByRole('columnheader', { name: metric, exact: true }).count(), 6, `${metric} must remain in all six tables`)
   }
   assert(await page.locator('section').nth(1).locator('.overflow-x-auto').evaluate(node => node.scrollWidth > node.clientWidth), 'detail tables must remain horizontally scrollable on mobile')
+  const dimensions = await page.getByRole('table', { name: 'By session' }).evaluate(table => {
+    const viewport = table.parentElement
+    const name = table.querySelector('tbody th')
+    const total = table.querySelector('thead th:nth-child(2) button')
+    const left = name.getBoundingClientRect().left
+    const fits = total.getBoundingClientRect().right <= viewport.getBoundingClientRect().right
+    viewport.scrollLeft = viewport.scrollWidth
+    return { fits, pinned: Math.abs(name.getBoundingClientRect().left - left) < 1, scroll: viewport.scrollLeft }
+  })
+  assert(dimensions.fits && dimensions.pinned && dimensions.scroll > 0, 'names must stay visible and Total must fit on a 320px phone')
+  const sessionTable = page.getByRole('table', { name: 'By session' })
+  const lastColumn = sessionTable.getByRole('button', { name: 'Reasoning' })
+  await lastColumn.click()
+  assert.equal(await lastColumn.locator('..').getAttribute('aria-sort'), 'descending')
+  await page.route('**/usage/statistics', route => route.fulfill({ status: 503, json: { detail: 'unavailable' } }))
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await page.getByText('The last available report is still shown.', { exact: false }).waitFor()
+  assert.deepEqual(pageErrors, [])
   assert.equal(await page.getByText('Unknown project').count(), 1, 'historical project fallback must be visible')
   assert.equal(await page.getByText('Legacy session: reused').count(), 1, 'unreconciled legacy session remains visibly separate')
-  assert.equal(await page.getByText('Showing top 10 by total where reported.').count(), 5)
-  console.log(JSON.stringify({ screenshotDir, screenshots: [1440, 834, 390].map(width => path.join(screenshotDir, `statistics-${width}.png`)) }))
+  assert.equal(await page.getByText('Up to 10 entries ranked by reported tokens.').count(), 5)
+  console.log(JSON.stringify({ screenshotDir, screenshots: [1440, 834, 390, 320].map(width => path.join(screenshotDir, `statistics-${width}.png`)) }))
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

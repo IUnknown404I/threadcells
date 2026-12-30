@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer as createViteServer } from 'vite'
 import { chromium } from 'playwright'
 
-const screenshotDir = process.env.CAO_SCREENSHOT_DIR
-if (!screenshotDir) throw new Error('CAO_SCREENSHOT_DIR is required')
+const screenshotDir = process.env.CAO_SCREENSHOT_DIR || mkdtempSync(path.join(os.tmpdir(), 'threadcells-spawn-project-'))
 mkdirSync(screenshotDir, { recursive: true })
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -22,7 +22,7 @@ const vite = await createViteServer({
   root: webRoot,
   configFile: false,
   plugins: [(await import('@vitejs/plugin-react')).default()],
-  define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.1.0-alpha.2') },
+  define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify(process.env.npm_package_version || 'test') },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },
 })
@@ -34,6 +34,11 @@ function json(response, value, status = 200) {
 
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost')
+  if (url.pathname === '/ui/overview') return json(response, { sessions: 0, agents: 0, active: 0, waiting: 0, owner_gate: 0, cancelled: 0, completed: 0 })
+  if (url.pathname === '/ui/sessions') return json(response, { items: [], total: 0, limit: 10, offset: 0, next_offset: null })
+  if (url.pathname === '/ui/agents') return json(response, { items: [], total: 0, limit: 40, offset: 0, next_offset: null, facets: { activities: [], workflow_states: [], profiles: ['developer'] } })
+  if (url.pathname === '/settings/branding') return json(response, { title: 'ThreadCells', logoUrl: '/threadcells-symbol.png', customLogo: false })
+  if (request.method === 'GET' && url.pathname === '/operator/session') return json(response, { configured: false, configuration_state: 'missing', authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 900, verifier_reference: '' })
   if (request.method === 'GET' && url.pathname === '/sessions') return json(response, [])
   if (request.method === 'GET' && url.pathname === '/agents/providers') return json(response, [{ name: 'codex', binary: 'codex', installed: true }])
   if (request.method === 'GET' && url.pathname === '/agents/profiles') return json(response, [profile])
@@ -56,8 +61,8 @@ async function openSpawn(page) {
   await page.goto(origin)
   await page.getByRole('link', { name: 'Agents' }).click()
   await page.getByRole('button', { name: 'Create Session & Spawn Agent' }).click()
-  await page.getByText('Canonical source authority', { exact: false }).waitFor()
-  await page.getByText('ThreadCells will create a separate managed Git workspace for this supervisor.', { exact: true }).waitFor()
+  await page.getByText('Repository:', { exact: true }).waitFor()
+  await page.getByText('ThreadCells will start this agent in a separate Git worktree.', { exact: true }).waitFor()
   await page.getByText('/workspace/project-a').waitFor()
   await page.getByText(profile.description, { exact: true }).waitFor()
   const modal = page.locator('div.fixed.inset-0.z-50').last()
@@ -73,6 +78,21 @@ try {
   const wide = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   await openSpawn(wide)
   await wide.screenshot({ path: path.join(screenshotDir, 'spawn-project-p1-1440.png'), fullPage: true })
+
+  const retry = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await retry.route('**/projects', route => route.fulfill({ status: 503, json: { detail: 'Projects unavailable' } }))
+  await retry.goto(origin)
+  await retry.getByRole('button', { name: 'Create Session & Spawn Agent' }).click()
+  await retry.getByText('Could not load projects.', { exact: false }).waitFor()
+  await retry.getByText('developer', { exact: true }).click()
+  const launch = retry.getByRole('button', { name: 'Create Session', exact: true })
+  assert.equal(await launch.isDisabled(), true, 'a failed project list cannot fall back to the server directory')
+  await retry.unroute('**/projects')
+  await retry.getByRole('button', { name: 'Retry', exact: true }).click()
+  await retry.getByRole('button', { name: 'Default · Project A' }).waitFor()
+  assert.equal(await launch.isEnabled(), true, 'retry keeps the chosen profile and resolves the default project')
+  assert.equal(createRequests.length, 0)
+  await retry.close()
 
   const medium = await browser.newPage({ viewport: { width: 834, height: 1112 } })
   await openSpawn(medium)

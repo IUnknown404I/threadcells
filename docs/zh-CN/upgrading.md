@@ -1,11 +1,13 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:cab891837084b3c3e3a1d4d804dfea869b782849871394b501d6cb43a7f79abe
+source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d4336164b
 ---
 # 升级 ThreadCells
 
 升级是带有已验证回滚的受控候选版本提升，而不是原地覆盖碰巧正在运行的任何文件。
+
+如果使用了[快速启动](../QUICK_SETUP.md)，请在完成下列检查后停止服务器。保留原仓库以便回滚，并将经过审核的提交克隆到新目录。使用相同的账户和数据目录运行 `python3 scripts/quickstart.py`。不要让两个版本同时使用同一数据库。下文的暂存与切换步骤仅适用于托管主机。
 
 ## 升级前
 
@@ -21,8 +23,9 @@ source_sha256: sha256:cab891837084b3c3e3a1d4d804dfea869b782849871394b501d6cb43a7
 从预期源提交执行：
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

@@ -1,81 +1,58 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:d677c6eeb4bf6847ed8361d5073920ff9682b13de198f994ac8c9fb0625672bb
+source_sha256: sha256:3d1afa010d5f605055ec618882889b3a803fe875c672d637d53234c821fcd602
 ---
-
 # Seu primeiro projeto e agente
 
-Este tutorial inicia um agente deliberadamente pequeno e mostra onde encontrar seu terminal e resultado. Primeiro conclua a [configuração rápida](../QUICK_SETUP.md) e deixe o servidor ThreadCells em execução.
+Peça a um agente que edite um README de exemplo e confira a alteração. Deixe o servidor em execução após o [início rápido](../QUICK_SETUP.md). Instale a [CLI do provedor](PROVIDERS.md) e faça login com a conta que executa o ThreadCells.
 
-## 1. Prepare um repositório seguro
+## 1. Crie um repositório de teste
 
-Use um repositório Git descartável ou limpo para a primeira execução. O ThreadCells identifica um projeto pelo repositório e pode criar worktrees gerenciados ao lado dele.
-
-```bash
-mkdir -p /tmp/threadcells-first-project
-cd /tmp/threadcells-first-project
-git init
-printf '# First project\n' > README.md
-git add README.md
-git commit -m 'Create first project'
-```
-
-Resultado esperado: `git status --short` não mostra nada. Começar limpo torna fáceis de inspecionar as alterações do agente.
-
-## 2. Abra o ThreadCells
-
-Abra `http://127.0.0.1:9889` na máquina que executa o ThreadCells. Se o host for remoto, primeiro configure o túnel SSH descrito em [Acesso remoto](REMOTE_ACCESS.md).
-
-Abra **Spawn Agent**, selecione o repositório como projeto e escolha um provedor instalado. Um provedor marcado como **CLI not installed** não pode iniciar; consulte [Provedores](PROVIDERS.md) se o provedor esperado não estiver disponível.
-
-Escolha um perfil de trabalhador de uso geral para esta primeira tarefa. Escreva um prompt delimitado como:
-
-```text
-Add a short Usage section to README.md. Do not change any other file.
-Run git diff --check and report the changed file.
-```
-
-Inicie o agente.
-
-## 3. Observe o terminal
-
-O novo agente aparece em **Agents**. Seu terminal é uma sessão tmux real, portanto a saída nativa do provedor continua visível e reconectável. O ThreadCells registra em torno desse terminal a identidade do projeto, perfil, provedor e sessão.
-
-Resultado esperado: o estado muda de starting para running, a saída do provedor aparece e a capacidade reflete uma execução ativa do provedor enquanto o modelo produz um turno.
-
-Se o agente nunca iniciar, verifique o rótulo de disponibilidade do provedor e os cartões de capacidade. [Solução de problemas](TROUBLESHOOTING.md) contém verificações por sintoma.
-
-## 4. Inspecione o trabalho
-
-Quando o agente terminar, inspecione seu resultado durável e o diff do repositório. Um terminal chegar a uma mensagem final do provedor é evidência, mas não dá permissão para mesclar, publicar ou implantar.
+Execute os comandos abaixo em outro terminal do servidor. Guarde o caminho absoluto que aparece na última linha. O nome e o e-mail do autor valem apenas para este commit de exemplo.
 
 ```bash
-cd /tmp/threadcells-first-project
-git status --short
-git diff -- README.md
+(
+  set -e
+  project=$(mktemp -d "$HOME/threadcells-first.XXXXXXXX")
+  git init -q "$project"
+  printf '# First project\n' > "$project/README.md"
+  git -C "$project" add README.md
+  git -C "$project" -c user.name=Demo -c user.email=demo@example.invalid commit -qm 'First project'
+  printf '%s\n' "$project"
+)
 ```
 
-O agente associado a um Projeto trabalha no caminho do worktree gerenciado mostrado pelo ThreadCells, e não na raiz de código-fonte registrada. Use esse caminho para inspeção. O worktree mantém escritores concorrentes separados até que seus commits sejam reconciliados deliberadamente.
+## 2. Cadastre o projeto e inicie uma sessão
 
-## 5. Experimente a supervisão
+Abra `http://127.0.0.1:9889`. Se o servidor for remoto, estabeleça primeiro o [túnel SSH](REMOTE_ACCESS.md).
 
-Quando um único trabalhador fizer sentido, inicie um perfil de supervisor em outra tarefa pequena. Peça-lhe para atribuir uma tarefa de implementação e uma revisão independente. A relação deve parecer assim:
+1. Em **Settings → General → Projects**, clique em **Register New Project**. Digite um nome, cole o caminho da etapa 1 e deixe desmarcada a opção de criar o diretório. Clique em **Register project**, confira o caminho e confirme.
+2. Selecione **Home → Create Session**. Escolha um provedor disponível e um [perfil](PROFILES.md) compatível. Por exemplo, use `developer_terra_medium` se a sua conta do Codex der acesso ao modelo desse perfil.
+3. Em **Project**, selecione o projeto de teste e confira o caminho. Clique em **Create Session** uma vez para iniciar o terminal. Você enviará a tarefa na próxima etapa.
+
+## 3. Envie a tarefa
+
+Em **Agents → Sessions**, expanda a nova sessão. Localize **Isolated managed workspace** no cartão do agente e guarde o caminho para a revisão. Clique em **Open Workflow Composer**, cole o pedido abaixo e clique em **Send task**.
 
 ```text
-Owner
-  └── Supervisor
-        ├── Developer
-        └── Reviewer
-              ↓
-        Durable results return to the supervisor
+Add a two-line Usage section to README.md. Change only that file.
+Leave the change uncommitted. Do not push or deploy.
+Run git diff --check and report the working directory and result.
 ```
 
-O supervisor continua responsável por incorporar esses resultados e concluir o fluxo de trabalho de nível superior. O término de um trabalhador não fecha a missão do supervisor.
+Acompanhe a resposta no terminal. Se o agente não iniciar, verifique **Settings → Providers** e a [capacidade disponível](RESOURCE_MODEL.md). Se a tarefa permanecer na fila, consulte [Solução de problemas](TROUBLESHOOTING.md).
 
-## Próximas etapas
+## 4. Confira o resultado
 
-- Aprenda os nomes usados na UI: [Conceitos centrais](CONCEPTS.md).
-- Entenda os perfis antes de criar outros personalizados: [Perfis](PROFILES.md).
-- Aprenda como a delegação sobrevive ao término do terminal: [Fluxos de trabalho e resultados duráveis](WORKFLOWS_AND_RESULTS.md).
-- Dimensione a máquina de modo conservador: [Capacidade e modelo de recursos](RESOURCE_MODEL.md).
+Abra **History** no cartão do agente e selecione a aba **History**. Clique em **Show details** para ver a tarefa e o resultado salvo, se houver. Antes de excluir a sessão, compare o relatório com os arquivos.
+
+Substitua o caminho de exemplo pelo caminho da árvore de trabalho do agente da etapa 3. Execute os comandos no servidor. O repositório original da etapa 1 pode continuar sem alterações.
+
+```bash
+workspace="/replace/with/the/agent/worktree"
+git -C "$workspace" status --short
+git -C "$workspace" diff HEAD -- README.md
+```
+
+Apenas `README.md` deve ter mudado. Revise as diferenças antes de aceitar as alterações. Como segundo exercício, tente [delegar uma tarefa](WORKFLOWS_AND_RESULTS.md) e compare as [árvores de trabalho gerenciadas](PROJECTS_AND_WORKTREES.md).

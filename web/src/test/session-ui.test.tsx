@@ -147,6 +147,30 @@ describe('session creation and canonical ordering', () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined))
   })
 
+  it('keeps launch blocked on a project error, retries and restores focus inside the dialog', async () => {
+    const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
+    vi.mocked(api.listProjects).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([
+      { projectId: 'project-a', name: 'Project A', path: '/work/project-a', description: null, isDefault: true },
+    ])
+    render(<AgentPanel navigationIntent="create-session" />)
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Could not load projects')
+    fireEvent.click(dialog.getByText('developer'))
+    expect(dialog.getByRole('button', { name: 'Create Session' })).toBeDisabled()
+    fireEvent.keyDown(dialog.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION'), { key: 'Enter' })
+    expect(create).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByText('Retry'))
+    expect(await dialog.findByText('/work/project-a')).toBeVisible()
+    const picker = dialog.getByRole('button', { name: 'Default · Project A' })
+    fireEvent.click(picker)
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toHaveTextContent('Project A')
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(picker).toHaveFocus()
+    fireEvent.keyDown(picker, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('uses the selected project without a working-directory override and updates the displayed path', async () => {
     const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
     vi.spyOn(api, 'listProjects').mockResolvedValue([

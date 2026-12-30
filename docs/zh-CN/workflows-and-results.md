@@ -1,13 +1,13 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:cca4aa78d9406e06aecd234b9a46197381b3792de57a47da035ca0ca075922ae
+source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
 ---
 # 工作流和持久结果
 
 工作流表示必须跨越多个模型回合、终端或委派代理保持一致的工作。它防止将提供商的最终消息误认为更大任务已经完成。
 
-![显示正在处理和恢复时被替换的工作流参与者的展开式实时 ThreadCells 会话](/media/screenshots/threadcells-session-workflow.webp)
+![协调者、开发者和审查者检查示例结账表单](/media/screenshots/threadcells-session-workflow.webp)
 
 ## 顶层和委派工作
 

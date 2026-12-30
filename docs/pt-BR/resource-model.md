@@ -1,14 +1,14 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:50fdcf87c80a11bbd1e8d9c210e584f2640a388c71882bd4b2bf06af0b27f725
+source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
 ---
 
 # Modelo de capacidade e recursos
 
 O ThreadCells separa a capacidade porque o trabalho de agentes de programação pode pressionar partes diferentes de um host em momentos distintos. Um turno de modelo consome capacidade do provedor; um contexto de programação atribuído pode permanecer ativo enquanto o modelo está ocioso; uma compilação pode saturar a máquina depois que a saída do modelo cessou.
 
-![Capacidade de orquestração ao vivo mostrando limites independentes de residentes, provedores, trabalho e tarefas pesadas](/media/screenshots/threadcells-capacity.webp)
+![Limites de capacidade do exemplo](/media/screenshots/threadcells-capacity.webp)
 
 Aumentar todos os números juntos geralmente não é mais rápido. Isso pode criar contenção pela cota do modelo, pressão de memória, atividade intensa em disco e diversas compilações caras disputando a mesma CPU.
 

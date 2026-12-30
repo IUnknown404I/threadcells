@@ -1,78 +1,38 @@
 # ThreadCells Quick Setup
 
-This is the fastest supported path from a source checkout to a local ThreadCells server. It builds an immutable local candidate, verifies its contents, installs it under the current repository, and listens only on loopback.
+Use a regular account on a trusted Ubuntu or Debian server. Install Python 3.11+, Git, tmux, [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js 24 with npm](https://nodejs.org/en/download). You can explore the console before signing in to a provider.
 
-For prerequisites, failure explanations, and service installation, use the full [Installation guide](docs/INSTALLATION.md).
-
-## 1. Check the host
-
-ThreadCells currently targets Ubuntu/Debian Linux with Python 3.11 or newer, Git, tmux, Node.js/npm for the Web build, and at least one supported provider CLI. Codex is the primary tested provider.
-
-From the repository root:
+## Clone and start
 
 ```bash
-python3 --version
-git --version
-tmux -V
-node --version
-npm --version
+git clone https://github.com/IUnknown404I/threadcells.git
+cd threadcells
+python3 scripts/quickstart.py --check
+python3 scripts/quickstart.py
 ```
 
-## 2. Build and verify a candidate
+The check reports missing tools and a busy port without installing anything. The last command downloads dependencies, builds the UI and Python package from the current commit, verifies the files and installs them in `.threadcells`. It runs the server in the foreground. No system service or firewall rule changes.
+
+Stop any other ThreadCells server using the same data directory first. Use `--install-only` to stop after installation or `--port 19889` to use another local port. For a manual build and troubleshooting, see [Installation](docs/INSTALLATION.md).
+
+## Open the console
+
+On the server, visit `http://127.0.0.1:9889`. From a laptop, replace `user@server` with your SSH destination and keep this tunnel open while you use that same address in the browser.
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
-python3 scripts/verify_local_candidate.py --candidate "$candidate"
+ssh -N -L 127.0.0.1:9889:127.0.0.1:9889 user@server
 ```
 
-Expected result: verification succeeds for the candidate manifest, files, checksums, and packaged Web UI. A candidate is a self-contained release-shaped directory; keeping it immutable makes the running build identifiable and rollback practical.
-
-## 3. Preview, then install
+Check the server from a second shell. The health endpoint should return HTTP 200.
 
 ```bash
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells"
+curl -fsS http://127.0.0.1:9889/health
 ```
 
-Expected result: the dry run explains its targets without changing them, then the install creates `.threadcells` with a Python environment and ThreadCells commands.
+The console has no general login screen. Keep it on loopback. See [Remote access](docs/REMOTE_ACCESS.md) for other access options.
 
-## 4. Run diagnostics
+## Run an agent and resume work
 
-```bash
-"$PWD/.threadcells/venv/bin/threadcells" doctor
-```
+Install and sign in to a [provider CLI](docs/PROVIDERS.md) with the same account. Follow [Your first agent](docs/FIRST_AGENT.md), then try delegating work with the [starter example](examples/threadcells-starter/README.md).
 
-Resolve failed required checks before launching agents. An optional provider can remain absent; it will appear as **CLI not installed** in the UI.
-
-## 5. Start the server
-
-```bash
-"$PWD/.threadcells/venv/bin/threadcells-server" --host 127.0.0.1 --port 9889
-```
-
-Open `http://127.0.0.1:9889`.
-
-Expected result: Home loads, Settings → About shows the running build identity, and this documentation is available under Docs.
-
-Keep the host and port exactly loopback-only for this first run. For another computer, do not change the listener to `0.0.0.0`; use [Remote access](docs/REMOTE_ACCESS.md).
-
-The operating model is intentionally short: create a session, choose an agent or supervisor, give it the job, watch the workflow, and step in only for an explicit owner decision or final review. Provider completion alone does not close an open workflow.
-
-## 6. Start useful work
-
-Follow [Your first project and agent](docs/FIRST_AGENT.md). The included [safe starter example](examples/threadcells-starter/README.md) is also a bounded supervisor/developer/reviewer exercise that does not publish or change services.
-
-## Stop and resume
-
-Stop the foreground server with `Ctrl-C`. Agent terminals are tmux-backed and may outlive a browser connection, but do not assume an interrupted server completed their workflows. Restart the same installed `threadcells-server`, open Agents, and inspect their current state and durable results.
-
-## Next reading
-
-- [Core concepts](docs/CONCEPTS.md)
-- [Providers](docs/PROVIDERS.md) and [Profiles](docs/PROFILES.md)
-- [Capacity and resource model](docs/RESOURCE_MODEL.md)
-- [Housekeeping](docs/HOUSEKEEPING.md)
-- [Telegram notifications](docs/TELEGRAM_NOTIFICATIONS.md)
-- [Backup and restore](docs/BACKUP_AND_RESTORE.md)
-- [Security model](docs/SECURITY_MODEL.md)
+Stop the server with `Ctrl-C`. Run `python3 scripts/quickstart.py` again to reuse the installed commit. Check Agents for terminals still running in tmux. The database and history live outside the checkout by default. Back them up before [upgrading](docs/UPGRADING.md).

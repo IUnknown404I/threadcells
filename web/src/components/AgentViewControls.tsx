@@ -13,7 +13,7 @@ export function AgentViewControls({ value, onChange }: {
     { value: 'grid' as const, label: t('layout.gridView'), title: t('layout.grid'), icon: Grid2X2 },
   ]
   return (
-    <div className="inline-flex shrink-0 items-center gap-1" role="group" aria-label={t('layout.agent')}>
+    <div className="inline-flex shrink-0 items-center gap-1 max-md:hidden" role="group" aria-label={t('layout.agent')}>
       {controls.map(({ value: controlValue, label, title, icon: Icon }) => (
         <button
           key={controlValue}

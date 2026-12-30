@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { api, type TerminalOutputResponse } from '../api'
 import { X, RefreshCw, Copy, Check, FileText, Maximize2, Minimize2 } from 'lucide-react'
+import { useDialogFocus } from './useDialogFocus'
 import { ModalLoadingBody } from './ModalLoadingBody'
 import { useI18n } from '../i18n'
 
@@ -61,14 +62,16 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
     last: emptyOutputState(),
     full: emptyOutputState(),
   })
-  const [copied, setCopied] = useState(false)
+  const [copyState, setCopyState] = useState<'ready' | 'copied' | 'failed'>('ready')
+  const copyRequest = useRef(0)
   const [fullscreen, setFullscreen] = useState(false)
   const outputRef = useRef<HTMLPreElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
-  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
   const scrollPositionRef = useRef<number | null>(null)
   const scrollIntentRef = useRef<
     | { kind: 'bottom' }
+    | { kind: 'start' }
     | { kind: 'preserve'; height: number; top: number }
     | null
   >(null)
@@ -78,8 +81,10 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
 
   const view = views[mode]
   const { chunks, availability, loading, loadingOlder, olderLoadFailed, discardedNewer } = view
-  const output = useMemo(() => chunks.map(chunk => chunk.output).join(''), [chunks])
+  const cleanOutput = useMemo(() => availability === 'available' ? stripAnsi(chunks.map(chunk => chunk.output).join('')) : '', [chunks, availability])
   const oldestChunk = chunks[0]
+  const newestChunk = chunks[chunks.length - 1]
+  const hasRange = oldestChunk?.range_start != null && newestChunk?.range_end != null && oldestChunk?.snapshot_size != null
 
   const updateView = (target: OutputMode, update: (current: OutputViewState) => OutputViewState) => {
     setViews(current => ({ ...current, [target]: update(current[target]) }))
@@ -116,16 +121,23 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
   }, [mode, terminalId])
 
   useEffect(() => {
-    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    dialogRef.current?.focus()
-    return () => returnFocusRef.current?.focus()
-  }, [])
+    copyRequest.current++
+    setCopyState('ready')
+  }, [cleanOutput, mode, terminalId])
+
+  useEffect(() => {
+    if (copyState !== 'copied') return
+    const timer = window.setTimeout(() => setCopyState('ready'), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copyState])
 
   useLayoutEffect(() => {
     const surface = outputRef.current
     const intent = scrollIntentRef.current
     if (!surface || !intent) return
-    if (intent.kind === 'bottom') {
+    if (intent.kind === 'start') {
+      surface.scrollTop = 0
+    } else if (intent.kind === 'bottom') {
       if (!userScrolledUpRef.current) surface.scrollTop = surface.scrollHeight
     } else {
       surface.scrollTop = intent.top + (surface.scrollHeight - intent.height)
@@ -150,26 +162,15 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
     onClose()
   }
 
-  // Close on Escape
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      if (fullscreen) toggleFullscreen()
-      else closeViewer()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [fullscreen, onClose])
+  useDialogFocus(dialogRef, closeButton, true, fullscreen ? toggleFullscreen : closeViewer)
 
   const handleCopy = async () => {
-    const clean = stripAnsi(output)
+    const request = ++copyRequest.current
     try {
-      await navigator.clipboard.writeText(clean)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      await navigator.clipboard.writeText(cleanOutput)
+      if (copyRequest.current === request) setCopyState('copied')
     } catch {
-      // clipboard API may not be available
+      if (copyRequest.current === request) setCopyState('failed')
     }
   }
 
@@ -191,6 +192,9 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
       const data = await api.getTerminalOutput(terminalId, 'full', oldestChunk.cursor, controller.signal)
       if (controller.signal.aborted || generation !== requestGenerationRef.current) return
       const bounded = boundedChunkWindow([{ ...data, output: data.output || '' }, ...chunks])
+      // The height delta no longer measures the prepended page if newer
+      // chunks fell out of the window. Show the requested page from its start.
+      if (bounded.trimmed) scrollIntentRef.current = { kind: 'start' }
       updateView('full', current => ({
         ...current,
         chunks: bounded.chunks,
@@ -221,10 +225,11 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
   const trackUserScroll = () => {
     const surface = outputRef.current
     if (!surface) return
+    // Track motion while the older page loads without losing the original height.
+    if (scrollIntentRef.current?.kind === 'preserve') scrollIntentRef.current.top = surface.scrollTop
     userScrolledUpRef.current = surface.scrollHeight - surface.scrollTop - surface.clientHeight > 24
   }
 
-  const cleanOutput = stripAnsi(output)
 
   return (
     <div className={`fixed inset-0 z-[60] flex items-center justify-center ${fullscreen ? 'p-0' : 'p-3 sm:p-4'}`}>
@@ -245,23 +250,23 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
         }`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-700/30 shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-gray-700/50 px-3 py-2 sm:px-5 sm:py-3">
+          <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-2 gap-y-1">
             <FileText size={16} className="text-emerald-400" />
             <span className="text-sm font-semibold text-white whitespace-nowrap">{t('output.title')}</span>
-            <span className="hidden sm:inline text-xs text-gray-500 font-mono bg-gray-800 px-2 py-0.5 rounded truncate max-w-56">{terminalId}</span>
+            <span title={terminalId} className="max-w-48 select-all truncate rounded bg-gray-800 px-2 py-1 font-mono text-xs text-gray-300">{terminalId}</span>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             {/* Copy button */}
             <button
               onClick={handleCopy}
               disabled={!cleanOutput}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-400 hover:text-white disabled:opacity-30 transition-colors rounded-lg hover:bg-gray-800"
-              title={t('output.copy')}
+              title={t('output.copy')} aria-label={t('output.copyLoaded')}
             >
-              {copied ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
+              {copyState === 'copied' ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
             </button>
-            {copied && <span className="hidden sm:inline text-xs text-emerald-400">{t('common.copied')}</span>}
+            {copyState === 'copied' && <span role="status" className="sr-only">{t('common.copied')}</span>}
             {/* Refresh button */}
             <button
               onClick={handleRefresh}
@@ -282,7 +287,7 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
             </button>
             {/* Close button */}
             <button
-              onClick={closeViewer}
+              ref={closeButton} onClick={closeViewer}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-500 hover:text-white transition-colors rounded-lg hover:bg-gray-800"
               title={t('common.close')}
             >
@@ -291,23 +296,24 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
           </div>
         </div>
 
+        {copyState === 'failed' && <p role="alert" className="px-3 pt-2 text-sm text-amber-300">{t('output.copyFailed')}</p>}
         {/* Tab Toggle */}
-        <div className="flex items-center gap-2 px-4 sm:px-6 py-3 border-b border-gray-700/30 shrink-0 overflow-x-auto">
+        <div className="flex shrink-0 items-stretch gap-2 border-b border-gray-700/50 px-3 py-2 sm:px-5">
           <button
-            onClick={() => switchMode('last')}
-            className={`shrink-0 min-h-10 px-3 py-1.5 text-xs font-medium rounded-full transition-colors ${
+            aria-pressed={mode === 'last'} onClick={() => switchMode('last')}
+            className={`min-h-11 min-w-0 flex-auto rounded-xl px-2 py-1 text-sm font-medium sm:flex-none sm:px-4 transition-colors ${
               mode === 'last'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-inset ring-emerald-400/40'
                 : 'bg-gray-800 text-gray-400 hover:text-gray-200 hover:bg-gray-700'
             }`}
           >
             {t('output.last')}
           </button>
           <button
-            onClick={() => switchMode('full')}
-            className={`shrink-0 min-h-10 px-3 py-1.5 text-xs font-medium rounded-full transition-colors ${
+            aria-pressed={mode === 'full'} onClick={() => switchMode('full')}
+            className={`min-h-11 min-w-0 flex-auto rounded-xl px-2 py-1 text-sm font-medium sm:flex-none sm:px-4 transition-colors ${
               mode === 'full'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-inset ring-emerald-400/40'
                 : 'bg-gray-800 text-gray-400 hover:text-gray-200 hover:bg-gray-700'
             }`}
           >
@@ -316,25 +322,25 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
         </div>
 
         {/* Output Area */}
-        <div className="flex min-h-0 min-w-0 w-full max-w-full flex-1 overflow-hidden px-3 py-3 sm:px-4">
+        <div className="flex min-h-0 min-w-0 w-full max-w-full flex-1 overflow-y-auto overscroll-contain px-3 py-2 sm:p-4">
           {loading ? (
             <ModalLoadingBody label={t('output.loading')} />
           ) : availability === 'unavailable' ? (
-            <div className="flex h-full min-h-[200px] items-center justify-center rounded-lg border border-dashed border-gray-700 p-6 text-center">
-              <div><p className="text-sm text-gray-300">{t('output.unavailable')}</p><p className="mt-1 max-w-md text-xs leading-5 text-gray-500">{t('output.unavailableHelp')}</p></div>
+            <div className="m-auto w-full rounded-xl border border-dashed border-gray-700 p-4 text-center">
+              <div><p className="text-sm text-gray-300">{t('output.unavailable')}</p><p className="mx-auto mt-1 max-w-md text-sm leading-5 text-gray-400">{t('output.unavailableHelp')}</p></div>
             </div>
           ) : availability === 'error' ? (
-            <div className="flex h-full min-h-[200px] items-center justify-center"><p className="text-sm text-red-300">{t('output.loadFailed')}</p></div>
+            <div role="alert" className="m-auto text-center"><p className="text-sm text-red-300">{t('output.loadFailed')}</p><button type="button" className="min-h-11 px-3 text-sm text-emerald-300" onClick={handleRefresh}>{t('common.retry')}</button></div>
           ) : cleanOutput || (mode === 'full' && oldestChunk?.has_older) ? (
-            <div className="flex h-full min-h-0 min-w-0 w-full max-w-full flex-1 flex-col gap-2">
-              {mode === 'full' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-                  <div className="flex items-center gap-2">
+            <div className="flex min-h-full min-w-0 w-full max-w-full flex-1 flex-col gap-2">
+              {mode === 'full' && (hasRange || oldestChunk?.has_older || discardedNewer) && (
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {oldestChunk?.has_older && (
                       <button
                         onClick={handleLoadOlder}
                         disabled={loadingOlder}
-                        className="min-h-9 rounded-lg bg-gray-800 px-3 text-gray-300 hover:bg-gray-700 disabled:opacity-50"
+                        className="min-h-11 rounded-lg bg-gray-800 px-3 text-gray-300 hover:bg-gray-700 disabled:opacity-50"
                       >
                         {loadingOlder ? t('output.loadingOlder') : t('output.loadOlder')}
                       </button>
@@ -342,36 +348,36 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
                     {discardedNewer && (
                       <button
                         onClick={() => fetchOutput('full')}
-                        className="min-h-9 rounded-lg px-3 text-emerald-400 hover:bg-gray-800"
+                        className="min-h-11 rounded-lg px-3 text-emerald-400 hover:bg-gray-800"
                       >
                         {t('output.returnLatest')}
                       </button>
                     )}
                   </div>
-                  <span data-testid="terminal-output-range">
+                  {hasRange && <span data-testid="terminal-output-range">
                     {t('output.loadedRange', {
                       start: formatBytes(oldestChunk?.range_start),
-                      end: formatBytes(chunks[chunks.length - 1]?.range_end),
+                      end: formatBytes(newestChunk.range_end),
                       total: formatBytes(oldestChunk?.snapshot_size),
                     })}
-                  </span>
+                  </span>}
                 </div>
               )}
               {olderLoadFailed && (
-                <p className="text-xs text-red-300">{t('output.loadOlderFailed')}</p>
+                <p role="alert" className="shrink-0 text-xs text-red-300">{t('output.loadOlderFailed')}</p>
               )}
               <pre
                 ref={outputRef}
                 data-testid="terminal-output-surface"
-                data-output-mode={mode}
+                data-output-mode={mode} tabIndex={0} role="region" aria-label={t('output.content')}
                 onScroll={trackUserScroll}
-                className="block h-full min-h-0 min-w-0 w-full max-w-full flex-1 self-stretch overflow-x-hidden overflow-y-auto rounded-lg bg-gray-950 p-3 font-mono text-xs text-gray-300 whitespace-pre-wrap [overflow-wrap:anywhere] [word-break:break-word] sm:p-4 sm:text-sm"
+                className="block h-full min-h-24 min-w-0 w-full max-w-full flex-1 self-stretch overflow-x-hidden overflow-y-auto rounded-lg bg-gray-950 p-3 font-mono text-xs text-gray-300 whitespace-pre-wrap [overflow-wrap:anywhere] [word-break:break-word] sm:p-4 sm:text-sm"
               >
                 {cleanOutput}
               </pre>
             </div>
           ) : (
-            <div className="flex items-center justify-center h-full min-h-[200px]">
+            <div className="m-auto text-center">
               <p className="text-gray-500 text-sm">{t('output.empty')}</p>
             </div>
           )}

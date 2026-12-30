@@ -16,6 +16,17 @@ describe('API wrapper', () => {
     localStorage.clear()
   })
 
+  it('keeps the history query out of URLs and passes the cursor with its filters', async () => {
+    mockResponse({ items: [] })
+    await api.listInteractions({ sessionId: 'project', terminalId: 'peer', mode: 'history', query: 'Документы', interactionType: 'delegation', cursor: 'next' })
+    const [path, options] = mockFetch.mock.calls[0]
+    expect(path).toBe('/ui/interactions/search')
+    expect(options.method).toBe('POST')
+    expect(JSON.parse(options.body)).toEqual({
+      session_id: 'project', terminal_id: 'peer', query: 'Документы', interaction_type: 'delegation', cursor: 'next',
+    })
+  })
+
   it('localizes known errors by stable reason code without translating machine identity', async () => {
     localStorage.setItem(APP_LOCALE_STORAGE_KEY, 'ru')
     mockResponse({ reason_code: 'TERMINAL_RUNTIME_ACTIVE', message: 'private backend detail' }, 409)

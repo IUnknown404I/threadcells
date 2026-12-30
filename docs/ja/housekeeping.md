@@ -1,13 +1,13 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:48e0a1d83b0677dafa4e242714cae1a45cd17580827e361d8dfa25b4034356ee
+source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
 ---
 # Housekeeping
 
 Housekeeping は、ThreadCells が対象であることを証明できる場合にのみランタイム成果物を回収します。意図的に保守的です。未知、読み取り不能、アクティブ、参照中、または変更済みのリソースは、安全に削除できると推測せず保護します。
 
-![ディスク状態、保護されたバックアップ、スケジュール、クリーンアップポリシーを示す ThreadCells Housekeeping のライブ画面](/media/screenshots/threadcells-housekeeping.webp)
+![サンプル環境でのクリーンアップ設定と保護対象](/media/screenshots/threadcells-housekeeping.webp)
 
 ## クリーンアップできるもの
 

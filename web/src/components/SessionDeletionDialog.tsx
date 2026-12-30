@@ -54,6 +54,7 @@ function blockerLabel(blocker: SessionDeletionBlocker, t: (key: TranslationKey, 
 export function SessionDeletionDialog({
   open,
   sessionName,
+  sessionId,
   statusLabel,
   preflight,
   loading,
@@ -62,6 +63,7 @@ export function SessionDeletionDialog({
 }: {
   open: boolean
   sessionName: string
+  sessionId?: string
   statusLabel: string
   preflight: SessionDeletionPreflight | null
   loading: boolean
@@ -72,7 +74,9 @@ export function SessionDeletionDialog({
   if (!preflight) return null
   const retirement = preflight.deletion_mode === 'eligible_with_historical_indeterminate_retirement'
   const protectedPreservation = preflight.deletion_mode === 'eligible_with_protected_workspace_preservation'
-  const unsafe = preflight.deletion_mode === 'blocked_live_or_unsafe_authority'
+  const unsafe = preflight.deletion_mode === 'blocked_live_or_unsafe_authority' ||
+    (!preflight.eligible && !preflight.can_resolve_and_delete && !preflight.can_preserve_protected_workspace)
+  const resuming = !unsafe && (preflight.deletion_in_progress || preflight.deletion_mode === 'deletion_in_progress')
   const cancellable = preflight.deletion_mode === 'eligible_with_cancellable_work'
   const message = protectedPreservation
     ? t('sessionDeletion.protectedPreservationMessage')
@@ -94,13 +98,14 @@ export function SessionDeletionDialog({
   return (
     <ConfirmModal
       open={open}
-      title={t('sessionDeletion.title')}
-      message={message}
+      title={t(resuming ? 'sessionDeletion.resumeTitle' : 'sessionDeletion.title')}
+      message={resuming ? t('sessionDeletion.resumeMessage') : message}
       details={[
         { label: t('sessionDeletion.session'), value: sessionName },
         { label: t('sessionDeletion.status'), value: statusLabel },
+        ...(sessionId && sessionId !== sessionName ? [{ label: t('sessionDeletion.id'), value: sessionId }] : []),
       ]}
-      confirmLabel={t(protectedPreservation ? 'sessionDeletion.preserveAndDelete' : retirement ? 'sessionDeletion.retireAndDelete' : cancellable ? 'sessionDeletion.cancelAndDelete' : 'sessionDeletion.delete')}
+      confirmLabel={t(resuming ? 'sessionDeletion.resume' : protectedPreservation ? 'sessionDeletion.preserveAndDelete' : retirement ? 'sessionDeletion.retireAndDelete' : cancellable ? 'sessionDeletion.cancelAndDelete' : 'sessionDeletion.delete')}
       cancelLabel={t(unsafe ? 'common.close' : 'common.cancel')}
       variant="danger"
       loading={loading}

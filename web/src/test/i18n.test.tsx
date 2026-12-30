@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LanguageSelector } from '../components/LanguageSelector'
 import {
   APP_LOCALE_STORAGE_KEY,
   I18nProvider,
@@ -25,6 +26,37 @@ function LocaleProbe({ raw }: { raw?: string }) {
 }
 
 describe('authenticated application locale contract', () => {
+  it('dismisses the language menu outside, on Escape and on history changes without losing keyboard focus', () => {
+    const choose = vi.fn()
+    render(<LanguageSelector locale="en" label="Language" onSelect={choose} options={[
+      { code: 'en', short: 'EN', name: 'English', htmlLang: 'en' },
+      { code: 'ru', short: 'RU', name: 'Русский', htmlLang: 'ru' },
+    ]}/>)
+    const summary = screen.getByLabelText('Language EN')
+    const menu = summary.closest('details')!
+    summary.focus()
+    fireEvent.keyDown(summary, { key: 'ArrowDown' })
+    const english = screen.getByRole('menuitem', { name: 'English' })
+    const russian = screen.getByRole('menuitem', { name: 'Русский' })
+    expect(english).toHaveFocus()
+    fireEvent.keyDown(english, { key: 'ArrowUp' })
+    expect(russian).toHaveFocus()
+    fireEvent.keyDown(russian, { key: 'Escape' })
+    expect(summary).toHaveFocus()
+    expect(menu.open).toBe(false)
+    fireEvent.click(summary)
+    fireEvent.pointerDown(document.body)
+    expect(menu.open).toBe(false)
+    fireEvent.click(summary)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    expect(menu.open).toBe(false)
+    fireEvent.click(summary)
+    fireEvent.click(russian)
+    expect(choose).toHaveBeenCalledWith('ru')
+    expect(summary).toHaveFocus()
+    expect(menu.open).toBe(false)
+  })
+
   beforeEach(() => localStorage.clear())
   afterEach(() => {
     localStorage.clear()

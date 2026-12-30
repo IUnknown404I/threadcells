@@ -1,11 +1,13 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:cab891837084b3c3e3a1d4d804dfea869b782849871394b501d6cb43a7f79abe
+source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d4336164b
 ---
 # ThreadCells のアップグレード
 
 アップグレードとは、検証済みのロールバックを伴う、制御された候補の昇格です。現在実行中のファイルをその場で上書きすることではありません。
+
+[クイックスタート](../QUICK_SETUP.md)を使った場合は、以下の確認を済ませてサーバーを停止します。ロールバック用に古い作業コピーを残し、確認済みのコミットを新しいディレクトリに複製します。同じユーザーアカウントとデータディレクトリで `python3 scripts/quickstart.py` を実行します。同じデータベースで両バージョンを同時に実行しないでください。以下のステージングと昇格は管理対象ホストのみの手順です。
 
 ## アップグレード前
 
@@ -21,8 +23,9 @@ source_sha256: sha256:cab891837084b3c3e3a1d4d804dfea869b782849871394b501d6cb43a7
 意図したソースコミットから実行します。
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

@@ -5,7 +5,7 @@ export function Mark({ compact = false, horizontal = false, locale = 'en' }: { c
   if (horizontal) {
     return (
       <span className="brand-mark-horizontal">
-        <img src={assetPath('/threadcells-logo-horizontal-true-black.webp')} alt="" width="640" height="241" />
+        <img src={assetPath('/threadcells-logo-horizontal-true-black.webp')} alt="" loading="lazy" width="640" height="241" />
       </span>
     )
   }

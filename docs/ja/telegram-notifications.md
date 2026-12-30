@@ -1,13 +1,13 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:c1c50ae5d9e7937dff2794e49e2914929e7d02e4adb3de0c2f04c7cd5d656735
+source_sha256: sha256:7ceab152149303307a178a07c6b8341a817118597e9710b832a242b84ba9995e
 ---
 # Telegram 通知
 
 ThreadCells は、1つの Telegram 宛先に低ノイズのライフサイクル通知を送信できます。これはインストール全体の ThreadCells 機能です。現在選択されているプロジェクトに属さず、そこから設定を読み取らず、依存もしません。
 
-![宛先と資格情報フィールドが明示的にマスクされたライブ Telegram 通知設定](/media/screenshots/threadcells-telegram.webp)
+![ボットと送信先を設定する前の Telegram 画面](/media/screenshots/threadcells-telegram.webp)
 
 ## 宛先を設定する
 

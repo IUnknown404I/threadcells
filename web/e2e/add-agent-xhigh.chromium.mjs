@@ -45,7 +45,7 @@ const vite = await createViteServer({
   root: webRoot,
   configFile: false,
   plugins: [(await import('@vitejs/plugin-react')).default()],
-  define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.1.0-alpha.2') },
+  define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify(process.env.npm_package_version || 'test') },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },
 })
@@ -61,6 +61,7 @@ const requestJson = async request => {
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
+  if (url.pathname === '/settings/branding') return json(response, { title: 'ThreadCells', logoUrl: '/threadcells-symbol.png', customLogo: false })
   if (request.method === 'GET' && url.pathname === '/ui/sessions') return json(response, { items: [sessionSummary], total: 1, limit: 10, offset: 0, next_offset: null })
   if (request.method === 'GET' && url.pathname === '/ui/agents') return json(response, { items: [agentSummary], total: 1, limit: 40, offset: 0, next_offset: null, facets: { activities: ['idle'], workflow_states: ['active'], profiles: ['developer'] } })
   if (request.method === 'GET' && url.pathname === '/sessions') return json(response, [session])
@@ -107,16 +108,12 @@ try {
     const pageErrors = []
     page.on('pageerror', error => pageErrors.push(error.message))
     await page.goto(origin)
-    await page.waitForTimeout(1000)
-    if (await page.getByRole('link', { name: 'Agents' }).count() === 0) {
-      throw new Error(`Agents navigation did not render: ${JSON.stringify({ pageErrors, body: await page.locator('body').innerText() })}`)
-    }
     await page.getByRole('link', { name: 'Agents' }).click()
     await page.getByRole('button', { name: 'Expand existing' }).click()
     await page.getByRole('button', { name: 'Add Agent' }).click()
 
     const form = page.getByText('Add another agent to this session.').locator('..')
-    await page.getByTestId('add-agent-resolved-working-directory').waitFor()
+    await page.getByTestId('add-agent-resolved-working-directory').filter({ hasText: expectedWorkingDirectory }).waitFor()
     assert.equal(await page.getByText('Working Directory', { exact: true }).count(), 0)
     assert.equal(await page.getByTestId('add-agent-resolved-working-directory').textContent(), expectedWorkingDirectory)
     assert.equal(await page.getByRole('button', { name: 'Select a project to work in…' }).count(), 1)
@@ -142,6 +139,7 @@ try {
     assert.equal(await page.getByLabel('Operator secret').count(), 0, 'operator secret remained reflected after Add')
     const storage = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))
     assert(!JSON.stringify(storage).includes(operatorSecret), 'operator secret entered browser storage')
+    assert.deepEqual(pageErrors, [], 'unexpected browser error')
     await page.close()
   }
 

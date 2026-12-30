@@ -1,13 +1,13 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:48e0a1d83b0677dafa4e242714cae1a45cd17580827e361d8dfa25b4034356ee
+source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
 ---
 # Housekeeping
 
 O Housekeeping recupera artefatos de runtime somente quando o ThreadCells consegue comprovar que eles são elegíveis. Ele é intencionalmente conservador: um recurso desconhecido, ilegível, ativo, referenciado ou alterado é protegido, em vez de se supor que seja seguro excluí-lo.
 
-![Housekeeping do ThreadCells ao vivo, com integridade do disco, backups protegidos, agendamentos e política de limpeza](/media/screenshots/threadcells-housekeeping.webp)
+![Limpeza e arquivos protegidos de exemplo](/media/screenshots/threadcells-housekeeping.webp)
 
 ## O que pode ser limpo
 

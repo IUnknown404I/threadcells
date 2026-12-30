@@ -1,91 +1,46 @@
 # Using the Web UI
 
-The Web UI is the operator's live view of ThreadCells. It is designed for a loopback listener and works normally in a browser or as an installed basic PWA. Installing it does not add offline operational behavior or a new authentication boundary.
+Use **Home** to find work that needs attention, **Agents** to give instructions and **History** to check what happened. The screenshots use sample data.
 
-![Live ThreadCells Home with dense session, agent, and workflow summaries](/media/screenshots/threadcells-home.webp)
+![Home with example sessions and activity filters](/media/screenshots/threadcells-home.webp)
 
-## Main areas
+## Find a session or start one
 
-- **Home** summarizes durable session and agent history, current activity, owner attention, and First/Last/Total status counts without loading every terminal.
-- **Agents** provides Sessions, Statuses, and Profiles views over terminals, profile/provider identity, execution state, workflow state, and durable results.
-- **Flows** creates, enables, disables, inspects, and manually runs recurring agent schedules. The resulting agents and workflow lifecycle appear under Agents.
-- **Statistics** displays provider-reported usage without invented metrics.
-- **Settings** contains General, Orchestration Capacity, Profiles, Providers, Housekeeping, installation-global Telegram notifications, and About.
-- **Docs** serves the public allowlisted documentation packaged with the running build.
-- **Spawn Agent** starts a new session from a project, provider, and profile.
-- **Add Agent** starts another terminal inside the exact selected session lifetime; it does not join a different historical session that happens to share a name.
+1. On **Home**, search for a session by name or select **Create Session**. Choose the project, provider and agent profile. Check that the provider CLI is ready.
+2. The session card shows totals by status. Expand it to see **First** and **Last**, the agents added first and last. The full list follows creation order. **Add Agent** in **Agents → Sessions** adds a terminal to that active session. Two sessions can share a name and still have separate histories.
+3. Choose **Terminal → Workflow Composer** to give the agent a task. Select **Needs attention** on **Home** to find paused workflows. Read the reason on the agent’s card and choose **Continue workflow** to submit your decision.
+4. Use **Agents → Statuses** to check provider activity and workflow state separately. A **Ready** agent can still have an open workflow. Use **Profiles** to find the agents with a particular role.
 
-Direct URLs are supported. Browser history should preserve the selected Settings and Docs page.
+![An expanded sample session with three agents](/media/screenshots/threadcells-agents.webp)
 
-Settings → General lets each browser display absolute server timestamps in its detected time zone or a manually selected IANA zone. The preference stays in browser storage; it is not a server setting. Only timestamps with an explicit UTC or numeric offset are converted. Durations, calendar date-only values, and ambiguous timestamps remain unchanged.
+## Send a message
 
-## A normal operating loop
+Open **Inbox** on the recipient’s card. Check the terminal ID above the draft. **Enter** adds a line. Use **Send** or **Ctrl/Cmd+Enter** to submit. A message can stay **Pending** while the agent is busy. **Delivered** confirms delivery to the terminal. Check the task separately to see whether the agent finished.
 
-1. Check Home for current session/workflow activity and Settings for host health, disk pressure, and available capacity.
-2. Use Spawn Agent and confirm the selected provider is ready.
-3. Watch the new session under Agents.
-4. Use Flows for recurring schedules. Follow the agents they launch under Agents.
-5. Read and incorporate durable results before retiring children.
-6. Use Statistics to understand provider-reported usage.
+Inbox shows the latest 50 messages matching the selected status, oldest first. If you scroll up to read, **Jump to latest** returns to new messages. Use **History** for older work.
 
-Status labels come from durable control-plane truth. **Processing** means a turn is active; **Ready** means the provider runtime is alive and genuinely idle. Queued labels distinguish provider-capacity exhaustion, child-retirement barriers, and general workflow continuation. An owner-gated badge remains categorical, while the expanded Owner Decision panel shows the concrete durable reason.
+## Find a task or result
 
-Active and historical sessions remain separate durable lifetimes. Deleting a historical session removes only that exact eligible lifetime. Deleting an exited terminal likewise checks its exact runtime identity, writer lease, workflow/result protection, and session relationship before cleanup; ambiguous or active state remains protected. Retained cleanup resources do not create a false execution blocker: the exact lifetime can be tombstoned while protected filesystem authority remains available for later retirement, and repeating the same deletion is safe.
+Open **History** on a session for all its agents or on an agent for that terminal. **Current Queue** shows active work, pending delivery and reasons for waiting. Switch to **History** to see earlier events, newest first.
 
-Agents inside a session always use their durable creation sequence. Home and Agents preserve that same order in List and Grid, across expansion, polling, reconnect, restart, and lifecycle changes. Status, ID, provider, profile, activity, and updated time are not presentation sort keys; a new agent appends to the session.
+![A search for delegated tasks in a sample session](/media/screenshots/threadcells-history.webp)
 
-![Live Agents status view with local worktree paths removed from the public capture](/media/screenshots/threadcells-agents.webp)
+- Enter up to 200 characters. Search ignores case and checks task previews (up to 1,200 characters), result summaries (up to 500), task types and terminal IDs. It skips full result bodies and terminal logs.
+- Select **Delegated task** to trace an assignment. **Load more history** continues the same search. Refresh to include later changes. **Clear filters** restores the whole session or terminal view.
+- Choose **Show details** to inspect the workflow, delivery attempts and saved result. **Copy result text** copies the report when available. In Inbox the copy action on a result copies structured JSON.
 
-## Protected settings
+With **Assign**, the parent can keep working. With **Handoff**, it waits for the child’s result. **Acknowledged** means the parent confirmed it incorporated the result. Viewing or copying the report leaves that status unchanged. See [Workflows and results](WORKFLOWS_AND_RESULTS.md).
 
-Sensitive mutations share one **Unlock operator changes** control. Missing, invalid, locked, unlocked, and expired states are distinct. The exact minimum secret length is five characters, and the default authenticated session lasts five minutes.
+**Output** shows retained terminal text. An old log can be unavailable after cleanup even when the session is still listed. Before deleting a session, check its name, status, pending work and the confirmation details.
 
-The UI sends the secret only for unlock, clears it immediately, and never puts it in browser persistence or exports. Capacity, privileged profile/provider changes, Telegram configuration/tests, Housekeeping execution, Full Cleanup execution, and applicable owner launches remain locked without the server session.
+## Other sections
 
-Settings → Housekeeping ends with the **Delete all system files — Full Cleanup** danger block. Its read-only preview shows reclaim estimates by class, protected reasons, idle status, releases/worktrees, and the warning that only the active release will remain. The existing confirmation modal is mandatory after unlock. Execution is disabled while any agent or filesystem-mutating execution is active, and the server rechecks that condition before deleting. The result reports planned/actual reclaim, skips, disk state, active release, and rollback availability.
+- **Flows** schedules recurring tasks. Follow each run in **Agents**. [Statistics](STATISTICS.md) shows usage when the provider reports it.
+- **Docs** searches the guides packaged with this build. In **Settings → General**, choose the time zone for timestamps that include an offset. This preference applies to the current browser.
+- **Settings** manages providers, profiles, capacity and [Telegram notifications](TELEGRAM_NOTIFICATIONS.md). [Operator authorization](OPERATOR_AUTHORIZATION.md) protects sensitive changes. Review the Housekeeping preview carefully. Full Cleanup can remove rollback releases.
 
-Follow [Operator authorization](OPERATOR_AUTHORIZATION.md) to provision the verifier safely.
+## On a phone or keyboard
 
-## Provider and profile selection
+On narrow phones the six sections fit in two rows. Agent cards form one column. In the history panel use the arrow keys to switch tabs and **Esc** to close it. On desktop **Alt+1** through **Alt+6** follow the navigation order.
 
-Provider labels distinguish **Built-in adapter** from **CLI ready**, **CLI not installed**, **Authentication required**, **Installed but unhealthy**, or **Readiness unverified**. Spawn disables only a provider proven unavailable and uses the same server preflight as Settings.
-
-Profiles prioritize searchable built-in/custom discovery and resolved previews. Raw artifact import/export is intentionally under Advanced. Selecting the exceptional owner XHigh profile displays an authority warning and requires its separate grant path.
-
-## Telegram notifications
-
-Settings → Telegram configures one installation-global destination independently of projects. The bot token is write-only in the UI; connection and test-message actions are explicit, and the separate confirmed clear action disables delivery while removing the credential. Enabled delivery covers only top-level completion, owner-attention gates, and unexpected top-level terminal failure, with durable duplicate suppression and fail-open delivery. See [Telegram notifications](TELEGRAM_NOTIFICATIONS.md).
-
-## Statistics
-
-Statistics includes active, completed, and retained non-deleted sessions as soon as durable provider telemetry is available. Cached input and reasoning output remain separate; unavailable fields read **Not reported**. See [Statistics and provider usage](STATISTICS.md).
-
-## Docs reader
-
-Docs navigation is grouped by the learning journey, searchable, and accompanied by an on-page outline on wide screens. Previous/next links follow the published manifest order. The reader exposes only packaged allowlisted Markdown; it has no arbitrary filesystem browser or edit endpoint.
-
-## Full Output
-
-Full Output renders retained provider text for human inspection after stripping ANSI/VT control sequences and terminal cursor manipulation. Sanitization prevents presentation controls from rewriting the visible history; it does not reinterpret, execute, or certify the provider's text. If Full Cleanup safely removed an exited agent's old log while retaining its metadata, the viewer reports that durable output is unavailable instead of showing an error or fabricated content.
-
-## Install as an app
-
-Supported Chromium browsers can install ThreadCells from the browser's install action. The manifest uses ThreadCells branding and opens in standalone display mode. iOS can use **Add to Home Screen**.
-
-When operator access is protected by browser credentials, manifest and related same-origin requests use the same credential boundary. Cross-origin access remains limited to explicitly trusted origins; PWA metadata does not bypass operator or remote-access controls.
-
-The conservative service worker caches only immutable fingerprinted static assets. It never caches HTML navigation, APIs, operator authorization, agents, sessions, workflows, results, Statistics, terminals, WebSockets, or mutations. If the server is unavailable, the installed app reports the real network failure instead of presenting stale operational state.
-
-A new immutable build replaces old fingerprinted assets through the normal browser service-worker update lifecycle. ThreadCells does not hold the operator on a stale offline shell.
-
-## Responsive and keyboard use
-
-Primary navigation, Docs, Settings, tables, and terminal controls support phone, tablet, and desktop widths. Wide operational tables scroll horizontally on narrow screens rather than shrinking values into unreadable text.
-
-On phones, each Home session header uses a dedicated name row and a separate metadata/action row. Agent cards always use the canonical one-column list; the List/Grid selector is hidden. Tablet and desktop layouts preserve their List/Grid choice.
-
-Use normal Tab/Shift-Tab navigation and visible focus indicators. Code blocks in Docs scroll horizontally and provide a copy control. Terminal keyboard behavior remains provider-native; touch scrolling should not inject terminal input.
-
-## Access boundary
-
-The ordinary UI and Docs do not provide general user login. Keep ThreadCells on loopback. Use an SSH tunnel or an authenticated Caddy/Authelia proxy from [Remote access](REMOTE_ACCESS.md); never publish port 9889 directly.
+The installed web app also needs a connection to the server. The console has no general login screen. Keep the server on loopback and follow [Remote access](REMOTE_ACCESS.md) to connect from another device.

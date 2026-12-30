@@ -33,6 +33,10 @@ export class CaoApiError extends Error {
   }
 }
 
+export function isScopeUnavailable(reason: unknown): boolean {
+  return reason instanceof CaoApiError && [401, 403, 404, 410].includes(reason.status)
+}
+
 export interface WorkflowInputResponse {
   success: boolean
   accepted: boolean
@@ -990,7 +994,7 @@ export const api = {
   getFullCleanupOperation: (operationId: string) => fetchJSON<FullCleanupOperation>(`/api/v1/housekeeping/full-cleanup/operations/${encodeURIComponent(operationId)}`),
   getHousekeepingReport: () => fetchJSON<Record<string, any>>('/api/v1/housekeeping/report'),
   getHousekeepingHistory: (limit = 10, beforeId?: number | null) => fetchJSON<HousekeepingHistoryPage>(`/api/v1/housekeeping/history?limit=${limit}${beforeId ? `&before_id=${beforeId}` : ''}`),
-  getUsageStatistics: () => fetchJSON<UsageStatistics>('/usage/statistics'),
+  getUsageStatistics: (signal?: AbortSignal) => fetchJSON<UsageStatistics>('/usage/statistics', { signal }),
   getBranding: () => fetchJSON<RuntimeBranding>('/settings/branding'),
   updateBranding: (data: { title?: string; subtitle?: string }) => fetchJSON<RuntimeBranding>('/settings/branding', {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
@@ -1021,7 +1025,16 @@ export const api = {
     if (params.homeFilter) search.set('home_filter', params.homeFilter)
     return fetchJSON<AgentSummaryPage>(`/ui/agents${search.size ? `?${search}` : ''}`, { signal })
   },
-  listInteractions: (params: { sessionId: string; mode?: InteractionMode; terminalId?: string; limit?: number; cursor?: string }, signal?: AbortSignal) => {
+  listInteractions: (params: { sessionId: string; mode?: InteractionMode; terminalId?: string; limit?: number; cursor?: string; query?: string; interactionType?: InteractionItem['interaction_type'] }, signal?: AbortSignal) => {
+    if (params.mode === 'history' && (params.query || params.interactionType)) {
+      return fetchJSON<InteractionPage>('/ui/interactions/search', {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: params.sessionId, terminal_id: params.terminalId, limit: params.limit,
+          cursor: params.cursor, query: params.query || undefined, interaction_type: params.interactionType,
+        }),
+      })
+    }
     const search = new URLSearchParams({ session_id: params.sessionId })
     if (params.mode) search.set('mode', params.mode)
     if (params.terminalId) search.set('terminal_id', params.terminalId)
@@ -1124,7 +1137,7 @@ export const api = {
 
   // Inbox
   getInboxMessages: (terminalId: string, limit?: number, status?: string, signal?: AbortSignal) =>
-    fetchJSON<InboxMessage[]>(`/terminals/${terminalId}/inbox/messages?limit=${limit || 50}${status ? `&status=${status}` : ''}`, { signal }),
+    fetchJSON<InboxMessage[]>(`/terminals/${terminalId}/inbox/messages?recent=true&limit=${limit || 50}${status ? `&status=${status}` : ''}`, { signal }),
   sendInboxMessage: (receiverId: string, senderId: string, message: string) =>
     fetchJSON<{ success: boolean }>(`/terminals/${receiverId}/inbox/messages`, {
       method: 'POST',

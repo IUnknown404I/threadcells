@@ -41,8 +41,14 @@ export async function startStaticServer({ basePath = '' } = {}) {
       response.writeHead(404).end('Not found')
       return
     }
-    const relativeUrl = decodeURIComponent(normalizedBase ? url.pathname.slice(normalizedBase.length) || '/' : url.pathname)
-    if (relativeUrl.includes('\0') || relativeUrl.split('/').includes('..')) {
+    let relativeUrl
+    try {
+      relativeUrl = decodeURIComponent(normalizedBase ? url.pathname.slice(normalizedBase.length) || '/' : url.pathname)
+    } catch {
+      response.writeHead(400).end('Bad request')
+      return
+    }
+    if (relativeUrl.includes('\0') || relativeUrl.includes('\\') || relativeUrl.split('/').includes('..')) {
       response.writeHead(400).end('Bad request')
       return
     }

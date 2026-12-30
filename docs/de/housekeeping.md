@@ -1,13 +1,13 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:48e0a1d83b0677dafa4e242714cae1a45cd17580827e361d8dfa25b4034356ee
+source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
 ---
 # Housekeeping
 
 Housekeeping gibt Laufzeitartefakte nur frei, wenn ThreadCells ihre Berechtigung nachweisen kann. Es ist bewusst konservativ: Eine unbekannte, nicht lesbare, aktive, referenzierte oder veränderte Ressource wird geschützt, statt als sicher löschbar vermutet zu werden.
 
-![Live-ThreadCells-Housekeeping mit Festplattenzustand, geschützten Backups, Zeitplänen und Bereinigungsrichtlinie](/media/screenshots/threadcells-housekeeping.webp)
+![Bereinigung und geschützte Dateien im Beispiel](/media/screenshots/threadcells-housekeeping.webp)
 
 ## Was bereinigt werden kann
 

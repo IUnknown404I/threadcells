@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any, Dict, List, Literal, Optional, cast
+from typing import Annotated, Any, Callable, Dict, List, Literal, Optional, TypeVar, cast
 from urllib.parse import unquote, urlsplit
 from uuid import UUID, uuid4
 
@@ -51,6 +51,9 @@ from cli_agent_orchestrator.clients.database import (
     claim_workflow_effect,
     create_inbox_message,
     finish_workflow_effect,
+)
+from cli_agent_orchestrator.clients.database import get_flow as get_registered_flow
+from cli_agent_orchestrator.clients.database import (
     get_inbox_messages,
     get_managed_attempt_lifecycle,
     get_session_hard_deletion_operation,
@@ -162,6 +165,7 @@ _ui_read_limiter = CapacityLimiter(UI_READ_MAX_CONCURRENCY)
 _operational_io_limiter = CapacityLimiter(OPERATIONAL_IO_MAX_CONCURRENCY)
 _workflow_io_limiter = CapacityLimiter(WORKFLOW_IO_MAX_CONCURRENCY)
 _blocking_runner_tasks: set[asyncio.Task[Any]] = set()
+_Result = TypeVar("_Result")
 
 
 def _finish_blocking_runner(task: asyncio.Task[Any]) -> None:
@@ -171,7 +175,9 @@ def _finish_blocking_runner(task: asyncio.Task[Any]) -> None:
         task.exception()
 
 
-async def _run_bounded_blocking(function, *args, limiter: CapacityLimiter, **kwargs):
+async def _run_bounded_blocking(
+    function: Callable[..., _Result], *args: Any, limiter: CapacityLimiter, **kwargs: Any
+) -> _Result:
     # A raw asyncio Task.cancel() can cancel an AnyIO host task even when its
     # synchronous worker cannot be stopped. If run_sync() were awaited here
     # directly, the limiter token could be released while that worker remained
@@ -191,15 +197,17 @@ async def _run_bounded_blocking(function, *args, limiter: CapacityLimiter, **kwa
     return await asyncio.shield(runner)
 
 
-async def _run_ui_read(function, *args, **kwargs):
+async def _run_ui_read(function: Callable[..., _Result], *args: Any, **kwargs: Any) -> _Result:
     return await _run_bounded_blocking(function, *args, limiter=_ui_read_limiter, **kwargs)
 
 
-async def _run_operational_io(function, *args, **kwargs):
+async def _run_operational_io(
+    function: Callable[..., _Result], *args: Any, **kwargs: Any
+) -> _Result:
     return await _run_bounded_blocking(function, *args, limiter=_operational_io_limiter, **kwargs)
 
 
-async def _run_workflow_io(function, *args, **kwargs):
+async def _run_workflow_io(function: Callable[..., _Result], *args: Any, **kwargs: Any) -> _Result:
     """Reserve one bounded worker for durable continuation reconciliation."""
     return await _run_bounded_blocking(function, *args, limiter=_workflow_io_limiter, **kwargs)
 
@@ -218,6 +226,20 @@ class InboxMessageRequest(BaseModel):
 
     sender_id: str
     message: str
+
+
+class InteractionSearchRequest(BaseModel):
+    """Keep searches over task content out of URLs and access logs."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    session_id: str = Field(min_length=1, max_length=200)
+    mode: Literal["history"] = "history"
+    terminal_id: Optional[str] = Field(default=None, max_length=200)
+    limit: int = Field(default=20, ge=1, le=interaction_read_model_service.MAX_PAGE_SIZE)
+    cursor: Optional[str] = Field(default=None, max_length=2000)
+    query: str = Field(default="", max_length=interaction_read_model_service.MAX_QUERY_LENGTH)
+    interaction_type: Optional[interaction_read_model_service.InteractionType] = None
 
 
 class CapacitySettingsUpdate(BaseModel):
@@ -615,9 +637,19 @@ class CreateFlowRequest(BaseModel):
     @classmethod
     def validate_name(cls, v: str) -> str:
         """Prevent path traversal — flow name becomes a filename."""
+        v = v.strip()
+        if not v or v == "." or not v.isprintable() or len(v.encode("utf-8")) > 247:
+            raise ValueError("Use a printable flow name up to 247 UTF-8 bytes")
         if "/" in v or "\\" in v or ".." in v:
             raise ValueError("Flow name must not contain '/', '\\', or '..'")
         return v
+
+    @field_validator("schedule", "agent_profile", "provider", "prompt_template")
+    @classmethod
+    def validate_required_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Expected a non-empty value")
+        return value
 
 
 class CreateProjectRequest(BaseModel):
@@ -2190,14 +2222,21 @@ async def list_ui_interactions(
     cursor: Optional[str] = Query(default=None, max_length=2000),
 ) -> Dict:
     """Return a bounded product projection of current work or durable history."""
+    return await _read_interactions(
+        session_id, mode=mode, terminal_id=terminal_id, limit=limit, cursor=cursor
+    )
+
+
+@app.post("/ui/interactions/search")
+async def search_ui_interactions(search: InteractionSearchRequest) -> Dict:
+    """Search retained History within one Session, optionally scoped to a terminal."""
+    return await _read_interactions(**search.model_dump())
+
+
+async def _read_interactions(session_id: str, **filters: Any) -> Dict:
     try:
         return await _run_ui_read(
-            interaction_read_model_service.list_interactions,
-            session_id,
-            mode=mode,
-            terminal_id=terminal_id,
-            limit=limit,
-            cursor=cursor,
+            interaction_read_model_service.list_interactions, session_id, **filters
         )
     except interaction_read_model_service.SessionInteractionsDeleted as exc:
         raise HTTPException(
@@ -3392,10 +3431,13 @@ async def list_delegation_results_endpoint(
 @app.get("/terminals/{terminal_id}/inbox/messages")
 async def get_inbox_messages_endpoint(
     terminal_id: TerminalId,
-    limit: int = Query(default=10, le=100, description="Maximum number of messages to retrieve"),
+    limit: int = Query(
+        default=10, ge=1, le=100, description="Maximum number of messages to retrieve"
+    ),
     status_param: Optional[str] = Query(
         default=None, alias="status", description="Filter by message status"
     ),
+    recent: bool = Query(default=False, description="Return the latest matching window"),
 ) -> List[Dict]:
     """Get inbox messages for a terminal.
 
@@ -3404,6 +3446,7 @@ async def get_inbox_messages_endpoint(
         limit: Maximum number of messages to return (default: 10, max: 100)
         status_param: Optional filter by message status
             ('pending', 'delivered', 'failed', 'superseded')
+        recent: Select the latest matching messages instead of the oldest ones.
 
     Returns:
         List of inbox messages with sender_id, message, created_at, status
@@ -3423,9 +3466,8 @@ async def get_inbox_messages_endpoint(
                     ),
                 )
 
-        # Get messages using existing database function
         messages = await _run_ui_read(
-            get_inbox_messages, terminal_id, limit=limit, status=status_filter
+            get_inbox_messages, terminal_id, limit=limit, status=status_filter, recent=recent
         )
 
         # Convert to response format
@@ -3634,26 +3676,53 @@ async def terminal_ws(websocket: WebSocket, terminal_id: str):
 # ── Flow management endpoints ────────────────────────────────────────
 
 
+class FlowNameConflict(ValueError):
+    """The submitted name is already registered."""
+
+
 def _create_flow(body: CreateFlowRequest) -> Flow:
     """Persist and register one flow without blocking the request event loop."""
+    _launch_directory, project_context = _resolve_launch_project(body.project_id, None)
+    if get_registered_flow(body.name) is not None:
+        raise FlowNameConflict("A flow with this name already exists")
+
+    # Quoted JSON strings are YAML scalars. Preserve names such as 'yes' and
+    # '01', punctuation, and the exact profile and project identities.
+    metadata = {
+        "name": body.name,
+        "schedule": body.schedule,
+        "agent_profile": body.agent_profile,
+        "provider": body.provider,
+    }
+    if body.project_id:
+        metadata["project_id"] = body.project_id
+    header = "\n".join(
+        f"{key}: {json.dumps(value, ensure_ascii=False)}" for key, value in metadata.items()
+    )
+
     flows_dir = CAO_HOME_DIR / "flows"
     flows_dir.mkdir(parents=True, exist_ok=True)
     file_path = flows_dir / f"{body.name}.flow.md"
-    _launch_directory, project_context = _resolve_launch_project(body.project_id, None)
-    frontmatter_lines = [
-        "---",
-        f"name: {body.name}",
-        f'schedule: "{body.schedule}"',
-        f"agent_profile: {body.agent_profile}",
-        f"provider: {body.provider}",
-        *([f"project_id: {body.project_id}"] if body.project_id else []),
-        "---",
-    ]
-    file_path.write_text(
-        "\n".join(frontmatter_lines) + "\n" + body.prompt_template,
-        encoding="utf-8",
-    )
-    return flow_service.add_flow(str(file_path), project_context=project_context)
+    # Removing a registration leaves its source intact. Never truncate that
+    # source, even if two requests for the same name arrive concurrently.
+    try:
+        source = file_path.open("x", encoding="utf-8")
+    except FileExistsError:
+        file_path = flows_dir / f"{uuid4().hex}.flow.md"
+        source = file_path.open("x", encoding="utf-8")
+    try:
+        with source:
+            source.write(f"---\n{header}\n---\n{body.prompt_template}")
+        return flow_service.add_flow(str(file_path), project_context=project_context)
+    except Exception as exc:
+        # A database refresh can fail after commit. Check ownership before
+        # removing only the file we created, never a registered definition.
+        registered = get_registered_flow(body.name)
+        if registered is None or Path(registered.file_path) != file_path:
+            file_path.unlink(missing_ok=True)
+            if registered is not None:
+                raise FlowNameConflict("A flow with this name already exists") from exc
+        raise
 
 
 @app.get("/flows", response_model=List[Flow])
@@ -3691,10 +3760,12 @@ async def create_flow(body: CreateFlowRequest) -> Flow:
     """
     try:
         return await _run_operational_io(_create_flow, body)
+    except FlowNameConflict as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except ProjectResolutionError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

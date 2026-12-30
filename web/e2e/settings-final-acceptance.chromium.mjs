@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import http from 'node:http'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer as createViteServer } from 'vite'
 import { chromium } from 'playwright'
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url))
-const evidenceDir = process.env.THREADCELLS_SETTINGS_EVIDENCE_DIR || '/tmp/threadcells-settings-final-evidence'
+const evidenceDir = process.env.THREADCELLS_SETTINGS_EVIDENCE_DIR || path.join(tmpdir(), 'threadcells-settings-final-evidence')
 const profileIds = [
   'architect_sol_high', 'code_supervisor', 'critical_sol_xhigh_owner', 'developer',
   'developer_sol_medium', 'developer_terra_high', 'developer_terra_medium',
@@ -118,6 +120,7 @@ const server = http.createServer((request, response) => {
   if (request.method === 'GET' && url.pathname === '/api/v1/housekeeping') return json(response, housekeeping)
   if (request.method === 'GET' && url.pathname === '/api/v1/housekeeping/plan') return json(response, housekeepingPlan)
   if (request.method === 'GET' && url.pathname === '/api/v1/housekeeping/report') return json(response, report)
+  if (request.method === 'GET' && url.pathname === '/api/v1/housekeeping/history') return json(response, { items: [], next_before_id: null })
   if (request.method === 'GET' && url.pathname === '/api/v1/telegram') return json(response, telegram)
   vite.middlewares(request, response)
 })
@@ -126,13 +129,13 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const address = server.address()
 assert(address && typeof address !== 'string')
 const origin = `http://127.0.0.1:${address.port}`
-const viewports = [{ width: 1440, height: 900 }, { width: 834, height: 1112 }, { width: 390, height: 844 }]
+const viewports = [{ width: 1440, height: 900 }, { width: 834, height: 1112 }, { width: 390, height: 844 }, { width: 320, height: 568 }]
 const evidence = []
 let browser
 try {
   browser = await chromium.launch({ headless: true })
   for (const viewport of viewports) {
-    const context = await browser.newContext({ viewport, hasTouch: true, isMobile: viewport.width === 390 })
+    const context = await browser.newContext({ viewport, hasTouch: true, isMobile: viewport.width <= 390 })
     for (const surface of [
       { path: '/settings/general', heading: 'Orchestration Capacity', name: 'capacity' },
       { path: '/settings/profiles', heading: 'Profile Registry', name: 'profiles' },
@@ -158,8 +161,39 @@ try {
         await page.getByRole('heading', { name: 'Time zone', exact: true }).waitFor()
         assert.equal(await page.getByLabel('Time zone mode').inputValue(), 'manual')
         assert.equal(await page.getByLabel('IANA time zone').inputValue(), 'Asia/Tokyo')
+        if (viewport.width === 320) {
+          let authenticated = false
+          await page.route('**/operator/session', route => {
+            if (route.request().method() === 'POST') authenticated = true
+            return route.fulfill({ json: { configured: true, authenticated, session_ttl_seconds: 300, expires_in_seconds: authenticated ? 300 : 0 } })
+          })
+          for (const label of ['Register New Project', 'Profiles', 'Configure']) {
+            const trigger = page.getByRole('button', { name: label, exact: true })
+            await trigger.focus()
+            await page.keyboard.press('Enter')
+            const dialog = page.getByRole('dialog')
+            await dialog.waitFor()
+            assert(await dialog.evaluate(node => node.contains(document.activeElement)), `${label} receives focus`)
+            if (label === 'Configure') {
+              const input = dialog.getByLabel('Operator secret')
+              await input.fill('synthetic fixture')
+              await input.press('Enter')
+              await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Apply capacity')
+              assert.equal(await dialog.getByLabel('Operator secret').count(), 0)
+            }
+            await page.setViewportSize({ width: 568, height: 320 })
+            assert(await dialog.evaluate(node => {
+              const rect = node.getBoundingClientRect()
+              return rect.top >= 0 && rect.bottom <= innerHeight && node.scrollWidth === node.clientWidth
+            }), `${label} fits landscape`)
+            await page.keyboard.press('Escape')
+            await dialog.waitFor({ state: 'hidden' })
+            assert(await trigger.evaluate(node => node === document.activeElement), `${label} restores focus`)
+            await page.setViewportSize(viewport)
+          }
+        }
       }
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth) - viewport.width
       assert(overflow <= 0, `${surface.name} horizontal overflow at ${viewport.width}px: ${overflow}`)
       assert.equal(await page.getByRole('link', { name: 'Telegram', exact: true }).count(), 1)
       const lowContrastText = await page.locator('main').evaluate(main => Array.from(main.querySelectorAll('.text-gray-500, .text-gray-600'))

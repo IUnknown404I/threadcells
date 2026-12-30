@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startStaticServer } from './static-server.mjs'
 
 const basePath = process.env.BASE_PATH ?? process.env.NEXT_PUBLIC_BASE_PATH ?? ''
-const evidenceDir = process.env.WEBSITE_EVIDENCE_DIR || '/tmp/threadcells-website-evidence'
+const evidenceDir = process.env.WEBSITE_EVIDENCE_DIR || path.join(tmpdir(), 'threadcells-website-evidence')
 const verificationFile = 'googlee9d638a5abf39da9.html'
 const verificationBody = `google-site-verification: ${verificationFile}`
 const verificationToken = 'AWUVlfzo2OLGNrlvn0Ji59Lsn5bqA0Moh6lrtiS6zkc'
@@ -16,15 +17,17 @@ let browser
 async function assertPage(page, route, viewportName) {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  const response = await page.goto(`${server.origin}${route}`, { waitUntil: 'networkidle' })
+  const response = await page.goto(`${server.origin}${route}`)
   assert(response?.ok(), `${viewportName} ${route} returned ${response?.status()}`)
+  await page.waitForFunction(() => !!document.documentElement.dataset.threadcellsDocumentLanguage)
+  await page.evaluate(() => document.fonts.ready)
   assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, `${viewportName} ${route} has one h1`)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `${viewportName} ${route} has no horizontal overflow`)
   assert.deepEqual(errors, [], `${viewportName} ${route} page errors`)
 }
 
 try {
-  browser = await chromium.launch({ headless: true, args: ['--host-resolver-rules=MAP iunknown404i.github.io 127.0.0.1,MAP threadcells.test 127.0.0.1'] })
+  browser = await chromium.launch({ headless: true })
   const verificationUrl = `${server.origin}/${verificationFile}`
   const verificationResponse = await fetch(verificationUrl, { redirect: 'manual' })
   assert.equal(verificationResponse.status, 200, 'Google verification file returns 200')
@@ -55,18 +58,32 @@ try {
 
   const results = []
   for (const viewport of [
+    { name: 'narrow', width: 320, height: 680 },
     { name: 'mobile', width: 390, height: 844 },
     { name: 'tablet', width: 834, height: 1112 },
     { name: 'desktop', width: 1440, height: 960 },
     { name: 'wide', width: 1728, height: 1117 },
   ]) {
-    const context = await browser.newContext({ viewport, colorScheme: 'dark' })
+    const context = await browser.newContext({ viewport, colorScheme: 'dark', hasTouch: viewport.width <= 834, isMobile: viewport.width <= 834 })
     const page = await context.newPage()
     await assertPage(page, '', viewport.name)
+    const language = page.locator('.language-menu summary')
+    await language.press('ArrowDown')
+    assert.equal(await page.locator('.language-menu a:focus').getAttribute('hreflang'), 'en')
+    await page.keyboard.press('End')
+    assert.equal(await page.locator('.language-menu a:focus').getAttribute('hreflang'), 'ja')
+    await page.keyboard.press('Escape')
+    assert(await language.evaluate(node => node === document.activeElement))
+    await language.evaluate(node => node.blur())
 
     const productImage = page.locator('img[alt^="ThreadCells Home showing"]')
-    assert.equal(await productImage.evaluate(image => image.complete && image.naturalWidth === 1440), true, `${viewport.name} current product image loads at its native capture width`)
-    const demo = page.getByLabel('Live ThreadCells release-system tour')
+    const previewName = viewport.width <= 560 ? '/threadcells-home-small.webp' : '/media/screenshots/threadcells-home.webp'
+    assert(await productImage.evaluate((image, suffix) => image.complete && image.naturalWidth > 0 && image.currentSrc.endsWith(suffix), previewName), `${viewport.name} loads the expected preview`)
+    assert.equal(await page.getByRole('link', { name: 'Quick setup', exact: true }).getAttribute('href'), `${basePath}/docs/getting-started`)
+    assert.equal(await page.getByRole('link', { name: 'Watch demo' }).getAttribute('href'), '#demo')
+    assert.equal(await page.locator('.product-shot').count(), 8)
+    assert.equal(await page.locator('.product-shot figcaption').filter({ hasText: 'Sample data' }).count(), 8)
+    const demo = page.locator('#demo video')
     const demoState = await demo.evaluate(video => ({
       autoplay: video.autoplay,
       muted: video.muted,
@@ -77,9 +94,25 @@ try {
     assert.deepEqual(
       { autoplay: demoState.autoplay, muted: demoState.muted, loop: demoState.loop, playsInline: demoState.playsInline },
       { autoplay: false, muted: true, loop: true, playsInline: true },
-      `${viewport.name} live tour stays user-initiated, muted, looped, and playsinline`,
+      `${viewport.name} demo stays user-initiated, muted, looped, and playsinline`,
     )
-    assert.equal(demoState.sources.length, 2, `${viewport.name} live tour has WebM and MP4 sources`)
+    assert.equal(demoState.sources.length, 2, `${viewport.name} demo has WebM and MP4 sources`)
+    if (viewport.width === 390) {
+      const playFrame = async () => demo.evaluate(async video => {
+        await video.play()
+        video.pause()
+        return [video.videoWidth, video.videoHeight]
+      })
+      await page.getByRole('link', { name: 'Watch demo' }).tap()
+      await page.waitForURL(/#demo$/)
+      assert.deepEqual(await playFrame(), [1440, 960])
+      await page.getByRole('button', { name: 'Phone', exact: true }).tap()
+      assert.equal(await demo.evaluate(video => video.paused && !video.autoplay), true)
+      assert.deepEqual(await playFrame(), [390, 844])
+      await page.getByRole('button', { name: 'Desktop', exact: true }).tap()
+      assert.equal(await demo.evaluate(video => video.paused), true)
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    }
     assert.equal(await page.getByRole('link', { name: 'ThreadCells — GitHub' }).getAttribute('href'), 'https://github.com/IUnknown404I/threadcells', `${viewport.name} uses the official repository`)
     const footer = page.locator('footer')
     assert.equal(await footer.getByRole('link', { name: 'ThreadCells home' }).getAttribute('href'), `${basePath}/#top`, `${viewport.name} footer brand uses the Pages-aware landing root`)
@@ -94,25 +127,73 @@ try {
       assert.equal(await page.locator('.header-github-link').isVisible(), true, 'mobile keeps GitHub in the header')
     }
 
+    if (viewport.width <= 1100) {
+      const toggle = page.getByRole('button', { name: 'Primary navigation' })
+      await toggle.tap()
+      const menu = page.getByRole('navigation', { name: 'Primary navigation' })
+      assert.equal(await menu.locator('a').count(), 4)
+      await page.keyboard.press('Escape')
+      assert.equal(await menu.isVisible(), false)
+      assert.equal(await toggle.evaluate(node => node === document.activeElement), true)
+      await toggle.tap()
+      await menu.getByRole('link', { name: 'Get started' }).tap()
+      await page.waitForURL(/#get-started$/)
+      assert.equal(await menu.isVisible(), false)
+      await page.waitForFunction(() => Math.abs(document.querySelector('#get-started').getBoundingClientRect().top - 80) <= 1)
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    }
+
+    await page.screenshot({ path: path.join(evidenceDir, `landing-${viewport.name}.png`), animations: 'disabled' })
+
     const screenshotTrigger = page.getByRole('button', { name: /Click to expand: ThreadCells Home showing/ })
     await screenshotTrigger.scrollIntoViewIfNeeded()
     await screenshotTrigger.click()
     const dialog = page.getByRole('dialog', { name: /Expanded screenshot: ThreadCells Home showing/ })
     await dialog.waitFor({ state: 'visible' })
+    await dialog.locator('img').evaluate(image => image.decode())
+    assert.equal(await dialog.locator('img').evaluate(image => image.naturalWidth), 1440, 'lightbox retains the native capture')
     assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden', `${viewport.name} lightbox locks background scrolling`)
+    if (viewport.width < 1440) {
+      await dialog.getByRole('button', { name: '100%' }).click()
+      assert.equal(await dialog.locator('img').evaluate(image => image.clientWidth), 1440)
+      assert.equal(await dialog.getByRole('region').evaluate(area => area.scrollWidth > area.clientWidth), true, 'full resolution image can be panned')
+      await dialog.getByRole('button', { name: '100%' }).click()
+      assert.equal(await dialog.getByRole('region').evaluate(area => area.scrollWidth <= area.clientWidth), true, 'fit restores the full picture')
+    }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     await page.waitForFunction(element => document.activeElement === element, await screenshotTrigger.elementHandle())
     assert.equal(await screenshotTrigger.evaluate(element => document.activeElement === element), true, `${viewport.name} lightbox restores focus`)
 
-    await page.evaluate(() => window.scrollTo(0, 0))
-    await page.screenshot({ path: path.join(evidenceDir, `landing-${viewport.name}.png`), animations: 'disabled' })
-
-    for (const route of ['/docs', '/docs/overview', '/docs/remote-access', '/docs/troubleshooting']) {
+    for (const route of ['/docs', '/docs/overview', '/docs/remote-access', '/docs/troubleshooting', '/docs/getting-started']) {
       await assertPage(page, route, viewport.name)
       const imageName = route === '/docs' ? 'index' : route.split('/').pop()
       await page.screenshot({ path: path.join(evidenceDir, `docs-${imageName}-${viewport.name}.png`), animations: 'disabled' })
     }
+    if (viewport.width <= 834) await page.getByText('Browse docs', { exact: true }).tap()
+    const search = page.getByRole('searchbox')
+    await search.fill('no-such-article')
+    await page.getByRole('status').filter({ hasText: 'No matching articles.' }).waitFor()
+    await search.fill('access remote')
+    assert.equal(await page.locator('.docs-navigation:visible a[href$="/docs/remote-access"]').count(), 1)
+    if (viewport.width <= 834) await page.getByText('Browse docs', { exact: true }).tap()
+    if (viewport.width <= 1100) {
+      await page.locator('.docs-mobile-outline summary').tap()
+      await page.locator('.docs-mobile-outline a').first().tap()
+      await page.waitForFunction(() => document.querySelector(':target')?.getBoundingClientRect().top >= 62)
+    }
+    const block = page.locator('.docs-code-block').first()
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async value => { window.copiedText = value } },
+    }))
+    await block.getByRole('button', { name: 'Copy', exact: true }).click()
+    await block.getByText('Copied', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.copiedText), await block.locator('code').textContent())
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+    await block.getByRole('button').click()
+    await block.getByText('Copy manually').waitFor()
+    assert.equal(await page.evaluate(() => window.getSelection()?.toString()), await block.locator('code').textContent())
     results.push(viewport)
     await context.close()
   }
@@ -120,16 +201,21 @@ try {
   const reduced = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce' })
   const reducedPage = await reduced.newPage()
   await reducedPage.goto(server.origin, { waitUntil: 'networkidle' })
-  const initialPhase = await reducedPage.locator('.mesh-stage').getAttribute('data-phase')
-  await reducedPage.waitForTimeout(2100)
-  assert.equal(await reducedPage.locator('.mesh-stage').getAttribute('data-phase'), initialPhase, 'reduced motion keeps a stable mesh frame')
+  assert.equal(await reducedPage.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length), 0, 'reduced motion keeps the page still')
   assert.equal(await reducedPage.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), 'auto', 'reduced motion disables smooth scroll')
-  assert.equal(await reducedPage.getByLabel('Live ThreadCells release-system tour').evaluate(video => video.autoplay), false, 'reduced motion never starts the product tour automatically')
+  assert.equal(await reducedPage.locator('video').evaluate(video => video.autoplay), false, 'reduced motion never starts the product tour automatically')
   await reduced.close()
 
-  const analyticsOrigin = server.origin.replace('127.0.0.1', 'iunknown404i.github.io')
-  const expectedPageLocation = `${new URL(analyticsOrigin).origin}/`
+  // Emulate the Pages origin without DNS, TLS or a live request to Pages.
+  const analyticsOrigin = `https://iunknown404i.github.io${basePath}`
+  const expectedPageLocation = new URL(analyticsOrigin).href
   const consentContext = await browser.newContext({ viewport: { width: 1440, height: 960 } })
+  await consentContext.route('**/*', async route => {
+    const url = new URL(route.request().url())
+    if (url.origin !== new URL(analyticsOrigin).origin) return route.abort()
+    const response = await consentContext.request.get(new URL(server.origin).origin + url.pathname)
+    await route.fulfill({ response })
+  })
   const consentPage = await consentContext.newPage()
   let analyticsRequests = 0
   await consentPage.route('https://www.googletagmanager.com/gtag/js?id=G-WWBZSZ4N7T', async route => {
@@ -179,6 +265,22 @@ try {
   assert.equal(await consentPage.evaluate(() => /(?:^|;\s*)_(?:ga|gid|gat|gac_)/.test(document.cookie)), false, 'withdrawing consent removes existing analytics cookies')
   await consentPage.reload({ waitUntil: 'networkidle' })
   assert.equal(analyticsRequests, 4, 'persisted decline keeps the cookieless tag on the next page view')
+  await consentPage.setViewportSize({ width: 320, height: 568 })
+  await consentPage.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError') } })
+  })
+  await consentPage.goto(`${analyticsOrigin}/ru`, { waitUntil: 'networkidle' })
+  const banner = consentPage.locator('.consent-banner')
+  await banner.waitFor()
+  assert.equal(await banner.evaluate(node => node.scrollWidth <= node.clientWidth), true, 'narrow consent fits the screen')
+  assert.equal(await consentPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await consentPage.screenshot({ path: path.join(evidenceDir, 'consent-mobile.png'), animations: 'disabled' })
+  await banner.locator('.consent-button-secondary').click()
+  await banner.waitFor({ state: 'hidden' })
+  await consentPage.locator('.privacy-settings').click()
+  await consentPage.locator('.privacy-dialog[open]').waitFor()
+  await consentPage.keyboard.press('Escape')
+  assert.equal(await banner.isVisible(), false, 'blocked storage does not prevent declining for the current page')
   await consentContext.close()
 
   const localhostContext = await browser.newContext({ viewport: { width: 1440, height: 960 } })
@@ -189,7 +291,9 @@ try {
     await route.abort()
   })
   await localhostPage.goto(server.origin, { waitUntil: 'networkidle' })
-  await localhostPage.getByRole('button', { name: 'Allow' }).click()
+  assert.equal(await localhostPage.locator('.consent-banner,.privacy-settings').count(), 0, 'no consent overlay on hosts without analytics')
+  await localhostPage.evaluate(() => localStorage.setItem('threadcells.analytics-consent.v1', 'accepted'))
+  await localhostPage.reload({ waitUntil: 'networkidle' })
   assert.equal(localhostAnalyticsRequests, 0, 'localhost guard prevents Google Analytics requests after allow')
   assert.equal(await localhostPage.locator('script[data-threadcells-analytics]').count(), 0, 'localhost guard prevents GA script injection')
   await localhostContext.close()

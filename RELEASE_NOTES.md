@@ -1,14 +1,31 @@
-# ThreadCells v0.6.0-alpha
+# ThreadCells v0.7.0-alpha
 
-This security maintenance release updates transitive npm development dependencies used by the Web console and the public website.
+ThreadCells runs coding agents on one trusted Linux host. This preview makes it easier to start from a checkout, find the last decision in a session and hand work back to an agent.
 
-## Security fixes
+## What changed
 
-- The public website uses `cross-spawn` 7.1.2 and `minimatch` 11.0.12. [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) and [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w).
-- The Web console uses `ws` 8.23.2, and the public website updates its `ws` 7.x dependency to 7.5.15. [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+- Open a session from Home to see active work, pending decisions and recent agents. Search history by text or event type, then open an entry for details.
+- The Inbox keeps edits made while a message is being sent. It asks before discarding a draft. On small screens, use the status selector above the conversation.
+- Keyboard users can move between tabs with arrow keys, close the top dialog with Escape and return to the control that opened it.
+- New weekly schedules use named weekdays. Existing schedules are unchanged. Review any weekly or weekday preset saved with numeric days in an earlier version.
+- Invalid and duplicate flows no longer replace an existing definition. Session deletion refreshes the confirmation plan after a rejected request.
+- Updated `docutils` to 0.23.2 for [TeX injection in the LaTeX writer](https://github.com/advisories/GHSA-c3cf-rq9c-2hg9) and [unescaped image alt text in HTML writers](https://github.com/advisories/GHSA-v94f-35v7-v735).
 
-## Install and upgrade
+## Start from a clean checkout
 
-ThreadCells is a technical preview for a trusted operator on one Linux host. New installations can follow [Quick Setup](https://github.com/IUnknown404I/threadcells/blob/v0.6.0-alpha/QUICK_SETUP.md). Before upgrading an existing installation, verify a database backup and follow [Upgrading](https://github.com/IUnknown404I/threadcells/blob/v0.6.0-alpha/docs/UPGRADING.md).
+Follow [Quick Setup](https://github.com/IUnknown404I/threadcells/blob/v0.7.0-alpha/QUICK_SETUP.md) to install prerequisites on Ubuntu or Debian. As a regular user, run these commands.
 
-The release includes a Python wheel, an installation archive, checksums, and an SBOM. The OCI distribution is published as `ghcr.io/iunknown404i/threadcells-release-bundle:v0.6.0-alpha`. Verify `BUNDLE-SHA256SUMS` and the archive checksum before installation.
+```bash
+git clone --branch v0.7.0-alpha --depth 1 https://github.com/IUnknown404I/threadcells.git
+cd threadcells
+python3 scripts/quickstart.py --check
+python3 scripts/quickstart.py
+```
+
+Open `http://127.0.0.1:9889` on the host or through an SSH tunnel. Keep the console on loopback. The console has no general login screen. [Review limitations](https://github.com/IUnknown404I/threadcells/blob/v0.7.0-alpha/docs/LIMITATIONS.md) before running an agent.
+
+## Upgrade or install from the bundle
+
+Verify a database backup and follow [Upgrading](https://github.com/IUnknown404I/threadcells/blob/v0.7.0-alpha/docs/UPGRADING.md) before replacing an existing installation.
+
+The release includes the Python wheel, `threadcells-0.7.0a0-local.tar.gz`, manifests, checksums and a software bill of materials. Download all nine attached files to one directory and run `sha256sum -c BUNDLE-SHA256SUMS` there. The matching OCI bundle is distributed as `ghcr.io/iunknown404i/threadcells-release-bundle:v0.7.0-alpha`. It contains installation files and is not a runnable server image.

@@ -6,8 +6,12 @@ from unittest.mock import Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from cli_agent_orchestrator.api.main import app
+from cli_agent_orchestrator.clients import database
 from cli_agent_orchestrator.models.inbox import InboxMessage, MessageStatus
 
 
@@ -102,7 +106,7 @@ class TestGetInboxMessagesEndpoint:
             assert response.status_code == 200
             data = response.json()
             assert len(data) == 2
-            mock_get.assert_called_once_with("abcdef12", limit=2, status=None)
+            mock_get.assert_called_once_with("abcdef12", limit=2, status=None, recent=False)
 
     def test_get_messages_with_status_and_limit(self, client, sample_inbox_messages):
         """Test getting messages with both status and limit parameters."""
@@ -114,7 +118,42 @@ class TestGetInboxMessagesEndpoint:
             assert response.status_code == 200
             data = response.json()
             assert len(data) == 1
-            mock_get.assert_called_once_with("abcdef12", limit=5, status=MessageStatus.PENDING)
+            mock_get.assert_called_once_with(
+                "abcdef12", limit=5, status=MessageStatus.PENDING, recent=False
+            )
+
+    def test_recent_window_keeps_latest_messages_in_order_without_changing_fifo(
+        self, client, monkeypatch
+    ):
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        database.InboxModel.__table__.create(engine)
+        monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=engine))
+        try:
+            with database.SessionLocal() as db:
+                db.add_all(
+                    database.InboxModel(
+                        receiver_id="abcdef12" if i <= 57 else "abcdef13",
+                        sender_id="ui",
+                        message=str(i),
+                        status="pending" if i % 2 else "delivered",
+                        created_at=datetime(2025, 12, 6),
+                    )
+                    for i in range(1, 59)
+                )
+                db.commit()
+            path = "/terminals/abcdef12/inbox/messages"
+            latest = client.get(f"{path}?recent=true&limit=50")
+            assert latest.status_code == 200
+            assert [row["id"] for row in latest.json()] == list(range(8, 58))
+            filtered = client.get(f"{path}?recent=true&status=pending&limit=3")
+            assert [row["id"] for row in filtered.json()] == [53, 55, 57]
+            oldest = client.get(f"{path}?limit=3")
+            assert [row["id"] for row in oldest.json()] == [1, 2, 3]
+            assert [m.id for m in database.get_pending_messages("abcdef12", 3)] == [1, 3, 5]
+        finally:
+            engine.dispose()
 
     def test_get_messages_exposes_linked_result_lifecycle(self, client, sample_inbox_messages):
         message = sample_inbox_messages[0].model_copy(
@@ -166,13 +205,14 @@ class TestGetInboxMessagesEndpoint:
         assert "Invalid status" in data["detail"]
         assert "pending, delivered, failed, superseded" in data["detail"]
 
-    def test_limit_exceeds_maximum(self, client):
+    @pytest.mark.parametrize("limit", [-1, 0, 150])
+    def test_limit_outside_window(self, client, limit):
         """Test that limit parameter is properly validated."""
         # FastAPI Query with le=100 should handle this automatically
         with patch("cli_agent_orchestrator.api.main.get_inbox_messages") as mock_get:
             mock_get.return_value = []
 
-            response = client.get("/terminals/abcdef12/inbox/messages?limit=150")
+            response = client.get(f"/terminals/abcdef12/inbox/messages?limit={limit}")
 
             # FastAPI should return 422 for query parameter validation error
             assert response.status_code == 422

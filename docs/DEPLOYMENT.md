@@ -2,14 +2,17 @@
 
 ThreadCells deployment promotes a verified immutable candidate into the local runtime. It does not imply publication, a Git push/tag, package release, or public network exposure.
 
+On a new server, start with [Quick setup](../QUICK_SETUP.md). The following steps assume an existing service account, base runtime, policies and systemd units. They require the host owner's approval.
+
 ## Candidate discipline
 
 Build from one exact clean source commit, then verify the candidate before staging:
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
+python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 
 The candidate should contain Python code, packaged Web assets, the allowlisted Docs bundle, build identity, checksums, and release metadata from the same revision.

@@ -1,60 +1,45 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import ts from 'typescript'
 
-const root = path.resolve(process.cwd())
-const pagePath = path.join(root, 'app', 'page.tsx')
-const pageSource = await readFile(pagePath, 'utf8')
-const page = ts.createSourceFile(pagePath, pageSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-const expected = new Set()
+const python = process.platform === 'win32' ? 'python' : 'python3'
+execFileSync(python, ['-X', 'utf8', '../scripts/validate_localizations.py'], { stdio: 'inherit' })
 
-function collectCalls(node) {
-  if (
-    ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 't' &&
-    node.arguments.length === 2 && node.arguments.every(ts.isStringLiteral)
-  ) expected.add(node.arguments[0].text)
-  ts.forEachChild(node, collectCalls)
-}
-collectCalls(page)
-assert.equal(expected.size, 119, 'canonical landing key count changed; update every locale deliberately')
-
-const localeModules = [
-  { locale: 'zh-CN', exportName: 'zhCNLanding' },
-  { locale: 'es', exportName: 'esLanding' },
-  { locale: 'pt-BR', exportName: 'ptBRLanding' },
-  { locale: 'de', exportName: 'deLanding' },
-  { locale: 'ja', exportName: 'jaLanding' },
-]
-const intentionallyStable = new Set(['SUPERVISOR', 'WORKER', 'REVIEWER', 'WORKFLOW', 'resident', 'OPEN SOURCE'])
-const placeholder = /\b(?:TODO|TBD|TRANSLATE)\b|\b[Ll][Oo][Rr][Ee][Mm]\s+[Ii][Pp][Ss][Uu][Mm]\b/
-
-for (const { locale, exportName } of localeModules) {
-  const file = path.join(root, 'lib', 'landing', `${locale}.ts`)
-  const source = await readFile(file, 'utf8')
-  assert(pageSource.includes(`import { ${exportName} } from '@/lib/landing/${locale}'`), `${locale} landing module is not imported`)
-  assert(pageSource.includes(`locale === '${locale}' ? ${exportName}`), `${locale} landing module is not registered`)
-  assert(!placeholder.test(source), `${locale} landing contains placeholder text`)
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-  const values = new Map()
-  function collectMap(node) {
-    if (
-      ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name) && ts.isStringLiteral(node.initializer) &&
-      node.parent?.parent && ts.isPropertyAssignment(node.parent.parent) && node.parent.parent.name.getText(tree) === 'strings'
-    ) values.set(node.name.text, node.initializer.text)
-    ts.forEachChild(node, collectMap)
-  }
-  collectMap(tree)
-  const missing = [...expected].filter(key => !values.has(key))
-  const unknown = [...values.keys()].filter(key => !expected.has(key))
-  assert.deepEqual(missing, [], `${locale} landing is missing canonical keys`)
-  assert.deepEqual(unknown, [], `${locale} landing has unknown keys`)
-  for (const [key, value] of values) {
-    assert(value.trim(), `${locale} landing has an empty value for ${key}`)
-    assert(value !== key || intentionallyStable.has(key), `${locale} landing silently copied English: ${key}`)
-  }
-}
-
-const localeAuthority = await readFile(path.join(root, 'lib', 'locales.ts'), 'utf8')
+const root = path.resolve('lib')
+const localeAuthority = await readFile(path.join(root, 'locales.ts'), 'utf8')
+const locales = [...localeAuthority.matchAll(/code: '([^']+)', short:/g)].map(match => match[1])
+assert.equal(locales[0], 'en', 'English is the canonical landing dictionary')
+assert.equal(locales.length, new Set(locales).size, 'Locale codes must be unique')
 assert(localeAuthority.includes('AWS не спонсирует и не участвует в нём.'), 'approved Russian downstream sentence changed')
-console.log(JSON.stringify({ locales: localeModules.length + 2, translatedLandingModules: localeModules.length, canonicalKeys: expected.size }))
+
+async function dictionary(locale) {
+  const file = path.join(root, 'landing', `${locale}.ts`)
+  const tree = ts.createSourceFile(file, await readFile(file, 'utf8'), ts.ScriptTarget.Latest, true)
+  const declaration = tree.statements.filter(ts.isVariableStatement)
+    .flatMap(statement => [...statement.declarationList.declarations])
+    .find(node => node.name.getText(tree) === 'landing')
+  assert(declaration?.initializer && ts.isObjectLiteralExpression(declaration.initializer), `${locale} landing dictionary missing`)
+  const values = new Map()
+  for (const field of declaration.initializer.properties) {
+    assert(ts.isPropertyAssignment(field) && ts.isStringLiteral(field.initializer), `${locale} must contain literal copy`)
+    const key = field.name.getText(tree)
+    const value = field.initializer.text
+    assert(!values.has(key), `${locale} repeats ${key}`)
+    assert(value.trim() && !/\b(TODO|TBD|TRANSLATE|Lorem ipsum)\b/i.test(value), `${locale} missing copy for ${key}`)
+    values.set(key, value)
+  }
+  return values
+}
+
+const canonical = await dictionary('en')
+const stable = new Set(['workflow', 'source'])
+for (const locale of locales.slice(1)) {
+  const values = await dictionary(locale)
+  assert.deepEqual(new Set(values.keys()), new Set(canonical.keys()), `${locale} landing keys differ from English`)
+  for (const [key, value] of values) {
+    assert(stable.has(key) || value !== canonical.get(key), `${locale} silently copied English for ${key}`)
+  }
+}
+console.log(JSON.stringify({ locales: locales.length, canonicalKeys: canonical.size }))

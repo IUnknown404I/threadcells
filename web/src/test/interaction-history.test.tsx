@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, type InteractionItem, type InteractionPage, type SessionSummary } from '../api'
+import { api, CaoApiError, type InteractionItem, type InteractionPage, type SessionSummary } from '../api'
 import { DashboardHome } from '../components/DashboardHome'
 import { InteractionHistoryDrawer } from '../components/InteractionHistoryDrawer'
 import { I18nProvider } from '../i18n'
@@ -102,6 +102,42 @@ describe('InteractionHistoryDrawer', () => {
     expect(list.mock.calls[1][0]).toMatchObject({ mode: 'history', sessionId: 'session-1' })
   })
 
+  it('discards late search responses and resets filters without reusing their cursors', async () => {
+    let resolve!: (value: InteractionPage) => void
+    const late = new Promise<InteractionPage>(done => { resolve = done })
+    const list = vi.spyOn(api, 'listInteractions').mockImplementation(async params => {
+      if (params.mode === 'current') return page([])
+      if (params.query === 'old') return late
+      return page([interaction({ input_preview: params.query || 'All history' })], 'next')
+    })
+    render(<InteractionHistoryDrawer sessionId="one" sessionName="one" initialMode="history" onClose={() => {}} />)
+    await screen.findByText('All history')
+    const input = screen.getByRole('searchbox')
+    fireEvent.change(input, { target: { value: 'old' } })
+    await waitFor(() => expect(list.mock.calls[list.mock.calls.length - 1]?.[0].query).toBe('old'))
+    fireEvent.change(input, { target: { value: 'new' } })
+    await screen.findByText('new')
+    await act(async () => resolve(page([interaction({ input_preview: 'obsolete' })])))
+    expect(screen.queryByText('obsolete')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'delegation' } })
+    await waitFor(() => expect(list.mock.calls[list.mock.calls.length - 1]?.[0]).toMatchObject({ query: 'new', interactionType: 'delegation', cursor: undefined }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(await screen.findByText('All history')).toBeInTheDocument()
+    expect(input).toHaveValue('')
+  })
+
+  it('does not mark an awaiting assignment as complete or request an unavailable document', async () => {
+    const get = vi.spyOn(api, 'getDelegationResult')
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([interaction({
+      result: { id: 'pending', status: 'awaiting', summary: null, available: false },
+    })]))
+    render(<InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} />)
+    await screen.findByText(/Waiting for result/)
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
+    expect(get).not.toHaveBeenCalled()
+    expect(screen.queryByText('Complete')).not.toBeInTheDocument()
+  })
+
   it('paginates Current Queue without duplicating durable interactions', async () => {
     const first = interaction({ id: 'workflow-turn:0001' })
     const second = interaction({ id: 'workflow-turn:0002' })
@@ -137,6 +173,40 @@ describe('InteractionHistoryDrawer', () => {
     expect(calls).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('Inspect the durable lifecycle')).toBeInTheDocument()
     expect(panel.scrollTop).toBe(96)
+  })
+
+  it('invalidates the queue too if a history request loses access', async () => {
+    vi.spyOn(api, 'listInteractions').mockImplementation(async params => {
+      if (params.mode === 'history') throw new CaoApiError('Forbidden', 'Permission denied', 403)
+      return page([interaction()])
+    })
+    render(<InteractionHistoryDrawer sessionId="session-1" sessionName="session-1" onClose={() => {}} />)
+    expect(await screen.findByRole('article')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }))
+    expect(await screen.findByRole('alert')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: /Current Queue/ }))
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(screen.getByRole('alert')).toBeVisible()
+  })
+
+  it('drops visible history if live refresh reports the session is gone', async () => {
+    vi.useFakeTimers()
+    let deleted = false
+    vi.spyOn(api, 'listInteractions').mockImplementation(async params => {
+      if (deleted) throw new CaoApiError('Gone', 'Session deleted', 410)
+      return page(params.mode === 'history' ? [interaction({ current: false })] : [])
+    })
+    render(<InteractionHistoryDrawer initialMode="history" sessionId="session-1" sessionName="session-1" onClose={() => {}} />)
+    await act(async () => {})
+    expect(screen.getByRole('article')).toBeVisible()
+    deleted = true
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(screen.getByRole('alert')).toBeVisible()
+    deleted = false
+    fireEvent.click(screen.getByText('Retry'))
+    await act(async () => {})
+    expect(screen.getByRole('article')).toBeVisible()
   })
 
   it('loads canonical result content only when its grouped interaction expands', async () => {

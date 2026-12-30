@@ -1,13 +1,13 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:48e0a1d83b0677dafa4e242714cae1a45cd17580827e361d8dfa25b4034356ee
+source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
 ---
 # Обслуживание
 
 Обслуживание освобождает runtime-артефакты только тогда, когда ThreadCells может доказать их соответствие условиям очистки. Оно намеренно консервативно: неизвестный, нечитаемый, активный, связанный ссылкой или изменённый ресурс защищается, а не считается безопасным для удаления наугад.
 
-![Экран обслуживания ThreadCells с состоянием диска, защищёнными резервными копиями, расписаниями и политикой очистки](/media/screenshots/threadcells-housekeeping.webp)
+![Настройки очистки и защита файлов на тестовых данных](/media/screenshots/threadcells-housekeeping.webp)
 
 ## Что можно очистить
 

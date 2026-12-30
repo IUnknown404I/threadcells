@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e515d57
+source_sha256: sha256:4600096557c876a78b7438a528c03a667b14ce9a3652ed894300ff4021b35cc3
 ---
 # 安装
 
@@ -18,9 +18,9 @@ source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e
 - Python 3.11 或更高版本 和 `venv` 支持；
 - Git；
 - tmux；
-- 用于构建打包 Web UI 的 Node.js 和 npm；
+- [Node.js 24 和 npm](https://nodejs.org/en/download)，以及支持 `uv venv --relocatable` 的 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 - 发布和服务脚本使用的常见 POSIX 工具；
-- 一个受支持的提供商 CLI，已为将要运行 ThreadCells 的账户安装并完成认证。
+- 只在启动智能体时需要提供商 CLI。请使用运行 ThreadCells 的账户登录。
 
 检查重要命令：
 
@@ -28,6 +28,7 @@ source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e
 python3 --version
 git --version
 tmux -V
+uv --version
 node --version
 npm --version
 ```
@@ -60,11 +61,12 @@ ThreadCells 可以注册其 CLI 缺失的适配器。这不是安装失败；只
 
 ## 构建候选版本
 
-在仓库根目录中运行：
+在没有本地改动的仓库根目录执行以下命令。`--fetch` 允许 npm 和 uv 下载构建依赖。如果两者的缓存都已就绪，移除此选项即可离线构建。安装时仍可能需要下载锁定版本的 Python 运行时依赖。
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 
@@ -75,7 +77,7 @@ python3 scripts/verify_local_candidate.py --candidate "$candidate"
 选择运行时账户可执行的绝对前缀。下方仓库本地前缀便于评估：
 
 ```bash
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run
+"$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells" --dry-run
 "$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells"
 ```
 
@@ -86,26 +88,27 @@ dry run 有意先执行。审阅其源和目标后，再执行实际安装。
 ```bash
 "$PWD/.threadcells/venv/bin/threadcells" info
 "$PWD/.threadcells/venv/bin/threadcells" doctor
-"$PWD/.threadcells/venv/bin/threadcells" providers list
 ```
 
-`doctor` 是只读的。解决缺失的必需系统工具。提供商输出应能区分已知适配器与已安装且可用的 CLI。
+`doctor` 检查本地工具，也会提示缺少 Codex CLI。即使没有 Codex，你仍可浏览控制台。请在启动服务器后运行 `providers list`。
 
 ## 本地启动
 
 ```bash
-"$PWD/.threadcells/venv/bin/threadcells-server" --host 127.0.0.1 --port 9889
+export PATH="$PWD/.threadcells/venv/bin:$PATH"
+threadcells-server --host 127.0.0.1 --port 9889
 ```
 
 在另一个 shell 中：
 
 ```bash
 curl -fsS http://127.0.0.1:9889/health
+"$PWD/.threadcells/venv/bin/threadcells" providers list
 ```
 
 打开 `http://127.0.0.1:9889`。检查 Settings → About，并确认其版本和修订与所验证的候选版本一致。
 
-对于持久安装，请使用仓库在[部署](DEPLOYMENT.md)中描述的规范服务/部署机制。不要临时拼凑一个公共绑定地址。
+手动安装时请保持前台进程运行。[部署](DEPLOYMENT.md)讲解如何在已经配置好的主机上切换版本。快速启动不会安装系统服务。
 
 ## 初始失败
 

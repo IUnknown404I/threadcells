@@ -1,14 +1,14 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:50fdcf87c80a11bbd1e8d9c210e584f2640a388c71882bd4b2bf06af0b27f725
+source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
 ---
 
 # Kapazitäts- und Ressourcenmodell
 
 ThreadCells trennt Kapazität, weil Coding-Agent-Arbeit zu verschiedenen Zeiten unterschiedliche Teile eines Hosts belasten kann. Ein Modellzug verbraucht Anbieterkapazität; ein zugewiesener Coding-Kontext kann aktiv bleiben, während das Modell inaktiv ist; ein Build kann die Maschine sättigen, nachdem die Modellausgabe beendet ist.
 
-![Live-Orchestrierungskapazität mit unabhängigen Grenzen für residente, Anbieter-, Work- und Heavy-Kapazität](/media/screenshots/threadcells-capacity.webp)
+![Kapazitätsgrenzen im Beispiel](/media/screenshots/threadcells-capacity.webp)
 
 Alle Zahlen gemeinsam zu erhöhen ist normalerweise nicht schneller. Dadurch können Kontingentkonflikte beim Modell, Speicherlast, Datenträger-Churn und mehrere teure Builds entstehen, die um dieselbe CPU konkurrieren.
 

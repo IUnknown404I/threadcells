@@ -39,11 +39,11 @@ export function DocsArticle({ markdown, locale }: { markdown: string; locale: Lo
           const child = Children.only(children) as ReactElement<{ children?: ReactNode; className?: string }>
           const code = String(child.props.children || '').replace(/\n$/, '')
           const language = child.props.className?.match(/language-([^\s]+)/)?.[1]
-          return <CodeBlock code={code} language={language} />
+          return <CodeBlock code={code} language={language} locale={locale} />
         },
         img: ({ src = '', alt = '' }) => {
           const value = typeof src === 'string' ? src : ''
-          return <ZoomableImage src={value.startsWith('/') ? assetPath(value) : value} alt={alt} width={1440} height={960} className="docs-image" />
+          return <ZoomableImage src={value.startsWith('/') ? assetPath(value) : value} alt={alt} width={1440} height={960} className="docs-image" locale={locale} />
         },
       }}
     >

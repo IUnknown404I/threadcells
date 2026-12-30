@@ -1,9 +1,43 @@
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { api } from '../api'
 import { UsageStatistics } from '../components/UsageStatistics'
 
 describe('UsageStatistics', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('keeps a stale report distinct from a failed initial load and an empty successful refresh', async () => {
+    const empty = {
+      label: 'Usage',
+      global: {
+        provider_run_count: 0, input_tokens: null, cached_input_tokens: null, cache_write_input_tokens: null,
+        output_tokens: null, reasoning_output_tokens: null, total_tokens: null,
+      },
+      sessions: [], profiles: [], terminals: [], projects: [], providers: [],
+    }
+    const reports = { ...empty.global, label: 'Duplicate session', provider_run_count: 1 }
+    vi.spyOn(api, 'getUsageStatistics')
+      .mockRejectedValueOnce(new Error('first'))
+      .mockResolvedValueOnce({ ...empty, global: { ...empty.global, provider_run_count: 2 }, sessions: [
+        { ...reports, id: 'session-1' }, { ...reports, id: 'session-2' },
+      ] })
+      .mockRejectedValueOnce(new Error('refresh'))
+      .mockResolvedValueOnce(empty)
+    render(<UsageStatistics />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Usage statistics are unavailable')
+    const reload = screen.getByRole('button', { name: 'Refresh' })
+    fireEvent.click(reload)
+    expect(await screen.findByText('session-1')).toBeVisible()
+    expect(screen.getByText('session-2')).toBeVisible()
+    fireEvent.click(reload)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The last available report is still shown')
+    expect(screen.getByText('session-1')).toBeVisible()
+    fireEvent.click(reload)
+    expect(await screen.findByText('No usage reports yet.')).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
   it('labels truthful provider telemetry and shows bounded, readable aggregation surfaces', async () => {
     const aggregate = (total_tokens: number | null, input_tokens: number | null = null, cached_input_tokens: number | null = null, output_tokens: number | null = null) => ({
       provider_run_count: 1,
@@ -32,7 +66,8 @@ describe('UsageStatistics', () => {
 
     render(<UsageStatistics />)
 
-    await waitFor(() => expect(screen.getByText(/Provider-reported usage/)).toBeInTheDocument())
+    await screen.findByText('By terminal')
+    expect(screen.getByText(/Provider-reported usage/)).toBeInTheDocument()
     expect(screen.getByText('By terminal')).toBeInTheDocument()
     expect(screen.getByText('By session')).toBeInTheDocument()
     expect(screen.getByText('Legacy session: reused')).toBeInTheDocument()
@@ -40,7 +75,7 @@ describe('UsageStatistics', () => {
     expect(screen.getByText('By project')).toBeInTheDocument()
     expect(screen.getByText('By provider')).toBeInTheDocument()
     expect(screen.getByText('By profile')).toBeInTheDocument()
-    expect(screen.getAllByText('Showing top 10 by total where reported.')).toHaveLength(5)
+    expect(screen.getAllByText('Up to 10 entries ranked by reported tokens.')).toHaveLength(5)
     expect(screen.getByText('Readable project')).toBeInTheDocument()
     expect(screen.getByText('Unknown project')).toBeInTheDocument()
     expect(screen.getByText('project-1')).toHaveClass('font-mono')
@@ -49,6 +84,13 @@ describe('UsageStatistics', () => {
     expect(screen.getAllByText('Reasoning')).not.toHaveLength(0)
     expect(screen.queryByText('Cache write')).not.toBeInTheDocument()
     expect(screen.getAllByText('15').every(total => total.classList.contains('text-cyan-300'))).toBe(true)
+    const table = within(screen.getByRole('table', { name: 'By session' }))
+    const sort = table.getByRole('button', { name: 'Total' })
+    fireEvent.click(sort)
+    expect(table.getAllByRole('rowheader')[0]).toHaveTextContent('Current session')
+    fireEvent.click(sort)
+    expect(table.getAllByRole('rowheader')[0]).toHaveTextContent('Legacy session: reused')
+    expect(sort.closest('th')).toHaveAttribute('aria-sort', 'ascending')
     expect(screen.queryByText('Scope')).not.toBeInTheDocument()
     expect(screen.queryByText('Unattributed')).not.toBeInTheDocument()
   })

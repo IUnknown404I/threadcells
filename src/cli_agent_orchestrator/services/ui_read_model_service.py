@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Dict, Iterable, Optional
 
 from cli_agent_orchestrator.clients.database import (
@@ -13,6 +12,7 @@ from cli_agent_orchestrator.clients.database import (
 from cli_agent_orchestrator.services.interaction_read_model_service import (
     list_session_current_queue_counts,
 )
+from cli_agent_orchestrator.utils.timestamps import utc_timestamp
 
 DEFAULT_SESSION_PAGE_SIZE = 10
 DEFAULT_AGENT_PAGE_SIZE = 40
@@ -24,17 +24,6 @@ def _validate_page(limit: int, offset: int) -> None:
         raise ValueError(f"limit must be between 1 and {MAX_PAGE_SIZE}")
     if isinstance(offset, bool) or offset < 0:
         raise ValueError("offset must be non-negative")
-
-
-def _iso(value: Any) -> Optional[str]:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if isinstance(value, str):
-        try:
-            return datetime.fromisoformat(value).isoformat()
-        except ValueError:
-            return value
-    return str(value) if value else None
 
 
 def _page(items: list[Dict[str, Any]], *, total: int, limit: int, offset: int) -> Dict[str, Any]:
@@ -64,8 +53,8 @@ def list_session_summaries(
     items = []
     for row in projection["items"]:
         item = dict(row)
-        item["created_at"] = _iso(item.get("created_at"))
-        item["last_active"] = _iso(item.get("last_active"))
+        item["created_at"] = utc_timestamp(item.get("created_at"), stored_as_utc=True)
+        item["last_active"] = utc_timestamp(item.get("last_active"))
         item["agent_count"] = int(item.get("agent_count") or 0)
         item["active_agent_count"] = int(item.get("active_agent_count") or 0)
         items.append(item)
@@ -105,6 +94,7 @@ def _public_agent_summary(terminal: Dict[str, Any]) -> Dict[str, Any]:
         "writer_authority_generation",
         "workspace_classification",
         "workspace_state",
+        "workspace",
         "projectId",
         "project_name",
         "project_path",
@@ -113,7 +103,8 @@ def _public_agent_summary(terminal: Dict[str, Any]) -> Dict[str, Any]:
     result = {key: terminal.get(key) for key in keys}
     result["queued_task_count"] = int(result.get("queued_task_count") or 0)
     result["workflow_recovery_pending"] = bool(result.get("workflow_recovery_pending"))
-    result["last_active"] = _iso(terminal.get("last_active"))
+    result["created_at"] = utc_timestamp(terminal.get("created_at_utc"), stored_as_utc=True)
+    result["last_active"] = utc_timestamp(terminal.get("last_active"))
     return result
 
 
@@ -122,6 +113,8 @@ def list_agent_summaries(
     limit: int = DEFAULT_AGENT_PAGE_SIZE,
     offset: int = 0,
     session_id: Optional[str] = None,
+    terminal_id: Optional[str] = None,
+    lifecycle: Optional[str] = None,
     query: str = "",
     activities: Iterable[str] = (),
     workflow_states: Iterable[str] = (),
@@ -134,6 +127,8 @@ def list_agent_summaries(
         limit=limit,
         offset=offset,
         session_id=session_id,
+        terminal_id=terminal_id,
+        lifecycle=lifecycle,
         query=query.strip().lower(),
         activities=list(activities),
         workflow_states=list(workflow_states),

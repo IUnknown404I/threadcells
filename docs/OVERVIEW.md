@@ -1,6 +1,6 @@
 # Start here: What is ThreadCells?
 
-ThreadCells is a self-hosted system for running several coding agents as one coordinated workflow on a Linux machine. It gives agents real terminals and Git worktrees, keeps open missions moving across model turns, and keeps the operator in control of capacity, write access, protected changes, and the final result.
+Run coding agents on your own Linux server. Each session brings together the project, agent terminals, tasks and results. ThreadCells manages Git worktrees, tracks work across model responses and lets you control capacity, write access, protected changes and final review.
 
 If you can use Git, SSH, and a command-line coding agent, you have enough background to start. You do not need to understand ThreadCells's internal architecture before launching useful work.
 
@@ -38,13 +38,13 @@ Step in only for an explicit owner decision or final review
 
 The agent still runs through its native provider CLI. ThreadCells coordinates the surrounding work; it does not replace the provider. Housekeeping protects active work, durable state, backups, and current/recovery releases while reclaiming only candidates whose ownership and eligibility can be proven. That reduces manual babysitting of ThreadCells debris, but it is not a promise that the physical host can never fail.
 
-## A useful first hour
+## Your first session
 
-1. Follow [Quick setup](../QUICK_SETUP.md) to build and verify a local candidate.
-2. Use [Installation](INSTALLATION.md) if you want the reasoning behind each step or need help with prerequisites.
-3. Follow [Your first project and agent](FIRST_AGENT.md).
-4. Read [Core concepts](CONCEPTS.md) after you have seen one agent run.
-5. Before using another machine, choose a safe method from [Remote access](REMOTE_ACCESS.md).
+1. [Quick setup](../QUICK_SETUP.md) checks the host, builds the application and starts the server.
+2. If a check fails or you want to install manually, open [Installation](INSTALLATION.md).
+3. Connecting from another computer? Follow [Remote access](REMOTE_ACCESS.md) before opening the console.
+4. In [Your first project and agent](FIRST_AGENT.md), ask for a small edit and send the diff to a second agent.
+5. Read [Core concepts](CONCEPTS.md) to see how projects, sessions and workflows fit together.
 
 After that, [Providers](PROVIDERS.md), [Profiles](PROFILES.md), and [Workflows and durable results](WORKFLOWS_AND_RESULTS.md) explain the main operating model. [Operations](OPERATIONS.md) covers the routine checks that keep an installation healthy.
 

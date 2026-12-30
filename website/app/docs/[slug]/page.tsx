@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const document = getDoc(slug)
   if (!document) return {}
-  const title = `${document.title} — ThreadCells Docs`
+  const title = `${document.title} · ThreadCells Docs`
   return publicMetadata('en', `/docs/${slug}`, { title, description: document.description })
 }
 

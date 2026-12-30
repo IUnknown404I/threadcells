@@ -13,7 +13,7 @@ import {
   terminalFileValidationError,
   terminalImageValidationError,
 } from './terminal-image-attachments'
-import { InboxPanel } from './InboxPanel'
+import { InboxPanel, type InboxTarget } from './InboxPanel'
 import { ConfirmModal } from './ConfirmModal'
 import { useDialogFocus } from './useDialogFocus'
 import { OutputViewer } from './OutputViewer'
@@ -23,6 +23,8 @@ interface TerminalViewProps {
   terminalId: string
   provider?: string
   agentProfile?: string | null
+  inbox?: InboxTarget
+  focusComposer?: boolean
   onClose: () => void
 }
 
@@ -50,7 +52,7 @@ function newWorkflowRequestId(): string {
   })
 }
 
-export function TerminalView({ terminalId, provider, agentProfile, onClose }: TerminalViewProps) {
+export function TerminalView({ terminalId, provider, agentProfile, inbox, focusComposer = true, onClose }: TerminalViewProps) {
   const { locale, t } = useI18n()
   const localeRef = useRef(locale)
   localeRef.current = locale
@@ -85,14 +87,18 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
     else onClose()
   }
 
-  useDialogFocus(dialogRef, composerRef)
+  // Opening the monitor must not summon a touch keyboard or send keystrokes
+  // to the PTY. The dedicated task action still starts in the composer.
+  useDialogFocus(dialogRef, focusComposer ? composerRef : dialogRef)
   const wasSending = useRef(false)
   useEffect(() => {
     if (wasSending.current && !sending && !childOpen.current) composerRef.current?.focus()
     wasSending.current = sending
   }, [sending])
+  const wasRaw = useRef(false)
   useEffect(() => {
-    if (!rawTerminalOpen) composerRef.current?.focus()
+    if (wasRaw.current && !rawTerminalOpen) composerRef.current?.focus()
+    wasRaw.current = rawTerminalOpen
   }, [rawTerminalOpen])
 
   useEffect(() => {
@@ -309,7 +315,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
     window.addEventListener('dragover', onGlobalFileDragOver, true)
     window.addEventListener('drop', onGlobalFileDrop, true)
 
-    // Handle resize — debounce to avoid flooding
+    // Handle resize, debounce to avoid flooding
     let resizeTimer: ReturnType<typeof setTimeout>
     const resizeObserver = new ResizeObserver(() => {
       clearTimeout(resizeTimer)
@@ -460,7 +466,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
   }
 
   return (
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('terminal.label', { id: terminalId })}
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('terminal.label', { id: terminalId })}
       className="fixed inset-0 z-50 flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#0d1117]"
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented || childOpen.current) return
@@ -473,20 +479,20 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
         <TermIcon size={18} className="shrink-0 text-emerald-300" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <span title={terminalId} className="select-all truncate font-mono text-sm font-semibold text-gray-100">{terminalId}</span>
-            <span role="status" title={t(`terminal.${connection}`)} className="inline-flex shrink-0 items-center gap-1.5 text-xs text-gray-300">
+            <span data-tip={terminalId} className="select-all truncate font-mono text-sm font-semibold text-gray-100">{terminalId}</span>
+            <span role="status" data-tip={t(`terminal.${connection}`)} className="inline-flex shrink-0 items-center gap-1.5 text-xs text-gray-300">
               <span className={`size-2 rounded-full ${connection === 'connected' ? 'bg-emerald-400' : 'bg-amber-300'}`} />
               <span className="sr-only sm:not-sr-only">{t(`terminal.${connection}`)}</span>
             </span>
           </div>
           {(provider || agentProfile) && <div className="flex min-w-0 items-center gap-2 text-xs text-gray-300">
-            {provider && <span className="max-w-[40%] truncate" title={provider}>{provider}</span>}
-            {agentProfile && <span title={agentProfile} className="truncate text-emerald-300">{agentProfile}</span>}
+            {provider && <span className="max-w-[40%] truncate" data-tip={provider}>{provider}</span>}
+            {agentProfile && <span data-tip={agentProfile} className="truncate text-emerald-300">{agentProfile}</span>}
           </div>}
         </div>
         <button type="button" onClick={requestClose} disabled={busy}
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-300 hover:bg-gray-800 hover:text-white disabled:opacity-40"
-          aria-label={t('terminal.close')} title={t('terminal.close')}>
+          aria-label={t('terminal.close')} data-tip={t('terminal.close')}>
           <X size={20} />
         </button>
       </div>
@@ -534,10 +540,10 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
               {t('terminal.composer')}
             </label>
             <div className="flex items-center gap-1">
-              <button type="button" aria-label={t('terminal.openInbox')} onClick={() => setInboxOpen(true)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" title={t('terminal.openInbox')}>
+              <button type="button" aria-label={t('terminal.openInbox')} onClick={() => setInboxOpen(true)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" data-tip={t('terminal.openInbox')}>
                 <Mail size={14} /><span className="hidden sm:inline">{t('home.inbox')}</span>
               </button>
-              <button type="button" aria-label={t('terminal.openOutput')} onClick={() => setOutputOpen(true)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" title={t('terminal.openOutput')}>
+              <button type="button" aria-label={t('terminal.openOutput')} onClick={() => setOutputOpen(true)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" data-tip={t('terminal.openOutput')}>
                 <FileText size={14} /><span className="hidden sm:inline">{t('home.output')}</span>
               </button>
               <button
@@ -562,7 +568,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
             onPaste={onComposerPaste}
             disabled={sending}
             placeholder={t('terminal.composerPlaceholder')}
-            className="block min-h-[clamp(5rem,14dvh,9rem)] w-full resize-y rounded-xl border border-gray-700 bg-gray-950 px-3 py-2 text-base leading-relaxed text-gray-100 outline-none placeholder:text-gray-400 focus:border-emerald-400 sm:text-sm"
+            className="block min-h-[clamp(5rem,14dvh,9rem)] w-full resize-none rounded-xl border border-gray-700 bg-gray-950 px-3 py-2 text-base leading-relaxed text-gray-100 outline-none placeholder:text-gray-400 focus:border-emerald-400 sm:text-sm"
           />
           {isComposerDraggingFile && (
             <div className="mt-2 rounded border border-dashed border-emerald-400 bg-emerald-950/60 px-3 py-2 text-sm text-emerald-200">
@@ -573,7 +579,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
             <ul aria-label={t('terminal.attachments')} className="mt-2 max-h-36 space-y-1 overflow-y-auto">
               {attachments.map(attachment => (
                 <li key={attachment.id} className="flex items-center justify-between gap-3 rounded bg-gray-800 px-2 py-1 text-xs text-gray-300">
-                  <span className="truncate" title={attachment.path}>{attachment.name}</span>
+                  <span className="truncate" data-tip={attachment.path}>{attachment.name}</span>
                   <button
                     type="button"
                     aria-label={t('terminal.removeAttachment', { name: attachment.name })}
@@ -631,7 +637,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
       <ConfirmModal open={discard} title={t('terminal.discardTitle')} message={t('terminal.discardHint')}
         confirmLabel={t('terminal.discard')} cancelLabel={t('terminal.keepEditing')}
         onConfirm={onClose} onCancel={() => setDiscard(false)} />
-      {inboxOpen && <InboxPanel terminalId={terminalId} onClose={() => setInboxOpen(false)} />}
+      {inboxOpen && <InboxPanel {...(inbox || { terminalId })} onClose={() => setInboxOpen(false)} />}
       {outputOpen && <OutputViewer terminalId={terminalId} onClose={() => setOutputOpen(false)} />}
     </div>
   )

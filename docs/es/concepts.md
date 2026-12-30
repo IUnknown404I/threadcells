@@ -48,7 +48,7 @@ Un **proveedor** conecta ThreadCells con una CLI nativa de agente de programaci�
 2. La CLI correspondiente está instalada para el usuario de runtime.
 3. Esa CLI está en buen estado y suficientemente autenticada para iniciar.
 
-Que un adaptador aparezca en Settings no implica que la CLI externa esté instalada. Consulta [Proveedores](PROVIDERS.md).
+Que un adaptador aparezca en Settings no implica que la CLI externa esté instalada. Consulta [Proveedores](providers.md).
 
 ## Perfil
 
@@ -114,7 +114,7 @@ Un contexto de programación delegado posee trabajo actualmente. Puede retener u
 
 Una compilación, ejecución de Chromium, suite de pruebas grande o tarea de host similarmente costosa ocupa una plaza pesada. La presión de CPU, memoria y E/S restringe esta categoría.
 
-Un supervisor residente puede esperar sin usar una plaza de proveedor, y un agente delegado puede mantener un contexto de trabajo sin usar una plaza de proveedor ni pesada. Por tanto, subir todos los límites a la vez puede sobrecargar el host sin acelerar el flujo de trabajo. Consulta [Capacidad y modelo de recursos](RESOURCE_MODEL.md).
+Un supervisor residente puede esperar sin usar una plaza de proveedor, y un agente delegado puede mantener un contexto de trabajo sin usar una plaza de proveedor ni pesada. Por tanto, subir todos los límites a la vez puede sobrecargar el host sin acelerar el flujo de trabajo. Consulta [Capacidad y modelo de recursos](resource-model.md).
 
 ## Un ejemplo completo
 
@@ -122,4 +122,4 @@ Un propietario inicia un supervisor para un repositorio. El supervisor asigna a 
 
 El terminal, la sesión, el worktree, el flujo de trabajo y el resultado son distintos porque cada uno tiene una vida útil y una verdad diferentes que preservar.
 
-Siguiente: [Flujos de trabajo y resultados duraderos](WORKFLOWS_AND_RESULTS.md) convierte este vocabulario en un tutorial operativo.
+Siguiente: [Flujos de trabajo y resultados duraderos](workflows-and-results.md) convierte este vocabulario en un tutorial operativo.

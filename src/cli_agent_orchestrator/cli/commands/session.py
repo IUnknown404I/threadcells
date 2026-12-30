@@ -226,7 +226,7 @@ def send(session_name, message, terminal_id, is_async, timeout):
 
         response = requests.post(
             f"{API_BASE_URL}/terminals/{target_id}/input",
-            params={"message": message},
+            json={"message": message},
         )
         response.raise_for_status()
     except requests.exceptions.RequestException as e:

@@ -173,10 +173,25 @@ describe('TerminalView image attachments', () => {
     return screen.getByRole('application', { name: `Terminal ${terminalId}` })
   }
 
+  it('keeps focus away from both inputs in monitor mode until the user selects one', () => {
+    const onClose = vi.fn()
+    render(<TerminalView terminalId="monitor" focusComposer={false} onClose={onClose}/>)
+    const view = screen.getByRole('dialog', { name: 'Terminal monitor' })
+    expect(view).toHaveFocus()
+    fireEvent.keyDown(view, { key: 'Enter' })
+    fireEvent.keyDown(view, { key: 'Enter', ctrlKey: true })
+    expect(sendWorkflowInput).not.toHaveBeenCalled()
+    expect(testState.onDataCalls).toEqual([])
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(view, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('keeps Escape in the terminal, protects drafts and lets the operator discard explicitly', () => {
     const onClose = vi.fn()
     render(<TerminalView terminalId="test" onClose={onClose}/>)
     const composer = screen.getByRole('textbox', { name: 'Workflow Composer' })
+    expect(composer).toHaveFocus()
     fireEvent.change(composer, { target: { value: 'unsent' } })
     fireEvent.keyDown(testState.textareas[0], { key: 'Escape' })
     expect(screen.queryByText('Discard unsent task?')).toBeNull()

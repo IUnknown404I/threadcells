@@ -1,11 +1,13 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:7f782daac9b50583042705af486afbdcc65d19ed545e0d8addd6e918808d7b0f
+source_sha256: sha256:66e90fb8f4c291d5892d795239ed0db2aef1831661d2b59b02c51915f1d01983
 ---
 # 提供商
 
 提供商是实际运行模型回合的原生编码代理 CLI。ThreadCells 会在该 CLI 外提供适配器，使启动、终端状态、取消、能力报告及可用的用量遥测具有统一的形式。
+
+首次运行只需安装一个 CLI。例如，在服务器上按照[安装指南](https://developers.openai.com/codex/cli/)安装 Codex CLI 并[登录](https://developers.openai.com/codex/auth/)。使用运行 ThreadCells 的同一用户账户。如果安装更改了 `PATH`，请从能找到该命令的终端重新启动 ThreadCells。
 
 ## 三个不同的事实
 
@@ -69,20 +71,23 @@ ThreadCells 将预检规范化为五种面向操作员的状态：
 
 ## 检查运行时用户看到的环境
 
-提供商可用性取决于运行 ThreadCells 的账户，而不是你的交互式 shell。请先通过 ThreadCells 检查：
+可用的提供商取决于运行 ThreadCells 的账户。快速启动后，保持服务运行。用同一账户打开另一个终端，进入克隆的仓库，用已安装的 CLI 检查提供商和本地工具。
 
 ```bash
-threadcells providers list
-threadcells doctor
+"$PWD/.threadcells/venv/bin/threadcells" providers list
+"$PWD/.threadcells/venv/bin/threadcells" doctor
 ```
 
 然后以运行时用户身份验证预期的二进制文件和版本。以 Codex 为例：
 
 ```bash
 command -v codex
+bash -lc 'command -v codex'
 codex --version
 codex login status
 ```
+
+如果两个路径不同，或第二次检查找不到命令，请确保 tmux 使用的 Bash 登录 shell 可以找到该 CLI。启动智能体前，打开新终端并重新执行两次检查。
 
 在提供商有自身状态命令时请使用它。不要将个人提供商凭据目录复制到服务账户。请使用提供商支持的流程认证该账户。
 
@@ -126,4 +131,4 @@ Codex 是参考适配器，并为受支持的 token 字段提供精确的累计�
 
 打开终端输出。凭据可能在预检后过期，所选模型可能不可用，或者提供商服务健康状况已改变。
 
-高级集成详情请参阅[提供商适配器编写](PROVIDER_ADAPTERS.md)。有关启动配置文件控制的内容，请参阅[配置文件](PROFILES.md)。
+高级集成详情请参阅[提供商适配器编写](provider-adapters.md)。有关启动配置文件控制的内容，请参阅[配置文件](profiles.md)。

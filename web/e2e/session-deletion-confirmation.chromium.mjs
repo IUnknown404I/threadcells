@@ -107,7 +107,7 @@ try {
     await page.getByRole('link', { name: locale.agents }).click()
     for (const width of [1440, 834, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 960 })
-      const action = page.getByTitle(locale.action)
+      const action = page.locator(`[data-tip=${JSON.stringify(locale.action)}]`)
       await action.click()
       const dialog = page.getByRole('dialog', { name: locale.dialog })
       await dialog.waitFor({ state: 'visible' })
@@ -126,7 +126,7 @@ try {
   await page.evaluate(() => localStorage.setItem('threadcells.app.locale', 'en'))
   await page.reload()
   await page.getByRole('link', { name: 'Agents' }).click()
-  await page.getByTitle('Delete session').click()
+  await page.locator('[data-tip="Delete session"]').click()
   const confirm = page.getByRole('button', { name: 'Delete Session', exact: true })
   await confirm.click()
   const closing = page.getByRole('button', { name: 'Working…', exact: true })

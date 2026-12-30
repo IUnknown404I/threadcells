@@ -675,7 +675,7 @@ describe('OutputViewer fullscreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Full Output' }))
     await screen.findByText('snapshot one')
 
-    fireEvent.click(screen.getByTitle('Refresh output'))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh output' }))
 
     await screen.findByText('snapshot two')
     expect(api.getTerminalOutput).toHaveBeenLastCalledWith(
@@ -700,7 +700,7 @@ describe('OutputViewer fullscreen', () => {
       await waitFor(() => expect(initial.scrollTop).toBe(900))
 
       initial.scrollTop = 120
-      fireEvent.click(screen.getByTitle('Refresh output'))
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh output' }))
       await screen.findByText('latest two')
       const refreshed = screen.getByTestId('terminal-output-surface')
       await waitFor(() => expect(refreshed.scrollTop).toBe(900))
@@ -782,7 +782,7 @@ describe('OutputViewer fullscreen', () => {
     render(<OutputViewer terminalId="terminal-1" onClose={onClose} />)
     await waitFor(() => expect(requestSignal).toBeDefined())
 
-    fireEvent.click(screen.getByTitle('Close'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
     expect(requestSignal?.aborted).toBe(true)
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -830,6 +830,34 @@ describe('InboxPanel composer and fullscreen', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an open result in sync and does not mislabel a delivered notice as superseded', async () => {
+    const result = {
+      id: 'review', status: 'complete', delivery_status: 'result_delivered',
+      document: { body_markdown: 'Checked the sample' },
+    }
+    vi.mocked(api.getInboxMessages).mockResolvedValue([{
+      id: '1', sender_id: 'worker', receiver_id: 'owner', status: 'delivered',
+      result_id: result.id, message: '', superseded_at: '2026-01-12T09:00:00Z',
+    }] as never)
+    vi.mocked(api.listDelegationResults).mockResolvedValue([result] as never)
+    vi.useFakeTimers()
+    try {
+      await act(async () => { render(<InboxPanel terminalId="owner" onClose={() => {}} />) })
+      const copy = screen.getByRole('button', { name: 'Copy result as JSON · Delivered · review' })
+      expect(within(copy).getByText('JSON')).toBeVisible()
+      const messages = within(screen.getByTestId('inbox-message-list'))
+      expect(messages.getByText('Delivered')).toBeInTheDocument()
+      expect(messages.queryByText('Superseded')).toBeNull()
+      fireEvent.click(messages.getByRole('button', { name: 'View result review' }))
+      expect(messages.getByText('Checked the sample')).toBeInTheDocument()
+      vi.mocked(api.listDelegationResults).mockResolvedValue([{ ...result, delivery_status: 'result_acknowledged' }] as never)
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(messages.getByText(/Incorporated \/ Acknowledged/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('sends the intact multiline draft only through the Inbox JSON API', async () => {

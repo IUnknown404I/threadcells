@@ -1,6 +1,6 @@
 # Control-plane artifacts and AI workflow
 
-ThreadCells publishes JSON Schema Draft 2020-12 documents for ProfileDefinition V1, ProviderConfiguration V1, AdapterManifest V1, and AdapterCapabilities V1 under `schemas/v1` in the local candidate and `cli_agent_orchestrator/public_schemas/v1` in the wheel.
+ThreadCells includes JSON Schema Draft 2020-12 definitions for profiles, providers and adapters. Find ProfileDefinition V1, ProviderConfiguration V1, AdapterManifest V1 and AdapterCapabilities V1 under `schemas/v1` in the local candidate and `cli_agent_orchestrator/public_schemas/v1` in the wheel.
 
 Use `threadcells profiles schema|example` or `threadcells providers schema|example` to obtain a starting document. Validate before import. Field failures are stable JSON-pointer records rather than reflected raw values. UI, CLI, and API imports all call the same service and create immutable revisions.
 

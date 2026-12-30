@@ -109,7 +109,6 @@ class TestCheckAndSendPendingMessages:
                 "claim_generation": 1,
             },
         )
-        monkeypatch.setattr(inbox_service, "mark_workflow_turn_sent", lambda *_: True)
 
     @patch("cli_agent_orchestrator.services.inbox_service.get_pending_messages")
     def test_no_pending_messages(self, mock_get_messages):
@@ -222,8 +221,16 @@ class TestCheckAndSendPendingMessages:
     @patch("cli_agent_orchestrator.services.inbox_service.terminal_service")
     @patch("cli_agent_orchestrator.services.inbox_service.provider_manager")
     @patch("cli_agent_orchestrator.services.inbox_service.get_pending_messages")
+    @patch(
+        "cli_agent_orchestrator.services.inbox_service.mark_workflow_turn_sent", return_value=True
+    )
     def test_message_sent_successfully(
-        self, mock_get_messages, mock_provider_manager, mock_terminal_service, mock_update_status
+        self,
+        mock_sent,
+        mock_get_messages,
+        mock_provider_manager,
+        mock_terminal_service,
+        mock_update_status,
     ):
         """Test successful message delivery."""
         mock_message = MagicMock()
@@ -241,7 +248,8 @@ class TestCheckAndSendPendingMessages:
         assert sent.args[0] == "test-terminal"
         assert sent.args[1].endswith("test message")
         assert sent.kwargs == {"logical_turn_id": 71}
-        mock_update_status.assert_called_once_with(1, MessageStatus.DELIVERED)
+        mock_sent.assert_called_once_with(71, "claim", 1, inbox_message_ids=[1])
+        mock_update_status.assert_not_called()
 
     @patch("cli_agent_orchestrator.services.inbox_service.update_message_status")
     @patch(
@@ -251,6 +259,7 @@ class TestCheckAndSendPendingMessages:
     @patch("cli_agent_orchestrator.services.inbox_service.terminal_service")
     @patch("cli_agent_orchestrator.services.inbox_service.provider_manager")
     @patch("cli_agent_orchestrator.services.inbox_service.get_pending_messages")
+    @pytest.mark.parametrize("still_owns_claim", [True, False])
     def test_message_send_failure(
         self,
         mock_get_messages,
@@ -258,6 +267,8 @@ class TestCheckAndSendPendingMessages:
         mock_terminal_service,
         mock_retryable,
         mock_update_status,
+        still_owns_claim,
+        monkeypatch,
     ):
         """Test message delivery failure."""
         mock_message = MagicMock()
@@ -268,12 +279,19 @@ class TestCheckAndSendPendingMessages:
         mock_provider.get_status.return_value = TerminalStatus.IDLE
         mock_provider_manager.get_provider.return_value = mock_provider
         mock_terminal_service.send_input.side_effect = Exception("Send failed")
+        monkeypatch.setattr(
+            inbox_service, "requeue_workflow_turn", lambda *a, **kw: still_owns_claim
+        )
 
         with pytest.raises(Exception, match="Send failed"):
             _dispatch_pending_messages_with_admission("test-terminal")
 
-        mock_update_status.assert_called_once_with(1, MessageStatus.FAILED)
-        mock_retryable.assert_called_once_with(1)
+        if still_owns_claim:
+            mock_update_status.assert_called_once_with(1, MessageStatus.FAILED)
+            mock_retryable.assert_called_once_with(1)
+        else:
+            mock_update_status.assert_not_called()
+            mock_retryable.assert_not_called()
 
 
 class TestLogFileHandler:

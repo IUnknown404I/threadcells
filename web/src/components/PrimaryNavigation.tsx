@@ -33,7 +33,7 @@ export function PrimaryNavigation({ tab, navigate }: { tab: TabKey; navigate: (t
       <div data-testid="primary-navigation-rail" className="primary-navigation-rail">
         {NAVIGATION_ITEMS.map(({ key, labelKey, icon }, index) => (
           <a key={key} href={hrefFor(key)} aria-current={tab === key ? 'page' : undefined}
-            title={`Alt+${index + 1}`} onClick={event => {
+            data-tip={`Alt+${index + 1}`} onClick={event => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
               navigate(key)

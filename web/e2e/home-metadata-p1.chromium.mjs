@@ -35,7 +35,7 @@ const terminals = {
 const capacity = { resource_state: 'GREEN', reasons: [], resident_supervisors: { active: 5, limit: 5, available: 0, certain: true }, provider_executions: { active: 2, limit: 3, available: 1, certain: true }, work_contexts: { active: 1, limit: 2, available: 1, certain: true }, heavy_executions: { active: 0, limit: 1, available: 1, waiting: null }, memory: { available_mib: 1024, swap_total_mib: 0, swap_free_mib: 0 }, root_disk: { used_percent: 1, free_gib: 100 }, memory_pressure: { some_avg10: 0, full_avg10: 0 }, cpu_load: { one_minute: 1.75, cpu_count: 8 }, housekeeping: { ok: true } }
 
 await mkdir(evidenceDir, { recursive: true })
-const vite = await createViteServer({ root: webRoot, configFile: false, define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.7.0-alpha') }, plugins: [(await import('@vitejs/plugin-react')).default()], appType: 'spa', server: { middlewareMode: true, hmr: false } })
+const vite = await createViteServer({ root: webRoot, configFile: false, define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.8.0-alpha') }, plugins: [(await import('@vitejs/plugin-react')).default()], appType: 'spa', server: { middlewareMode: true, hmr: false } })
 const json = (response, value) => { response.writeHead(200, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
 const readSummary = sessionSummaries(sessions, terminals)
 const server = http.createServer((request, response) => {
@@ -86,7 +86,7 @@ try {
     assert.equal(await noProjectHeader.getByText(/^Project:/).count(), 0, `no-project badge at ${width}px`)
     assert.equal(await partialProjectHeader.getByText(/^Project:/).count(), 0, `partial-project badge at ${width}px`)
     assert.equal(await mixedProjectHeader.getByText(/^Project:/).count(), 0, `mixed-project badge at ${width}px`)
-    const longBadge = longProjectHeader.getByTitle(`Project: ${projectTitle}`)
+    const longBadge = longProjectHeader.locator(`[data-tip=${JSON.stringify('Project: ' + projectTitle)}]`)
     const longBadgeBox = await longBadge.boundingBox()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.equal(overflow, 0, `Home horizontal overflow at ${width}px: ${overflow}`)
@@ -100,7 +100,7 @@ try {
     await profileCard.getByText('1', { exact: true }).waitFor()
     await profileCard.click()
     const modal = page.getByRole('dialog', { name: 'Profiles' })
-    await modal.getByText(profileDescription, { exact: true }).waitFor()
+    await modal.getByText(profileDescription.replace(/\.$/, ''), { exact: true }).waitFor()
     await modal.getByRole('button', { name: 'Close', exact: true }).click()
     assert.equal(await page.getByLabel('Orchestration capacity details').getByRole('button').count(), 0)
     await page.getByText('Resident supervisors / owners', { exact: true }).waitFor()
@@ -118,7 +118,7 @@ try {
     }
     const dialog = page.getByRole('region', { name: 'Profile Registry' })
     await dialog.getByText('1 of 1', { exact: true }).waitFor()
-    assert.equal(await dialog.getByText(profileDescription, { exact: true }).count(), 1, `English profile description at ${width}px`)
+    assert.equal(await dialog.getByText(profileDescription.replace(/\.$/, ''), { exact: true }).count(), 1, `English profile description at ${width}px`)
     assert.doesNotMatch(await dialog.textContent() || '', /[\u0400-\u052f]/, `Profile Registry must not contain Cyrillic copy at ${width}px`)
     await dialog.screenshot({ path: `${evidenceDir}/settings-${width}-profiles.png` })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0)

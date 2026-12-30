@@ -1,14 +1,14 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
+source_sha256: sha256:477532ae0040f546277e616641eca8fea0253d24805984b12908532b9078957e
 ---
 
 # Flujos de trabajo y resultados duraderos
 
 Un flujo de trabajo representa trabajo que debe permanecer coherente a través de varios turnos de modelo, terminales o agentes delegados. Impide que el mensaje final de un proveedor se confunda con la finalización de la misión más amplia.
 
-![Un coordinador, un desarrollador y un revisor comprueban un formulario de pago de ejemplo](/media/screenshots/threadcells-session-workflow.webp)
+![Un coordinador, un desarrollador y un revisor comprueban un formulario de pago de ejemplo](../../web/public/media/screenshots/threadcells-session-workflow.webp)
 
 ## Trabajo de nivel superior y delegado
 
@@ -115,4 +115,4 @@ En los pasos 3, 4 y 6, han terminado turnos de modelo individuales. La misión n
 - Permitir que dos hijos modifiquen el mismo worktree.
 - Usar una puerta del propietario como botón de pausa genérico.
 
-Consulta [Proyectos y worktrees gestionados](PROJECTS_AND_WORKTREES.md) para el aislamiento de escritura y [Capacidad y modelo de recursos](RESOURCE_MODEL.md) para los límites de admisión.
+Consulta [Proyectos y worktrees gestionados](projects-and-worktrees.md) para el aislamiento de escritura y [Capacidad y modelo de recursos](resource-model.md) para los límites de admisión.

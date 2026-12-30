@@ -188,7 +188,7 @@ try {
   await browse.tap()
   const search = mobilePage.getByLabel('Search documentation')
   await search.fill('unmatched-search-for-test')
-  await mobilePage.getByText('No guides match this search.').waitFor()
+  await mobilePage.getByText('No guides match this search').waitFor()
   await mobilePage.getByRole('button', { name: 'Clear search' }).tap()
   await search.fill('  security MODEL  ')
   await search.press('Enter')

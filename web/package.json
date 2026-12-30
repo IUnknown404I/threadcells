@@ -1,7 +1,7 @@
 {
   "name": "threadcells-web",
   "private": true,
-  "version": "0.7.0-alpha",
+  "version": "0.8.0-alpha",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,7 @@
     "audit:i18n": "node scripts/audit-authenticated-ui-strings.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e:first-journey": "node e2e/first-journey.chromium.mjs",
     "test:e2e:terminal-paste": "node e2e/terminal-paste.chromium.mjs",
     "test:e2e:session-creation": "node e2e/session-creation.chromium.mjs",
     "test:e2e:session-deletion-confirmation": "node e2e/session-deletion-confirmation.chromium.mjs",

@@ -58,7 +58,7 @@ const vite = await createViteServer({
   plugins: [(await import('@vitejs/plugin-react')).default()],
   define: {
     __THREADCELLS_REVISION__: JSON.stringify('i18n-p1-browser-evidence'),
-    __THREADCELLS_VERSION__: JSON.stringify('0.7.0-alpha'),
+    __THREADCELLS_VERSION__: JSON.stringify('0.8.0-alpha'),
   },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },
@@ -103,7 +103,7 @@ const labels = {
     lang: 'Language', home: 'Home', agents: 'Agents', settings: 'Settings', docs: 'Docs', sessions: 'Sessions',
     create: 'Create Session & Spawn Agent', sessionName: 'Session name', cancel: 'Cancel', inbox: 'Inbox',
     inboxAction: 'View inbox',
-    inboxTitle: 'Agent Inbox', housekeeping: 'Housekeeping', full: 'Delete all system files — Full Cleanup',
+    inboxTitle: 'Agent Inbox', housekeeping: 'Housekeeping', full: 'Delete all system files (full cleanup)',
     docsTitle: 'Start here: What is ThreadCells?', targetLocale: 'English', graceful: 'Finish',
     deleteDisabled: 'Gracefully exit this terminal before deleting it',
   },
@@ -111,7 +111,7 @@ const labels = {
     lang: 'Язык', home: 'Главная', agents: 'Агенты', settings: 'Настройки', docs: 'Справка', sessions: 'Сессии',
     create: 'Создать сессию и запустить агента', sessionName: 'Название сессии', cancel: 'Отмена', inbox: 'Почта',
     inboxAction: 'Открыть Почту',
-    inboxTitle: 'Почта агента', housekeeping: 'Обслуживание', full: 'Удалить все системные файлы — полная очистка',
+    inboxTitle: 'Почта агента', housekeeping: 'Обслуживание', full: 'Удалить все системные файлы (полная очистка)',
     docsTitle: 'Начните здесь: что такое ThreadCells?', targetLocale: 'Русский', graceful: 'Завершить',
     deleteDisabled: 'Корректно завершите терминал перед удалением',
   },
@@ -140,10 +140,10 @@ async function assertSurfaceSet(page, locale, viewport) {
   await page.getByText(copy.sessions, { exact: true }).first().waitFor()
   const homeSession = page.getByTestId(`home-session-${session.id}`)
   await homeSession.waitFor()
-  await homeSession.locator('[role="button"]').first().click()
+  await homeSession.getByTestId(`session-title-row-${session.id}`).click()
   const homeCard = page.getByTestId(`agent-detail-card-${agent.id}`)
-  const homeExit = homeCard.getByTitle(copy.graceful)
-  const homeDelete = homeCard.getByTitle(copy.deleteDisabled)
+  const homeExit = homeCard.locator(`[data-tip=${JSON.stringify(copy.graceful)}]`)
+  const homeDelete = homeCard.locator(`[data-tip=${JSON.stringify(copy.deleteDisabled)}]`)
   assert((await homeExit.getAttribute('class')).includes('text-amber-300'), `Home graceful exit warning tone in ${locale}`)
   assert((await homeDelete.getAttribute('class')).includes('text-red-300'), `Home delete danger tone in ${locale}`)
   assert.equal(await homeExit.isEnabled(), true)
@@ -198,7 +198,10 @@ async function assertSurfaceSet(page, locale, viewport) {
   await page.screenshot({ path: `${evidenceDir}/${locale}-housekeeping-${viewport.width}.png`, fullPage: true })
 
   await page.goto(`${origin}/docs/overview#what-threadcells-controls`)
-  await page.getByRole('heading', { name: copy.docsTitle, exact: true }).waitFor()
+  await page.getByRole('heading', { name: copy.docsTitle, exact: true }).waitFor({ timeout: 10000 }).catch(async error => {
+    console.error('Docs overview headings', await page.locator('h1,h2,[role=alert]').allTextContents())
+    throw error
+  })
   assert.equal(new URL(page.url()).pathname, '/docs/overview')
   await overflow(page, 'docs', locale, viewport.width)
   await page.screenshot({ path: `${evidenceDir}/${locale}-docs-${viewport.width}.png`, fullPage: true })

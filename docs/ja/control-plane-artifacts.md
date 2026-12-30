@@ -1,11 +1,11 @@
 ---
 slug: control-plane-artifacts
 source: docs/CONTROL_PLANE_ARTIFACTS.md
-source_sha256: sha256:bbb3ff2ed634050407d78c0fff79f097ecc2c8f29b783d422a52469c624fd8b7
+source_sha256: sha256:9a43d7868a01d22da42f42f0004a21cccb23b041bd690140c93a8cd03e1f09d2
 ---
 # コントロールプレーン成果物と AI ワークフロー
 
-ThreadCells は、ローカル候補の `schemas/v1` と wheel の `cli_agent_orchestrator/public_schemas/v1` に、ProfileDefinition V1、ProviderConfiguration V1、AdapterManifest V1、AdapterCapabilities V1 用の JSON Schema Draft 2020-12 ドキュメントを公開します。
+ThreadCells はプロファイル、プロバイダー、アダプターの定義を JSON Schema Draft 2020-12 形式で提供します。ProfileDefinition V1、ProviderConfiguration V1、AdapterManifest V1、AdapterCapabilities V1 はローカルのリリース候補では `schemas/v1`、wheel パッケージでは `cli_agent_orchestrator/public_schemas/v1` にあります。
 
 開始用ドキュメントを取得するには `threadcells profiles schema|example` または `threadcells providers schema|example` を使います。インポート前に検証してください。フィールドの失敗は、反映された生の値ではなく安定した JSON ポインターの記録として返されます。UI、CLI、API のインポートはすべて同じサービスを呼び出し、不変のリビジョンを作成します。
 

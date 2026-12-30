@@ -12,8 +12,8 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timedelta
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Mapping, Optional, Sequence, cast
 
 from sqlalchemy import (
@@ -193,6 +193,11 @@ class TerminalModel(Base):
     provider_config_revision_id = Column(String, nullable=True, index=True)
     launch_snapshot_json = Column(Text, nullable=True)
     launch_snapshot_status = Column(String, nullable=True)
+    # UTC registration times. Copy the first registration onto every member
+    # of a lifetime so retiring the first terminal cannot move the start time.
+    # Legacy rows have no reliable start time and deliberately stay NULL.
+    created_at_utc = Column(DateTime, nullable=True)
+    session_created_at_utc = Column(DateTime, nullable=True)
     last_active = Column(DateTime, default=datetime.now)
 
 
@@ -326,6 +331,7 @@ class TerminalDeletionReceiptModel(Base):
 
     terminal_id = Column(String, primary_key=True)
     session_id = Column(String, nullable=True, index=True)
+    session_created_at_utc = Column(DateTime, nullable=True)
     session_name = Column(String, nullable=False, index=True)
     window_name = Column(String, nullable=False)
     # Digest-only terminal capability retained solely to turn a late callback
@@ -4370,6 +4376,8 @@ def _migrate_terminal_worktree_authority_columns() -> bool:
             "runtime_operation_expires_at",
             "recovery_fenced_at",
             "provider_last_response_at",
+            "created_at_utc",
+            "session_created_at_utc",
         ):
             if name not in columns:
                 conn.execute(f"ALTER TABLE terminals ADD COLUMN {name} DATETIME")
@@ -6500,10 +6508,23 @@ def create_terminal(
         elif owner_grant_token or owner_grant_launch_id:
             raise OwnerGrantRejected("OWNER_GRANT_SCOPE_MISMATCH")
 
+        # BEGIN IMMEDIATE above serializes new members of a session. Never
+        # reuse a timestamp by tmux name, or infer one from mutable activity.
+        lifetime = (
+            db.query(TerminalModel.session_created_at_utc)
+            .filter(TerminalModel.session_id == session_id)
+            .order_by(TerminalModel.creation_order, TerminalModel.id)
+            .first()
+        )
+        registered_at = datetime.now(timezone.utc)
+        created_at_utc = registered_at.replace(tzinfo=None)
         terminal = TerminalModel(
             id=terminal_id,
             tmux_session=tmux_session,
             session_id=session_id,
+            created_at_utc=created_at_utc,
+            session_created_at_utc=lifetime[0] if lifetime is not None else created_at_utc,
+            last_active=registered_at.astimezone().replace(tzinfo=None),
             tmux_window=tmux_window,
             provider=provider,
             agent_profile=agent_profile,
@@ -8419,6 +8440,7 @@ def _ensure_terminal_deletion_receipt_schema() -> None:
                 )
             additions = {
                 "session_lifetime_authority_version": "INTEGER",
+                "session_created_at_utc": "DATETIME",
                 "workspace_cleanup_authority_version": "INTEGER",
                 "managed_worktree_kind": "VARCHAR",
                 "managed_worktree_source": "VARCHAR",
@@ -8774,24 +8796,31 @@ def list_all_terminals() -> List[Dict[str, Any]]:
 
 
 def _terminal_ui_projection_cte(
-    *, session_ids: Optional[List[str]] = None
+    *,
+    session_id: Optional[str] = None,
+    terminal_id: Optional[str] = None,
+    lifecycle: Optional[str] = None,
 ) -> tuple[str, Dict[str, Any]]:
     """Build one durable, lightweight UI projection without live polling."""
     parameters: Dict[str, Any] = {}
     selected_where = ""
-    if session_ids is not None:
-        if not session_ids:
-            selected_where = " WHERE 1 = 0"
-        else:
-            placeholders = []
-            for index, value in enumerate(session_ids):
-                name = f"projection_session_{index}"
-                parameters[name] = value
-                placeholders.append(f":{name}")
-            selected_where = (
-                " WHERE COALESCE(terminals.session_id, 'legacy:' || terminals.tmux_session) "
-                f"IN ({', '.join(placeholders)})"
+    if session_id:
+        parameters["projection_session"] = session_id
+        if session_id.startswith("legacy:"):
+            selected_where += (
+                " AND COALESCE(terminals.session_id, 'legacy:' || terminals.tmux_session)"
+                " = :projection_session"
             )
+        else:
+            selected_where += " AND terminals.session_id = :projection_session"
+    if terminal_id is not None:
+        parameters["projection_terminal"] = terminal_id
+        selected_where += " AND terminals.id = :projection_terminal"
+    if lifecycle is not None:
+        parameters["projection_lifecycle"] = lifecycle
+        selected_where += (
+            " AND COALESCE(terminals.runtime_lifecycle, 'starting') = :projection_lifecycle"
+        )
     return (
         """
 WITH selected_terminals AS MATERIALIZED (
@@ -8806,7 +8835,7 @@ WITH selected_terminals AS MATERIALIZED (
            writable_work_contexts.state AS workspace_state,
            terminals.project_id, terminals.project_name, terminals.project_path,
            COALESCE(terminals.creation_order, terminals.rowid) AS creation_order,
-           terminals.last_active
+           terminals.created_at_utc, terminals.session_created_at_utc, terminals.last_active
     FROM terminals
     LEFT JOIN writable_work_contexts
       ON writable_work_contexts.session_id =
@@ -8816,7 +8845,7 @@ WITH selected_terminals AS MATERIALIZED (
         WHERE sdr.session_id = COALESCE(terminals.session_id, 'legacy:' || terminals.tmux_session)
     )
 """
-        + (selected_where.replace(" WHERE ", " AND ", 1) if selected_where else "")
+        + selected_where
         + """
 ), workflow_ranked AS (
     SELECT w.id, w.root_terminal_id, w.status, w.terminal_reason, w.active_turn_id,
@@ -8991,7 +9020,7 @@ WITH selected_terminals AS MATERIALIZED (
            t.writable_work_context_id, t.writer_authority_generation,
            t.workspace_classification, t.workspace_state,
            t.project_id AS projectId, t.project_name, t.project_path,
-           t.creation_order, t.last_active
+           t.creation_order, t.created_at_utc, t.session_created_at_utc, t.last_active
     FROM selected_terminals t
     LEFT JOIN latest_workflow lw ON lw.root_terminal_id = t.id
     LEFT JOIN workflow_turns awt ON awt.id = lw.active_turn_id
@@ -9038,6 +9067,10 @@ def _ensure_terminal_ui_projection_schema() -> None:
             connection.exec_driver_sql(
                 "CREATE INDEX IF NOT EXISTS ix_terminals_session_creation_order "
                 "ON terminals (session_id, creation_order, id)"
+            )
+            connection.exec_driver_sql(
+                "CREATE INDEX IF NOT EXISTS ix_terminals_launch_worktree "
+                "ON terminals (launch_worktree)"
             )
             connection.exec_driver_sql(
                 "CREATE INDEX IF NOT EXISTS ix_workflows_root_terminal_id "
@@ -9108,7 +9141,6 @@ _UI_READY_WAITING_ACTIVITY_PREDICATE = "activity IN ('ready', 'queued')"
 
 def _ui_projection_filters(
     *,
-    session_id: Optional[str] = None,
     query: str = "",
     activities: Optional[List[str]] = None,
     workflow_states: Optional[List[str]] = None,
@@ -9129,9 +9161,6 @@ def _ui_projection_filters(
             names.append(f":{name}")
         clauses.append(f"{column} IN ({', '.join(names)})")
 
-    if session_id:
-        clauses.append("session_id = :session_id")
-        parameters["session_id"] = session_id
     normalized_query = query.strip().lower()
     if normalized_query:
         clauses.append(
@@ -9157,11 +9186,84 @@ def _ui_projection_filters(
     return (" WHERE " + " AND ".join(clauses) if clauses else ""), parameters
 
 
+# Expand only distinct worktrees in the selected page. The membership query
+# deliberately spans all visible lifetimes, even on a single-agent lookup.
+# A lease, its epoch and the exact launch binding are the source of truth.
+# Neither an active process nor a write-enabled profile confers ownership.
+_UI_PAGE_WORKSPACES = """
+    workspace_members AS MATERIALIZED (
+      SELECT paths.launch_worktree, COUNT(member.id) AS agent_count,
+             SUM(CASE WHEN member.id IS NOT NULL
+                           AND COALESCE(member.runtime_lifecycle, 'starting')
+                               NOT IN ('exited', 'recovery_fenced')
+                      THEN 1 ELSE 0 END) AS active_agent_count,
+             SUM(CASE WHEN member.id IS NOT NULL AND COALESCE(member.write_enabled, 1) != 0
+                           AND COALESCE(member.runtime_lifecycle, 'starting')
+                               NOT IN ('exited', 'recovery_fenced')
+                      THEN 1 ELSE 0 END) AS possible_writers
+      FROM (SELECT DISTINCT launch_worktree FROM page
+            WHERE launch_worktree LIKE '/_%') paths
+      LEFT JOIN terminals member
+        ON member.launch_worktree = paths.launch_worktree
+       AND NOT EXISTS (
+         SELECT 1 FROM session_deletion_receipts deleted
+         WHERE deleted.session_id = COALESCE(member.session_id, 'legacy:' || member.tmux_session)
+       )
+      GROUP BY paths.launch_worktree
+    ), page_workspaces AS (
+      SELECT members.launch_worktree,
+             json_object(
+               'id', context.id, 'agent_count', members.agent_count,
+               'active_agent_count', members.active_agent_count,
+               'writer_status', CASE
+                 WHEN holder.id IS NOT NULL THEN 'held'
+                 WHEN lease.terminal_id IS NULL AND members.possible_writers = 0
+                      AND (context.id IS NULL OR context.state = 'admitted') THEN 'free'
+                 ELSE 'unknown' END,
+               'writer', CASE WHEN holder.id IS NOT NULL THEN json_object(
+                 'id', holder.id, 'name', holder.tmux_window,
+                 'session_id', COALESCE(holder.session_id, 'legacy:' || holder.tmux_session),
+                 'lifecycle', holder.runtime_lifecycle
+               ) END
+             ) AS workspace_json
+      FROM workspace_members members
+      LEFT JOIN writable_work_contexts context
+        ON context.canonical_worktree = members.launch_worktree
+      LEFT JOIN worktree_writer_leases lease
+        ON lease.canonical_worktree = members.launch_worktree
+      LEFT JOIN terminals holder
+        ON holder.id = lease.terminal_id AND holder.launch_worktree = lease.canonical_worktree
+       AND holder.write_enabled = 1 AND holder.writer_authority_generation = lease.authority_generation
+       AND lease.authority_generation != ''
+       AND holder.runtime_lifecycle IN ('starting', 'running', 'recovery_required', 'exit_pending')
+       AND ((context.id IS NULL AND holder.writable_work_context_id IS NULL)
+            OR (context.id = holder.writable_work_context_id
+                AND context.session_id = holder.session_id AND context.terminal_id = holder.id
+                AND context.writer_authority_generation = lease.authority_generation
+                AND context.state IN ('launching', 'admitted', 'preserved')))
+       AND NOT EXISTS (
+         SELECT 1 FROM session_deletion_receipts deleted
+         WHERE deleted.session_id = COALESCE(holder.session_id, 'legacy:' || holder.tmux_session)
+       )
+    ),
+"""
+
+
+def _decode_ui_workspace(item: Dict[str, Any]) -> None:
+    workspace = json.loads(item.pop("workspace_json") or "null")
+    if workspace is not None:
+        # Parse the stored launch path lexically, without touching disk or Git.
+        workspace["name"] = PurePosixPath(item["launch_worktree"]).name
+    item["workspace"] = workspace
+
+
 def list_terminal_ui_summary_page(
     *,
     limit: int,
     offset: int = 0,
     session_id: Optional[str] = None,
+    terminal_id: Optional[str] = None,
+    lifecycle: Optional[str] = None,
     query: str = "",
     activities: Optional[List[str]] = None,
     workflow_states: Optional[List[str]] = None,
@@ -9171,10 +9273,9 @@ def list_terminal_ui_summary_page(
     """Filter and page the durable terminal projection inside SQLite."""
     _ensure_terminal_ui_projection_schema()
     projection_cte, parameters = _terminal_ui_projection_cte(
-        session_ids=[session_id] if session_id else None
+        session_id=session_id, terminal_id=terminal_id, lifecycle=lifecycle
     )
     where, filters = _ui_projection_filters(
-        session_id=session_id,
         query=query,
         activities=activities,
         workflow_states=workflow_states,
@@ -9189,7 +9290,8 @@ def list_terminal_ui_summary_page(
         else "last_active DESC, creation_order DESC, id DESC"
     )
     sql = projection_cte + ", filtered AS MATERIALIZED (SELECT * FROM projected" + where + f"""),
-    page AS (SELECT * FROM filtered ORDER BY {order_by} LIMIT :limit OFFSET :offset),
+    page AS MATERIALIZED (SELECT * FROM filtered ORDER BY {order_by} LIMIT :limit OFFSET :offset),
+    {_UI_PAGE_WORKSPACES}
     meta AS (
       SELECT (SELECT COUNT(*) FROM filtered) AS total_count,
              (SELECT json_group_array(activity) FROM
@@ -9201,18 +9303,28 @@ def list_terminal_ui_summary_page(
                 (SELECT agent_profile FROM projected WHERE agent_profile IS NOT NULL
                  GROUP BY agent_profile ORDER BY agent_profile)) AS profiles_json
     )
-    SELECT page.*, meta.total_count, meta.activities_json, meta.workflows_json, meta.profiles_json
-    FROM meta LEFT JOIN page ON 1 = 1 ORDER BY page.{order_by}
+    SELECT page.*, ws.workspace_json, meta.total_count, meta.activities_json,
+           meta.workflows_json, meta.profiles_json
+    FROM meta LEFT JOIN page ON 1 = 1
+    LEFT JOIN page_workspaces ws ON ws.launch_worktree = page.launch_worktree
+    ORDER BY page.{order_by}
     """
     with SessionLocal() as db:
         rows = db.execute(text(sql), parameters).mappings().all()
     meta = rows[0]
     page_rows = [row for row in rows if row["id"] is not None]
-    ignored = {"total_count", "activities_json", "workflows_json", "profiles_json"}
+    ignored = {
+        "total_count",
+        "activities_json",
+        "workflows_json",
+        "profiles_json",
+        "session_created_at_utc",
+    }
+    items = [{key: value for key, value in row.items() if key not in ignored} for row in page_rows]
+    for item in items:
+        _decode_ui_workspace(item)
     return {
-        "items": [
-            {key: value for key, value in row.items() if key not in ignored} for row in page_rows
-        ],
+        "items": items,
         "total": int(meta["total_count"] or 0),
         "facets": {
             "activities": json.loads(meta["activities_json"] or "[]"),
@@ -9291,27 +9403,32 @@ def list_terminal_ui_session_page(*, limit: int, offset: int, query: str = "") -
              CASE WHEN SUM(CASE WHEN lifecycle NOT IN ('exited', 'recovery_fenced')
                                 THEN 1 ELSE 0 END) > 0
                   THEN 'active' ELSE 'history' END AS status,
-             MIN(last_active) AS created_at, COUNT(*) AS agent_count,
+             CASE WHEN MIN(session_created_at_utc) = MAX(session_created_at_utc)
+                  THEN MIN(session_created_at_utc) END AS created_at, COUNT(*) AS agent_count,
              SUM(CASE WHEN lifecycle NOT IN ('exited', 'recovery_fenced') THEN 1 ELSE 0 END)
                   AS active_agent_count,
-             CASE WHEN COUNT(projectId) = COUNT(*) AND COUNT(project_name) = COUNT(*)
-                       AND COUNT(project_path) = COUNT(*)
-                       AND COUNT(DISTINCT projectId || char(31) || project_name
-                                                || char(31) || project_path) = 1
-                  THEN MAX(project_name) ELSE NULL END AS project_name,
-             MAX(last_active) AS last_active
-             , MAX(workspace_state) AS workspace_state
+             CASE WHEN COUNT(projectId) = COUNT(*) AND MIN(projectId) = MAX(projectId)
+                  THEN MAX(projectId) END AS project_id,
+             CASE WHEN COUNT(projectId) = COUNT(*) AND MIN(projectId) = MAX(projectId)
+                       AND COUNT(project_name) = COUNT(*) AND MIN(project_name) = MAX(project_name)
+                       AND (COUNT(project_path) = 0 OR
+                            (COUNT(project_path) = COUNT(*) AND MIN(project_path) = MAX(project_path)))
+                  THEN MAX(project_name) END AS project_name,
+             MAX(last_active) AS last_active,
+             COUNT(DISTINCT launch_worktree) AS workspace_count,
+             CASE WHEN COUNT(DISTINCT CASE WHEN context_role = 'supervisor'
+                                           THEN launch_worktree END) = 1
+                  THEN MAX(CASE WHEN context_role = 'supervisor' THEN launch_worktree END)
+                  WHEN MIN(launch_worktree) = MAX(launch_worktree) THEN MAX(launch_worktree)
+             END AS primary_worktree
       FROM projected GROUP BY session_id
     ), receipt_only_aggregates AS MATERIALIZED (
       SELECT COALESCE(receipt.session_id, 'legacy:' || receipt.session_name) AS id,
              MAX(receipt.session_name) AS name, 'history' AS status,
-             MIN(receipt.deleted_at) AS created_at, 0 AS agent_count,
-             0 AS active_agent_count, NULL AS project_name,
-             MAX(receipt.deleted_at) AS last_active,
-             (SELECT MAX(context.state) FROM writable_work_contexts context
-              WHERE context.session_id = COALESCE(
-                receipt.session_id, 'legacy:' || receipt.session_name
-              )) AS workspace_state
+             CASE WHEN MIN(receipt.session_created_at_utc) = MAX(receipt.session_created_at_utc)
+                  THEN MIN(receipt.session_created_at_utc) END AS created_at, 0 AS agent_count,
+             0 AS active_agent_count, NULL AS project_id, NULL AS project_name,
+             MAX(receipt.deleted_at) AS last_active, 0 AS workspace_count, NULL AS primary_worktree
       FROM terminal_deletion_receipts receipt
       WHERE receipt.session_lifetime_authority_version = 1
         AND NOT EXISTS (
@@ -9340,9 +9457,22 @@ def list_terminal_ui_session_page(*, limit: int, offset: int, query: str = "") -
     ), filtered AS MATERIALIZED (SELECT * FROM aggregates"""
         + search
         + """),
-    page AS (SELECT * FROM filtered ORDER BY last_active DESC, id DESC LIMIT :limit OFFSET :offset),
+    requested AS (SELECT * FROM filtered ORDER BY last_active DESC, id DESC LIMIT :limit OFFSET :offset),
+    page AS MATERIALIZED (
+      SELECT requested.id, name, status, requested.created_at, agent_count, active_agent_count,
+             requested.project_id, project_name, last_active, context.state AS workspace_state,
+             COALESCE(context.canonical_worktree, primary_worktree) AS launch_worktree,
+             workspace_count + CASE WHEN context.id IS NOT NULL AND NOT EXISTS (
+               SELECT 1 FROM terminals member WHERE member.session_id = requested.id
+                AND member.launch_worktree = context.canonical_worktree
+             ) THEN 1 ELSE 0 END AS workspace_count
+      FROM requested LEFT JOIN writable_work_contexts context ON context.session_id = requested.id
+    ),
+    """
+        + _UI_PAGE_WORKSPACES
+        + """
     meta AS (SELECT COUNT(*) AS total_count FROM filtered)
-    SELECT page.*, meta.total_count,
+    SELECT page.*, ws.workspace_json, meta.total_count,
            COALESCE((SELECT json_group_object(state, amount) FROM (
              SELECT COALESCE(workflow_state, 'untracked') AS state, COUNT(*) AS amount
              FROM projected WHERE projected.session_id = page.id
@@ -9363,7 +9493,9 @@ def list_terminal_ui_session_page(*, limit: int, offset: int, query: str = "") -
                'workflow_reason', workflow_reason
              ) FROM projected WHERE projected.session_id = page.id
              ORDER BY creation_order DESC, id DESC LIMIT 1) AS last_agent_json
-    FROM meta LEFT JOIN page ON 1 = 1 ORDER BY page.last_active DESC, page.id DESC
+    FROM meta LEFT JOIN page ON 1 = 1
+    LEFT JOIN page_workspaces ws ON ws.launch_worktree = page.launch_worktree
+    ORDER BY page.last_active DESC, page.id DESC
     """
     )
     with SessionLocal() as db:
@@ -9375,6 +9507,8 @@ def list_terminal_ui_session_page(*, limit: int, offset: int, query: str = "") -
             continue
         item = dict(row)
         item.pop("total_count", None)
+        _decode_ui_workspace(item)
+        item.pop("launch_worktree", None)
         item["workflow_counts"] = json.loads(item.pop("workflow_counts_json") or "{}")
         item["activity_counts"] = json.loads(item.pop("activity_counts_json") or "{}")
         item["first_agent"] = json.loads(item.pop("first_agent_json") or "null")
@@ -9671,6 +9805,7 @@ def delete_exited_terminal(
             TerminalDeletionReceiptModel(
                 terminal_id=terminal_id,
                 session_id=receipt_identity["session_id"],
+                session_created_at_utc=terminal.session_created_at_utc,
                 session_name=receipt_identity["session_name"],
                 window_name=receipt_identity["window_name"],
                 auth_token_sha256=terminal.auth_token_sha256,
@@ -12145,7 +12280,12 @@ def mark_terminal_runtime_exit_pending(terminal_id: str) -> bool:
         return True
 
 
-def claim_terminal_runtime_exit(terminal_id: str) -> str:
+def claim_terminal_runtime_exit(
+    terminal_id: str,
+    *,
+    handoff_message_id: Optional[int] = None,
+    expected_runtime_authority: Mapping[str, Any] | None = None,
+) -> str:
     """Atomically reserve the sole provider-exit dispatch for one runtime.
 
     ``dispatch`` is returned only to the transaction that moves a live runtime
@@ -12165,6 +12305,31 @@ def claim_terminal_runtime_exit(terminal_id: str) -> str:
         if terminal.runtime_lifecycle == "exit_pending":
             return "observe"
         now = datetime.now()
+        if handoff_message_id is not None:
+            # The parent may have acknowledged the callback before the child
+            # reached its final prompt.  Recheck ownership *under the same
+            # write lock* as the exit reservation, after all provider probes.
+            if (
+                terminal.runtime_lifecycle != "running"
+                or (
+                    expected_runtime_authority is not None
+                    and any(
+                        field not in expected_runtime_authority
+                        or getattr(terminal, field) != expected_runtime_authority[field]
+                        for field in TERMINAL_RUNTIME_DEATH_AUTHORITY_FIELDS
+                    )
+                )
+                or _terminal_runtime_mutation_blocked(db, terminal_id, now)
+                or db.get(ProviderExecutionLeaseModel, terminal_id) is not None
+                or _pending_acknowledged_handoffs(db)
+                .filter(
+                    ChildAssignmentModel.child_terminal_id == terminal_id,
+                    ChildAssignmentModel.result_message_id == handoff_message_id,
+                )
+                .first()
+                is None
+            ):
+                return "busy"
         if (
             terminal.runtime_operation_token is not None
             and terminal.runtime_operation_expires_at is not None
@@ -13591,15 +13756,33 @@ def reset_recovery_takeover_after_confirmed_prestart_failure(takeover_id: str) -
         return bool(row.state == "fenced")
 
 
-def create_inbox_message(sender_id: str, receiver_id: str, message: str) -> InboxMessage:
+class InboxRecipientChanged(ValueError):
+    """The selected recipient no longer belongs to the expected live session."""
+
+
+def create_inbox_message(
+    sender_id: str, receiver_id: str, message: str, *, expected_session_id: Optional[str] = None
+) -> InboxMessage:
     """Create pending Inbox transport only for a resumably live receiver."""
     _ensure_terminal_worktree_authority_schema()
     with SessionLocal() as db:
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
         terminal = db.get(TerminalModel, receiver_id)
+        # Check the selected lifetime under the same write lock as the insert.
+        # Reusable tmux names and pre-launch placeholders cannot prove the
+        # identity of the recipient selected in a forwarding draft.
+        if expected_session_id is not None and (
+            terminal is None
+            or not terminal.session_id
+            or terminal.session_id != expected_session_id
+            or terminal.runtime_lifecycle != "running"
+        ):
+            raise InboxRecipientChanged()
         if terminal is None:
             raise ValueError(f"Terminal '{receiver_id}' not found")
         if not _workspace_accepts_new_work(db, receiver_id):
+            if expected_session_id is not None:
+                raise InboxRecipientChanged()
             raise ValueError(f"Terminal '{receiver_id}' workspace is retired")
         if terminal.runtime_lifecycle in {
             "recovery_required",
@@ -16977,14 +17160,35 @@ def _bind_receipted_provider_execution(
             )
         )
 
-    if settled_before_receipt and turn.inbox_message_id is not None:
+    # An ordinary Inbox recipient can accept and finish its workflow before
+    # send_input returns. Its receipt proves delivery of this exact message.
+    # Persist that evidence before terminal cleanup cancels unaccepted claims.
+    # Result batches still require their separate sealed transport boundary.
+    claimed_message = (
+        turn.state == TURN_CLAIMED
+        and turn.kind == "inbox_message"
+        and turn.inbox_message_id is not None
+    )
+    if (settled_before_receipt or claimed_message) and turn.inbox_message_id is not None:
         if turn.kind in {"inbox_message", "handoff_recovery"}:
             message = db.get(InboxModel, turn.inbox_message_id)
             if (
                 message is None
                 or message.receiver_id != receiver_terminal_id
                 or message.message != turn.payload
-                or message.status != MessageStatus.PENDING.value
+                or (
+                    message.status != MessageStatus.PENDING.value
+                    and not (claimed_message and message.status == MessageStatus.DELIVERED.value)
+                )
+                or (
+                    turn.kind == "inbox_message"
+                    and (
+                        message.kind != "message"
+                        or message.result_id is not None
+                        or message.superseded_at is not None
+                        or turn.dedupe_key != f"inbox:{message.id}"
+                    )
+                )
             ):
                 return "workflow_transport_authority_conflict"
             message.status = MessageStatus.DELIVERED.value
@@ -17007,10 +17211,9 @@ def _bind_receipted_provider_execution(
                 )
                 assignment.updated_at = now
 
-    if settled_before_receipt:
-        # The semantic receipt supersedes the settled-before-receipt retry
-        # envelope. This includes a retry which the dispatcher has already
-        # claimed: clearing its exact token under the same BEGIN IMMEDIATE
+    if settled_before_receipt or claimed_message:
+        # The semantic receipt supersedes the pending transport or retry.
+        # Clearing its exact token under the same BEGIN IMMEDIATE
         # transaction makes the sender's mandatory renewal/mark-sent fences
         # fail before a second transport. It does not create a successor or
         # alter result authority.
@@ -21322,11 +21525,71 @@ def workflow_turn_transport_fence(
             db.commit()
 
 
+def _record_inbox_delivery(
+    db: Any,
+    workflow: WorkflowModel,
+    turn: WorkflowTurnModel,
+    message_ids: Sequence[int],
+    now: datetime,
+) -> bool:
+    """Commit only the exact transport covered by the winning turn claim."""
+    if not message_ids or turn.inbox_message_id is None:
+        return False
+    if turn.kind == "handoff_result":
+        # A handoff turn can carry several results. The claim seals its
+        # membership, so never mark a subset or a newer boundary as delivered.
+        sealed = (
+            db.query(InboxModel.id)
+            .join(DelegationResultModel, DelegationResultModel.id == InboxModel.result_id)
+            .filter(
+                DelegationResultModel.workflow_turn_id == turn.id,
+                InboxModel.kind == "delegation_result_notice",
+                InboxModel.status == MessageStatus.PENDING.value,
+            )
+            .order_by(InboxModel.id.asc())
+            .all()
+        )
+        if [row.id for row in sealed] != list(message_ids):
+            return False
+    elif list(message_ids) != [turn.inbox_message_id]:
+        return False
+    delivered = (
+        db.query(InboxModel)
+        .filter(
+            InboxModel.id.in_(message_ids),
+            InboxModel.receiver_id == workflow.root_terminal_id,
+            InboxModel.status == MessageStatus.PENDING.value,
+        )
+        .update({InboxModel.status: MessageStatus.DELIVERED.value}, synchronize_session=False)
+    )
+    if delivered != len(message_ids):
+        return False
+    # This is transport only. A parent must still acknowledge consumption.
+    for before, after in (
+        (ChildAssignmentStatus.RESULT_QUEUED, ChildAssignmentStatus.RESULT_DELIVERED),
+        (
+            ChildAssignmentStatus.HANDOFF_RESULT_QUEUED,
+            ChildAssignmentStatus.HANDOFF_RESULT_DELIVERED,
+        ),
+    ):
+        db.query(ChildAssignmentModel).filter(
+            ChildAssignmentModel.parent_terminal_id == workflow.root_terminal_id,
+            ChildAssignmentModel.result_message_id.in_(message_ids),
+            ChildAssignmentModel.status == before.value,
+        ).update(
+            {ChildAssignmentModel.status: after.value, ChildAssignmentModel.updated_at: now},
+            synchronize_session=False,
+        )
+    return True
+
+
 def mark_workflow_turn_sent(
     turn_id: int,
     claim_token: str,
     claim_generation: int,
     now: Optional[datetime] = None,
+    *,
+    inbox_message_ids: Optional[Sequence[int]] = None,
 ) -> bool:
     """Acknowledge transport only for the claimant that still owns the turn."""
     _ensure_workflow_schema()
@@ -21377,6 +21640,14 @@ def mark_workflow_turn_sent(
             )
         )
         if acknowledged != 1:
+            db.rollback()
+            return False
+        # A Ready observer can requeue the same turn before send_input returns.
+        # Commit the Inbox, assignment and turn together under the claim CAS,
+        # so a late sender cannot undo the observer's pending replay.
+        if inbox_message_ids is not None and not _record_inbox_delivery(
+            db, workflow, turn, inbox_message_ids, now
+        ):
             db.rollback()
             return False
         # Inbox-backed handoff results now use this same claim/ack path. Keep
@@ -28997,7 +29268,11 @@ def get_handoff_child_result_message(child_terminal_id: str) -> Optional[InboxMe
     _ensure_child_assignment_schema()
     with SessionLocal() as db:
         assignment = _latest_child_assignment(db, child_terminal_id)
-        if assignment is None or assignment.result_message_id is None:
+        if (
+            assignment is None
+            or not assignment.status.startswith("handoff_")
+            or assignment.result_message_id is None
+        ):
             return None
         inbox_msg = (
             db.query(InboxModel).filter(InboxModel.id == assignment.result_message_id).first()
@@ -29005,14 +29280,19 @@ def get_handoff_child_result_message(child_terminal_id: str) -> Optional[InboxMe
         return _inbox_model_to_message(inbox_msg) if inbox_msg is not None else None
 
 
-def handoff_child_cleanup_acknowledged(child_terminal_id: str) -> bool:
+def handoff_child_cleanup_acknowledged(
+    child_terminal_id: str, *, handoff_message_id: Optional[int] = None
+) -> bool:
     """Record the once-only cleanup receipt after a durable recovery result."""
     _ensure_child_assignment_schema()
     with SessionLocal() as db:
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
         assignment = _latest_child_assignment(db, child_terminal_id)
         if assignment is None or not assignment.status.startswith("handoff_"):
             return False
         if assignment.result_message_id is None:
+            return False
+        if handoff_message_id is not None and assignment.result_message_id != handoff_message_id:
             return False
         if assignment.cleanup_acknowledged:
             return True
@@ -29265,9 +29545,97 @@ def acknowledge_handoff_child_result_direct(
         return body
 
 
+def _pending_acknowledged_handoffs(db: Any) -> Any:
+    """Only the original, finished managed attempt may outlive a fast parent ACK.
+
+    Older rows missing the launch, workflow or notice binding prove nothing
+    about the current process. Never use the terminal name alone for cleanup.
+    """
+    assignment = ChildAssignmentModel
+    attempt = ManagedAttemptLifecycleModel
+    result = DelegationResultModel
+    later = aliased(ChildAssignmentModel)
+    successor = aliased(WorkflowModel)
+    incoming = aliased(InboxModel)
+    return (
+        db.query(assignment.child_terminal_id)
+        .join(attempt, attempt.assignment_id == assignment.id)
+        .join(TerminalModel, TerminalModel.id == assignment.child_terminal_id)
+        .join(WorkflowModel, WorkflowModel.id == assignment.child_workflow_id)
+        .join(result, result.child_assignment_id == assignment.id)
+        .join(InboxModel, InboxModel.id == assignment.result_message_id)
+        .filter(
+            assignment.status == ChildAssignmentStatus.HANDOFF_RESULT_ACKNOWLEDGED.value,
+            assignment.cleanup_acknowledged.is_(False),
+            assignment.review_superseded_at.is_(None),
+            assignment.retirement_claim_token.is_(None),
+            attempt.attempt_id == assignment.attempt_id,
+            attempt.child_terminal_id == assignment.child_terminal_id,
+            attempt.parent_terminal_id == assignment.parent_terminal_id,
+            attempt.state == "completed",
+            # A migration can backfill generations from the then-current
+            # terminal. Only an original registration proves launch ownership.
+            db.query(ManagedAttemptLifecycleEventModel.id)
+            .filter(
+                ManagedAttemptLifecycleEventModel.assignment_id == assignment.id,
+                ManagedAttemptLifecycleEventModel.event_type == "assignment_created",
+            )
+            .exists(),
+            attempt.expected_runtime_generation != "",
+            attempt.expected_runtime_generation == TerminalModel.runtime_generation,
+            attempt.expected_writer_authority_generation.is_not_distinct_from(
+                TerminalModel.writer_authority_generation
+            ),
+            TerminalModel.runtime_lifecycle.in_(("running", "exit_pending", "exited")),
+            WorkflowModel.root_terminal_id == assignment.child_terminal_id,
+            WorkflowModel.status == WORKFLOW_TERMINAL,
+            WorkflowModel.id == attempt.child_workflow_id,
+            WorkflowModel.active_turn_id == attempt.child_workflow_turn_id,
+            WorkflowModel.active_turn_id == assignment.child_workflow_turn_id,
+            result.delegation_kind == "handoff",
+            result.child_terminal_id == assignment.child_terminal_id,
+            result.parent_terminal_id == assignment.parent_terminal_id,
+            result.status == DelegationResultStatus.COMPLETE.value,
+            result.finalized_at.is_not(None),
+            InboxModel.result_id == result.id,
+            InboxModel.kind == "delegation_result_notice",
+            InboxModel.sender_id == assignment.child_terminal_id,
+            InboxModel.receiver_id == assignment.parent_terminal_id,
+            InboxModel.status == MessageStatus.DELIVERED.value,
+            ~db.query(later.id)
+            .filter(
+                later.child_terminal_id == assignment.child_terminal_id, later.id > assignment.id
+            )
+            .exists(),
+            ~db.query(later.id)
+            .filter(
+                later.parent_terminal_id == assignment.child_terminal_id,
+                later.status.in_(_active_child_assignment_statuses()),
+            )
+            .exists(),
+            ~db.query(successor.id)
+            .filter(
+                successor.root_terminal_id == assignment.child_terminal_id,
+                successor.id > WorkflowModel.id,
+            )
+            .exists(),
+            ~db.query(incoming.id)
+            .filter(
+                incoming.receiver_id == assignment.child_terminal_id,
+                incoming.status == MessageStatus.PENDING.value,
+            )
+            .exists(),
+        )
+    )
+
+
 def get_pending_handoff_child_terminal_ids() -> List[str]:
     """List direct handoffs needing a safe boundary/restart capture or cleanup."""
     _ensure_child_assignment_schema()
+    _ensure_managed_attempt_lifecycle_schema()
+    _ensure_delegation_result_schema()
+    _ensure_terminal_worktree_authority_schema()
+    _ensure_workflow_schema()
     with SessionLocal() as db:
         rows = (
             db.query(ChildAssignmentModel.child_terminal_id)
@@ -29292,7 +29660,7 @@ def get_pending_handoff_child_terminal_ids() -> List[str]:
             )
             .all()
         )
-        return [row[0] for row in rows]
+        return [row[0] for row in rows] + [row[0] for row in _pending_acknowledged_handoffs(db)]
 
 
 def arm_handoff_continuations_for_restart() -> int:

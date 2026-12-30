@@ -88,5 +88,5 @@ export function useInteractionFeed({ sessionId, terminalId, mode, enabled, query
     }
   }, [enabled, load, mode])
 
-  return { page, loading, error, unavailable, load, invalidate }
+  return { page, loading, error, unavailable, load, invalidate, extended: extended.current }
 }

@@ -315,7 +315,7 @@ export function FlowsPanel() {
                       </span>
                     </span>
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-300">
-                      <span className="inline-flex min-w-0 items-center gap-1.5" title={f.schedule}>
+                      <span className="inline-flex min-w-0 items-center gap-1.5" data-tip={f.schedule}>
                         <Clock size={14} className="shrink-0 text-gray-400"/>{cronToLabel(f.schedule, t)}
                       </span>
                       {f.project_name && <span>{f.project_name}</span>}
@@ -330,18 +330,18 @@ export function FlowsPanel() {
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 md:justify-end">
                   <button type="button" onClick={() => void runAction(f, 'toggle')} disabled={busy}
                     role="switch" aria-checked={f.enabled} aria-label={`${t(f.enabled ? 'flows.disable' : 'flows.enable')} · ${f.name}`}
-                    title={t(f.enabled ? 'flows.disable' : 'flows.enable')}
+                    data-tip={t(f.enabled ? 'flows.disable' : 'flows.enable')}
                     className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-gray-800 disabled:opacity-50">
                     <span className={`flex h-6 w-11 items-center rounded-full p-1 ${f.enabled ? 'justify-end bg-emerald-400' : 'bg-gray-600'}`}>
                       {pending[f.name] === 'toggle' ? <Loader2 size={16} className="animate-spin text-gray-900"/> : <span className="size-4 rounded-full bg-gray-50 shadow"/>}
                     </span>
                   </button>
-                  <button type="button" onClick={() => void runAction(f, 'run')} disabled={busy} title={t('flows.runNow')}
+                  <button type="button" onClick={() => void runAction(f, 'run')} disabled={busy} data-tip={t('flows.runNow')}
                     className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-400/10 px-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/20 disabled:opacity-50 md:flex-none">
                     {pending[f.name] === 'run' ? <Loader2 size={15} className="animate-spin"/> : <Play size={15}/>}
                     {t(pending[f.name] === 'run' ? 'flows.running' : 'flows.run')}
                   </button>
-                  <button type="button" onClick={() => setPendingDelete(f)} disabled={busy} title={t('flows.delete')}
+                  <button type="button" onClick={() => setPendingDelete(f)} disabled={busy} data-tip={t('flows.delete')}
                     aria-label={`${t('flows.delete')} · ${f.name}`}
                     className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-400 hover:bg-red-400/10 hover:text-red-300 disabled:opacity-50">
                     <Trash2 size={17}/>
@@ -485,7 +485,7 @@ export function FlowsPanel() {
                   onChange={e => setPromptTemplate(e.target.value)}
                   placeholder={t('flows.promptPlaceholder')}
                   rows={5}
-                  className="w-full bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none resize-y"
+                  className="w-full bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none resize-none min-h-28"
                 />
               </div>
               {createError && <p role="alert" className="text-sm text-red-300">{createError}</p>}

@@ -7,11 +7,11 @@ source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d43
 
 Uma atualização é uma promoção controlada de candidato com rollback verificado, não uma sobrescrita no local de quaisquer arquivos que estejam em execução.
 
-Se você usou o [início rápido](../QUICK_SETUP.md), pare o servidor após as verificações abaixo. Guarde a cópia anterior para reverter a atualização e clone o commit revisado em outro diretório. Execute `python3 scripts/quickstart.py` com a mesma conta e o mesmo diretório de dados. Nunca use as duas versões ao mesmo tempo com o mesmo banco de dados. A preparação e a promoção a seguir aplicam-se apenas a servidores gerenciados.
+Se você usou o [início rápido](getting-started.md), pare o servidor após as verificações abaixo. Guarde a cópia anterior para reverter a atualização e clone o commit revisado em outro diretório. Execute `python3 scripts/quickstart.py` com a mesma conta e o mesmo diretório de dados. Nunca use as duas versões ao mesmo tempo com o mesmo banco de dados. A preparação e a promoção a seguir aplicam-se apenas a servidores gerenciados.
 
 ## Antes da atualização
 
-- Leia as notas da release e [Limitações](LIMITATIONS.md).
+- Leia as notas da release e [Limitações](limitations.md).
 - Confirme a integridade atual e as identidades de build ativa/de rollback.
 - Deixe que operações críticas de provedores/pesadas alcancem um limite seguro.
 - Inspecione workflows abertos e resultados entregues.
@@ -69,4 +69,4 @@ Não use reset Git destrutivo nem exclua evidências mais recentes do runtime pa
 
 Um Full Cleanup explicitamente confirmado é a exceção à retenção normal de releases locais: ele remove todas as releases inativas comprovadas, inclusive o rollback selecionado durante a implantação, e deixa somente a release ativa e imutável. Não o execute durante a aceitação da atualização nem enquanto algum agente estiver executando. Após um Full Cleanup bem-sucedido, restaure a disponibilidade de rollback somente preparando outra release verificada e imutável; nunca a reconstrua a partir de um diretório não verificado.
 
-Veja [Deployment local](DEPLOYMENT.md) e [Backup e restauração](BACKUP_AND_RESTORE.md).
+Veja [Deployment local](deployment.md) e [Backup e restauração](backup-and-restore.md).

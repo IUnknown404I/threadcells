@@ -30,7 +30,8 @@ describe('browser time-zone preference', () => {
 
   it('persists a manual zone, previews it, and restores it after remount', () => {
     const view = render(<I18nProvider><TimeZoneProvider><TimeZoneSettingsCard /></TimeZoneProvider></I18nProvider>)
-    fireEvent.change(screen.getByLabelText('Time zone mode'), { target: { value: 'manual' } })
+    fireEvent.click(screen.getByLabelText('Time zone mode'))
+    fireEvent.click(screen.getByRole('option', { name: 'Manual IANA zone' }))
     fireEvent.change(screen.getByLabelText('IANA time zone'), { target: { value: 'Invalid/Zone' } })
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid IANA time zone')
     expect(screen.getByRole('button', { name: 'Apply time zone' })).toBeDisabled()

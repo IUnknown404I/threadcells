@@ -6,7 +6,7 @@ import asyncio
 import statistics
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -284,6 +284,8 @@ def _install_large_history(monkeypatch, tmp_path, *, terminal_count: int = 2000)
                     "tmux_window": f"window-{index:05d}",
                     "provider": "codex",
                     "agent_profile": "reviewer" if index % 3 == 0 else "developer",
+                    "launch_worktree": f"/sample/workspace-{index % 100:03d}",
+                    "write_enabled": False,
                     "runtime_lifecycle": "running" if index % 11 == 0 else "exited",
                     "creation_order": index + 1,
                     "last_active": now - timedelta(seconds=index),
@@ -318,11 +320,78 @@ def _install_large_history(monkeypatch, tmp_path, *, terminal_count: int = 2000)
         "_ensure_delegation_result_schema",
     ):
         monkeypatch.setattr(database, name, lambda: None)
-    monkeypatch.setattr(database, "_terminal_ui_projection_schema_ready", True)
-    monkeypatch.setattr(database, "_terminal_ui_projection_schema_engine_identity", id(engine))
+    monkeypatch.setattr(database, "_terminal_ui_projection_schema_ready", False)
+    monkeypatch.setattr(database, "_terminal_ui_projection_schema_engine_identity", None)
+    database._ensure_terminal_ui_projection_schema()
     database._ensure_session_deletion_receipt_schema()
     database._ensure_terminal_deletion_receipt_schema()
     return engine
+
+
+@pytest.mark.asyncio
+async def test_ui_agents_exact_id_lookup_never_falls_back_to_a_different_agent(
+    monkeypatch, tmp_path
+):
+    engine = _install_large_history(monkeypatch, tmp_path, terminal_count=125)
+    created = datetime(2026, 7, 12, 4, 9)
+    active = datetime(2026, 8, 22, 10, 0) - timedelta(seconds=101)
+    with engine.begin() as connection:
+        connection.execute(
+            database.TerminalModel.__table__.update()
+            .where(database.TerminalModel.id == "agent-00101")
+            .values(created_at_utc=created, launch_worktree="/example/review", write_enabled=False)
+        )
+    transport = httpx.ASGITransport(app=api_main.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        path = "/ui/agents?terminal_id=agent-00101"
+        found = (await client.get(path + "&session_id=lifetime-001")).json()
+        assert found["total"] == 1
+        assert found["next_offset"] is None
+        item = found["items"][0]
+        assert item["id"] == "agent-00101"
+        assert item["created_at"] == created.replace(tzinfo=timezone.utc).isoformat()
+        assert item["last_active"] == active.astimezone(timezone.utc).isoformat()
+        assert item["workspace"]["name"] == "review"
+        assert item["workspace"]["writer_status"] == "free"
+        assert "session_created_at_utc" not in item
+        assert "created_at_utc" not in item
+        assert (await client.get(path + "&session_id=lifetime-002")).json()["total"] == 0
+        assert (await client.get("/ui/agents?terminal_id=agent-00")).json()["total"] == 0
+        assert (await client.get("/ui/agents?terminal_id=")).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_recipient_filter_selects_running_before_paging_past_a_hundred_exits(
+    monkeypatch, tmp_path
+):
+    engine = _install_large_history(monkeypatch, tmp_path, terminal_count=101)
+    terminals = database.TerminalModel.__table__
+    with engine.begin() as connection:
+        connection.execute(
+            terminals.update().values(
+                session_id="one-session",
+                tmux_session="cao-sample",
+                runtime_lifecycle="exited",
+                launch_worktree="/sample/project",
+                write_enabled=False,
+            )
+        )
+        connection.execute(
+            terminals.update()
+            .where(terminals.c.id == "agent-00100")
+            .values(runtime_lifecycle="running")
+        )
+    transport = httpx.ASGITransport(app=api_main.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        path = "/ui/agents?session_id=one-session&limit=1"
+        assert (await client.get(path)).json()["items"][0]["lifecycle"] == "exited"
+        found = (await client.get(path + "&lifecycle=running")).json()
+        assert found["total"] == 1
+        assert found["next_offset"] is None
+        assert found["items"][0]["id"] == "agent-00100"
+        assert found["items"][0]["workspace"]["agent_count"] == 101
+        assert found["items"][0]["workspace"]["active_agent_count"] == 1
+        assert (await client.get(path + "&lifecycle=unknown")).status_code == 422
 
 
 @pytest.mark.asyncio
@@ -374,6 +443,8 @@ async def test_realistic_home_agents_history_keeps_health_and_database_work_boun
                 assert all(response.status_code == 200 for response in responses)
                 assert len(responses[1].json()["items"]) == 10
                 assert len(responses[2].json()["items"]) == 40
+                assert responses[1].json()["items"][0]["workspace"]["agent_count"] == 20
+                assert responses[2].json()["items"][0]["workspace"]["agent_count"] == 20
             navigation_done.set()
 
         async def sample_health() -> None:

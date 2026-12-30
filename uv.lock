@@ -1895,7 +1895,7 @@ wheels = [
 
 [[package]]
 name = "threadcells"
-version = "0.7.0a0"
+version = "0.8.0a0"
 source = { editable = "." }
 dependencies = [
     { name = "aiofiles" },

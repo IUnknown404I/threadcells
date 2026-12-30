@@ -1,12 +1,12 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:4600096557c876a78b7438a528c03a667b14ce9a3652ed894300ff4021b35cc3
+source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f0c5d0d
 ---
 
 # Installation
 
-Dieser Leitfaden erklärt den unterstützten lokalen Installationsweg und weshalb ThreadCells aus einem verifizierten Kandidaten installiert wird. Wenn du nur die Befehle möchtest, nutze den [Schnellstart](../QUICK_SETUP.md).
+Dieser Leitfaden erklärt den unterstützten lokalen Installationsweg und weshalb ThreadCells aus einem verifizierten Kandidaten installiert wird. Wenn du nur die Befehle möchtest, nutze den [Schnellstart](getting-started.md).
 
 ## Unterstützte Basis
 
@@ -34,7 +34,7 @@ node --version
 npm --version
 ```
 
-ThreadCells kann Adapter registrieren, deren CLIs fehlen. Das ist kein Installationsfehler; nur Provider, die du starten möchtest, müssen bereit sein. Siehe [Provider](PROVIDERS.md).
+ThreadCells kann Adapter registrieren, deren CLIs fehlen. Das ist kein Installationsfehler; nur Provider, die du starten möchtest, müssen bereit sein. Siehe [Provider](providers.md).
 
 ## Wo der Zustand liegt
 
@@ -97,6 +97,7 @@ Der Probelauf kommt absichtlich zuerst. Prüfe Quelle und Ziel, führe dann die 
 
 ```bash
 export PATH="$PWD/.threadcells/venv/bin:$PATH"
+export THREADCELLS_MCP_SERVER_COMMAND="$PWD/.threadcells/venv/bin/threadcells-mcp-server"
 threadcells-server --host 127.0.0.1 --port 9889
 ```
 
@@ -109,7 +110,7 @@ curl -fsS http://127.0.0.1:9889/health
 
 Öffne `http://127.0.0.1:9889`. Prüfe Settings → About und bestätige, dass Version und Revision dem verifizierten Kandidaten entsprechen.
 
-Lass bei der manuellen Installation den Prozess im Vordergrund laufen. [Deployment](DEPLOYMENT.md) beschreibt den Versionswechsel auf einem bereits eingerichteten Host. Der Schnellstart richtet keine Systemdienste ein.
+Lass bei der manuellen Installation den Prozess im Vordergrund laufen. [Deployment](deployment.md) beschreibt den Versionswechsel auf einem bereits eingerichteten Host. Der Schnellstart richtet keine Systemdienste ein.
 
 ## Anfangsfehler
 
@@ -119,10 +120,10 @@ Lass bei der manuellen Installation den Prozess im Vordergrund laufen. [Deployme
 - **Provider meldet CLI not installed:** Installiere den kanonischen Befehl dieses Providers für den Laufzeitbenutzer oder wähle einen bereits bereiten Provider.
 - **Provider ist installiert, aber nicht authentifiziert:** Durchlaufe den eigenen Login-Flow des Providers als Laufzeitbenutzer und wiederhole dann den Preflight.
 - **Port 9889 ist belegt:** Stoppe den konkurrierenden lokalen Prozess oder wähle einen anderen Loopback-Port und nutze ihn konsistent.
-- **Browser auf einem anderen Rechner kann nicht verbinden:** Das ist bei einem Loopback-Listener erwartet. Nutze [Remotezugriff](REMOTE_ACCESS.md).
+- **Browser auf einem anderen Rechner kann nicht verbinden:** Das ist bei einem Loopback-Listener erwartet. Nutze [Remotezugriff](remote-access.md).
 
 ## Grenzen der Entfernung
 
 Das Entfernen eines Installationspräfixes entfernt nicht sicher den operativen Zustand, Provider-Zugangsdaten, Git-Repositories, Worktrees, Backups oder Dienstdefinitionen. Stoppe ThreadCells, erstelle ein verifiziertes Backup und identifiziere jede dieser Kategorien getrennt. Nutze Housekeeping für berechtigte Laufzeitartefakte; lösche das Zustands-Root nicht rekursiv als Abkürzung zur Deinstallation.
 
-Als Nächstes: [Dein erstes Projekt und dein erster Agent](FIRST_AGENT.md).
+Als Nächstes: [Dein erstes Projekt und dein erster Agent](first-agent.md).

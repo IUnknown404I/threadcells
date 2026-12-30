@@ -54,7 +54,7 @@ Use el formulario de Issue correspondiente e incluya las partes útiles de esta 
 
 Incluya información de entorno o versión solo cuando afecte al informe. Censure registros y capturas de pantalla. Nunca incluya secretos, credenciales, datos personales, mensajes privados, rutas privadas innecesarias, bases de datos de estado ni transcripciones de terminal.
 
-Las vulnerabilidades y hallazgos sensibles de seguridad deben usar la vía privada de [SECURITY.md](../SECURITY.md), no un Issue público.
+Las vulnerabilidades y hallazgos sensibles de seguridad deben usar la vía privada de [SECURITY.md](../../SECURITY.md), no un Issue público.
 
 ## Triaje y duplicados
 

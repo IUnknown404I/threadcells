@@ -1,6 +1,6 @@
 import { publicMetadata } from '@/lib/metadata'
 import type { Metadata } from 'next'
-import { ArrowRight, ArrowUpRight, Book, Eye, Gauge, Github, GitBranch, Layers, Play, Terminal } from '@/components/Icons'
+import { ArrowRight, ArrowUpRight, Github, Play, Terminal } from '@/components/Icons'
 import { CodeBlock } from '@/components/CodeBlock'
 import { ProductDemo } from '@/components/ProductDemo'
 import { ProductShot } from '@/components/ProductShot'
@@ -9,26 +9,24 @@ import { SiteHeader } from '@/components/SiteHeader'
 import { assetPath, canonicalUrl, site } from '@/lib/site'
 import { docsPath, localeCopy, type Locale } from '@/lib/locales'
 import { landing } from '@/lib/landing'
+import { getDoc } from '@/lib/docs'
 
 export const metadata: Metadata = publicMetadata('en')
-
-const checkHost = [
-  `git clone ${site.githubUrl}.git`,
-  'cd threadcells',
-  'python3 scripts/quickstart.py --check',
-].join('\n')
 
 export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
   const copy = localeCopy[locale]
   const t = landing[locale]
   const guide = (slug: string) => assetPath(docsPath(locale, slug))
   const screenshot = (name: string) => `/media/screenshots/threadcells-${name}.webp`
+  // The copy button must run the exact same commands as the published guide.
+  const setup = getDoc('getting-started', locale)?.markdown.match(/^```bash\n([\s\S]*?)\n```$/m)?.[1]
+  if (!setup) throw new Error(`Missing quick setup commands for ${locale}`)
 
   const features = [
-    { icon: Eye, title: t.status, text: t.statusText, slug: 'web-ui' },
-    { icon: GitBranch, title: t.worktrees, text: t.worktreesText, slug: 'projects-and-worktrees' },
-    { icon: Layers, title: t.results, text: t.resultsText, slug: 'workflows-and-results' },
-    { icon: Gauge, title: t.cleanup, text: t.cleanupText, slug: 'housekeeping' },
+    { title: t.status, text: t.statusText, slug: 'web-ui' },
+    { title: t.worktrees, text: t.worktreesText, slug: 'projects-and-worktrees' },
+    { title: t.results, text: t.resultsText, slug: 'workflows-and-results' },
+    { title: t.cleanup, text: t.cleanupText, slug: 'housekeeping' },
   ]
   const gallery = [
     { name: 'session-workflow', label: t.session, alt: t.sessionAlt, slug: 'workflows-and-results' },
@@ -65,7 +63,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
         <section className="hero section-shell" aria-labelledby="hero-title">
           <div className="hero-copy">
             <p className="eyebrow"><Terminal /> Linux · Apache 2.0 · Alpha</p>
-            <h1 id="hero-title">{t.hero}<em>{t.heroAccent}{locale === 'zh-CN' || locale === 'ja' ? '。' : '.'}</em></h1>
+            <h1 id="hero-title">{t.hero}<em>{t.heroAccent}</em></h1>
             <p className="hero-lede">{copy.description}</p>
             <div className="hero-actions">
               <a className="button button-primary" href={guide('getting-started')}>{t.start} <ArrowRight /></a>
@@ -90,35 +88,33 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
           <ProductShot name={t.history} src={screenshot('history')} alt={t.historyAlt} locale={locale} />
         </section>
 
-        <section className="problem section-shell" aria-labelledby="problem-title">
-          <div className="split-heading">
-            <h2 id="problem-title">{t.problem} <span>{t.problemAccent}</span></h2>
-            <p>{t.problemText}</p>
-          </div>
-          <h3 className="feature-heading">{t.capabilities} {t.capabilitiesAccent}</h3>
-          <div className="features">
-            {features.map(({ icon: Icon, title, text, slug }) => (
-              <a key={slug} href={guide(slug)}>
-                <Icon size={24} />
-                <h4>{title} <ArrowRight size={16} /></h4>
-                <p>{text}</p>
-              </a>
-            ))}
-          </div>
-        </section>
-
         <section id="how-it-works" className="how section-shell" aria-labelledby="how-title">
           <div>
             <p className="eyebrow">{t.workflow}</p>
             <h2 id="how-title">{t.workflowTitle} <span>{t.workflowAccent}</span></h2>
             <p>{t.workflowText}</p>
-            <a className="text-link" href={`${site.githubUrl}/tree/main/examples/threadcells-starter`} target="_blank" rel="noopener noreferrer">{t.starter} <ArrowUpRight /></a>
+            <a className="text-link" href={guide('first-agent')}>{t.starter} <ArrowRight /></a>
           </div>
-          <ol className="workflow-steps">
-            {[t.step1, t.step2, t.step3, t.step4].map((step, index) => (
-              <li key={step}><span aria-hidden="true">{index + 1}</span>{step}</li>
+          <ol className="workflow-steps" role="list">
+            {[t.step1, t.step2, t.step3, t.step4].map(step => (
+              <li key={step}>{step}</li>
             ))}
           </ol>
+        </section>
+
+        <section className="problem section-shell" aria-labelledby="problem-title">
+          <div>
+            <h2 id="problem-title">{t.problem} <span>{t.problemAccent}</span></h2>
+            <p>{t.problemText}</p>
+          </div>
+          <dl className="features">
+            {features.map(({ title, text, slug }) => (
+              <div key={slug}>
+                <dt><a href={guide(slug)}>{title}</a></dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         <section className="experience section-shell" aria-labelledby="experience-title">
@@ -141,7 +137,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
           </div>
           <div className="host-check">
             <h3>{t.checkHost}</h3>
-            <CodeBlock code={checkHost} language="bash" locale={locale} />
+            <CodeBlock code={setup} language="bash" locale={locale} />
             <p>{t.checkText}</p>
             <a className="text-link" href={guide('getting-started')}>{t.quickSetup} <ArrowRight /></a>
           </div>
@@ -154,7 +150,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
               <article key={slug}>
                 <h3>{title}</h3>
                 <p>{text}</p>
-                <a className="text-link" href={guide(slug)}>{link} <ArrowRight /></a>
+                <a className="text-link" href={guide(slug)}>{link}</a>
               </article>
             ))}
           </div>
@@ -177,7 +173,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
         <section className="final-cta section-shell" aria-labelledby="cta-title">
           <img src={assetPath('/threadcells-symbol.webp')} alt="" width="80" height="80" loading="lazy" />
           <h2 id="cta-title">{t.cta}</h2>
-          <a className="button button-primary" href={guide('getting-started')}><Book /> {t.quickSetup} <ArrowRight /></a>
+          <a className="button button-primary" href={guide('getting-started')}>{t.quickSetup} <ArrowRight /></a>
         </section>
       </main>
       <SiteFooter locale={locale} />

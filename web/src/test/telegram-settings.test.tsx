@@ -64,7 +64,7 @@ describe('Telegram settings', () => {
       clear_bot_token: false,
     }))
     expect(screen.getByLabelText('Telegram bot token')).toHaveValue('')
-    expect(screen.getByText('Telegram settings saved.')).toBeInTheDocument()
+    expect(screen.getByText('Telegram settings saved')).toBeInTheDocument()
   })
 
   it('keeps connection check and test delivery explicit', async () => {
@@ -113,7 +113,7 @@ describe('Telegram settings', () => {
     }))
     expect(screen.getByLabelText('Telegram chat ID')).toHaveValue('-1001234567890')
     expect(screen.getByLabelText('Telegram topic ID')).toHaveValue(77)
-    expect(screen.getByText('Telegram bot token cleared and notifications disabled.')).toBeInTheDocument()
+    expect(screen.getByText('Telegram bot token cleared and notifications disabled')).toBeInTheDocument()
   })
 
   it('keeps protected actions unavailable while operator changes are locked', async () => {

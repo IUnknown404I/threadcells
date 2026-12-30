@@ -1,6 +1,6 @@
 {
   "name": "threadcells-website",
-  "version": "0.7.0-alpha",
+  "version": "0.8.0-alpha",
   "private": true,
   "description": "Static public website and launch-media tooling for ThreadCells",
   "scripts": {
@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "check": "npm run validate:i18n && npm run typecheck && npm run lint && npm run build",
     "validate:i18n": "node scripts/validate-landing-locales.mjs",
-    "test:browser": "node scripts/browser-smoke.mjs",
+    "test:browser": "node --test scripts/static-server.test.mjs && node scripts/browser-smoke.mjs",
     "test:locales": "node scripts/locale-smoke.mjs",
     "test:links": "node scripts/check-links.mjs",
     "test:lighthouse": "node scripts/lighthouse.mjs",

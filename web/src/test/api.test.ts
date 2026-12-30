@@ -357,8 +357,8 @@ describe('API wrapper', () => {
     mockResponse({ success: true })
     await api.sendInput('t1', 'hello')
     expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/terminals/t1/input?message=hello'),
-      expect.objectContaining({ method: 'POST' })
+      expect.stringMatching(/\/terminals\/t1\/input$/),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ message: 'hello' }) })
     )
   })
 

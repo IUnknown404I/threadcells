@@ -349,7 +349,7 @@ def launch(
                 )
             response = requests.post(
                 f"{API_BASE_URL}/terminals/{terminal['id']}/input",
-                params={"message": message},
+                json={"message": message},
             )
             response.raise_for_status()
             time.sleep(3)

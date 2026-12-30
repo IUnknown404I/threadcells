@@ -220,11 +220,12 @@ describe('Control-plane settings routes', () => {
     expect(await screen.findByRole('heading', { name: 'Housekeeping' })).toBeInTheDocument()
     expect(screen.getAllByText('Backups').length).toBeGreaterThan(0)
     expect(screen.getByText('Schedule')).toBeInTheDocument()
-    expect(screen.getByText('Housekeeping has not run yet.')).toBeInTheDocument()
+    expect(screen.getByText('Housekeeping has not run yet')).toBeInTheDocument()
     expect(screen.queryByText('retain_minutes')).not.toBeInTheDocument()
     expect(screen.queryByDisplayValue('10080')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Execute inspected plan safely' })).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Cleanup class'), { target: { value: 'pressure' } })
+    fireEvent.click(screen.getByLabelText('Cleanup class'))
+    fireEvent.click(screen.getByRole('option', { name: 'Disk pressure' }))
     fireEvent.click(screen.getByRole('button', { name: 'Build dry-run plan' }))
     await waitFor(() => expect(plan).toHaveBeenCalledWith('pressure', expect.any(AbortSignal)))
     expect((await screen.findAllByText('100 B')).length).toBeGreaterThan(0)
@@ -397,7 +398,7 @@ describe('Control-plane settings routes', () => {
 
     render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
     await screen.findByRole('heading', { name: 'Housekeeping' })
-    expect(screen.getByRole('heading', { name: 'Delete all system files — Full Cleanup' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Delete all system files (full cleanup)' })).toBeInTheDocument()
     expect(screen.getByText('Only the active local ThreadCells release will remain. Local rollback will be removed.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete all proven-safe system files' })).toBeDisabled()
     const dirtyWorktrees = screen.getByRole('checkbox', { name: /Remove inactive worktrees/ })
@@ -500,7 +501,7 @@ describe('Control-plane settings routes', () => {
     const execute = screen.getByRole('button', { name: 'Execute inspected plan safely' })
     expect(execute).toBeDisabled()
     expect(execute).toHaveAttribute('aria-describedby', 'housekeeping-execute-reason')
-    expect(screen.getByText('Unlock operator changes to execute this inspected plan.')).toBeInTheDocument()
+    expect(screen.getByText('Unlock operator changes to execute this inspected plan')).toBeInTheDocument()
   })
 
   it('fails closed with a visible reason for invalid or empty plans', async () => {
@@ -519,7 +520,7 @@ describe('Control-plane settings routes', () => {
     expect(screen.getByRole('button', { name: 'Execute inspected plan safely' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Build dry-run plan' }))
-    expect(await screen.findByText('This inspected plan has no safe actionable candidates.')).toBeInTheDocument()
+    expect(await screen.findByText('This inspected plan has no safe actionable candidates')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Execute inspected plan safely' })).toBeDisabled()
   })
 
@@ -626,7 +627,7 @@ describe('Control-plane settings routes', () => {
     expect(screen.getByRole('heading', { name: 'Why it exists' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Principles' })).toBeInTheDocument()
     expect(screen.getByText('Subaev Ruslan')).toBeInTheDocument()
-    expect(screen.getByText('Licensed under Apache-2.0.')).toBeInTheDocument()
+    expect(screen.getByText('Licensed under Apache-2.0')).toBeInTheDocument()
     expect(screen.getByText(BUILD_IDENTITY.version)).toBeInTheDocument()
     expect(screen.getByText(BUILD_IDENTITY.revision)).toBeInTheDocument()
     expect(screen.queryByText('Orchestration Capacity')).not.toBeInTheDocument()
@@ -725,7 +726,7 @@ describe('Control-plane settings routes', () => {
     const save = await screen.findByRole('button', { name: 'Save policy and schedule' })
     expect(screen.queryByText('GREEN')).toBeNull()
     fireEvent.click(save)
-    await screen.findByText('Cleanup policy and schedule saved.')
+    await screen.findByText('Cleanup policy and schedule saved')
     expect(update).toHaveBeenCalledTimes(1)
   })
 

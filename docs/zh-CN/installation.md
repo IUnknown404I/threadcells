@@ -1,11 +1,11 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:4600096557c876a78b7438a528c03a667b14ce9a3652ed894300ff4021b35cc3
+source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f0c5d0d
 ---
 # 安装
 
-本指南说明受支持的本地安装路径，以及 ThreadCells 为何从经过验证的候选版本安装。若只需要命令，请使用[快速设置](../QUICK_SETUP.md)。
+本指南说明受支持的本地安装路径，以及 ThreadCells 为何从经过验证的候选版本安装。若只需要命令，请使用[快速设置](getting-started.md)。
 
 ## 受支持的基线
 
@@ -33,7 +33,7 @@ node --version
 npm --version
 ```
 
-ThreadCells 可以注册其 CLI 缺失的适配器。这不是安装失败；只有打算启动的提供商必须就绪。请参阅[提供商](PROVIDERS.md)。
+ThreadCells 可以注册其 CLI 缺失的适配器。这不是安装失败；只有打算启动的提供商必须就绪。请参阅[提供商](providers.md)。
 
 ## 状态存放位置
 
@@ -96,6 +96,7 @@ dry run 有意先执行。审阅其源和目标后，再执行实际安装。
 
 ```bash
 export PATH="$PWD/.threadcells/venv/bin:$PATH"
+export THREADCELLS_MCP_SERVER_COMMAND="$PWD/.threadcells/venv/bin/threadcells-mcp-server"
 threadcells-server --host 127.0.0.1 --port 9889
 ```
 
@@ -108,7 +109,7 @@ curl -fsS http://127.0.0.1:9889/health
 
 打开 `http://127.0.0.1:9889`。检查 Settings → About，并确认其版本和修订与所验证的候选版本一致。
 
-手动安装时请保持前台进程运行。[部署](DEPLOYMENT.md)讲解如何在已经配置好的主机上切换版本。快速启动不会安装系统服务。
+手动安装时请保持前台进程运行。[部署](deployment.md)讲解如何在已经配置好的主机上切换版本。快速启动不会安装系统服务。
 
 ## 初始失败
 
@@ -118,10 +119,10 @@ curl -fsS http://127.0.0.1:9889/health
 - **提供商提示 CLI not installed：** 为运行时用户安装该提供商的规范命令，或选择已经就绪的提供商。
 - **提供商已安装但未认证：** 以运行时用户身份完成提供商自身的登录流程，然后再次执行预检。
 - **端口 9889 被占用：** 停止冲突的本地进程，或选择另一个 loopback 端口并始终一致地使用它。
-- **另一台机器上的浏览器无法连接：** 对于 loopback 监听器，这是预期行为。请使用[远程访问](REMOTE_ACCESS.md)。
+- **另一台机器上的浏览器无法连接：** 对于 loopback 监听器，这是预期行为。请使用[远程访问](remote-access.md)。
 
 ## 移除边界
 
 移除安装前缀不会安全地移除运行状态、提供商凭据、Git 仓库、worktree、备份或服务定义。停止 ThreadCells，创建经过验证的备份，并分别识别每个类别。对符合条件的运行时产物使用 Housekeeping；不要将递归删除状态根目录作为卸载捷径。
 
-接下来，请按照[你的第一个项目和智能体](FIRST_AGENT.md)操作。
+接下来，请按照[你的第一个项目和智能体](first-agent.md)操作。

@@ -1,12 +1,12 @@
 ---
 slug: overview
 source: docs/OVERVIEW.md
-source_sha256: sha256:c4082c5da946df3936a8eb1c711b4701ba75b6dfa5000d82bc5f5416d8322f3e
+source_sha256: sha256:b0c23f920e298dc782a5cc1c364cb7b820531458c92379beff91d28c3416d7c0
 ---
 
 # Comece aqui: o que é o ThreadCells?
 
-O ThreadCells é um sistema auto-hospedado para executar vários agentes de programação como um único fluxo de trabalho coordenado em uma máquina Linux. Ele oferece aos agentes terminais reais e Git worktrees, mantém missões abertas em andamento entre turnos do modelo e deixa o operador no controle da capacidade, do acesso de escrita, das mudanças protegidas e do resultado final.
+Execute agentes de programação no seu servidor Linux. Cada sessão reúne o projeto, os terminais dos agentes, as tarefas e os resultados. O ThreadCells gerencia as árvores de trabalho do Git e acompanha as tarefas entre as respostas do modelo. Você controla os limites de recursos, as permissões de escrita, as alterações protegidas e a revisão final.
 
 Se você sabe usar Git, SSH e um agente de programação de linha de comando, já tem a base necessária para começar. Não é preciso entender a arquitetura interna do ThreadCells antes de iniciar um trabalho útil.
 
@@ -44,21 +44,21 @@ Step in only for an explicit owner decision or final review
 
 O agente continua sendo executado pela CLI nativa do provedor. O ThreadCells coordena o trabalho ao redor dela; não substitui o provedor. O Housekeeping protege o trabalho ativo, o estado durável, os backups e os lançamentos atual/de recuperação, e recupera somente candidatos cuja propriedade e elegibilidade possam ser comprovadas. Isso reduz a supervisão manual dos resíduos do ThreadCells, mas não garante que o host físico jamais falhe.
 
-## Uma primeira hora produtiva
+## Sua primeira sessão
 
-1. Siga a [configuração rápida](../QUICK_SETUP.md) para compilar e verificar um candidato local.
-2. Use [Instalação](INSTALLATION.md) se quiser entender a razão de cada etapa ou precisar de ajuda com pré-requisitos.
-3. Siga [Seu primeiro projeto e agente](FIRST_AGENT.md).
-4. Leia [Conceitos centrais](CONCEPTS.md) depois de ver um agente funcionando.
-5. Antes de usar outra máquina, escolha um método seguro em [Acesso remoto](REMOTE_ACCESS.md).
+1. Siga o [início rápido](getting-started.md) para verificar o ambiente, compilar o aplicativo e iniciar o servidor.
+2. Se a verificação falhar ou se preferir instalar manualmente, consulte [Instalação](installation.md).
+3. Se estiver em outro computador, configure o [acesso remoto](remote-access.md) antes de abrir o console.
+4. Em [Seu primeiro projeto e agente](first-agent.md), peça uma pequena alteração e envie as diferenças para outro agente.
+5. Leia [Conceitos básicos](concepts.md) para entender como projetos, sessões e fluxos de trabalho se relacionam.
 
-Depois disso, [Provedores](PROVIDERS.md), [Perfis](PROFILES.md) e [Fluxos de trabalho e resultados duráveis](WORKFLOWS_AND_RESULTS.md) explicam o principal modelo operacional. [Operações](OPERATIONS.md) cobre as verificações rotineiras para manter uma instalação saudável.
+Depois disso, [Provedores](providers.md), [Perfis](profiles.md) e [Fluxos de trabalho e resultados duráveis](workflows-and-results.md) explicam o principal modelo operacional. [Operações](operations.md) cobre as verificações rotineiras para manter uma instalação saudável.
 
 ## O que o ThreadCells não faz
 
 Os worktrees do ThreadCells organizam escritas; eles não isolam um agente do host em sandbox. O ThreadCells também não adiciona uma proteção geral de login à Web UI. Mantenha o servidor somente em loopback e use encaminhamento SSH ou um proxy reverso autenticado para acesso remoto.
 
-A versão atual é uma prévia técnica. Leia [Modelo de segurança](SECURITY_MODEL.md) e [Limitações](LIMITATIONS.md) antes de colocar repositórios valiosos sob o controle de agentes.
+A versão atual é uma prévia técnica. Leia [Modelo de segurança](security-model.md) e [Limitações](limitations.md) antes de colocar repositórios valiosos sob o controle de agentes.
 
 ## Criador e mantenedor
 

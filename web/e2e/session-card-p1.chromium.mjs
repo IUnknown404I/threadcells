@@ -122,7 +122,7 @@ try {
     if (await longHeader.getByRole('button', { name: `Expand ${displayName(longSession)} using chevron` }).isVisible()) {
       await longHeader.getByRole('button', { name: `Expand ${displayName(longSession)} using chevron` }).click()
     }
-    const longTitle = longHeader.getByTitle(displayName(longSession))
+    const longTitle = longHeader.locator(`[data-tip=${JSON.stringify(displayName(longSession))}]`)
     const longTitleRow = longHeader.getByTestId(`session-title-row-${longSession.id}`)
     const longMetadata = longHeader.getByTestId(`session-metadata-${longSession.id}`)
     const longActions = longHeader.getByTestId(`session-actions-${longSession.id}`)
@@ -134,10 +134,16 @@ try {
     for (const badge of await longCard.locator('[data-status-badge]').all()) {
       const text = await badge.textContent()
       assert(!text?.includes(ownerReason), `free-form owner reason leaked into badge at ${width}px`)
-      const attributes = await badge.locator('[title], [aria-label]').evaluateAll(nodes => nodes.flatMap(node => [node.getAttribute('title'), node.getAttribute('aria-label')]).filter(Boolean))
+      const attributes = await badge.locator('[data-tip], [aria-label]').evaluateAll(nodes => nodes.flatMap(node => [node.getAttribute('data-tip'), node.getAttribute('aria-label')]).filter(Boolean))
       assert(!attributes.some(value => value.includes(ownerReason)), `free-form owner reason leaked into badge metadata at ${width}px`)
       const [badgeBox, cardBox] = await Promise.all([badge.boundingBox(), longCard.boundingBox()])
-      assert(badgeBox && cardBox && badgeBox.width < cardBox.width, `status badge exceeded its card at ${width}px`)
+      // Only the first/last duplicates may collapse when the entire team fits.
+      if (!badgeBox) {
+        assert(await badge.evaluate(node => node.closest('.session-boundaries[data-ends=false]') !== null),
+          `a primary status disappeared at ${width}px`)
+        continue
+      }
+      assert(cardBox && badgeBox.width < cardBox.width, `status badge exceeded its card at ${width}px`)
     }
     assert.equal(await longCard.getByTestId(`owner-decision-${longSession.id}-terminal-0`).count(), 1, 'first owner reason must remain in its dedicated panel')
     assert((await longCard.getByTestId(`owner-decision-${longSession.id}-terminal-0`).textContent())?.includes(ownerReason), 'dedicated Owner Decision panel lost its reason')

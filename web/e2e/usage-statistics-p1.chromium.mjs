@@ -12,7 +12,7 @@ const screenshotDir = await mkdtemp(path.join(os.tmpdir(), 'cao-usage-statistics
 const runtimeBranding = { title: 'ThreadCells', subtitle: 'Multi-agent control plane', logoUrl: '/threadcells-symbol.png', customLogo: false }
 const aggregate = (id, total) => ({ id, provider_run_count: 1, input_tokens: total === null ? null : total - 4, cached_input_tokens: null, cache_write_input_tokens: 99, output_tokens: total === null ? null : 4, reasoning_output_tokens: total === null ? null : 2, total_tokens: total })
 const statistics = {
-  label: 'Provider-reported usage — not a billing statement',
+  label: 'Usage reported by providers may differ from your bill',
   global: { provider_run_count: 12, input_tokens: 1200, cached_input_tokens: 120, cache_write_input_tokens: 0, output_tokens: 300, reasoning_output_tokens: 40, total_tokens: 1500 },
   terminals: Array.from({ length: 10 }, (_, index) => aggregate(`terminal-${index + 1}`, 500 - index * 10)),
   sessions: [
@@ -89,7 +89,7 @@ try {
   assert.deepEqual(pageErrors, [])
   assert.equal(await page.getByText('Unknown project').count(), 1, 'historical project fallback must be visible')
   assert.equal(await page.getByText('Legacy session: reused').count(), 1, 'unreconciled legacy session remains visibly separate')
-  assert.equal(await page.getByText('Up to 10 entries ranked by reported tokens.').count(), 5)
+  assert.equal(await page.getByText('Up to 10 entries ranked by reported tokens').count(), 5)
   console.log(JSON.stringify({ screenshotDir, screenshots: [1440, 834, 390, 320].map(width => path.join(screenshotDir, `statistics-${width}.png`)) }))
 } finally {
   await browser?.close()

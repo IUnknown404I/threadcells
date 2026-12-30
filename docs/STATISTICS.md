@@ -2,7 +2,7 @@
 
 Statistics summarizes usage that supported provider CLIs actually emit. It helps answer which sessions, profiles, projects, and providers consumed model tokens; it is not a billing ledger and does not invent missing values.
 
-![Sample usage grouped by terminal and session](/media/screenshots/threadcells-statistics.webp)
+![Sample usage grouped by terminal and session](../web/public/media/screenshots/threadcells-statistics.webp)
 
 ## What the numbers mean
 

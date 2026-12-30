@@ -1,12 +1,12 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:4600096557c876a78b7438a528c03a667b14ce9a3652ed894300ff4021b35cc3
+source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f0c5d0d
 ---
 
 # Instalação
 
-Este guia explica o caminho de instalação local compatível e por que o ThreadCells é instalado a partir de um candidato verificado. Se você quer apenas os comandos, use a [configuração rápida](../QUICK_SETUP.md).
+Este guia explica o caminho de instalação local compatível e por que o ThreadCells é instalado a partir de um candidato verificado. Se você quer apenas os comandos, use a [configuração rápida](getting-started.md).
 
 ## Referência compatível
 
@@ -34,7 +34,7 @@ node --version
 npm --version
 ```
 
-O ThreadCells pode registrar adaptadores cujas CLIs não estejam presentes. Isso não é uma falha de instalação; somente os provedores que você pretende iniciar precisam estar prontos. Consulte [Provedores](PROVIDERS.md).
+O ThreadCells pode registrar adaptadores cujas CLIs não estejam presentes. Isso não é uma falha de instalação; somente os provedores que você pretende iniciar precisam estar prontos. Consulte [Provedores](providers.md).
 
 ## Onde o estado fica
 
@@ -97,6 +97,7 @@ A simulação vem intencionalmente primeiro. Revise a origem e o destino e, ent�
 
 ```bash
 export PATH="$PWD/.threadcells/venv/bin:$PATH"
+export THREADCELLS_MCP_SERVER_COMMAND="$PWD/.threadcells/venv/bin/threadcells-mcp-server"
 threadcells-server --host 127.0.0.1 --port 9889
 ```
 
@@ -109,7 +110,7 @@ curl -fsS http://127.0.0.1:9889/health
 
 Abra `http://127.0.0.1:9889`. Verifique Settings → About e confirme que a versão e a revisão correspondem ao candidato que você verificou.
 
-Na instalação manual, mantenha o processo em primeiro plano. [Implantação](DEPLOYMENT.md) explica como trocar a versão em um servidor já configurado. O início rápido não instala serviços do sistema.
+Na instalação manual, mantenha o processo em primeiro plano. [Implantação](deployment.md) explica como trocar a versão em um servidor já configurado. O início rápido não instala serviços do sistema.
 
 ## Falhas iniciais
 
@@ -119,10 +120,10 @@ Na instalação manual, mantenha o processo em primeiro plano. [Implantação](D
 - **O provedor informa CLI not installed:** instale o comando canônico desse provedor para o usuário de runtime ou escolha um provedor já preparado.
 - **O provedor está instalado mas não autenticado:** conclua o fluxo de login do provedor como usuário de runtime e repita a verificação prévia.
 - **A porta 9889 está ocupada:** pare o processo local conflitante ou escolha outra porta de loopback e use-a de forma consistente.
-- **O navegador de outra máquina não consegue conectar:** isso é normal para um listener de loopback. Use [Acesso remoto](REMOTE_ACCESS.md).
+- **O navegador de outra máquina não consegue conectar:** isso é normal para um listener de loopback. Use [Acesso remoto](remote-access.md).
 
 ## Limites de remoção
 
 Remover um prefixo de instalação não remove com segurança o estado operacional, credenciais de provedor, repositórios Git, worktrees, backups nem definições de serviço. Pare o ThreadCells, crie um backup verificado e identifique cada uma dessas categorias separadamente. Use Housekeeping para artefatos de runtime elegíveis; não exclua recursivamente a raiz de estado como atalho para desinstalar.
 
-Depois, siga [Seu primeiro projeto e agente](FIRST_AGENT.md).
+Depois, siga [Seu primeiro projeto e agente](first-agent.md).

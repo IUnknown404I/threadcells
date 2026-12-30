@@ -1,13 +1,13 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
+source_sha256: sha256:5a1614f6cf6cbd2306a350f04ac70f7727b6ed7749dc84588dba18fcddeae3f1
 ---
 # Housekeeping
 
 Housekeeping gibt Laufzeitartefakte nur frei, wenn ThreadCells ihre Berechtigung nachweisen kann. Es ist bewusst konservativ: Eine unbekannte, nicht lesbare, aktive, referenzierte oder veränderte Ressource wird geschützt, statt als sicher löschbar vermutet zu werden.
 
-![Bereinigung und geschützte Dateien im Beispiel](/media/screenshots/threadcells-housekeeping.webp)
+![Bereinigung und geschützte Dateien im Beispiel](../../web/public/media/screenshots/threadcells-housekeeping.webp)
 
 ## Was bereinigt werden kann
 
@@ -106,7 +106,7 @@ Settings → Housekeeping trennt Richtlinie, Zeitplan, Planung, Ausführung und 
 
 Installierte Timer können alle 15 Minuten pollen, mit gestaffelter Erstaktivierung, sodass häufige und wöchentliche Prüfungen normalerweise nicht zusammenfallen. Dauerhafte Quittungen verhindern, dass eine Zeitplanklasse vor Fälligkeit zweimal läuft. Ein geplanter Poll, der die kanonische Housekeeping-Engine bereits aktiv vorfindet, endet erfolgreich als übersprungen und versucht es später erneut; manuelle Sperrkonkurrenz bleibt ein Fehler. Ein geplanter Lauf erstellt und führt seinen fälligen Plan unter einer Service-Sperre aus; er verwendet keinen von Menschen genehmigten manuellen Plan wieder.
 
-Housekeeping-Änderungen und manuelle Ausführung sind durch [Operator-Autorisierung](OPERATOR_AUTHORIZATION.md) geschützt.
+Housekeeping-Änderungen und manuelle Ausführung sind durch [Operator-Autorisierung](operator-authorization.md) geschützt.
 
 ## Verhalten bei Festplattendruck
 
@@ -126,7 +126,7 @@ Prüfen Sie nach einem Lauf Festplattendruck und übersprungene/fehlgeschlagene 
 
 Backups sind nur Inventar. Entscheidungen zur Aufbewahrung von Backup-Medien gehören zur Backup-Richtlinie des Operators, nicht zum automatischen Housekeeping.
 
-Die Bereinigung von Releases und Kandidaten teilt die kanonische Staging-Sperre und erfordert vertrauenswürdige Referenzmetadaten. Normales Housekeeping schützt die aktiven und Rollback-Laufzeiten. Full Cleanup schützt nur das aktive Release und entfernt nach ausdrücklicher Operatorbestätigung absichtlich jedes nachweislich inaktive lokale Rollback-Release. Siehe [Upgrading](UPGRADING.md).
+Die Bereinigung von Releases und Kandidaten teilt die kanonische Staging-Sperre und erfordert vertrauenswürdige Referenzmetadaten. Normales Housekeeping schützt die aktiven und Rollback-Laufzeiten. Full Cleanup schützt nur das aktive Release und entfernt nach ausdrücklicher Operatorbestätigung absichtlich jedes nachweislich inaktive lokale Rollback-Release. Siehe [Upgrading](upgrading.md).
 
 Installierte zeitgesteuerte Housekeeping-Dienste erhalten die enge Release-Maintenance-Gruppe, die zum Freigeben eines berechtigten unveränderlichen Releases nötig ist. Die zentrale Control Plane und gewöhnliche Agent-Prozesse erhalten sie nicht. Ein manueller/API-Lauf ohne diese Autorität überspringt das Löschen des Releases mit `RELEASE_ADMIN_GROUP_REQUIRED`, setzt unabhängige sichere Bereinigung fort und überlässt dem zeitgesteuerten Dienst, das Release später über dieselbe Plan-/Ausführungs-Engine freizugeben.
 

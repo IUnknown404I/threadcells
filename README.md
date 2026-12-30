@@ -4,7 +4,7 @@
 
 ![ThreadCells](docs/assets/threadcells-logo-horizontal.png)
 
-**Run coding agents as a system, not a pile of terminals.**
+**Run coding agents as a system, not a pile of terminals**
 
 Run your coding agents on one Linux host. Keep the terminal, assignments and review results together for each project. When an agent needs a decision, open its session to read the question and reply.
 
@@ -15,23 +15,25 @@ Run your coding agents on one Linux host. Keep the terminal, assignments and rev
 
 ![Sessions and work needing a decision](launch-media/output/screenshots/threadcells-home.png)
 
-The videos use the actual console with sample data. [Find a review in History](launch-media/output/demo/threadcells-demo.mp4) · [Message an agent from your phone](launch-media/output/demo/threadcells-inbox.mp4)
+The videos use the actual console with sample data. [Forward a review from History](launch-media/output/demo/threadcells-demo.mp4) · [Message an agent from your phone](launch-media/output/demo/threadcells-inbox.mp4)
 
 ## Start the console
 
-On Ubuntu or Debian, install Git, Python 3.11+, uv, Node.js 24 with npm and tmux. From a clean clone, run these commands as a regular user.
+On Ubuntu or Debian, install Git, Python 3.11+, uv, Node.js 24 with npm and tmux. As a regular user, run these commands from the directory where you want to keep the project.
 
 ```bash
-python3 scripts/quickstart.py --check
+git clone https://github.com/IUnknown404I/threadcells.git &&
+cd threadcells &&
+python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
 ```
 
-Open `http://127.0.0.1:9889`. For a remote server, follow the SSH instructions in [Quick Setup](QUICK_SETUP.md).
+Leave the terminal open and visit `http://127.0.0.1:9889`. On a remote server, set up the SSH tunnel in [Quick Setup](QUICK_SETUP.md) first. Then [run a task and send the diff to a second agent](docs/FIRST_AGENT.md).
 
 <details>
-<summary>Find a review in History · Message an agent from your phone</summary>
+<summary>Forward a review from History · Message an agent from your phone</summary>
 
-![Find a review in History](launch-media/output/demo/threadcells-history.gif)
+![Forward a review from History](launch-media/output/demo/threadcells-history.gif)
 
 ![Message an agent from your phone](launch-media/output/demo/threadcells-inbox.gif)
 
@@ -40,17 +42,17 @@ Open `http://127.0.0.1:9889`. For a remote server, follow the SSH instructions i
 ## Why ThreadCells
 
 - Give a supervisor one job. It can assign parts to workers and ask a reviewer to check their changes.
-- Open a native tmux terminal to follow progress. Use Inbox to check delivery and History to find the saved review by task or terminal ID.
-- Set separate limits for provider runs, work contexts and heavy jobs. Preview what Housekeeping can remove before running it.
-- Turn on Telegram notifications for top-level completion, failures and decisions that need your attention.
+- Watch progress in a tmux terminal. Use Inbox to check delivery and History to find a saved review by task or terminal ID.
+- Set separate limits for provider runs, work contexts and heavy jobs. Preview which files Housekeeping can remove before starting cleanup.
+- Get Telegram notifications when a top-level task finishes, fails or needs your decision.
 
-| Durable multi-agent workflow | Protected Housekeeping |
+| Tasks and review results | Cleanup preview |
 | --- | --- |
 | ![A supervisor, developer and reviewer working on a sample checkout form](launch-media/output/screenshots/threadcells-session-workflow.png) | ![Cleanup settings and protected files in a sample workspace](launch-media/output/screenshots/threadcells-housekeeping.png) |
 
 [Telegram before a bot or destination has been configured](launch-media/output/screenshots/threadcells-telegram.png)
 
-Start with [What is ThreadCells?](docs/OVERVIEW.md), [Quick Setup](QUICK_SETUP.md), and [Your first project and agent](docs/FIRST_AGENT.md). The complete public guide covers [Installation](docs/INSTALLATION.md), [Core concepts](docs/CONCEPTS.md), [Telegram notifications](docs/TELEGRAM_NOTIFICATIONS.md), [Remote access](docs/REMOTE_ACCESS.md), [Security](SECURITY.md), and [Operations](docs/OPERATIONS.md). The in-product reader at `/docs` serves the same packaged allowlisted documentation corpus.
+Start with [What is ThreadCells?](docs/OVERVIEW.md), [Quick Setup](QUICK_SETUP.md), and [Your first project and agent](docs/FIRST_AGENT.md). The complete public guide covers [Installation](docs/INSTALLATION.md), [Core concepts](docs/CONCEPTS.md), [Telegram notifications](docs/TELEGRAM_NOTIFICATIONS.md), [Remote access](docs/REMOTE_ACCESS.md), [Security](SECURITY.md), and [Operations](docs/OPERATIONS.md). Open **Docs** (`/docs`) in the console to read the guides included with your version.
 
 The [public website source](website/README.md) builds to static files for GitHub Pages or other static hosting. Provider and profile configuration live under `/settings/providers` and `/settings/profiles`; cleanup planning lives under `/settings/housekeeping`.
 
@@ -69,7 +71,7 @@ flowchart LR
 
 ## Safety and preview status
 
-The `0.7.0-alpha` technical preview supports a single Ubuntu/Debian Linux host, loopback-first access, and a Codex-first setup. Native agents can execute powerful commands; worktrees are not a security sandbox. See [limitations](docs/LIMITATIONS.md) before evaluation.
+The `0.8.0-alpha` technical preview supports a single Ubuntu/Debian Linux host, loopback-first access, and a Codex-first setup. Native agents can execute powerful commands; worktrees are not a security sandbox. See [limitations](docs/LIMITATIONS.md) before evaluation.
 
 The public `ghcr.io/iunknown404i/threadcells-release-bundle` OCI package carries verified release archives and evidence. It is a distribution artifact, not a Docker image or a supported container deployment mode; see the [release process](docs/RELEASE_PROCESS.md).
 
@@ -77,13 +79,13 @@ The public `ghcr.io/iunknown404i/threadcells-release-bundle` OCI package carries
 
 **Does ThreadCells publish or expose anything during setup?** Quickstart downloads dependencies on the first run. It builds and verifies the selected commit, then starts a loopback listener. It does not publish the project.
 
-**Does `threadcells doctor` change my machine?** No. It only reports whether the supported local prerequisites are present.
+**How do I check my environment?** After Quick Setup, run `.threadcells/venv/bin/threadcells doctor` in the project directory. It checks the platform, Python and local commands without installing anything.
 
 **Can I access the UI remotely?** Yes, while keeping ThreadCells loopback-only. Use an SSH tunnel for occasional access or, after explicit host-owner approval of the access boundary, an authenticated Caddy/Authelia HTTPS proxy. Never expose the raw ThreadCells port to the public Internet; see [Remote access](docs/REMOTE_ACCESS.md).
 
 **Can I install the Web UI as an app?** Yes. The production UI includes a basic PWA manifest and conservative service worker. It remains network-dependent and never caches operational APIs, authorization, terminals, workflows, or Statistics.
 
-**What should I review before distribution?** Treat the candidate manifest, checksums, SBOM, dependency review, branding provenance, security policy, and release evidence as review inputs—not publication approval.
+**What should I review before distribution?** Check the candidate manifest, checksums, SBOM, dependency review, branding provenance, security policy and release evidence. Publication needs a separate decision.
 
 ## Issues & contributing
 

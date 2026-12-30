@@ -24,7 +24,7 @@ interface Store {
 
   fetchSessions: () => Promise<void>
   selectSession: (name: string | null) => Promise<void>
-  createSession: (provider: string, agentProfile: string, sessionName?: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant, workContextRequestId?: string) => Promise<void>
+  createSession: (provider: string, agentProfile: string, sessionName?: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant, workContextRequestId?: string) => Promise<string | undefined>
   deleteSession: (name: string, confirmDirtyWorkspace?: boolean, cancelUnresolvedWork?: boolean, cancellationPlanToken?: string | null, retireHistoricalIndeterminate?: boolean, preserveProtectedWorkspace?: boolean) => Promise<boolean>
   showSnackbar: (snackbar: Snackbar) => void
   hideSnackbar: () => void
@@ -72,15 +72,17 @@ export const useStore = create<Store>((set, get) => ({
 
   createSession: async (provider, agentProfile, sessionName, workingDirectory, projectId, ownerGrant, workContextRequestId) => {
     try {
+      let created
       if (ownerGrant) {
-        await api.createSession(provider, agentProfile, sessionName, workingDirectory, projectId, ownerGrant, workContextRequestId)
+        created = await api.createSession(provider, agentProfile, sessionName, workingDirectory, projectId, ownerGrant, workContextRequestId)
       } else if (projectId) {
-        await api.createSession(provider, agentProfile, sessionName, workingDirectory, projectId, undefined, workContextRequestId)
+        created = await api.createSession(provider, agentProfile, sessionName, workingDirectory, projectId, undefined, workContextRequestId)
       } else {
-        await api.createSession(provider, agentProfile, sessionName, workingDirectory)
+        created = await api.createSession(provider, agentProfile, sessionName, workingDirectory)
       }
       get().showSnackbar({ type: 'success', message: appText('store.sessionCreated') })
       await get().fetchSessions()
+      return created?.session_id ?? undefined
     } catch (e: any) {
       get().showSnackbar({ type: 'error', message: e.message || appText('store.createFailed') })
       throw e

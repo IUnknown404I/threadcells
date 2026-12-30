@@ -5,7 +5,7 @@ source_sha256: sha256:1b3bda3574765fd4b540f7460e14a1677a3d3dd58be8bf9d07f5fba0c5
 ---
 # 提供商适配器编写
 
-这是面向维护者的高级指南，用于添加受信任的提供商集成。在内置提供商之间进行选择的操作员应先阅读[提供商](PROVIDERS.md)。
+这是面向维护者的高级指南，用于添加受信任的提供商集成。在内置提供商之间进行选择的操作员应先阅读[提供商](providers.md)。
 
 ThreadCells Provider Adapter API V1 是一个受信任代码扩展边界，与观察者插件不同。请将适配器作为经审查的 Python 包安装，这些包在 `threadcells.provider_adapters.v1` entry-point group 下注册 `ProviderAdapterDefinition` 对象。安装后重启本地 candidate/runtime，以便重新发现 entry point。
 

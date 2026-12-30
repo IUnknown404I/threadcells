@@ -304,6 +304,35 @@ describe('session creation and canonical ordering', () => {
     )
   })
 
+  it.each([false, true])('focuses a newly created agent unless the user moved on (%s)', async movedOn => {
+    const created = session('session-focus', '100')
+    const terminal = { id: 'new-agent', tmux_session: created.name, tmux_window: '0', provider: 'codex', agent_profile: 'developer', last_active: null }
+    vi.spyOn(api, 'createSession').mockResolvedValue({ session_id: created.id } as never)
+    vi.spyOn(api, 'listSessions').mockResolvedValue([created])
+    vi.spyOn(api, 'getSession').mockResolvedValue({ session: created, terminals: [terminal] })
+    let release!: () => void
+    const delayed = new Promise<void>(resolve => { release = resolve })
+    const agents = vi.mocked(api.listAgentSummaries).getMockImplementation()!
+    vi.mocked(api.listAgentSummaries).mockImplementation(async (...args) => {
+      await delayed
+      return agents(...args)
+    })
+    render(<AgentPanel/>)
+    const launch = screen.getByRole('button', { name: 'Create Session & Spawn Agent' })
+    fireEvent.click(launch)
+    fireEvent.click(await screen.findByRole('button', { name: 'Select a profile...' }))
+    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
+    await screen.findByTestId('agent-session-detail-session-focus')
+    if (movedOn) {
+      fireEvent.pointerDown(launch)
+      launch.focus()
+    }
+    release()
+    const agent = await screen.findByTestId('agent-detail-card-new-agent')
+    expect(movedOn ? launch : agent).toHaveFocus()
+  })
+
   it('opens Create Session from a one-shot navigation intent without affecting Add Agent', async () => {
     const consumed = vi.fn()
     const { rerender } = render(<AgentPanel navigationIntent="create-session" onNavigationIntentConsumed={consumed} />)
@@ -328,7 +357,7 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
 
     const card = await screen.findByTestId('agent-session-cao-codex')
-    expect(card.querySelector('span.font-mono')).toHaveTextContent('codex')
+    expect(within(card).getByRole('button', { name: 'Expand codex' })).toHaveTextContent('codex')
     fireEvent.click(screen.getByRole('button', { name: 'Expand codex' }))
     expect(await screen.findByRole('button', { name: 'Open Workflow Composer' })).toBeInTheDocument()
     expect(screen.queryByText('Message agent...')).not.toBeInTheDocument()
@@ -364,7 +393,7 @@ describe('session creation and canonical ordering', () => {
     expect(within(screen.getByTestId(`agent-session-${sessionB.id}`)).getByTestId(`agent-session-detail-${sessionB.id}`)).toBe(bDetail)
     expect(screen.getByTestId(`agent-session-${sessionB.id}`).nextElementSibling).toBeNull()
 
-    fireEvent.click(within(bDetail).getByTitle('Delete exited terminal history'))
+    fireEvent.click(within(bDetail).getByRole('button', { name: 'Delete Terminal' }))
     expect(screen.getByRole('heading', { name: 'Delete Exited Terminal' })).toBeInTheDocument()
     expect(screen.getByTestId(`agent-session-detail-${sessionB.id}`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: `Collapse ${sessionDisplayName(sessionB.name)}` })).toHaveAttribute('aria-expanded', 'true')
@@ -419,13 +448,11 @@ describe('session creation and canonical ordering', () => {
 
     const runningCard = screen.getByTestId('agent-detail-card-running-actions')
     const recoveryAction = await screen.findByTestId('agent-recovery-action-running-actions')
-    expect(within(recoveryAction).getByRole('button', { name: 'Recover agent' })).toHaveAttribute('title', 'Recover supervisor authority')
+    expect(within(recoveryAction).getByRole('button', { name: 'Recover agent' })).toHaveAttribute('data-tip', 'Recover supervisor authority')
     expect(screen.queryByTestId('agent-recovery-action-exited-actions')).not.toBeInTheDocument()
-    const terminalAction = within(runningCard).getByTitle('Open live terminal')
-    const exitAction = within(runningCard).getByTitle('Finish terminal')
-    const deleteAction = within(runningCard).getByTitle(
-      'Gracefully exit this terminal before deleting it',
-    )
+    const terminalAction = within(runningCard).getByRole('button', { name: 'Open live terminal' })
+    const exitAction = within(runningCard).getByRole('button', { name: 'Finish terminal' })
+    const deleteAction = within(runningCard).getByRole('button', { name: 'Delete Terminal' })
     expect(terminalAction).toHaveTextContent('')
     expect(exitAction).toHaveTextContent('')
     expect(deleteAction).toHaveTextContent('')
@@ -470,7 +497,7 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(within(rowA).getByRole('button', { name: `Expand ${sessionDisplayName(sessionA.name)}` }))
     expect(await within(rowA).findByTestId(`agent-session-detail-${sessionA.id}`)).toBeInTheDocument()
     expect(within(rowA).getByTestId(`agent-session-count-${sessionA.id}`)).toHaveTextContent('Agents: 2')
-    expect(within(rowA).getByTitle('Delete session')).toBeInTheDocument()
+    expect(within(rowA).getByRole('button', { name: 'Delete session' })).toBeInTheDocument()
   })
 
   it('does not add a session-name field to Add Agent', async () => {
@@ -498,7 +525,7 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Expand history' }))
     const add = screen.getByRole('button', { name: 'Add Agent' })
     expect(add).toBeDisabled()
-    expect(add).toHaveAttribute('title', 'Historical sessions cannot accept new agents')
+    expect(add).toHaveAttribute('data-tip', 'Historical sessions cannot accept new agents')
   })
 
   it('keeps ordinary Add Agent authorization-free and shows the inherited path as muted information', async () => {
@@ -713,11 +740,11 @@ describe('session creation and canonical ordering', () => {
     const { container } = render(<DashboardHome onNavigate={() => {}} />)
 
     await waitFor(() => expect(screen.getByText('newest')).toBeInTheDocument())
-    const rendered = Array.from(container.querySelectorAll('span.font-mono')).map(node => node.textContent)
+    const rendered = Array.from(container.querySelectorAll('.session-name span.truncate')).map(node => node.textContent)
     expect(rendered.slice(0, 2)).toEqual(['newest', 'oldest'])
 
     useStore.getState().setTerminalStatus('unrelated-terminal', 'processing')
-    expect(Array.from(container.querySelectorAll('span.font-mono')).map(node => node.textContent).slice(0, 2)).toEqual(['newest', 'oldest'])
+    expect(Array.from(container.querySelectorAll('.session-name span.truncate')).map(node => node.textContent).slice(0, 2)).toEqual(['newest', 'oldest'])
   })
 
   it('toggles the Home accordion from its title surface and chevron while isolating controls and showing the selected surface', async () => {
@@ -737,10 +764,10 @@ describe('session creation and canonical ordering', () => {
     expect(card).toHaveClass('bg-emerald-900/30', 'border-emerald-700/50')
     expect(await screen.findByTestId('session-agent-container')).toBeInTheDocument()
 
-    fireEvent.keyDown(within(header).getByRole('button', { name: 'Collapse header' }), { key: ' ' })
+    fireEvent.click(within(header).getByTestId('session-metadata-cao-header'))
     expect(card).toHaveClass('bg-gray-800/60', 'border-gray-700/50')
 
-    fireEvent.keyDown(within(header).getByRole('button', { name: 'Expand header' }), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('session-status-badges-cao-header'))
     expect(card).toHaveClass('bg-emerald-900/30', 'border-emerald-700/50')
     fireEvent.click(within(header).getByRole('button', { name: 'Collapse header using chevron' }))
     expect(card).toHaveClass('bg-gray-800/60', 'border-gray-700/50')
@@ -776,11 +803,11 @@ describe('session creation and canonical ordering', () => {
     const grid = within(summary).getByRole('button', { name: 'Grid view' })
     const statusBadges = screen.getByTestId('session-status-badges-cao-summary')
 
-    expect(header).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)_auto]', 'sm:grid-cols-[minmax(0,1fr)_auto_auto]')
-    expect(within(header).getByTestId('session-title-row-cao-summary')).toHaveClass('col-span-2', 'sm:col-span-1')
+    expect(header).toHaveClass('session-heading')
+    expect(within(header).getByTestId('session-title-row-cao-summary')).toHaveClass('session-name')
     expect(within(header).getByTestId('session-metadata-cao-summary')).toContainElement(within(header).getByText('3 agents'))
     expect(actions).toContainElement(within(header).getByRole('button', { name: 'Delete summary' }))
-    expect(actions).toHaveClass('col-span-2', 'flex-wrap', 'justify-end', 'sm:col-span-1', 'sm:flex-nowrap')
+    expect(actions).toHaveClass('session-buttons')
     expect(within(actions).queryByRole('group', { name: 'Agent layout' })).not.toBeInTheDocument()
     expect(layoutControls).toHaveClass('inline-flex')
     expect(statusBadges.compareDocumentPosition(statusActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -799,11 +826,11 @@ describe('session creation and canonical ordering', () => {
     expect(renderedAgentIds()).toEqual(expectedOrder)
     for (const terminalId of ['z-created-first', 'a-created-second', 'm-created-third']) {
       const card = screen.getByTestId(`agent-detail-card-${terminalId}`)
-      expect(within(card).getByTitle('Inbox')).toBeInTheDocument()
-      expect(within(card).getByTitle('Output')).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Message via Inbox' })).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Output' })).toBeInTheDocument()
       expect(within(card).getByRole('button', { name: 'Terminal' })).toBeInTheDocument()
-      expect(within(card).getByTitle('Finish')).toBeInTheDocument()
-      expect(within(card).getByTitle('Gracefully exit this terminal before deleting it')).toBeDisabled()
+      expect(card.querySelector('[data-tip="Finish"]')).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Gracefully exit this terminal before deleting it' })).toBeDisabled()
     }
 
     fireEvent.click(grid)
@@ -977,10 +1004,10 @@ describe('session creation and canonical ordering', () => {
       expect(badges.length).toBeGreaterThan(0)
       for (const badge of badges) {
         expect(badge).not.toHaveTextContent(reason)
-        expect(badge.getAttribute('title') || '').not.toContain(reason)
+        expect(badge.getAttribute('data-tip') || '').not.toContain(reason)
         expect(badge.getAttribute('aria-label') || '').not.toContain(reason)
-        for (const node of Array.from(badge.querySelectorAll<HTMLElement>('[title], [aria-label]'))) {
-          expect(node.getAttribute('title') || '').not.toContain(reason)
+        for (const node of Array.from(badge.querySelectorAll<HTMLElement>('[data-tip], [aria-label]'))) {
+          expect(node.getAttribute('data-tip') || '').not.toContain(reason)
           expect(node.getAttribute('aria-label') || '').not.toContain(reason)
         }
       }
@@ -1050,7 +1077,7 @@ describe('session creation and canonical ordering', () => {
     const { container } = render(<AgentPanel />)
 
     await screen.findByText('newest')
-    expect(Array.from(container.querySelectorAll('span.font-mono')).map(node => node.textContent).slice(0, 2)).toEqual(['newest', 'oldest'])
+    expect(Array.from(container.querySelectorAll('[data-testid^="agent-session-"] [aria-expanded] .truncate[data-tip]:first-of-type')).map(node => node.textContent).slice(0, 2)).toEqual(['newest', 'oldest'])
   })
 
   it('keeps retired Session history readable while disabling every writable workspace action', async () => {
@@ -1074,16 +1101,18 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
     const sessionCard = await screen.findByTestId(`agent-session-${retired.id}`)
     expect(within(sessionCard).getByText('Workspace retired')).toHaveAttribute(
-      'title',
+      'data-tip',
       'History, Inbox, results, and Output remain readable. Create a new writable Session to continue work.',
     )
     fireEvent.click(within(sessionCard).getByRole('button', { name: 'Expand retired' }))
     const detail = await screen.findByTestId(`agent-session-detail-${retired.id}`)
     const addAgent = within(detail).getByRole('button', { name: 'Add Agent' })
     expect(addAgent).toBeDisabled()
-    expect(addAgent).toHaveAttribute('title', 'A retired workspace cannot accept agents, tasks, or terminal input')
+    expect(addAgent).toHaveAttribute('data-tip', 'A retired workspace cannot accept agents, tasks, or terminal input')
     const agent = await screen.findByTestId(`agent-detail-card-${terminal.id}`)
-    expect(within(agent).getByRole('button', { name: 'A retired workspace cannot accept agents, tasks, or terminal input' })).toBeDisabled()
+    const disabled = within(agent).getAllByRole('button', { name: 'A retired workspace cannot accept agents, tasks, or terminal input' })
+    expect(disabled).toHaveLength(2)
+    for (const action of disabled) expect(action).toBeDisabled()
     const inbox = within(agent).getByRole('button', { name: 'View inbox' })
     expect(inbox).not.toBeDisabled()
     expect(within(agent).getByRole('button', { name: 'View output' })).not.toBeDisabled()
@@ -1116,7 +1145,7 @@ describe('session deletion confirmation', () => {
     const remove = vi.spyOn(useStore.getState(), 'deleteSession').mockResolvedValue(true)
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
     expect(await screen.findByRole('heading', { name: 'Delete Session?' })).toBeInTheDocument()
     expect(screen.getByText(/All processes, tasks, results, history, and managed workspace data/))
       .toBeInTheDocument()
@@ -1126,7 +1155,7 @@ describe('session deletion confirmation', () => {
     expect(screen.queryByRole('heading', { name: 'Delete Session?' })).not.toBeInTheDocument()
     expect(remove).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByTitle('Delete session'))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete session' }))
     const reopenedConfirm = await screen.findByRole('button', { name: 'Delete Session' })
     fireEvent.click(reopenedConfirm)
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
@@ -1148,11 +1177,11 @@ describe('session deletion confirmation', () => {
     const remove = vi.spyOn(useStore.getState(), 'deleteSession').mockResolvedValue(true)
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
 
-    expect(await screen.findByText('This Session cannot be deleted safely yet.')).toBeInTheDocument()
+    expect(await screen.findByText('This Session cannot be deleted safely yet')).toBeInTheDocument()
     expect(screen.getByTestId('session-deletion-unsafe')).toHaveTextContent(
-      'An operation has an uncertain external outcome and must be reconciled first.',
+      'An operation has an uncertain external outcome and must be reconciled first',
     )
     expect(screen.queryByRole('button', { name: 'Delete Session' })).not.toBeInTheDocument()
     expect(remove).not.toHaveBeenCalled()
@@ -1183,7 +1212,7 @@ describe('session deletion confirmation', () => {
     }))
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
 
     expect(await screen.findByTestId('session-deletion-recovery-authority')).toHaveTextContent(
       'This is live recovery authority, not historical evidence.',
@@ -1198,7 +1227,7 @@ describe('session deletion confirmation', () => {
       'takeover-pending',
     )
     expect(screen.getByTestId('session-deletion-unsafe')).toHaveTextContent(
-      'Recovery dispatch has an uncertain external outcome and remains protected.',
+      'Recovery dispatch has an uncertain external outcome and remains protected',
     )
     expect(screen.queryByRole('button', { name: 'Delete Session' })).not.toBeInTheDocument()
   })
@@ -1227,15 +1256,15 @@ describe('session deletion confirmation', () => {
     const remove = vi.spyOn(useStore.getState(), 'deleteSession').mockResolvedValue(true)
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
 
     expect(await screen.findByText(
-      'This Session contains historical operations with unknown outcomes.',
+      'This Session contains historical operations with unknown outcomes',
     )).toBeInTheDocument()
     const warning = screen.getByTestId('session-deletion-historical-indeterminate')
     expect(warning).toHaveTextContent('ThreadCells can no longer establish the external outcome')
     expect(warning).toHaveTextContent(
-      'All Session data, including history, results, and audit details, will be permanently deleted.',
+      'All Session data, including history, results, and audit details, will be permanently deleted',
     )
     expect(screen.getByText('Operations with unknown outcomes')).toBeInTheDocument()
     expect(screen.getByText('Active agents')).toBeInTheDocument()
@@ -1269,8 +1298,8 @@ describe('session deletion confirmation', () => {
     const remove = vi.spyOn(useStore.getState(), 'deleteSession').mockResolvedValue(true)
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
-    expect(await screen.findByText('This Session has unfinished work.')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
+    expect(await screen.findByText('This Session has unfinished work')).toBeInTheDocument()
     expect(screen.getByText('Current Queue')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel work and delete Session' }))
     await waitFor(() => expect(remove).toHaveBeenCalledWith(
@@ -1308,12 +1337,12 @@ describe('session deletion confirmation', () => {
     const remove = vi.spyOn(useStore.getState(), 'deleteSession').mockResolvedValue(false)
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel work and delete Session' }))
 
-    expect(await screen.findByText('This Session cannot be deleted safely yet.')).toBeInTheDocument()
+    expect(await screen.findByText('This Session cannot be deleted safely yet')).toBeInTheDocument()
     expect(screen.getByTestId('session-deletion-unsafe')).toHaveTextContent(
-      'An operation is still claimed and may have an external effect.',
+      'An operation is still claimed and may have an external effect',
     )
     expect(api.getSessionDeletionPreflight).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('button', { name: 'Delete Session' })).not.toBeInTheDocument()
@@ -1324,7 +1353,7 @@ describe('session deletion confirmation', () => {
     const remove = vi.spyOn(useStore.getState(), 'deleteSession').mockImplementation(() => new Promise<boolean>(resolve => { resolveDelete = resolve }))
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
     const confirm = await screen.findByRole('button', { name: 'Delete Session' })
     fireEvent.click(confirm)
     fireEvent.click(confirm)
@@ -1346,11 +1375,11 @@ describe('session deletion confirmation', () => {
     const remove = vi.spyOn(useStore.getState(), 'deleteSession').mockResolvedValue(true)
     render(<AgentPanel />)
 
-    fireEvent.click(await screen.findByTitle('Delete session'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete session' }))
     expect(await screen.findByText(
       'The workspace contains unfinished changes. Deleting the Session will permanently delete those changes.',
     )).toBeInTheDocument()
-    expect(screen.getByText('Uncommitted workspace changes: 3 modified, 2 untracked.')).toBeInTheDocument()
+    expect(screen.getByText('Uncommitted workspace changes: 3 modified, 2 untracked')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Delete Session' }))
     await waitFor(() => expect(remove).toHaveBeenCalledWith('lifetime-delete-me', true, false, null, false))
   })
@@ -1368,7 +1397,7 @@ describe('session deletion confirmation', () => {
     render(<AgentPanel />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Expand delete-me' }))
-    fireEvent.click(await screen.findByTitle('Delete exited terminal history'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Terminal' }))
     expect(screen.getByRole('heading', { name: 'Delete Exited Terminal' })).toBeInTheDocument()
     expect(closeTerminal).not.toHaveBeenCalled()
 
@@ -1411,7 +1440,7 @@ describe('graceful exit authority feedback', () => {
     render(<AgentPanel />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Expand exit' }))
-    fireEvent.click(await screen.findByTitle('Finish terminal'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish terminal' }))
     fireEvent.click(screen.getByRole('button', { name: 'Send Exit' }))
 
     await waitFor(() => expect(useStore.getState().snackbar?.message).toBe(pending.message))
@@ -1423,7 +1452,7 @@ describe('graceful exit authority feedback', () => {
     render(<DashboardHome onNavigate={() => {}} />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Expand exit' }))
-    fireEvent.click(await screen.findByTitle('Finish'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }))
     fireEvent.click(screen.getByRole('button', { name: 'Send Exit' }))
 
     await waitFor(() => expect(useStore.getState().snackbar?.message).toBe(pending.message))
@@ -1440,7 +1469,7 @@ describe('graceful exit authority feedback', () => {
     render(<DashboardHome onNavigate={() => {}} />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Expand exit' }))
-    const exitAction = await screen.findByTitle('Finish')
+    const exitAction = await screen.findByRole('button', { name: 'Finish' })
 
     expect(exitAction).toBeDisabled()
     expect(screen.getAllByText('Replaced during recovery').length).toBeGreaterThan(0)
@@ -1553,11 +1582,11 @@ describe('owner-authorized recovery takeover', () => {
 
     render(<AgentPanel />)
     fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
-    fireEvent.click(await screen.findByTitle('Recover supervisor authority'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Recover agent' }))
     expect(screen.getByRole('dialog', { name: 'Recover supervisor authority' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Operator secret')).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Inspect recovery' }))
-    expect(await screen.findByText('Dirty — uncommitted state will be preserved')).toBeInTheDocument()
+    expect(await screen.findByText('Uncommitted changes will be preserved')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Confirm recovery takeover'))
     fireEvent.click(screen.getByRole('button', { name: 'Take over supervisor' }))
 
@@ -1595,13 +1624,13 @@ describe('owner-authorized recovery takeover', () => {
     await waitFor(() => expect(api.getRecoveryTakeoverCapabilities).toHaveBeenCalledWith(
       [terminal.id], expect.any(AbortSignal),
     ))
-    expect(screen.queryByTitle('Recover supervisor authority')).not.toBeInTheDocument()
+    expect(document.querySelector('[data-tip="Recover supervisor authority"]')).not.toBeInTheDocument()
     agents.unmount()
 
     render(<DashboardHome onNavigate={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
     await waitFor(() => expect(api.getRecoveryTakeoverCapabilities).toHaveBeenCalledTimes(2))
-    expect(screen.queryByTitle('Recover supervisor authority')).not.toBeInTheDocument()
+    expect(document.querySelector('[data-tip="Recover supervisor authority"]')).not.toBeInTheDocument()
   })
 
   it('offers the same backend-authorized recovery action on Home', async () => {
@@ -1612,7 +1641,7 @@ describe('owner-authorized recovery takeover', () => {
     render(<DashboardHome onNavigate={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
     const action = await screen.findByRole('button', { name: 'Recover agent' })
-    expect(action).toHaveAttribute('title', 'Recover supervisor authority')
+    expect(action).toHaveAttribute('data-tip', 'Recover supervisor authority')
     fireEvent.click(action)
     expect(screen.getByRole('dialog', { name: 'Recover supervisor authority' })).toBeInTheDocument()
   })

@@ -1,7 +1,7 @@
 ---
 slug: localization
 source: docs/LOCALIZATION.md
-source_sha256: sha256:fd2af656f4ff016e13870a9c45ac0bd0bfc1111964f464ee31b05fc538c57c98
+source_sha256: sha256:d209dff1fa879a79f458fd3b89114460749f1be40256338e88a8e390c229d22d
 ---
 # 本地化指南
 
@@ -45,7 +45,7 @@ slug、清单顺序和导航成员资格在各区域设置间共享。不要创�
 - 内联代码标识符；
 - API 路径、配置键、环境变量、原因代码、配置文件/提供商 ID、包名称和文件路径；
 - 产品和提供商名称，例如 ThreadCells、Codex、Claude Code、Git、Git worktree 和 tmux；
-- Markdown 链接目标和媒体路径。
+- 指向相同文章或媒体文件的链接。请从翻译文件所在位置计算相对路径。例如，使用 `first-agent.md` 链接同一语言的文章，使用 `../../web/public/media/screenshots/threadcells-home.webp` 引用共享截图。
 
 自然地翻译这些值周围的说明。避免使开发者指南更难理解的生硬直译。
 

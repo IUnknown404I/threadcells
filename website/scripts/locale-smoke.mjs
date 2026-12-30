@@ -23,6 +23,7 @@ const viewportDefinitions = [
   { name: 'desktop', width: 1440, height: 960 },
 ]
 const selectedViewport = process.env.WEBSITE_LOCALE_VIEWPORT
+const guideSlugs = ['getting-started', 'first-agent', 'installation', 'housekeeping']
 
 if (!selectedViewport) {
   for (const viewport of viewportDefinitions) {
@@ -32,7 +33,7 @@ if (!selectedViewport) {
     })
     if (child.status !== 0) process.exit(child.status ?? 1)
   }
-  console.log(JSON.stringify({ locales: locales.length, viewports: viewportDefinitions.length, routes: locales.length * viewportDefinitions.length * 3, evidenceDir, basePath }))
+  console.log(JSON.stringify({ locales: locales.length, viewports: viewportDefinitions.length, routes: locales.length * viewportDefinitions.length * (1 + guideSlugs.length), evidenceDir, basePath }))
   process.exit(0)
 }
 
@@ -70,6 +71,13 @@ try {
         await assertLocalizedPage(page, prefix, lang, `${locale} landing ${viewport.name}`)
         assert.equal(await page.locator('main').getAttribute('lang'), lang, `${locale} landing main language`)
         assert.equal(await page.locator('.language-menu [aria-current="page"]').getAttribute('hreflang'), lang, `${locale} landing selector state`)
+        const docs = `${basePath}${prefix}/docs`
+        assert.equal(await page.locator('.hero .button-primary').getAttribute('href'), `${docs}/getting-started`)
+        assert.equal(await page.locator('#how-it-works a').getAttribute('href'), `${docs}/first-agent`)
+        const startupCommands = await page.locator('#get-started pre code').textContent()
+        assert.match(startupCommands, /python3 scripts\/quickstart\.py$/)
+        const headings = await page.locator('main h1, main h2, main h3, .workflow-steps li').allTextContents()
+        for (const heading of headings) assert.doesNotMatch(heading.trim(), /(?:[.。]$|—|^0\d\s)/, `${locale}: ${heading}`)
         const footerLogo = page.locator('.footer-brand img')
         assert((await footerLogo.getAttribute('src'))?.endsWith('/threadcells-logo-horizontal-true-black.webp'), `${locale} footer uses true-black asset`)
         await page.screenshot({ path: path.join(evidenceDir, `${locale}-landing-${viewport.name}.png`), animations: 'disabled' })
@@ -78,13 +86,23 @@ try {
         assert.equal(await footerLogo.evaluate(image => image.complete && image.naturalWidth > 0), true, `${locale} footer logo loads`)
         routes += 1
 
-        for (const slug of ['installation', 'housekeeping']) {
+        for (const slug of guideSlugs) {
           const route = `${prefix}/docs/${slug}`
           await assertLocalizedPage(page, route, lang, `${locale} ${slug} ${viewport.name}`)
-          assert.equal(await page.locator('.docs-language-switch a').count(), locales.length, `${locale} ${slug} same-slug selector`)
+          if (slug === 'getting-started') {
+            assert.equal(await page.locator('.docs-article pre code').first().textContent(), startupCommands)
+            assert.equal(await page.locator('.docs-pagination a').last().getAttribute('href'), `${docs}/first-agent`)
+          }
+          if (slug === 'first-agent') {
+            const article = await page.locator('.docs-article').innerText()
+            assert(article.includes(locale === 'ru' ? 'Скопировать путь к рабочей папке' : 'Copy workspace path'))
+            assert(article.includes(locale === 'ru' ? 'Переслать результат' : 'Forward result'))
+            assert(article.includes('Assign') && article.includes('Handoff'))
+          }
+          assert.equal(await page.locator('.language-menu a').count(), locales.length, `${locale} ${slug} same-slug selector`)
           for (const target of locales) {
             const expected = `${basePath}${target.prefix}/docs/${slug}` || '/docs/' + slug
-            const href = await page.locator(`.docs-language-switch a[hreflang="${target.lang}"]`).getAttribute('href')
+            const href = await page.locator(`.language-menu a[hreflang="${target.lang}"]`).getAttribute('href')
             assert.equal(href?.replace(/\/$/, ''), expected.replace(/\/$/, ''), `${locale} ${slug} preserves slug for ${target.locale}`)
           }
           await page.screenshot({ path: path.join(evidenceDir, `${locale}-${slug}-${viewport.name}.png`), animations: 'disabled' })

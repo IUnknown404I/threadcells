@@ -33,7 +33,7 @@ describe('UsageStatistics', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The last available report is still shown')
     expect(screen.getByText('session-1')).toBeVisible()
     fireEvent.click(reload)
-    expect(await screen.findByText('No usage reports yet.')).toBeVisible()
+    expect(await screen.findByText('No usage reports yet')).toBeVisible()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('table')).toBeNull()
   })
@@ -49,7 +49,7 @@ describe('UsageStatistics', () => {
       total_tokens,
     })
     vi.spyOn(api, 'getUsageStatistics').mockResolvedValue({
-      label: 'Provider-reported usage — not a billing statement',
+      label: 'Usage reported by providers may differ from your bill',
       global: aggregate(null),
       terminals: [{ id: 'terminal-1', ...aggregate(15, 10, 2, 5) }],
       sessions: [
@@ -67,7 +67,7 @@ describe('UsageStatistics', () => {
     render(<UsageStatistics />)
 
     await screen.findByText('By terminal')
-    expect(screen.getByText(/Provider-reported usage/)).toBeInTheDocument()
+    expect(screen.getByText(/Usage reported by providers/)).toBeInTheDocument()
     expect(screen.getByText('By terminal')).toBeInTheDocument()
     expect(screen.getByText('By session')).toBeInTheDocument()
     expect(screen.getByText('Legacy session: reused')).toBeInTheDocument()
@@ -75,7 +75,7 @@ describe('UsageStatistics', () => {
     expect(screen.getByText('By project')).toBeInTheDocument()
     expect(screen.getByText('By provider')).toBeInTheDocument()
     expect(screen.getByText('By profile')).toBeInTheDocument()
-    expect(screen.getAllByText('Up to 10 entries ranked by reported tokens.')).toHaveLength(5)
+    expect(screen.getAllByText('Up to 10 entries ranked by reported tokens')).toHaveLength(5)
     expect(screen.getByText('Readable project')).toBeInTheDocument()
     expect(screen.getByText('Unknown project')).toBeInTheDocument()
     expect(screen.getByText('project-1')).toHaveClass('font-mono')

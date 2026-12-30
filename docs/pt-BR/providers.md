@@ -1,10 +1,12 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:7f782daac9b50583042705af486afbdcc65d19ed545e0d8addd6e918808d7b0f
+source_sha256: sha256:66e90fb8f4c291d5892d795239ed0db2aef1831661d2b59b02c51915f1d01983
 ---
 
 # Provedores
+
+Para a primeira sessão, basta uma CLI. Por exemplo, siga as instruções de [instalação do Codex CLI](https://developers.openai.com/codex/cli/) e de [login](https://developers.openai.com/codex/auth/) no servidor. Use a conta que executa o ThreadCells. Se a instalação alterar o `PATH`, reinicie o ThreadCells em um terminal que reconheça o comando.
 
 Um provedor é a CLI nativa do agente de programação que de fato executa o turno do modelo. O ThreadCells fornece um adaptador em torno dessa CLI para que inicializações, estado do terminal, cancelamento, relatório de capacidades e telemetria de uso disponível tenham uma forma comum.
 
@@ -70,20 +72,23 @@ Um provedor não verificado pode continuar iniciável quando seu comando está i
 
 ## Verifique a visão do usuário de runtime
 
-A disponibilidade de um provedor depende da conta que executa o ThreadCells, não do seu shell interativo. Primeiro verifique pelo ThreadCells:
+Os provedores disponíveis dependem da conta que executa o ThreadCells. Após o início rápido, mantenha o servidor em execução e abra outro terminal no repositório clonado com a mesma conta. Confira os provedores e as ferramentas locais com a CLI instalada.
 
 ```bash
-threadcells providers list
-threadcells doctor
+"$PWD/.threadcells/venv/bin/threadcells" providers list
+"$PWD/.threadcells/venv/bin/threadcells" doctor
 ```
 
 Em seguida, como usuário de runtime, verifique o binário esperado e sua versão. Para Codex:
 
 ```bash
 command -v codex
+bash -lc 'command -v codex'
 codex --version
 codex login status
 ```
+
+Se os caminhos forem diferentes ou a segunda verificação falhar, deixe a CLI disponível no shell de login do Bash usado pelo tmux. Abra outro terminal e repita as duas verificações antes de iniciar um agente.
 
 Use o comando de status do próprio provedor quando ele existir. Não copie diretórios pessoais de credenciais de provedores para a conta de serviço. Autentique essa conta usando o fluxo compatível do provedor.
 
@@ -127,4 +132,4 @@ Leia o motivo seguro da pré-verificação. Causas comuns são falha no comando 
 
 Abra a saída do terminal. As credenciais podem ter expirado após a pré-verificação, um modelo selecionado pode estar indisponível ou a integridade do serviço do provedor pode ter mudado.
 
-Para detalhes avançados de integração, consulte [Criação de adaptadores de provedores](PROVIDER_ADAPTERS.md). Para saber o que um perfil de inicialização controla, consulte [Perfis](PROFILES.md).
+Para detalhes avançados de integração, consulte [Criação de adaptadores de provedores](provider-adapters.md). Para saber o que um perfil de inicialização controla, consulte [Perfis](profiles.md).

@@ -1,6 +1,6 @@
 # Operations
 
-Routine ThreadCells operation is mostly about preserving four kinds of truth: the running build identity, workflow ownership, available capacity, and recoverable state.
+Check which build is running, who owns each workflow and how much capacity remains. Verify that you can restore the saved state.
 
 ## Daily checks
 

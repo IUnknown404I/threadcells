@@ -185,7 +185,7 @@ export function RecoveryTakeoverAction({
   }
 
   return <>
-    <button type="button" onClick={openDialog} className={className} title={t('agents.recoverTitle')} aria-label={iconOnly ? t('agents.recoverTakeover') : undefined}>
+    <button type="button" onClick={openDialog} className={className} data-tip={t('agents.recoverTitle')} aria-label={iconOnly ? t('agents.recoverTakeover') : undefined}>
       <ShieldAlert size={14}/>{!iconOnly && t('agents.recoverTakeover')}
     </button>
     {open && <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">

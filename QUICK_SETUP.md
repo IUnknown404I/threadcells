@@ -5,9 +5,9 @@ Use a regular account on a trusted Ubuntu or Debian server. Install Python 3.11+
 ## Clone and start
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git
-cd threadcells
-python3 scripts/quickstart.py --check
+git clone https://github.com/IUnknown404I/threadcells.git &&
+cd threadcells &&
+python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
 ```
 
@@ -20,7 +20,7 @@ Stop any other ThreadCells server using the same data directory first. Use `--in
 On the server, visit `http://127.0.0.1:9889`. From a laptop, replace `user@server` with your SSH destination and keep this tunnel open while you use that same address in the browser.
 
 ```bash
-ssh -N -L 127.0.0.1:9889:127.0.0.1:9889 user@server
+ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:9889:127.0.0.1:9889 user@server
 ```
 
 Check the server from a second shell. The health endpoint should return HTTP 200.
@@ -33,6 +33,6 @@ The console has no general login screen. Keep it on loopback. See [Remote access
 
 ## Run an agent and resume work
 
-Install and sign in to a [provider CLI](docs/PROVIDERS.md) with the same account. Follow [Your first agent](docs/FIRST_AGENT.md), then try delegating work with the [starter example](examples/threadcells-starter/README.md).
+Install a [provider CLI](docs/PROVIDERS.md) and sign in with the account that runs ThreadCells. In [Your first project and agent](docs/FIRST_AGENT.md), you will edit a sample README and send the diff to a second agent for review. The [starter example](examples/threadcells-starter/README.md) shows how a supervisor can delegate work instead.
 
 Stop the server with `Ctrl-C`. Run `python3 scripts/quickstart.py` again to reuse the installed commit. Check Agents for terminals still running in tmux. The database and history live outside the checkout by default. Back them up before [upgrading](docs/UPGRADING.md).

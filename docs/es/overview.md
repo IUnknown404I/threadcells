@@ -1,12 +1,12 @@
 ---
 slug: overview
 source: docs/OVERVIEW.md
-source_sha256: sha256:c4082c5da946df3936a8eb1c711b4701ba75b6dfa5000d82bc5f5416d8322f3e
+source_sha256: sha256:b0c23f920e298dc782a5cc1c364cb7b820531458c92379beff91d28c3416d7c0
 ---
 
 # Empieza aquí: ¿qué es ThreadCells?
 
-ThreadCells es un sistema autohospedado para ejecutar varios agentes de programación como un flujo de trabajo coordinado en una máquina Linux. Proporciona a los agentes terminales reales y Git worktrees, mantiene abiertas las misiones entre turnos de modelo y conserva para el operador el control de capacidad, acceso de escritura, cambios protegidos y resultado final.
+Ejecuta agentes de programación en tu servidor Linux. Cada sesión reúne el proyecto, los terminales de los agentes, las tareas y los resultados. ThreadCells gestiona los árboles de trabajo de Git y sigue las tareas entre respuestas del modelo. Tú controlas la capacidad, los permisos de escritura, los cambios protegidos y la revisión final.
 
 Si sabes usar Git, SSH y un agente de programación de línea de comandos, ya tienes la base necesaria para empezar. No necesitas entender la arquitectura interna de ThreadCells antes de iniciar trabajo útil.
 
@@ -44,21 +44,21 @@ Step in only for an explicit owner decision or final review
 
 El agente sigue ejecutándose mediante la CLI nativa de su proveedor. ThreadCells coordina el trabajo alrededor; no sustituye al proveedor. Housekeeping protege el trabajo activo, el estado duradero, las copias de seguridad y las versiones actuales/de recuperación, y recupera solo candidatos cuya propiedad y elegibilidad se puedan demostrar. Esto reduce la supervisión manual de los residuos de ThreadCells, pero no garantiza que el host físico nunca pueda fallar.
 
-## Una primera hora útil
+## Tu primera sesión
 
-1. Sigue la [configuración rápida](../QUICK_SETUP.md) para compilar y verificar un candidato local.
-2. Usa [Instalación](INSTALLATION.md) si quieres conocer el motivo de cada paso o necesitas ayuda con los requisitos previos.
-3. Sigue [Tu primer proyecto y agente](FIRST_AGENT.md).
-4. Lee [Conceptos básicos](CONCEPTS.md) después de ver funcionar un agente.
-5. Antes de usar otra máquina, elige un método seguro en [Acceso remoto](REMOTE_ACCESS.md).
+1. Sigue la guía de [inicio rápido](getting-started.md) para comprobar el equipo, compilar la aplicación e iniciar el servidor.
+2. Si falla una comprobación o prefieres instalar manualmente, consulta [Instalación](installation.md).
+3. Si te conectas desde otro equipo, configura el [acceso remoto](remote-access.md) antes de abrir la consola.
+4. En [Tu primer proyecto y agente](first-agent.md), pide un pequeño cambio y envía las diferencias a otro agente.
+5. Consulta [Conceptos básicos](concepts.md) para conocer la relación entre proyectos, sesiones y flujos de trabajo.
 
-Después, [Proveedores](PROVIDERS.md), [Perfiles](PROFILES.md) y [Flujos de trabajo y resultados duraderos](WORKFLOWS_AND_RESULTS.md) explican el modelo operativo principal. [Operaciones](OPERATIONS.md) cubre las comprobaciones rutinarias para mantener sana una instalación.
+Después, [Proveedores](providers.md), [Perfiles](profiles.md) y [Flujos de trabajo y resultados duraderos](workflows-and-results.md) explican el modelo operativo principal. [Operaciones](operations.md) cubre las comprobaciones rutinarias para mantener sana una instalación.
 
 ## Lo que ThreadCells no hace
 
 Los worktrees de ThreadCells organizan las escrituras; no aíslan en un sandbox a un agente respecto del host. ThreadCells tampoco añade protección general de inicio de sesión a la Web UI. Mantén el servidor solo en loopback y usa reenvío SSH o un proxy inverso autenticado para el acceso remoto.
 
-La versión actual es una vista previa técnica. Lee [Modelo de seguridad](SECURITY_MODEL.md) y [Limitaciones](LIMITATIONS.md) antes de poner repositorios valiosos bajo control de agentes.
+La versión actual es una vista previa técnica. Lee [Modelo de seguridad](security-model.md) y [Limitaciones](limitations.md) antes de poner repositorios valiosos bajo control de agentes.
 
 ## Creador y mantenedor
 

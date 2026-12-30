@@ -1,14 +1,14 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:7ceab152149303307a178a07c6b8341a817118597e9710b832a242b84ba9995e
+source_sha256: sha256:c9d009740a5494f2285b6152b780c07bd13d8ffd50f8a0eeb4895f0e57518b6a
 ---
 
 # Notificaciones de Telegram
 
 ThreadCells puede enviar notificaciones de ciclo de vida de bajo ruido a un destino de Telegram. Es una capacidad de ThreadCells global de la instalación: no pertenece al proyecto seleccionado actualmente, no lee su configuración de él ni depende de este.
 
-![Telegram antes de configurar el bot y el destino](/media/screenshots/threadcells-telegram.webp)
+![Telegram antes de configurar el bot y el destino](../../web/public/media/screenshots/threadcells-telegram.webp)
 
 ## Configurar el destino
 

@@ -49,7 +49,7 @@ function boundedChunkWindow(chunks: TerminalOutputResponse[]): { chunks: Termina
 }
 
 function formatBytes(value?: number | null): string {
-  if (value === undefined || value === null) return '—'
+  if (value === undefined || value === null) return '…'
   if (value < 1024) return `${value} B`
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`
   return `${(value / (1024 * 1024)).toFixed(1)} MiB`
@@ -254,7 +254,7 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
           <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-2 gap-y-1">
             <FileText size={16} className="text-emerald-400" />
             <span className="text-sm font-semibold text-white whitespace-nowrap">{t('output.title')}</span>
-            <span title={terminalId} className="max-w-48 select-all truncate rounded bg-gray-800 px-2 py-1 font-mono text-xs text-gray-300">{terminalId}</span>
+            <span data-tip={terminalId} className="max-w-48 select-all truncate rounded bg-gray-800 px-2 py-1 font-mono text-xs text-gray-300">{terminalId}</span>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {/* Copy button */}
@@ -262,7 +262,7 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
               onClick={handleCopy}
               disabled={!cleanOutput}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-400 hover:text-white disabled:opacity-30 transition-colors rounded-lg hover:bg-gray-800"
-              title={t('output.copy')} aria-label={t('output.copyLoaded')}
+              data-tip={t('output.copy')} aria-label={t('output.copyLoaded')}
             >
               {copyState === 'copied' ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
             </button>
@@ -272,14 +272,14 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
               onClick={handleRefresh}
               disabled={loading}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-400 hover:text-white disabled:opacity-30 transition-colors rounded-lg hover:bg-gray-800"
-              title={t('output.refresh')}
+              aria-label={t('output.refresh')} data-tip={t('output.refresh')}
             >
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
             </button>
             <button
               onClick={toggleFullscreen}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-400 hover:text-white transition-colors rounded-lg hover:bg-gray-800"
-              title={fullscreen ? t('common.exitFullscreen') : t('common.fullscreen')}
+              data-tip={fullscreen ? t('common.exitFullscreen') : t('common.fullscreen')}
               aria-label={fullscreen ? t('common.exitFullscreen') : t('common.fullscreen')}
               aria-pressed={fullscreen}
             >
@@ -289,7 +289,7 @@ export function OutputViewer({ terminalId, onClose }: OutputViewerProps) {
             <button
               ref={closeButton} onClick={closeViewer}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-500 hover:text-white transition-colors rounded-lg hover:bg-gray-800"
-              title={t('common.close')}
+              aria-label={t('common.close')} data-tip={t('common.close')}
             >
               <X size={16} />
             </button>

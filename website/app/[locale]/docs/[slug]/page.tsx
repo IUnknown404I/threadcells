@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   if (!isLocale(locale) || locale === 'en') return {}
   const document = getDoc(slug, locale)
   if (!document) return {}
-  const title = `${document.title} — ThreadCells ${localeCopy[locale].docs}`
+  const title = `${document.title} · ThreadCells ${localeCopy[locale].docs}`
   return publicMetadata(locale, `/docs/${slug}`, { title, description: document.description })
 }
 

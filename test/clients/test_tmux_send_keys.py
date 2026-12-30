@@ -63,10 +63,14 @@ class TestSendKeys:
             timeout=TMUX_COMMAND_TIMEOUT_SECONDS,
         )
 
-    def test_multiline_message(self, client, mock_subprocess, mock_uuid):
+    def test_multiline_message(self, client, mock_subprocess, mock_uuid, caplog):
         """Multi-line content is sent as-is; -p flag handles newlines."""
-        msg = "line 1\nline 2\nline 3"
-        client.send_keys("sess", "win", msg)
+        msg = "private task text\nline 2\nline 3"
+        with caplog.at_level("DEBUG", logger="cli_agent_orchestrator.clients.tmux"):
+            client.send_keys("sess", "win", msg)
+        assert "text length" in caplog.text
+        assert "private task text" not in caplog.text
+        assert all(msg not in command.args[0] for command in mock_subprocess.run.call_args_list)
 
         load_call = mock_subprocess.run.call_args_list[0]
         assert load_call == call(

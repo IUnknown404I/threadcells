@@ -283,7 +283,7 @@ try {
   assert(fullscreenNarrowed.scrollWidth <= fullscreenNarrowed.clientWidth + 1)
   assert(fullscreenNarrowed.scrollHeight > fullscreenNarrowed.clientHeight)
   await outputDialog.getByRole('button', { name: 'Exit fullscreen' }).click()
-  await outputDialog.getByTitle('Close').click()
+  await outputDialog.locator('[data-tip="Close"]').click()
   await page.setViewportSize({ width: 1440, height: 900 })
 
   await composer.fill('composer line one\ncomposer line two')

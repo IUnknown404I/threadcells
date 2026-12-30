@@ -54,7 +54,7 @@ from cli_agent_orchestrator.models.result import (
 )
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.runtime_generation import ACTIVE_RUNTIME_GENERATION
-from cli_agent_orchestrator.services import workflow_service
+from cli_agent_orchestrator.services import terminal_service, workflow_service
 from cli_agent_orchestrator.services.inbox_service import (
     _message_for_delivery,
     check_and_send_pending_messages,
@@ -253,6 +253,226 @@ def test_authenticated_submission_is_idempotent_and_structured_first(monkeypatch
     assert result["content_sha256"] == first["content_sha256"]
     with database.SessionLocal() as db:
         assert db.query(DelegationResultSubmissionModel).count() == 1
+
+
+def _handoff_ack_before_exit(monkeypatch):
+    token, turn = _setup_handoff(monkeypatch, autoflush=False)
+    with database.SessionLocal() as db:
+        child = db.get(TerminalModel, "child")
+        child.runtime_lifecycle = "running"
+        child.runtime_generation = "original-runtime"
+        assignment = db.query(ChildAssignmentModel).one()
+        assignment.child_workflow_id = db.get(WorkflowTurnModel, turn).workflow_id
+        assignment.child_workflow_turn_id = turn
+        attempt = db.get(database.ManagedAttemptLifecycleModel, assignment.id)
+        attempt.expected_runtime_generation = child.runtime_generation
+        attempt.child_workflow_id = assignment.child_workflow_id
+        attempt.child_workflow_turn_id = turn
+        db.commit()
+    result = submit_handoff_result_v1(token, turn, _document())
+    notice = database.get_handoff_child_result_message("child")
+    assert notice is not None
+    assert database.update_message_status(notice.id, database.MessageStatus.DELIVERED)
+    assert mark_child_assignment_result_delivered(notice.id)
+    assert acknowledge_child_assignment_result_outcome("parent", result_id=result["result_id"])[
+        "accepted"
+    ]
+    assert set_workflow_terminal_state("parent", "terminal", "review accepted")
+    return notice.id
+
+
+def test_handoff_ack_before_exit_retries_only_child_cleanup(monkeypatch):
+    notice_id = _handoff_ack_before_exit(monkeypatch)
+    assert get_pending_handoff_child_terminal_ids() == ["child"]
+    with (
+        patch("cli_agent_orchestrator.services.inbox_service.terminal_service") as terminal,
+        patch(
+            "cli_agent_orchestrator.services.inbox_service.check_and_send_pending_messages"
+        ) as send,
+        patch.object(workflow_service, "reconcile_root_workflow") as wake,
+    ):
+        terminal.get_terminal.return_value = {"lifecycle": "running", "status": "processing"}
+        assert reconcile_handoff_continuations() == 0
+        terminal.exit_terminal.assert_not_called()
+        terminal.get_terminal.return_value = {"lifecycle": "running", "status": "completed"}
+        terminal.exit_terminal.return_value.lifecycle = "exited"
+        terminal.exit_terminal.return_value.success = True
+        assert reconcile_handoff_continuations() == 0
+        assert reconcile_handoff_continuations() == 0
+        terminal.exit_terminal.assert_called_once_with("child", handoff_message_id=notice_id)
+        terminal.get_output.assert_not_called()
+        send.assert_not_called()
+        wake.assert_not_called()
+    assert get_pending_handoff_child_terminal_ids() == []
+    assert database.handoff_child_cleanup_is_acknowledged("child")
+    assert database.get_handoff_child_status("child") == "handoff_result_acknowledged"
+    assert database.get_workflow_status("parent") == "terminal"
+
+
+def test_handoff_ack_before_exit_ignores_stale_candidate_after_reassignment(monkeypatch):
+    _handoff_ack_before_exit(monkeypatch)
+    with database.SessionLocal() as db:
+        assignment = db.query(ChildAssignmentModel).one()
+        db.add(
+            ChildAssignmentModel(
+                child_terminal_id="child",
+                parent_terminal_id="parent",
+                status="result_delivered",
+                result_message_id=assignment.result_message_id,
+            )
+        )
+        db.commit()
+    assert get_pending_handoff_child_terminal_ids() == []
+    with (
+        patch(
+            "cli_agent_orchestrator.services.inbox_service.get_pending_handoff_child_terminal_ids",
+            return_value=["child"],
+        ),
+        patch("cli_agent_orchestrator.services.inbox_service.terminal_service") as terminal,
+    ):
+        terminal.get_terminal.return_value = {"lifecycle": "running", "status": "completed"}
+        assert reconcile_handoff_continuations() == 0
+        terminal.exit_terminal.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "runtime",
+        "writer",
+        "recovery",
+        "new-workflow",
+        "new-assignment",
+        "new-inbox",
+        "descendant",
+        "lease",
+        "operation",
+        "legacy",
+        "wrong-message",
+    ],
+)
+def test_handoff_ack_before_exit_revalidates_at_dispatch(monkeypatch, change):
+    message_id = _handoff_ack_before_exit(monkeypatch)
+    assert get_pending_handoff_child_terminal_ids() == ["child"]
+    # A different writer commits between the daemon scan and the exit claim.
+    with database.SessionLocal() as db:
+        child = db.get(TerminalModel, "child")
+        if change == "runtime":
+            child.runtime_generation = "replacement"
+        elif change == "writer":
+            child.writer_authority_generation = "replacement"
+        elif change == "recovery":
+            child.runtime_lifecycle = "recovery_required"
+        elif change == "new-workflow":
+            db.add(database.WorkflowModel(root_terminal_id="child", status="terminal"))
+        elif change == "new-assignment":
+            db.add(
+                ChildAssignmentModel(
+                    child_terminal_id="child", parent_terminal_id="parent", status="awaiting_result"
+                )
+            )
+        elif change == "new-inbox":
+            db.add(
+                database.InboxModel(
+                    sender_id="parent", receiver_id="child", message="new", status="pending"
+                )
+            )
+        elif change == "descendant":
+            db.add(
+                ChildAssignmentModel(
+                    child_terminal_id="sibling",
+                    parent_terminal_id="child",
+                    status="awaiting_result",
+                )
+            )
+        elif change == "lease":
+            db.add(database.ProviderExecutionLeaseModel(terminal_id="child", workflow_turn_id=98))
+        elif change == "operation":
+            child.runtime_operation_token = "active"
+        elif change == "legacy":
+            db.query(database.ManagedAttemptLifecycleEventModel).filter_by(
+                event_type="assignment_created"
+            ).delete()
+        elif change == "wrong-message":
+            message_id += 1
+        db.commit()
+    assert database.claim_terminal_runtime_exit("child", handoff_message_id=message_id) == "busy"
+    with database.SessionLocal() as db:
+        child = db.get(TerminalModel, "child")
+        assert child.runtime_lifecycle == (
+            "recovery_required" if change == "recovery" else "running"
+        )
+        assert child.runtime_exit_requested_at is None
+
+
+def test_handoff_ack_before_exit_once_only(monkeypatch):
+    message_id = _handoff_ack_before_exit(monkeypatch)
+    assert (
+        database.claim_terminal_runtime_exit("child", handoff_message_id=message_id) == "dispatch"
+    )
+    assert database.claim_terminal_runtime_exit("child", handoff_message_id=message_id) == "observe"
+    assert database.mark_terminal_runtime_exited("child")
+    assert database.claim_terminal_runtime_exit("child", handoff_message_id=message_id) == "exited"
+    assert not database.handoff_child_cleanup_acknowledged(
+        "child", handoff_message_id=message_id + 1
+    )
+    assert database.handoff_child_cleanup_acknowledged("child", handoff_message_id=message_id)
+
+
+@pytest.mark.parametrize("change", ["dirty", "foreign-pane", "recovery", "operation"])
+def test_handoff_ack_before_exit_protects_runtime_and_worktree(monkeypatch, change):
+    message_id = _handoff_ack_before_exit(monkeypatch)
+    with database.SessionLocal() as db:
+        child = db.get(TerminalModel, "child")
+        child.runtime_pane_id = "%3"
+        child.runtime_pane_pid = 101
+        child.runtime_process_start_ticks = 22
+        child.runtime_generation_origin = "launch"
+        child.managed_worktree_kind = "task"
+        if change == "recovery":
+            child.runtime_lifecycle = "recovery_required"
+        db.commit()
+    provider = MagicMock(terminal_id="child", session_name="s", window_name="c")
+    provider.is_process_alive.return_value = True
+    target = terminal_service.RuntimePaneTarget(
+        pane_id="%3",
+        pane_pid=101,
+        current_command="python3",
+        terminal_id="child",
+        runtime_generation="original-runtime",
+        process_start_ticks=23 if change == "foreign-pane" else 22,
+    )
+
+    def check_worktree(metadata):
+        if change == "operation":
+            with database.SessionLocal() as db:
+                db.get(TerminalModel, "child").runtime_operation_token = "new-owner"
+                db.commit()
+        return {"safe": True, "clean": change != "dirty"}
+
+    with (
+        patch.object(terminal_service.provider_manager, "get_provider", return_value=provider),
+        patch.object(terminal_service.tmux_client, "exact_runtime_target", return_value=target),
+        patch.object(terminal_service, "abandon_terminal_runtime_recovery") as abandon,
+        patch(
+            "cli_agent_orchestrator.services.managed_worktree_service.managed_worktree_status",
+            side_effect=check_worktree,
+        ) as inspect,
+    ):
+        with pytest.raises(
+            terminal_service.ManagedWorktreeCleanupError
+            if change == "dirty"
+            else terminal_service.ExitAuthorityError
+        ):
+            terminal_service.exit_terminal("child", handoff_message_id=message_id)
+        if change in {"dirty", "operation"}:
+            inspect.assert_called_once()
+        else:
+            inspect.assert_not_called()
+        abandon.assert_not_called()
+        provider.exit_cli.assert_not_called()
+    with database.SessionLocal() as db:
+        assert db.get(TerminalModel, "child").runtime_exit_requested_at is None
 
 
 def test_progress_only_public_capture_keeps_managed_handoff_recoverable_until_v1(monkeypatch):

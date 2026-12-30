@@ -91,6 +91,7 @@ The dry run is intentionally first. Review its source and target, then run the r
 
 ```bash
 export PATH="$PWD/.threadcells/venv/bin:$PATH"
+export THREADCELLS_MCP_SERVER_COMMAND="$PWD/.threadcells/venv/bin/threadcells-mcp-server"
 threadcells-server --host 127.0.0.1 --port 9889
 ```
 

@@ -104,7 +104,7 @@ Settings → Profiles 同时显示保存的工件和其**解析后的预览**。
 
 顶层主管或所有者会话消耗常驻主管容量。委派的子项消耗工作上下文槽位。提供商执行和重型执行会根据活动分别计费，而不仅仅因为配置文件含有 `supervisor` 或 `reviewer`。
 
-在为强大配置文件提高并发前，请参阅[容量和资源模型](RESOURCE_MODEL.md)。
+在为强大配置文件提高并发前，请参阅[容量和资源模型](resource-model.md)。
 
 ## 高级导入和导出
 
@@ -131,4 +131,4 @@ threadcells profiles import /path/to/profile.json
 - 导入原始密钥值而非批准的引用。
 - 将配置文件当作提供商安装；所选 CLI 仍必须就绪。
 
-接下来请参阅[工作流和持久结果](WORKFLOWS_AND_RESULTS.md)，了解主管和工作者配置文件如何协作。
+接下来请参阅[工作流和持久结果](workflows-and-results.md)，了解主管和工作者配置文件如何协作。

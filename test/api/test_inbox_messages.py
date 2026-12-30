@@ -1,7 +1,7 @@
 """Tests for the new inbox messages GET endpoint."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 import pytest
@@ -172,9 +172,34 @@ class TestGetInboxMessagesEndpoint:
         payload = response.json()[0]
         assert payload["result_id"] == "result-123"
         assert payload["kind"] == "delegation_result_notice"
-        assert payload["superseded_at"] is not None
-        assert payload["callback_reconciled_at"] is not None
+        expected = message.created_at.astimezone(timezone.utc).isoformat()
+        assert payload["superseded_at"] == payload["callback_reconciled_at"] == expected
         assert payload["callback_reconciled_from_turn_id"] == 42
+
+    def test_inbox_creation_and_listing_agree_across_time_zones(
+        self, client, sample_inbox_messages
+    ):
+        instant = datetime(2026, 12, 30, 15, 37, 57, 797345, tzinfo=timezone.utc)
+        # SQLite stores a naive server-local datetime.now() for new messages.
+        stored = instant.astimezone().replace(tzinfo=None)
+        message = sample_inbox_messages[0].model_copy(update={"created_at": stored})
+        path = "/terminals/abcdef12/inbox/messages"
+        with (
+            patch("cli_agent_orchestrator.api.main.create_inbox_message", return_value=message),
+            patch("cli_agent_orchestrator.api.main.inbox_service"),
+            patch("cli_agent_orchestrator.api.main.get_inbox_messages", return_value=[message]),
+        ):
+            created = client.post(
+                path, json={"sender_id": message.sender_id, "message": message.message}
+            )
+            listed = client.get(path, params={"recent": True})
+        assert created.status_code == listed.status_code == 200
+        item = listed.json()[0]
+        assert created.json()["created_at"] == item["created_at"] == instant.isoformat()
+        assert item["superseded_at"] is None and item["callback_reconciled_at"] is None
+        browser = timezone(timedelta(hours=3))
+        local_now = instant.astimezone(browser)
+        assert local_now - datetime.fromisoformat(item["created_at"]) == timedelta(0)
 
     def test_public_inbox_post_is_transport_only_not_assigned_result_finalization(
         self, client, sample_inbox_messages

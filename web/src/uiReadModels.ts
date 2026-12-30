@@ -123,7 +123,7 @@ export function useUiOverview(enabled = true) {
 }
 
 export interface AgentSummaryQuery {
-  sessionId?: string; query?: string; activities?: string[]; workflowStates?: string[]
+  sessionId?: string; terminalId?: string; lifecycle?: 'running'; query?: string; activities?: string[]; workflowStates?: string[]
   profiles?: string[]; homeFilter?: string | null; refreshKey?: number
 }
 

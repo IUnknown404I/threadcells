@@ -105,7 +105,7 @@ Das integrierte Profil `critical_sol_xhigh_owner` kann in beiden Web-Startabläu
 
 Ein Top-Level-Supervisor oder eine Owner-Sitzung verbraucht Kapazität für residente Supervisors. Ein delegiertes Child verbraucht einen Work-Context-Slot. Anbieterausführung und schwere Ausführung werden separat nach Aktivität verrechnet, nicht nur, weil ein Profil `supervisor` oder `reviewer` im Namen trägt.
 
-Lesen Sie [Kapazitäts- und Ressourcenmodell](RESOURCE_MODEL.md), bevor Sie die Parallelität für leistungsfähige Profile erhöhen.
+Lesen Sie [Kapazitäts- und Ressourcenmodell](resource-model.md), bevor Sie die Parallelität für leistungsfähige Profile erhöhen.
 
 ## Erweiterter Import und Export
 
@@ -132,4 +132,4 @@ Bearbeiten Sie keine Datenbankzeilen von Hand und kopieren Sie keine privaten An
 - Rohwerte von Geheimnissen statt freigegebener Referenzen importieren.
 - Ein Profil mit Anbieterinstallation verwechseln; die ausgewählte CLI muss weiterhin bereit sein.
 
-Weiter geht es mit [Workflows und dauerhaften Ergebnissen](WORKFLOWS_AND_RESULTS.md), um zu erfahren, wie Supervisor- und Worker-Profile zusammenarbeiten.
+Weiter geht es mit [Workflows und dauerhaften Ergebnissen](workflows-and-results.md), um zu erfahren, wie Supervisor- und Worker-Profile zusammenarbeiten.

@@ -168,7 +168,21 @@ async function tour(mobile) {
     await pause(850)
     await click(page.getByRole('button', { name: 'Show details' }))
     await page.getByText('Copy result text').waitFor()
-    await pause(2800)
+    await pause(1900)
+    await click(page.getByRole('button', { name: 'Forward result', exact: true }))
+    await pause(900)
+    await click(page.getByRole('button', { name: 'Forward to supervisor' }))
+    const draft = page.getByRole('textbox', { name: 'Inbox draft' })
+    await draft.waitFor()
+    assert.match(await draft.inputValue(), /Tab reaches every field/)
+    await pause(1100)
+    await draft.press('Control+Home')
+    await draft.pressSequentially('Please review this check.', { delay: 55 })
+    await draft.press('Enter')
+    await pause(700)
+    await click(page.locator('.inbox-composer').getByRole('button', { name: 'Send', exact: true }))
+    await page.getByText(/Please review this check/).first().waitFor()
+    await pause(2100)
   }
   await verify(page)
   const video = page.video()
@@ -183,9 +197,13 @@ async function tour(mobile) {
   await copyFile(base + '.mp4', path.join(publicDemo, name + '.mp4'))
   ffmpeg(...common, '-c:v', 'libvpx-vp9', '-speed', '4', '-row-mt', '1', '-crf', '23', '-b:v', '0', base + '.webm')
   await copyFile(base + '.webm', path.join(publicDemo, name + '.webm'))
-  const size = mobile ? '320:-1' : '840:-1'
+  // The longer desktop demo includes editing and sending a result. Avoid
+  // temporal dithering noise and keep the README animation under 3 MB.
+  const size = mobile ? '320:-1' : '760:-1'
+  const source = mobile ? clip : ['-i', base + '.mp4']
+  const palette = mobile ? 'dither=bayer:bayer_scale=4' : 'dither=none:diff_mode=rectangle'
   const gif = path.join(demo, mobile ? 'threadcells-inbox.gif' : 'threadcells-history.gif')
-  ffmpeg(...clip, '-filter_complex', `fps=7,scale=${size}:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0', gif)
+  ffmpeg('-threads', '1', ...source, '-filter_complex_threads', '1', '-filter_complex', `fps=${mobile ? 7 : 5},scale=${size}:flags=lanczos,split[a][b];[a]palettegen=max_colors=${mobile ? 128 : 112}[p];[b][p]paletteuse=${palette}`, '-loop', '0', gif)
   console.log('Recorded', name)
 }
 

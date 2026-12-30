@@ -4137,6 +4137,160 @@ def test_f13_settled_unreceipted_handoff_recovery_restores_same_transport(
         assert assignment.status == "handoff_recovery_awaiting_result"
 
 
+@pytest.mark.parametrize("members", [0, 1, 2])
+@pytest.mark.parametrize("winner", ["settled", "receipt", "late_receipt"])
+def test_f13_inbox_transport_completion_respects_receiver_and_retry_fences(
+    workflow_db, monkeypatch, members, winner
+):
+    """Reproduce a Ready observer or receiver winning before send_input returns."""
+    parent = "root-inbox-send-race"
+    if members:
+        parent_turn = _start_admitted_input(parent)
+        notices = [
+            _create_exact_handoff_result(parent, parent_turn, f"worker-{i}", f"result {i}")
+            for i in range(members)
+        ]
+    else:
+        _ensure_running_test_terminal(parent)
+        notice, _ = _pending_inbox_turn(parent, "one ordinary message")
+        notices = [notice]
+    ids = [notice.id for notice in notices]
+    provider = MagicMock()
+    provider.get_status.return_value = TerminalStatus.IDLE
+    monkeypatch.setattr(inbox_service.provider_manager, "get_provider", lambda _: provider)
+    monkeypatch.setattr(
+        terminal_service, "provider_runtime_sidecar_reconnect_required", lambda *a, **kw: False
+    )
+    sent = []
+
+    def send_input(receiver, payload, *, logical_turn_id):
+        assert receiver == parent
+        assert all(notice.message in payload for notice in notices)
+        sent.append(logical_turn_id)
+        assert database.acquire_provider_execution(parent, logical_turn_id, 3)
+        if len(sent) == 1 and winner != "receipt":
+            assert database.release_provider_execution(parent, logical_turn_id)
+            assert database.requeue_settled_unadmitted_workflow_turn(parent, logical_turn_id)
+            if winner == "settled":
+                return
+        assert claim_workflow_turn_receipt(parent, logical_turn_id)
+
+    monkeypatch.setattr(terminal_service, "send_input", send_input)
+    _dispatch_pending_messages_with_admission(parent)
+    assert len(sent) == 1
+    if winner == "settled":
+        with database.SessionLocal() as db:
+            turn = db.get(WorkflowTurnModel, sent[0])
+            assert turn.state == "queued"
+            assert turn.queue_reason == "PROVIDER_SETTLED_BEFORE_RECEIPT"
+            assert {db.get(InboxModel, mid).status for mid in ids} == {"pending"}
+            if members:
+                assert {row.status for row in db.query(database.ChildAssignmentModel)} == {
+                    "handoff_result_queued"
+                }
+        _dispatch_pending_messages_with_admission(parent)
+        assert sent == [sent[0], sent[0]]
+
+    assert not claim_workflow_turn_receipt(parent, sent[0])
+    assert database.get_pending_messages(parent) == []
+    with database.SessionLocal() as db:
+        assert db.get(WorkflowTurnModel, sent[0]).state == "sent"
+        assert {db.get(InboxModel, mid).status for mid in ids} == {"delivered"}
+        if members:
+            assert {row.status for row in db.query(database.ChildAssignmentModel)} == {
+                "handoff_result_delivered"
+            }
+        assert db.query(WorkflowTurnReceiptModel).filter_by(workflow_turn_id=sent[0]).count() == 1
+
+
+@pytest.mark.parametrize("admitted", [True, False])
+def test_f13_inbox_workflow_completes_before_sender_returns(workflow_db, monkeypatch, admitted):
+    receiver = "fast-inbox-receiver"
+    _ensure_running_test_terminal(receiver)
+    message, turn_id = _pending_inbox_turn(receiver, "check the local report")
+    provider = MagicMock()
+    provider.get_status.return_value = TerminalStatus.IDLE
+    monkeypatch.setattr(inbox_service.provider_manager, "get_provider", lambda _: provider)
+    monkeypatch.setattr(
+        terminal_service, "provider_runtime_sidecar_reconnect_required", lambda *a, **kw: False
+    )
+
+    def send_input(terminal_id, payload, *, logical_turn_id):
+        assert terminal_id == receiver and logical_turn_id == turn_id
+        assert database.acquire_provider_execution(receiver, turn_id, 3)
+        if admitted:
+            assert claim_workflow_turn_receipt(receiver, turn_id)
+        assert set_workflow_terminal_state(receiver, "terminal", require_no_active_children=True)
+
+    monkeypatch.setattr(terminal_service, "send_input", send_input)
+    _dispatch_pending_messages_with_admission(receiver)
+    with database.SessionLocal() as db:
+        assert db.get(InboxModel, message.id).status == ("delivered" if admitted else "failed")
+        turn = db.get(WorkflowTurnModel, turn_id)
+        assert turn.state == ("sent" if admitted else "cancelled")
+        assert turn.claim_token is None
+        count = db.query(WorkflowTurnReceiptModel).filter_by(workflow_turn_id=turn_id).count()
+        assert count == int(admitted)
+    assert not claim_workflow_turn_receipt(receiver, turn_id)
+    assert not _dispatch_pending_messages_with_admission(receiver)
+
+
+@pytest.mark.parametrize("state", ["delivered", "failed", "changed_payload"])
+def test_f13_early_inbox_receipt_requires_the_exact_live_transport(workflow_db, state):
+    receiver = "inbox-transport-identity"
+    _ensure_running_test_terminal(receiver)
+    message, turn_id = _pending_inbox_turn(receiver, "original")
+    assert activate_workflow_turn_for_inbox(message.id) == turn_id
+    claim = claim_workflow_turn(receiver, inbox_message_id=message.id)
+    assert claim is not None
+    with database.SessionLocal() as db:
+        row = db.get(InboxModel, message.id)
+        if state == "changed_payload":
+            row.message = "different"
+        else:
+            row.status = state
+        db.commit()
+
+    result = claim_or_resume_workflow_turn_receipt(receiver, turn_id)
+    with database.SessionLocal() as db:
+        turn = db.get(WorkflowTurnModel, turn_id)
+        if state == "delivered":
+            # Earlier senders wrote delivered before they completed the turn.
+            assert result["accepted"] and turn.state == "sent"
+            assert db.get(InboxModel, message.id).status == "delivered"
+        else:
+            assert result == {"accepted": False, "reason": "workflow_transport_authority_conflict"}
+            assert turn.state == "claimed" and turn.claim_token == claim["claim_token"]
+            assert db.get(InboxModel, message.id).status != "delivered"
+            assert db.query(WorkflowTurnReceiptModel).count() == 0
+
+
+def test_f13_inbox_delivery_rejects_stale_or_partial_batch_without_writes(workflow_db):
+    parent = "root-partial-callback"
+    turn_id = _start_admitted_input(parent)
+    notices = [
+        _create_exact_handoff_result(parent, turn_id, f"worker-{i}", f"result {i}")
+        for i in range(2)
+    ]
+    ids = [notice.id for notice in notices]
+    claim = claim_handoff_result_batch_for_inbox(ids[0])
+    assert isinstance(claim, dict)
+    token = claim["claim_token"]
+    generation = claim["claim_generation"]
+    callback = claim["id"]
+    assert not mark_workflow_turn_sent(callback, token, generation + 1, inbox_message_ids=ids)
+    assert not mark_workflow_turn_sent(callback, token, generation, inbox_message_ids=ids[:1])
+    with database.SessionLocal() as db:
+        assert db.get(WorkflowTurnModel, callback).state == "claimed"
+        assert {db.get(InboxModel, mid).status for mid in ids} == {"pending"}
+        assert {row.status for row in db.query(database.ChildAssignmentModel)} == {
+            "handoff_result_queued"
+        }
+    assert mark_workflow_turn_sent(callback, token, generation, inbox_message_ids=ids)
+    assert not mark_workflow_turn_sent(callback, token, generation, inbox_message_ids=ids)
+    assert get_parent_completion_barrier(parent) == (2, 0)
+
+
 def test_f13_settled_unreceipted_handoff_batch_restores_every_sealed_member(workflow_db):
     parent = "root-unreceipted-result-batch"
     children = ("child-unreceipted-result-one", "child-unreceipted-result-two")

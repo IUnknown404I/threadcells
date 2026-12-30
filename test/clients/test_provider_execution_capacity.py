@@ -869,6 +869,53 @@ def test_runtime_exit_terminalizes_exact_provider_execution_without_inventing_su
         assert repeated.provider_outcome_code is None
 
 
+def test_inbox_forward_requires_the_selected_live_lifetime_at_insert(capacity_db):
+    def forward(receiver="term-0"):
+        return database.create_inbox_message(
+            "operator", receiver, "forwarded result", expected_session_id="chosen"
+        )
+
+    with pytest.raises(database.InboxRecipientChanged):
+        forward("missing")
+    with pytest.raises(database.InboxRecipientChanged):
+        forward()  # Same tmux name without a durable lifetime.
+    for session_id, lifecycle in (
+        ("replacement", "running"),
+        ("chosen", "starting"),
+        ("chosen", "recovery_required"),
+        ("chosen", "recovery_fenced"),
+        ("chosen", "exit_pending"),
+        ("chosen", "exited"),
+        ("chosen", None),
+    ):
+        with database.SessionLocal() as db:
+            terminal = db.get(TerminalModel, "term-0")
+            terminal.session_id = session_id
+            terminal.runtime_lifecycle = lifecycle
+            db.commit()
+        with pytest.raises(database.InboxRecipientChanged):
+            forward()
+    with database.SessionLocal() as db:
+        db.get(TerminalModel, "term-0").runtime_lifecycle = "running"
+        db.add(
+            database.SessionDeletionOperationModel(
+                session_id="chosen",
+                session_name="capacity",
+                terminal_ids_json='["term-0"]',
+                authority_fingerprint="test",
+            )
+        )
+        db.commit()
+    with pytest.raises(database.InboxRecipientChanged):
+        forward()
+    with database.SessionLocal() as db:
+        assert db.query(InboxModel).count() == 0
+        db.delete(db.get(database.SessionDeletionOperationModel, "chosen"))
+        db.commit()
+    assert forward().receiver_id == "term-0"
+    assert len(database.get_pending_messages("term-0")) == 1
+
+
 def test_inbox_creation_rejects_missing_receiver_without_orphan_row(capacity_db):
     with pytest.raises(ValueError, match="not found"):
         database.create_inbox_message("owner", "missing-terminal", "must not orphan")

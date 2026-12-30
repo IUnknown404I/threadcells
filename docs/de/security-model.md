@@ -77,4 +77,4 @@ Das Deployment bewahrt eine Rollback-Laufzeitumgebung und ein Datenbank-Backup. 
 
 ## Sicherheitsproblem melden
 
-Folgen Sie [SECURITY.md](../SECURITY.md). Nehmen Sie keine aktiven Credentials, keinen privaten Zustand und keine öffentlichen Exploit-Details auf, die über das hinausgehen, was Maintainer für eine sichere Reproduktion benötigen.
+Folgen Sie [SECURITY.md](../../SECURITY.md). Nehmen Sie keine aktiven Credentials, keinen privaten Zustand und keine öffentlichen Exploit-Details auf, die über das hinausgehen, was Maintainer für eine sichere Reproduktion benötigen.

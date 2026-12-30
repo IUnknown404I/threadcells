@@ -49,6 +49,31 @@ npm test --prefix web -- src/test/interaction-history.test.tsx
 npm run test:e2e:interaction-history-p1 --prefix web
 ```
 
+The browser test below opens the production build with sample sessions. It checks
+keyboard and touch navigation, the workspace writer link, history filters and
+the editable draft before a result is sent. It runs in the Web UI Build job.
+
+```bash
+npm run build --prefix web
+(cd web && npx playwright install chromium)
+npm run test:e2e:first-journey --prefix web
+```
+
+For a complete handoff, use a disposable Linux clone as a regular user with
+the [Quick Setup prerequisites](QUICK_SETUP.md). Run these commands before
+editing the clone. The first step downloads the build dependencies.
+
+```bash
+python3 scripts/quickstart.py --install-only
+python3 test/e2e/offline_handoff.py
+```
+
+The second command runs a local CLI fixture in two tmux terminals. It checks
+the WebSocket, a delegated task through MCP, acknowledgement, Inbox delivery
+and the saved result after restarting the API. No provider credentials are
+needed. For a manual run, append `--serve` to that command and follow
+[the fixture instructions](test/e2e/offline_handoff.py).
+
 On a host managed by ThreadCells, put heavy operations through the configured
 admission limit. For example, run `uv run --locked threadcells-heavy-run -- npm run build --prefix web`.
 Avoid overlapping builds that write to the same output directory.

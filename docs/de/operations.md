@@ -1,11 +1,11 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:dc01111a81e6386ac3ffc8d2203e01f18caa175e4bb781ca451ac5f8d939c392
+source_sha256: sha256:19d88cf337f2c6ec9214e2a7c422fcf91ca7a89168ab756001d6ec79ccbda397
 ---
 # Betrieb
 
-Der routinemäßige Betrieb von ThreadCells besteht vor allem darin, vier Arten von Wahrheit zu bewahren: die Identität des laufenden Builds, Workflow-Inhaberschaft, verfügbare Kapazität und wiederherstellbaren Zustand.
+Prüfen Sie, welcher Build läuft, wer für die einzelnen Workflows zuständig ist und welche Ressourcen noch frei sind. Vergewissern Sie sich, dass sich der gespeicherte Zustand wiederherstellen lässt.
 
 ## Tägliche Prüfungen
 
@@ -59,7 +59,7 @@ Ein Provider-Finale schließt keine offene Mission. Schließen Sie einen Top-Lev
 
 Settings → Orchestration Capacity übernimmt Änderungen ohne Serverneustart. Reduzierungen laufen aus; sie beenden keine aktiven Sitzungen. Ändern Sie jeweils nur eine Beschränkung und beobachten Sie, ob sich die beabsichtigte Warteschlange verbessert.
 
-Kapazitätsmutationen erfordern eine entsperrte Operator-Sitzung und werden auditiert. Siehe [Kapazitäts- und Ressourcenmodell](RESOURCE_MODEL.md).
+Kapazitätsmutationen erfordern eine entsperrte Operator-Sitzung und werden auditiert. Siehe [Kapazitäts- und Ressourcenmodell](resource-model.md).
 
 ## Logs und Nachweise
 
@@ -71,7 +71,7 @@ Vermeiden Sie das Protokollieren von Prompts oder Werten mit Zugangsdaten. Öffe
 
 Housekeeping erfolgt immer zuerst als Plan. Prüfen Sie die Kandidatenliste des Dry-Runs und die Planidentität, führen Sie dann den exakten Plan ausdrücklich aus. Der Executor baut den aktuellen Schutz neu auf und validiert jeden Kandidaten vor einer Mutation erneut. Er kann nachweislich geschlossene Terminal-Laufzeiten und bestätigte, zur Bereinigung ausstehende Worktrees stilllegen, ohne dauerhafte Historie zu löschen.
 
-Backups sind nur Inventar und werden niemals automatisch gelöscht. Unbekannte oder aktive Ressourcen bleiben geschützt. Full Cleanup ist eine separat bestätigte Operatoraktion, die nur ausgeführt wird, während alle Agenten untätig sind, die Fortsetzungsautorität von Ready-Agenten bewahrt und absichtlich jedes nachweislich inaktive lokale Release entfernt, sodass lokaler Rollback nicht mehr verfügbar ist. Siehe [Housekeeping](HOUSEKEEPING.md).
+Backups sind nur Inventar und werden niemals automatisch gelöscht. Unbekannte oder aktive Ressourcen bleiben geschützt. Full Cleanup ist eine separat bestätigte Operatoraktion, die nur ausgeführt wird, während alle Agenten untätig sind, die Fortsetzungsautorität von Ready-Agenten bewahrt und absichtlich jedes nachweislich inaktive lokale Release entfernt, sodass lokaler Rollback nicht mehr verfügbar ist. Siehe [Housekeeping](housekeeping.md).
 
 ## Disziplin bei Produktionsänderungen
 
@@ -85,8 +85,8 @@ Für ein Upgrade:
 6. nur erforderliche Dienste neu starten;
 7. Health, UI, Provider-Preflight, Operator-Autorisierung, Workflows, Terminals und konfigurierte globale Telegram-Benachrichtigungen per Smoke-Test prüfen.
 
-Veröffentlichen, pushen, taggen oder öffentliche Exposition ändern Sie nicht als beiläufigen Teil eines lokalen Deployments. Siehe [Upgrading](UPGRADING.md) und [Deployment](DEPLOYMENT.md).
+Veröffentlichen, pushen, taggen oder öffentliche Exposition ändern Sie nicht als beiläufigen Teil eines lokalen Deployments. Siehe [Upgrading](upgrading.md) und [Deployment](deployment.md).
 
 ## Wenn etwas nicht stimmt
 
-Bewahren Sie Nachweise vor Bereinigung oder Wiederholung. Halten Sie Build-Identität, Sitzungs-/Terminal-/Workflow-IDs, sichere Fehlermeldung, relevantes Log-Fenster, Git-Status und aktuelle Kapazität fest. Nutzen Sie dann den symptomorientierten Leitfaden [Troubleshooting](TROUBLESHOOTING.md).
+Bewahren Sie Nachweise vor Bereinigung oder Wiederholung. Halten Sie Build-Identität, Sitzungs-/Terminal-/Workflow-IDs, sichere Fehlermeldung, relevantes Log-Fenster, Git-Status und aktuelle Kapazität fest. Nutzen Sie dann den symptomorientierten Leitfaden [Troubleshooting](troubleshooting.md).

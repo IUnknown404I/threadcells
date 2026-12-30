@@ -15,7 +15,7 @@ Beginnen Sie mit dem Bewahren von Nachweisen: aktuelle Build-Identität, sichere
 
 ## Browser auf einem anderen Rechner kann keine Verbindung herstellen
 
-Dies ist erwartet, wenn ThreadCells korrekt auf Loopback lauscht. Ändern Sie dies nicht zu einem öffentlichen Bind. Verwenden Sie den SSH-Tunnel oder authentifizierten Proxy in [Remote-Zugriff](REMOTE_ACCESS.md).
+Dies ist erwartet, wenn ThreadCells korrekt auf Loopback lauscht. Ändern Sie dies nicht zu einem öffentlichen Bind. Verwenden Sie den SSH-Tunnel oder authentifizierten Proxy in [Remote-Zugriff](remote-access.md).
 
 ## Provider meldet CLI nicht installiert
 
@@ -69,7 +69,7 @@ Bestätigen Sie, dass der Server denselben Verifier geladen hat, den die CLI erz
 
 ## Telegram ist nicht konfiguriert oder ein Test schlägt fehl
 
-Settings → Telegram nach dem Entsperren der Operatoränderungen öffnen. `Not configured` erfordert sowohl ein gültiges Bot-Token als auch eine Chat-ID. `Invalid` bedeutet, dass die private Token-Datei ihre Prüfungen von Inhaberschaft, regulärer Datei oder Modus nicht bestanden hat. Eine erfolgreiche Verbindungsprüfung validiert die Bot-Zugangsdaten; senden Sie eine explizite Testbenachrichtigung, um Chat und optionale Topic-ID zu validieren. Prüfen Sie ausgehendes HTTPS/DNS, falls eine Aktion fehlschlägt. Sichere Fehler lassen Telegram-Antwortkörper und das Token absichtlich aus. Siehe [Telegram-Benachrichtigungen](TELEGRAM_NOTIFICATIONS.md).
+Settings → Telegram nach dem Entsperren der Operatoränderungen öffnen. `Not configured` erfordert sowohl ein gültiges Bot-Token als auch eine Chat-ID. `Invalid` bedeutet, dass die private Token-Datei ihre Prüfungen von Inhaberschaft, regulärer Datei oder Modus nicht bestanden hat. Eine erfolgreiche Verbindungsprüfung validiert die Bot-Zugangsdaten; senden Sie eine explizite Testbenachrichtigung, um Chat und optionale Topic-ID zu validieren. Prüfen Sie ausgehendes HTTPS/DNS, falls eine Aktion fehlschlägt. Sichere Fehler lassen Telegram-Antwortkörper und das Token absichtlich aus. Siehe [Telegram-Benachrichtigungen](telegram-notifications.md).
 
 ## Statistics fehlt eine aktuelle Sitzung
 
@@ -99,4 +99,4 @@ Einmal aktualisieren, bestätigen, dass Server und tmux-Sitzung gesund sind, und
 
 ## Weiterhin blockiert
 
-Kleinsten reproduzierbaren Nachweis aufbewahren und vor breiten Suites die fokussierten Komponentenprüfungen ausführen. In Issue-Berichte nur öffentlich sichere Pfade und Meldungen aufnehmen. Siehe [Contributing](../CONTRIBUTING.md) für Erwartungen an Berichte.
+Kleinsten reproduzierbaren Nachweis aufbewahren und vor breiten Suites die fokussierten Komponentenprüfungen ausführen. In Issue-Berichte nur öffentlich sichere Pfade und Meldungen aufnehmen. Siehe [Contributing](contributing.md) für Erwartungen an Berichte.

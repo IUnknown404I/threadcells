@@ -41,6 +41,7 @@ function Inline({ value }: { value: string }) {
 function CodeBlock({ text, language }: { text: string; language: string }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const code = useRef<HTMLElement>(null)
   useEffect(() => {
     if (status !== 'copied') return
     const timer = window.setTimeout(() => setStatus('idle'), 2500)
@@ -51,6 +52,15 @@ function CodeBlock({ text, language }: { text: string; language: string }) {
       await navigator.clipboard.writeText(text)
       setStatus('copied')
     } catch {
+      // Clipboard access can be unavailable over a local HTTP connection.
+      // Select just the snippet so a manual copy cannot include the toolbar.
+      if (code.current) {
+        const range = document.createRange()
+        range.selectNodeContents(code.current)
+        const selection = window.getSelection()
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+      }
       setStatus('failed')
     }
   }
@@ -63,7 +73,9 @@ function CodeBlock({ text, language }: { text: string; language: string }) {
       </button>
     </div>
     {status === 'failed' && <p role="alert" className="px-4 pt-3 text-xs text-amber-200">{t('interactions.copyFailed')}</p>}
-    <pre tabIndex={0} className="overflow-x-auto p-4 text-sm leading-relaxed"><code data-language={language}>{text}</code></pre>
+    <pre tabIndex={0} className="overflow-x-auto p-4 text-sm leading-relaxed">
+      <code ref={code} data-language={language} className={language === 'bash' ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : undefined}>{text}</code>
+    </pre>
   </div>
 }
 

@@ -48,7 +48,7 @@ export function formatAbsoluteTimestamp(
   locale: AppLocale,
   timeZone: string,
 ): string {
-  if (!value) return '—'
+  if (!value) return '…'
   if (!ABSOLUTE_TIMESTAMP.test(value)) return value
   const parsed = new Date(value)
   if (Number.isNaN(parsed.getTime()) || !isValidTimeZone(timeZone)) return value

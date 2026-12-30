@@ -48,7 +48,7 @@ Ein **Provider** verbindet ThreadCells mit einer nativen Coding-Agent-CLI wie Co
 2. Die zugehörige CLI ist für den Laufzeitbenutzer installiert.
 3. Diese CLI ist gesund und ausreichend authentifiziert, um zu starten.
 
-Dass ein Adapter in Settings aufgeführt ist, bedeutet nicht, dass die externe CLI installiert ist. Siehe [Provider](PROVIDERS.md).
+Dass ein Adapter in Settings aufgeführt ist, bedeutet nicht, dass die externe CLI installiert ist. Siehe [Provider](providers.md).
 
 ## Profil
 
@@ -114,7 +114,7 @@ Ein delegierter Coding-Kontext besitzt aktuell Arbeit. Er kann auch beim Warten 
 
 Ein Build, Chromium-Lauf, große Testsuite oder ähnlich aufwendige Host-Aufgabe belegt einen Heavy-Slot. CPU-, Speicher- und I/O-Auslastung beschränken ihn.
 
-Ein residierender Supervisor kann warten, ohne einen Provider-Slot zu verwenden, und ein delegierter Agent kann einen Arbeitskontext halten, ohne einen Provider- oder Heavy-Slot zu verwenden. Alle Grenzen zugleich anzuheben, kann den Host daher überlasten, ohne den Workflow zu beschleunigen. Siehe [Kapazitäts- und Ressourcenmodell](RESOURCE_MODEL.md).
+Ein residierender Supervisor kann warten, ohne einen Provider-Slot zu verwenden, und ein delegierter Agent kann einen Arbeitskontext halten, ohne einen Provider- oder Heavy-Slot zu verwenden. Alle Grenzen zugleich anzuheben, kann den Host daher überlasten, ohne den Workflow zu beschleunigen. Siehe [Kapazitäts- und Ressourcenmodell](resource-model.md).
 
 ## Ein vollständiges Beispiel
 
@@ -122,4 +122,4 @@ Ein Eigentümer startet für ein Repository einen Supervisor. Der Supervisor wei
 
 Terminal, Sitzung, Worktree, Workflow und Ergebnis sind getrennt, weil jedes eine andere Laufzeit und eine andere zu bewahrende Wahrheit hat.
 
-Weiter: [Workflows und dauerhafte Ergebnisse](WORKFLOWS_AND_RESULTS.md) macht aus diesem Vokabular ein Betriebsvorgehen.
+Weiter: [Workflows und dauerhafte Ergebnisse](workflows-and-results.md) macht aus diesem Vokabular ein Betriebsvorgehen.

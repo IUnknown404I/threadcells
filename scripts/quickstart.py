@@ -78,7 +78,10 @@ def check_port(port: int) -> None:
 
 def check_install(revision: str) -> None:
     marker = PREFIX / "etc/candidate-manifest.json"
-    commands = [PREFIX / "venv/bin" / name for name in ("python", "threadcells-server")]
+    commands = [
+        PREFIX / "venv/bin" / name
+        for name in ("python", "threadcells-server", "threadcells-mcp-server")
+    ]
     if (
         PREFIX.is_symlink()
         or not marker.is_file()
@@ -136,6 +139,11 @@ def start(port: int) -> None:
         environment = {
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            # A tmux login shell can reset PATH in /etc/profile. Keep the
+            # sidecar tied to this installation unless explicitly configured.
+            "THREADCELLS_MCP_SERVER_COMMAND": os.environ.get("THREADCELLS_MCP_SERVER_COMMAND")
+            or os.environ.get("THREADMESH_MCP_SERVER_COMMAND")
+            or str(bin_dir / "threadcells-mcp-server"),
             "CAO_HOME_DIR": str(state),
             "CAO_API_HOST": HOST,
             "CAO_API_PORT": str(port),

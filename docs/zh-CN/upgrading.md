@@ -7,11 +7,11 @@ source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d43
 
 升级是带有已验证回滚的受控候选版本提升，而不是原地覆盖碰巧正在运行的任何文件。
 
-如果使用了[快速启动](../QUICK_SETUP.md)，请在完成下列检查后停止服务器。保留原仓库以便回滚，并将经过审核的提交克隆到新目录。使用相同的账户和数据目录运行 `python3 scripts/quickstart.py`。不要让两个版本同时使用同一数据库。下文的暂存与切换步骤仅适用于托管主机。
+如果使用了[快速启动](getting-started.md)，请在完成下列检查后停止服务器。保留原仓库以便回滚，并将经过审核的提交克隆到新目录。使用相同的账户和数据目录运行 `python3 scripts/quickstart.py`。不要让两个版本同时使用同一数据库。下文的暂存与切换步骤仅适用于托管主机。
 
 ## 升级前
 
-- 阅读发行说明和[限制](LIMITATIONS.md)。
+- 阅读发行说明和[限制](limitations.md)。
 - 确认当前健康状态以及活动/回滚构建身份。
 - 让关键的提供商/重型操作到达安全边界。
 - 检查开放工作流和已投递结果。
@@ -69,4 +69,4 @@ python3 scripts/verify_local_candidate.py --candidate "$candidate"
 
 明确确认的 Full Cleanup 是普通本地发布保留策略的例外：它会移除所有已证实不活跃的发布版本，包括部署期间选定的回滚，并且只留下活跃的不可变发布版本。升级验收期间或任何智能体正在执行时都不要运行它。Full Cleanup 成功后，只能通过暂存另一个已验证的不可变发布版本来恢复回滚能力；绝不要从未验证目录中重建回滚。
 
-请参阅[本地部署](DEPLOYMENT.md)和[备份与恢复](BACKUP_AND_RESTORE.md)。
+请参阅[本地部署](deployment.md)和[备份与恢复](backup-and-restore.md)。

@@ -68,7 +68,7 @@ function BoundaryStatus({
             agent.execution_state,
           )} />
         </span>
-      ) : <span className="text-xs text-gray-400">—</span>}
+      ) : <span className="text-xs text-gray-400">…</span>}
     </div>
   )
 }
@@ -77,19 +77,21 @@ export function SessionStatusSummary({ session, trailing }: { session: SessionSu
   const { t } = useI18n()
   const activities = orderedEntries(session.activity_counts, ACTIVITY_ORDER)
   const workflows = workflowCounts(session.workflow_counts)
+  // Small teams are already visible in full under the totals.
+  const showEnds = session.agent_count > 20 || Boolean(session.activity_counts.recovery_fenced)
   return (
     <div
       data-testid={`session-status-groups-${session.id}`}
       className="flex min-w-0 flex-1 flex-col gap-1.5"
     >
-      <div className="session-boundaries flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div data-ends={showEnds} data-single={session.agent_count < 2} className="session-boundaries flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <BoundaryStatus kind="first" agent={session.first_agent} sessionId={session.id} />
         <BoundaryStatus kind="last" agent={session.last_agent} sessionId={session.id} />
         {(session.workspace_state === 'retired' || session.workspace_state === 'retiring') && (
           <span
             data-testid={`session-workspace-${session.id}`}
             className="rounded-full border border-gray-600 bg-gray-800 px-2 py-1 text-xs text-gray-300"
-            title={t('agents.workspaceRetiredHelp')}
+            data-tip={t('agents.workspaceRetiredHelp')}
           >
             {t(session.workspace_state === 'retired' ? 'agents.workspaceRetired' : 'agents.workspaceRetiring')}
           </span>
@@ -99,16 +101,16 @@ export function SessionStatusSummary({ session, trailing }: { session: SessionSu
         data-testid={`session-status-total-${session.id}`}
         className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5"
       >
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">{t('common.total')}</span>
-        <div data-testid={`session-status-badges-${session.id}`} className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="sr-only">{t('common.total')}</span>
+        <div data-testid={`session-status-badges-${session.id}`} className="session-badges flex min-w-0 flex-wrap items-center gap-1.5">
           {activities.map(([state, count]) => (
             <span key={`activity-${state}`} data-testid={`session-status-agent-${session.id}-${state}`} className="inline-flex items-center gap-1">
               <StatusBadge status={sessionActivityBadgeStatus(state)} /><Count value={count} />
             </span>
           ))}
+          {workflows.length > 0 && <span className="workflow-label">{t('common.workflowPrefix')}</span>}
           {workflows.map(([state, count]) => (
             <span key={`workflow-${state}`} data-testid={`session-status-workflow-${session.id}-${state}`} className="inline-flex items-center gap-1 rounded-full border border-gray-700/50 px-1 py-0.5">
-              <span className="pl-1 text-[10px] text-gray-300">{t('common.workflowPrefix')}</span>
               <StatusBadge status={`WORKFLOW_${state.toUpperCase()}`} /><Count value={count} />
             </span>
           ))}

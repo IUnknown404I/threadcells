@@ -1,14 +1,14 @@
 ---
 slug: statistics
 source: docs/STATISTICS.md
-source_sha256: sha256:3c55b7faa58e5294ccd87517d4d089b452d048e5914b6e987b2199d66e8f22e1
+source_sha256: sha256:62e7cba0593ebe6ec10b0212a0166b43f6390171a7893f9d18cf3f33fff3fe91
 ---
 
 # Statistiken und Anbieternutzung
 
 Statistics fasst die Nutzung zusammen, die unterstützte Anbieter-CLIs tatsächlich ausgeben. Sie hilft zu beantworten, welche Sitzungen, Profile, Projekte und Anbieter Modell-Token verbraucht haben; sie ist kein Abrechnungsbuch und erfindet keine fehlenden Werte.
 
-![Beispiel für die Nutzung nach Terminal und Sitzung](/media/screenshots/threadcells-statistics.webp)
+![Beispiel für die Nutzung nach Terminal und Sitzung](../../web/public/media/screenshots/threadcells-statistics.webp)
 
 ## Bedeutung der Zahlen
 
@@ -56,4 +56,4 @@ Legacy-Best-Effort-Terminal-Parsing kann in alten Datenbanken zur Provenienz ver
 - **Summen wirken nach einem Neustart doppelt:** Vergleichen Sie die Sitzungs- und Terminaldimensionen und bewahren Sie die Datenbank zur Diagnose auf; die Wiedergabe sollte einen Checkpoint aktualisieren, nicht eine zweite kumulative Summe einfügen.
 - **Die Abrechnung weicht ab:** Verwenden Sie das eigene Abrechnungssystem des Anbieters als Abrechnungsautorität. ThreadCells meldet operative Telemetrie.
 
-Für Kapazität — nicht Token-Abrechnung — siehe [Kapazitäts- und Ressourcenmodell](RESOURCE_MODEL.md).
+Für Kapazität — nicht Token-Abrechnung — siehe [Kapazitäts- und Ressourcenmodell](resource-model.md).

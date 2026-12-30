@@ -1,14 +1,14 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
+source_sha256: sha256:477532ae0040f546277e616641eca8fea0253d24805984b12908532b9078957e
 ---
 
 # Workflows und dauerhafte Ergebnisse
 
 Ein Workflow steht für Arbeit, die über mehrere Modellzüge, Terminals oder delegierte Agenten hinweg kohärent bleiben muss. Er verhindert, dass die Abschlussmeldung eines Anbieters mit der Erledigung der größeren Mission verwechselt wird.
 
-![Koordination, Entwicklung und Prüfung eines Beispielformulars für Zahlungen](/media/screenshots/threadcells-session-workflow.webp)
+![Koordination, Entwicklung und Prüfung eines Beispielformulars für Zahlungen](../../web/public/media/screenshots/threadcells-session-workflow.webp)
 
 ## Top-Level- und delegierte Arbeit
 
@@ -115,4 +115,4 @@ In den Schritten 3, 4 und 6 sind einzelne Modellzüge beendet. Die Mission ist e
 - Zwei Childs dasselbe Worktree ändern lassen.
 - Ein Owner-Gate als allgemeine Pausentaste verwenden.
 
-Siehe [Projekte und verwaltete Worktrees](PROJECTS_AND_WORKTREES.md) für Schreibisolation und [Kapazitäts- und Ressourcenmodell](RESOURCE_MODEL.md) für Zulassungsgrenzen.
+Siehe [Projekte und verwaltete Worktrees](projects-and-worktrees.md) für Schreibisolation und [Kapazitäts- und Ressourcenmodell](resource-model.md) für Zulassungsgrenzen.

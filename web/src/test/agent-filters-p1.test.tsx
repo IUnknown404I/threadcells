@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '../api'
 import { AgentPanel } from '../components/AgentPanel'
 import { useStore } from '../store'
@@ -59,7 +59,7 @@ describe('Agents filters P1', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Idle' }))
     fireEvent.click(screen.getAllByRole('button', { name: 'In progress / Active' })[0])
     fireEvent.click(screen.getAllByRole('button', { name: 'Waiting / Recoverable' })[0])
-    expect(await screen.findByText('No agents match the selected filters.')).toBeInTheDocument()
+    expect(await screen.findByText('No agents match the selected filters')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0])
     expect(await screen.findByText('Matching agents (3 of 3 agents)')).toBeInTheDocument()
 
@@ -94,7 +94,7 @@ describe('Agents filters P1', () => {
     expect(screen.getByRole('button', { name: 'developer' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'reviewer' })).toHaveAttribute('aria-pressed', 'true')
 
-    fireEvent.click(await screen.findByTitle('Delete exited terminal history'))
+    fireEvent.click(within(await screen.findByTestId('agent-detail-card-agent-a')).getByRole('button', { name: 'Delete Terminal' }))
     expect(screen.getByRole('heading', { name: 'Delete Exited Terminal' })).toBeInTheDocument()
     expect(close).not.toHaveBeenCalled()
   })

@@ -333,7 +333,19 @@ export interface UiOverview {
   completed: number
 }
 
+export interface WorkspaceSummary {
+  id: string | null
+  name: string
+  agent_count: number
+  active_agent_count: number
+  writer_status: 'held' | 'free' | 'unknown'
+  writer: { id: string; name: string; session_id: string; lifecycle: string | null } | null
+}
+
 export interface SessionSummary extends Session {
+  project_id?: string | null
+  workspace_count?: number
+  workspace?: WorkspaceSummary | null
   agent_count: number
   active_agent_count: number
   workflow_counts: Record<string, number>
@@ -413,6 +425,8 @@ export interface SessionDeletionPreflight {
 export type TerminalLifecycle = 'starting' | 'running' | 'recovery_required' | 'exit_pending' | 'exited' | 'recovery_fenced'
 
 export interface AgentSummary {
+  created_at?: string | null
+  workspace?: WorkspaceSummary | null
   id: string
   name: string
   provider: string
@@ -514,6 +528,7 @@ export interface InteractionPage {
 
 export interface Terminal {
   id: string
+  session_id?: string | null
   name: string
   provider: string
   session_name: string
@@ -1013,12 +1028,14 @@ export const api = {
     if (params.query) search.set('query', params.query)
     return fetchJSON<PageResult<SessionSummary>>(`/ui/sessions${search.size ? `?${search}` : ''}`, { signal })
   },
-  listAgentSummaries: (params: { limit?: number; offset?: number; sessionId?: string; query?: string; activities?: string[]; workflowStates?: string[]; profiles?: string[]; homeFilter?: string | null } = {}, signal?: AbortSignal) => {
+  listAgentSummaries: (params: { limit?: number; offset?: number; sessionId?: string; terminalId?: string; lifecycle?: 'running'; query?: string; activities?: string[]; workflowStates?: string[]; profiles?: string[]; homeFilter?: string | null } = {}, signal?: AbortSignal) => {
     const search = new URLSearchParams()
     if (params.limit !== undefined) search.set('limit', String(params.limit))
     if (params.offset !== undefined) search.set('offset', String(params.offset))
     if (params.sessionId) search.set('session_id', params.sessionId)
+    if (params.terminalId) search.set('terminal_id', params.terminalId)
     if (params.query) search.set('query', params.query)
+    if (params.lifecycle) search.set('lifecycle', params.lifecycle)
     if (params.activities?.length) search.set('activity', params.activities.join(','))
     if (params.workflowStates?.length) search.set('workflow_state', params.workflowStates.join(','))
     if (params.profiles?.length) search.set('profile', params.profiles.join(','))
@@ -1084,7 +1101,11 @@ export const api = {
       { signal },
     ),
   sendInput: (id: string, message: string) =>
-    fetchJSON<{ success: boolean }>(`/terminals/${id}/input?message=${encodeURIComponent(message)}`, { method: 'POST' }),
+    fetchJSON<{ success: boolean }>(`/terminals/${encodeURIComponent(id)}/input`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    }),
   sendWorkflowInput: (id: string, message: string, requestId: string) =>
     fetchJSON<WorkflowInputResponse>(`/terminals/${id}/workflow-input`, {
       method: 'POST',
@@ -1138,11 +1159,11 @@ export const api = {
   // Inbox
   getInboxMessages: (terminalId: string, limit?: number, status?: string, signal?: AbortSignal) =>
     fetchJSON<InboxMessage[]>(`/terminals/${terminalId}/inbox/messages?recent=true&limit=${limit || 50}${status ? `&status=${status}` : ''}`, { signal }),
-  sendInboxMessage: (receiverId: string, senderId: string, message: string) =>
+  sendInboxMessage: (receiverId: string, senderId: string, message: string, expectedSessionId?: string) =>
     fetchJSON<{ success: boolean }>(`/terminals/${receiverId}/inbox/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sender_id: senderId, message }),
+      body: JSON.stringify({ sender_id: senderId, message, expected_session_id: expectedSessionId }),
     }),
   getDelegationResult: (id: string) => fetchJSON<DelegationResult>(`/delegation-results/${encodeURIComponent(id)}`),
   listDelegationResults: (params?: { terminalId?: string; sessionName?: string; status?: string }, signal?: AbortSignal) => {

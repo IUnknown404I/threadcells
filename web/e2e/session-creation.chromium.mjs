@@ -86,7 +86,7 @@ const server = http.createServer((request, response) => {
         agent_count: 1, active_agent_count: 1, activity_counts: { ready: 1 }, workflow_counts: {},
         first_agent: agent, last_agent: agent, last_active: null, project_name: agent.project_name || null,
       })
-      json(response, { id: terminalId, name: terminalId, provider: 'codex', session_name: sessionId, agent_profile: 'developer', status: 'idle', last_active: null }, 201)
+      json(response, { id: terminalId, name: terminalId, provider: 'codex', session_id: projects.length ? sessionId : null, session_name: sessionId, agent_profile: 'developer', status: 'idle', last_active: null }, 201)
     }
     return
   }
@@ -141,7 +141,7 @@ async function checkCreation(browser, withProject) {
     await create.click()
   }
   await page.getByText('Select a profile...').click()
-  await page.getByRole('button', { name: 'developer Implements and fixes code.', exact: true }).click()
+  await page.getByRole('button', { name: 'developer Implements and fixes code', exact: true }).click()
   const pending = once(server, 'session-requested', { signal: AbortSignal.timeout(30_000) })
   await page.getByRole('button', { name: 'Create Session', exact: true }).click()
   await page.getByRole('button', { name: 'Creating...' }).waitFor({ state: 'visible' })
@@ -161,7 +161,9 @@ async function checkCreation(browser, withProject) {
 
   releaseCreate()
   const session = page.getByTestId(`agent-session-${sessionId}`)
-  await session.getByRole('button', { name: 'Expand slow-codex', exact: true }).click()
+  // An older server may omit the durable ID. Never guess it from the name.
+  if (!withProject) await session.getByRole('button', { name: 'Expand slow-codex', exact: true }).click()
+  await session.getByRole('button', { name: 'Collapse slow-codex', exact: true }).waitFor()
   const card = session.getByTestId(`agent-detail-card-${terminalId}`)
   if (withProject) {
     await card.getByText('Isolated managed workspace', { exact: false }).waitFor()

@@ -6,7 +6,7 @@ source_sha256: sha256:1b3bda3574765fd4b540f7460e14a1677a3d3dd58be8bf9d07f5fba0c5
 
 # Erstellen von Anbieteradaptern
 
-Dies ist ein fortgeschrittener Leitfaden für Maintainer, die eine vertrauenswürdige Anbieterintegration hinzufügen. Operatoren, die zwischen integrierten Anbietern wählen, sollten mit [Anbieter](PROVIDERS.md) beginnen.
+Dies ist ein fortgeschrittener Leitfaden für Maintainer, die eine vertrauenswürdige Anbieterintegration hinzufügen. Operatoren, die zwischen integrierten Anbietern wählen, sollten mit [Anbieter](providers.md) beginnen.
 
 ThreadCells Provider Adapter API V1 ist eine Vertrauensgrenze für Codeerweiterungen, die sich von Beobachter-Plugins unterscheidet. Installieren Sie Adapter als geprüfte Python-Pakete, die `ProviderAdapterDefinition`-Objekte unter der Entry-Point-Gruppe `threadcells.provider_adapters.v1` registrieren. Starten Sie den lokalen Kandidaten/die Laufzeit nach der Installation neu, damit Entry Points erneut erkannt werden.
 

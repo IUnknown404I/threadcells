@@ -1,13 +1,13 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
+source_sha256: sha256:477532ae0040f546277e616641eca8fea0253d24805984b12908532b9078957e
 ---
 # 工作流和持久结果
 
 工作流表示必须跨越多个模型回合、终端或委派代理保持一致的工作。它防止将提供商的最终消息误认为更大任务已经完成。
 
-![协调者、开发者和审查者检查示例结账表单](/media/screenshots/threadcells-session-workflow.webp)
+![协调者、开发者和审查者检查示例结账表单](../../web/public/media/screenshots/threadcells-session-workflow.webp)
 
 ## 顶层和委派工作
 
@@ -114,4 +114,4 @@ Workflow Composer 中的新消息就是恢复符合条件的驻留工作流的�
 - 让两个子项修改同一工作树。
 - 将所有者关卡用作通用暂停按钮。
 
-请参阅[项目和托管工作树](PROJECTS_AND_WORKTREES.md)了解写入隔离，并参阅[容量和资源模型](RESOURCE_MODEL.md)了解准入限制。
+请参阅[项目和托管工作树](projects-and-worktrees.md)了解写入隔离，并参阅[容量和资源模型](resource-model.md)了解准入限制。

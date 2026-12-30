@@ -6,7 +6,7 @@ source_sha256: sha256:1b3bda3574765fd4b540f7460e14a1677a3d3dd58be8bf9d07f5fba0c5
 
 # Creación de adaptadores de proveedor
 
-Esta es una guía avanzada para mantenedores que añaden una integración de proveedor de confianza. Los operadores que elijan entre proveedores integrados deberían empezar por [Proveedores](PROVIDERS.md).
+Esta es una guía avanzada para mantenedores que añaden una integración de proveedor de confianza. Los operadores que elijan entre proveedores integrados deberían empezar por [Proveedores](providers.md).
 
 La API V1 de adaptadores de proveedor de ThreadCells es un límite de extensión de código de confianza distinto de los plugins de observador. Instala los adaptadores como paquetes Python revisados que registran objetos `ProviderAdapterDefinition` bajo el grupo de puntos de entrada `threadcells.provider_adapters.v1`. Reinicia el candidato/runtime local después de instalar para que se redescubran los puntos de entrada.
 

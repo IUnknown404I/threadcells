@@ -105,7 +105,7 @@ El perfil integrado `critical_sol_xhigh_owner` se puede seleccionar en ambos flu
 
 Una sesión de supervisor o propietario de nivel superior consume capacidad de supervisor residente. Un hijo delegado consume una ranura de contexto de trabajo. La ejecución del proveedor y la ejecución pesada se cargan por separado según la actividad, no simplemente porque un perfil contenga `supervisor` o `reviewer` en su nombre.
 
-Consulta [Capacidad y modelo de recursos](RESOURCE_MODEL.md) antes de aumentar la concurrencia de perfiles potentes.
+Consulta [Capacidad y modelo de recursos](resource-model.md) antes de aumentar la concurrencia de perfiles potentes.
 
 ## Importación y exportación avanzadas
 
@@ -132,4 +132,4 @@ No edites manualmente filas de base de datos ni copies instrucciones privadas, r
 - Importar valores de secretos sin procesar en lugar de referencias aprobadas.
 - Tratar un perfil como instalación de proveedor; la CLI seleccionada aún debe estar lista.
 
-A continuación, consulta [Flujos de trabajo y resultados duraderos](WORKFLOWS_AND_RESULTS.md) para saber cómo cooperan los perfiles de supervisor y trabajador.
+A continuación, consulta [Flujos de trabajo y resultados duraderos](workflows-and-results.md) para saber cómo cooperan los perfiles de supervisor y trabajador.

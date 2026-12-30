@@ -15,7 +15,7 @@ Comece preservando evidências: identidade de build atual, texto de erro seguro,
 
 ## O navegador em outra máquina não consegue se conectar
 
-Isso é esperado quando o ThreadCells escuta corretamente no loopback. Não o altere para uma associação pública. Use o túnel SSH ou proxy autenticado em [Acesso remoto](REMOTE_ACCESS.md).
+Isso é esperado quando o ThreadCells escuta corretamente no loopback. Não o altere para uma associação pública. Use o túnel SSH ou proxy autenticado em [Acesso remoto](remote-access.md).
 
 ## O provedor mostra que a CLI não está instalada
 
@@ -69,7 +69,7 @@ Confirme que o servidor carregou o mesmo verificador que a CLI gerou. O mínimo 
 
 ## O Telegram não está configurado ou um teste falha
 
-Abra Settings → Telegram após desbloquear as alterações do operador. `Not configured` requer um token de bot válido e o ID do chat. `Invalid` significa que o arquivo de token privado falhou nas verificações de proprietário, arquivo regular ou modo. Uma verificação de conexão bem-sucedida valida a credencial do bot; envie uma notificação de teste explícita para validar o chat e o ID opcional de tópico. Verifique HTTPS/DNS de saída se qualquer ação falhar. Erros seguros omitem intencionalmente os corpos de resposta do Telegram e o token. Veja [Notificações do Telegram](TELEGRAM_NOTIFICATIONS.md).
+Abra Settings → Telegram após desbloquear as alterações do operador. `Not configured` requer um token de bot válido e o ID do chat. `Invalid` significa que o arquivo de token privado falhou nas verificações de proprietário, arquivo regular ou modo. Uma verificação de conexão bem-sucedida valida a credencial do bot; envie uma notificação de teste explícita para validar o chat e o ID opcional de tópico. Verifique HTTPS/DNS de saída se qualquer ação falhar. Erros seguros omitem intencionalmente os corpos de resposta do Telegram e o token. Veja [Notificações do Telegram](telegram-notifications.md).
 
 ## Statistics não mostra uma sessão atual
 
@@ -99,4 +99,4 @@ Atualize uma vez, confirme que o servidor e a sessão tmux estão íntegros e ve
 
 ## Ainda com problemas
 
-Retenha a menor evidência reproduzível e execute as verificações focadas de componentes antes de suítes amplas. Inclua apenas caminhos e mensagens seguros para uso público nos relatos de issues. Veja [Contribuindo](../CONTRIBUTING.md) para as expectativas de relato.
+Retenha a menor evidência reproduzível e execute as verificações focadas de componentes antes de suítes amplas. Inclua apenas caminhos e mensagens seguros para uso público nos relatos de issues. Veja [Contribuindo](contributing.md) para as expectativas de relato.

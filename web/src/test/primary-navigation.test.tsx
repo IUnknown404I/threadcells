@@ -24,7 +24,7 @@ describe('PrimaryNavigation', () => {
     render(<PrimaryNavigation tab="settings" navigate={navigate} />)
     const settings = screen.getByRole('link', { name: 'Settings' })
     expect(settings).toHaveAttribute('href', '/settings')
-    expect(settings).toHaveAttribute('title', 'Alt+6')
+    expect(settings).toHaveAttribute('data-tip', 'Alt+6')
     expect(settings).toHaveAttribute('aria-current', 'page')
     fireEvent.click(settings, { ctrlKey: true })
     expect(navigate).not.toHaveBeenCalled()

@@ -2122,7 +2122,8 @@ class TestGetTerminal:
 class TestSendTerminalInput:
     """Tests for POST /terminals/{terminal_id}/input endpoint."""
 
-    def test_send_input_success(self, client):
+    @pytest.mark.parametrize("transport", ["json", "params"])
+    def test_send_input_success(self, client, transport):
         """A normal input carries its durable admission envelope to the model."""
         with (
             patch("cli_agent_orchestrator.api.main.terminal_service") as mock_svc,
@@ -2135,7 +2136,7 @@ class TestSendTerminalInput:
 
             response = client.post(
                 "/terminals/abcd1234/input",
-                params={"message": "hello world"},
+                **{transport: {"message": "hello world"}},
             )
 
         assert response.status_code == 200
@@ -2509,7 +2510,8 @@ class TestSendTerminalInput:
             logical_turn_id=74,
         )
 
-    def test_internal_orchestration_input_owns_its_fresh_admission(self, client):
+    @pytest.mark.parametrize("transport", ["json", "params"])
+    def test_internal_orchestration_input_owns_its_fresh_admission(self, client, transport):
         """Direct assign/handoff transport receives a server-issued binding."""
         with (
             patch("cli_agent_orchestrator.api.main.terminal_service") as mock_svc,
@@ -2526,11 +2528,13 @@ class TestSendTerminalInput:
 
             response = client.post(
                 "/_internal/terminals/abcd1234/input",
-                params={
-                    "message": "assigned work",
-                    "binding": "server-issued-binding",
-                    "sender_id": "supervisor-1",
-                    "orchestration_type": "assign",
+                **{
+                    transport: {
+                        "message": "assigned work",
+                        "binding": "server-issued-binding",
+                        "sender_id": "supervisor-1",
+                        "orchestration_type": "assign",
+                    }
                 },
             )
 
@@ -2541,6 +2545,37 @@ class TestSendTerminalInput:
         assert "logical-turn=75" in call.args[1]
         assert call.kwargs["sender_id"] == "supervisor-1"
         assert call.kwargs["orchestration_type"] == "assign"
+
+    def test_input_rejects_mixed_sources_and_never_echoes_private_body_fields(self, client):
+        path = "/terminals/abcd1234/input"
+        payload = {
+            "message": "private task text",
+            "binding": "private binding",
+            "sender_id": "owner",
+            "orchestration_type": "handoff",
+        }
+        with (
+            patch.object(api_main, "resolve_workflow_input_binding") as resolve,
+            patch.object(api_main, "_send_server_bound_input") as deliver,
+        ):
+            for response in (
+                client.post(path, json=payload),
+                client.post(
+                    path, params={"message": "legacy"}, json={"message": "private task text"}
+                ),
+                client.post("/_internal" + path, params={"binding": "legacy"}, json=payload),
+                client.post("/_internal" + path, json={**payload, "logical_turn_id": 9}),
+                client.post("/_internal" + path, json={**payload, "binding": None}),
+            ):
+                assert response.status_code == 422
+                assert "private task text" not in response.text
+                assert "private binding" not in response.text
+            resolve.assert_not_called()
+            deliver.assert_not_called()
+            resolve.return_value = None
+            assert client.post("/_internal" + path, json=payload).status_code == 409
+            resolve.assert_called_once_with("abcd1234", "private binding")
+            deliver.assert_not_called()
 
     def test_internal_orchestration_accepts_exact_turn_already_queued_for_reconnect(self, client):
         """A server-bound task remains durable without reaching the stale process."""
@@ -2570,7 +2605,7 @@ class TestSendTerminalInput:
         ):
             response = client.post(
                 "/_internal/terminals/abcd1234/input",
-                params={
+                json={
                     "message": "review exact correction",
                     "binding": "exact-binding",
                     "sender_id": "owner",

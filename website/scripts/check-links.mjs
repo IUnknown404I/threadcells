@@ -47,6 +47,20 @@ try {
     assert.equal(await page.locator('link[rel="alternate"][hreflang]').count(), locales.length, `${route || '/'} has every hreflang`)
     assert.equal(await page.locator('.language-menu [role="menuitem"]').count(), locales.length, `${route || '/'} has every locale selector entry`)
     assert.equal(await page.locator(`.language-menu [hreflang="${lang}"]`).getAttribute('aria-current'), 'page', `${route || '/'} selects ${locale}`)
+    const currentPrefix = locale === 'en' ? '' : `/${locale}`
+    const slugPath = route.slice(currentPrefix.length)
+    if (slugPath === '/docs') {
+      const excerpts = await page.locator('.docs-group a p').allTextContents()
+      assert.equal(excerpts.length, manifest.documents.length, `${locale} describes every guide`)
+      for (const text of excerpts) {
+        assert(text.trim() && !text.endsWith('…'), `${locale} has an empty or cut-off guide summary: ${text}`)
+      }
+    }
+    const languages = await page.locator('.language-menu a').evaluateAll(items => Object.fromEntries(items.map(item => [item.hreflang, item.getAttribute('href')])))
+    for (const target of locales) {
+      const expected = `${basePath}${target.prefix}${slugPath}`
+      assert.equal(languages[target.lang]?.replace(/\/$/, ''), expected, `${route || '/'} preserves the same article in ${target.lang} without JavaScript`)
+    }
     checkedRoutes.add(new URL(page.url()).pathname)
 
     const anchors = await page.locator('a').evaluateAll(elements => elements.map(anchor => ({ href: anchor.getAttribute('href'), text: anchor.textContent?.trim() || '' })))

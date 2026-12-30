@@ -68,4 +68,4 @@ Se o uso de disco estiver alto, planeje o Housekeeping primeiro. Não exclua dir
 - Excluir um worktree antes de incorporar seu resultado e commits.
 - Presumir que uma branch gerenciada é mesclada ou publicada automaticamente.
 
-Consulte [Fluxos de trabalho e resultados duráveis](WORKFLOWS_AND_RESULTS.md) para saber como os resultados de um worktree chegam a um supervisor.
+Consulte [Fluxos de trabalho e resultados duráveis](workflows-and-results.md) para saber como os resultados de um worktree chegam a um supervisor.

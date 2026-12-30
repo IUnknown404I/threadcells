@@ -1,11 +1,11 @@
 ---
 slug: control-plane-artifacts
 source: docs/CONTROL_PLANE_ARTIFACTS.md
-source_sha256: sha256:bbb3ff2ed634050407d78c0fff79f097ecc2c8f29b783d422a52469c624fd8b7
+source_sha256: sha256:9a43d7868a01d22da42f42f0004a21cccb23b041bd690140c93a8cd03e1f09d2
 ---
 # Control-Plane-Artefakte und KI-Workflow
 
-ThreadCells veröffentlicht JSON-Schema-Draft-2020-12-Dokumente für ProfileDefinition V1, ProviderConfiguration V1, AdapterManifest V1 und AdapterCapabilities V1 unter `schemas/v1` im lokalen Kandidaten und unter `cli_agent_orchestrator/public_schemas/v1` im Wheel.
+ThreadCells enthält Definitionen für Profile, Provider und Adapter im Format JSON Schema Draft 2020-12. Die Dateien ProfileDefinition V1, ProviderConfiguration V1, AdapterManifest V1 und AdapterCapabilities V1 liegen im lokalen Release-Kandidaten unter `schemas/v1` und im Wheel unter `cli_agent_orchestrator/public_schemas/v1`.
 
 Verwenden Sie `threadcells profiles schema|example` oder `threadcells providers schema|example`, um ein Ausgangsdokument abzurufen. Validieren Sie es vor dem Import. Feldfehler sind stabile JSON-Pointer-Datensätze statt wiedergegebener Rohwerte. Importe über UI, CLI und API rufen denselben Dienst auf und erstellen unveränderliche Revisionen.
 

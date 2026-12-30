@@ -1,13 +1,13 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
+source_sha256: sha256:5a1614f6cf6cbd2306a350f04ac70f7727b6ed7749dc84588dba18fcddeae3f1
 ---
 # Housekeeping
 
 只有当 ThreadCells 能证明运行时工件符合条件时，Housekeeping 才会回收它们。它有意采取保守策略：未知、不可读、活动、被引用或已变更的资源会受到保护，而不会被猜测为可安全删除。
 
-![示例工作区的清理设置和受保护文件](/media/screenshots/threadcells-housekeeping.webp)
+![示例工作区的清理设置和受保护文件](../../web/public/media/screenshots/threadcells-housekeeping.webp)
 
 ## 可清理的内容
 
@@ -106,7 +106,7 @@ Settings → Housekeeping 将策略、计划、规划、执行和报告分开。
 
 已安装的定时器可每 15 分钟轮询一次，并采用错开的初始激活时间，因此高频和每周检查通常不会冲突。持久化收据可防止一个计划类别在到期前运行两次。若计划轮询发现规范 Housekeeping 引擎已在活动，会成功退出并标记为跳过，随后再试；手动锁竞争仍为错误。计划运行会在一个服务锁下创建并执行其到期计划；它不会复用经人工批准的手动计划。
 
-Housekeeping 变更和手动执行受[操作员授权](OPERATOR_AUTHORIZATION.md)保护。
+Housekeeping 变更和手动执行受[操作员授权](operator-authorization.md)保护。
 
 ## 磁盘压力行为
 
@@ -126,7 +126,7 @@ YELLOW 是检查状态，而不是制造可回收字节的许可。当所有剩�
 
 备份仅作清单记录。备份介质的保留决策属于操作员的备份策略，而非自动 Housekeeping。
 
-发布版本和候选版本清理共享规范暂存锁，并要求可信引用元数据。普通 Housekeeping 会保护活跃和回滚运行时。Full Cleanup 只保护活跃发布版本，并在操作员明确确认后有意移除每个已证实不活跃的本地回滚发布版本。请参阅[升级](UPGRADING.md)。
+发布版本和候选版本清理共享规范暂存锁，并要求可信引用元数据。普通 Housekeeping 会保护活跃和回滚运行时。Full Cleanup 只保护活跃发布版本，并在操作员明确确认后有意移除每个已证实不活跃的本地回滚发布版本。请参阅[升级](upgrading.md)。
 
 已安装的定期 Housekeeping 服务会获得回收符合条件的不可变发布版本所需的窄范围发布维护组。主控制平面和普通代理进程不会获得该组。没有该权限的手动/API 运行会以 `RELEASE_ADMIN_GROUP_REQUIRED` 跳过发布删除，继续独立的安全清理，并让定期服务稍后通过同一计划/执行引擎回收发布版本。
 

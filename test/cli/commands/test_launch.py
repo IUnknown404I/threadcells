@@ -173,6 +173,7 @@ def test_launch_headless_message_sends_to_terminal():
         mock_wait.assert_called_once()
         # Two POST calls: create session + send message
         assert mock_post.call_count == 2
+        assert mock_post.call_args.kwargs == {"json": {"message": "do something"}}
 
 
 def test_launch_invalid_provider():

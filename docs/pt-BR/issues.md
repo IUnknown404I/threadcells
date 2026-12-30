@@ -55,7 +55,7 @@ Use o formulário de Issue correspondente e forneça as partes úteis desta estr
 
 Inclua informações de ambiente ou versão apenas quando afetarem o relato. Oculte logs e capturas de tela. Nunca inclua segredos, credenciais, dados pessoais, mensagens privadas, caminhos privados desnecessários, bancos de dados de estado ou transcrições de terminal.
 
-Vulnerabilidades e achados sensíveis à segurança devem usar a rota privada em [SECURITY.md](../SECURITY.md), não uma Issue pública.
+Vulnerabilidades e achados sensíveis à segurança devem usar a rota privada em [SECURITY.md](../../SECURITY.md), não uma Issue pública.
 
 ## Triagem e duplicatas
 

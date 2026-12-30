@@ -40,7 +40,7 @@ Keep these exact unless the canonical English source changes them:
 - inline code identifiers;
 - API paths, config keys, environment variables, reason codes, profile/provider IDs, package names, and file paths;
 - product and provider names such as ThreadCells, Codex, Claude Code, Git, Git worktree, and tmux;
-- Markdown link destinations and media paths.
+- links to the same guide or media file. Resolve paths from the translated file. For example, link to `first-agent.md` in the same language directory and to `../../web/public/media/screenshots/threadcells-home.webp` for the shared screenshot.
 
 Translate explanations around those values naturally. Avoid literal calques that make developer guidance harder to read.
 

@@ -15,7 +15,7 @@ source_sha256: sha256:f6ed11a9ba51cf79c46f46c4e50ce638862a009bcbc3323f875bccfc49
 
 ## 另一台机器上的浏览器无法连接
 
-当 ThreadCells 正确监听在回环地址时，这是预期行为。不要改为公开绑定。请使用[远程访问](REMOTE_ACCESS.md)中的 SSH 隧道或经过认证的代理。
+当 ThreadCells 正确监听在回环地址时，这是预期行为。不要改为公开绑定。请使用[远程访问](remote-access.md)中的 SSH 隧道或经过认证的代理。
 
 ## 提供商显示未安装 CLI
 
@@ -69,7 +69,7 @@ source_sha256: sha256:f6ed11a9ba51cf79c46f46c4e50ce638862a009bcbc3323f875bccfc49
 
 ## Telegram 未配置或测试失败
 
-解锁操作员变更后打开 Settings → Telegram。`Not configured` 表示需要有效 bot token 和 chat ID。`Invalid` 表示私有 token 文件未通过所有权、常规文件或模式检查。成功的连接检查会验证 bot 凭据；发送显式测试通知以验证 chat 和可选 topic ID。如果任一操作失败，请检查出站 HTTPS/DNS。安全错误有意省略 Telegram 响应正文和 token。请参阅[Telegram 通知](TELEGRAM_NOTIFICATIONS.md)。
+解锁操作员变更后打开 Settings → Telegram。`Not configured` 表示需要有效 bot token 和 chat ID。`Invalid` 表示私有 token 文件未通过所有权、常规文件或模式检查。成功的连接检查会验证 bot 凭据；发送显式测试通知以验证 chat 和可选 topic ID。如果任一操作失败，请检查出站 HTTPS/DNS。安全错误有意省略 Telegram 响应正文和 token。请参阅[Telegram 通知](telegram-notifications.md)。
 
 ## Statistics 缺少当前会话
 
@@ -99,4 +99,4 @@ Full Cleanup 移除旧持久日志后，已退出的历史智能体仍可保留�
 
 ## 仍然受阻
 
-保留最小可复现证据，并在宽泛测试前运行有针对性的组件检查。问题报告中仅包含可公开的安全路径和消息。请参阅[贡献](../CONTRIBUTING.md)了解报告要求。
+保留最小可复现证据，并在宽泛测试前运行有针对性的组件检查。问题报告中仅包含可公开的安全路径和消息。请参阅[贡献](contributing.md)了解报告要求。

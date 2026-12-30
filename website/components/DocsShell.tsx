@@ -1,16 +1,16 @@
 import { ArrowRight, Github } from '@/components/Icons'
 import { DocsArticle } from '@/components/DocsArticle'
-import { DocsNavigation, type DocsNavigationItem } from '@/components/DocsNavigation'
-import type { PublicDoc } from '@/lib/docs'
+import { DocsNavigation } from '@/components/DocsNavigation'
+import { navigationItems, type PublicDoc } from '@/lib/docs'
 import { assetPath, site } from '@/lib/site'
-import { docsPath, localeCopy, locales } from '@/lib/locales'
+import { docsPath, localeCopy } from '@/lib/locales'
 
 export function DocsShell({ document, documents }: { document: PublicDoc; documents: PublicDoc[] }) {
   const copy = localeCopy[document.locale].docsUi
   const index = documents.findIndex(item => item.slug === document.slug)
   const previous = index > 0 ? documents[index - 1] : null
   const next = index < documents.length - 1 ? documents[index + 1] : null
-  const navigation: DocsNavigationItem[] = documents.map(({ slug, title, group, description }) => ({ slug, title, group, description }))
+  const navigation = navigationItems(documents)
   const outline = (
     <ol>{document.headings.map(heading => <li key={heading.anchor} className={`toc-level-${heading.level}`}><a href={`#${heading.anchor}`}>{heading.text}</a></li>)}</ol>
   )
@@ -25,9 +25,6 @@ export function DocsShell({ document, documents }: { document: PublicDoc; docume
         <aside className="docs-sidebar" aria-label={copy.navLabel}><DocsNavigation documents={navigation} locale={document.locale} activeSlug={document.slug} idPrefix="desktop" /></aside>
         <article className="docs-article">
           <div className="docs-breadcrumb"><a href={assetPath(docsPath(document.locale))}>{localeCopy[document.locale].docs}</a><span>/</span><span>{document.group}</span></div>
-          <div className="docs-language-switch" aria-label={localeCopy[document.locale].language}>
-            {locales.map(locale => <a key={locale} href={assetPath(docsPath(locale, document.slug))} hrefLang={localeCopy[locale].htmlLang} aria-current={locale === document.locale ? 'page' : undefined}>{localeCopy[locale].short}</a>)}
-          </div>
           {document.headings.length > 0 && (
             <details className="docs-mobile-outline">
               <summary>{copy.onThisPage}</summary>

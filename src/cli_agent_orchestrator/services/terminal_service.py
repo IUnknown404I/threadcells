@@ -103,7 +103,7 @@ from cli_agent_orchestrator.clients.database import (
     validate_owner_launch_grant,
     workflow_turn_transport_fence,
 )
-from cli_agent_orchestrator.clients.tmux import PaneTargetError, tmux_client
+from cli_agent_orchestrator.clients.tmux import PaneTargetError, RuntimePaneTarget, tmux_client
 from cli_agent_orchestrator.constants import SESSION_PREFIX, TERMINAL_LOG_DIR
 from cli_agent_orchestrator.models.inbox import OrchestrationType
 from cli_agent_orchestrator.models.provider import ProviderTurnOutcome, ProviderType
@@ -154,6 +154,29 @@ class SessionRuntimeAuthorityProof:
     reason_code: str | None = None
     message: str | None = None
     inventory_uncertain: bool = False
+
+
+def _matches_runtime_target(terminal: Dict[str, Any], target: RuntimePaneTarget) -> bool:
+    durable_identity = (
+        terminal.get("runtime_pane_id"),
+        terminal.get("runtime_pane_pid"),
+        terminal.get("runtime_generation"),
+        terminal.get("runtime_process_start_ticks"),
+    )
+    observed_identity = (
+        target.pane_id,
+        target.pane_pid,
+        target.runtime_generation,
+        target.process_start_ticks,
+    )
+    origin = terminal.get("runtime_generation_origin")
+    return (
+        target.terminal_id == terminal.get("id")
+        and all(value not in (None, "") for value in durable_identity)
+        and durable_identity == observed_identity
+        and origin in {"launch", "reconciled"}
+        and ((origin == "launch") == bool(target.generation_inherited))
+    )
 
 
 def prove_live_session_runtime_authority(
@@ -285,26 +308,7 @@ def prove_live_session_runtime_authority(
                 "ThreadCells could not inventory the durable session's exact runtime authority",
                 inventory_uncertain=True,
             )
-        durable_identity = (
-            terminal.get("runtime_pane_id"),
-            terminal.get("runtime_pane_pid"),
-            terminal.get("runtime_generation"),
-            terminal.get("runtime_process_start_ticks"),
-        )
-        observed_identity = (
-            target.pane_id,
-            target.pane_pid,
-            target.runtime_generation,
-            target.process_start_ticks,
-        )
-        origin = terminal.get("runtime_generation_origin")
-        if (
-            target.terminal_id != terminal.get("id")
-            or any(value in (None, "") for value in durable_identity)
-            or durable_identity != observed_identity
-            or origin not in {"launch", "reconciled"}
-            or ((origin == "launch") != bool(target.generation_inherited))
-        ):
+        if not _matches_runtime_target(terminal, target):
             return SessionRuntimeAuthorityProof(
                 False,
                 "SESSION_RUNTIME_AUTHORITY_DIVERGED",
@@ -3648,11 +3652,22 @@ def _already_exited_result(terminal_id: str, message: str) -> ExitTerminalResult
     )
 
 
-def exit_terminal(terminal_id: str) -> ExitTerminalResult:
+def exit_terminal(
+    terminal_id: str, *, handoff_message_id: Optional[int] = None
+) -> ExitTerminalResult:
     """Deliver one provider exit command only under exact live-pane authority."""
     metadata = get_terminal_metadata(terminal_id)
     if not metadata:
         raise ValueError(f"Terminal '{terminal_id}' not found")
+    if handoff_message_id is not None and metadata.get("runtime_lifecycle") not in {
+        "running",
+        "exit_pending",
+        "exited",
+    }:
+        raise ExitAuthorityError(
+            "EXIT_TERMINAL_AUTHORITY_STALE",
+            "Automatic handoff cleanup cannot abandon a recovery runtime",
+        )
     if metadata.get("runtime_lifecycle") == TerminalLifecycle.RECOVERY_REQUIRED.value:
         outcome, _cancelled_workflow_ids = abandon_terminal_runtime_recovery(terminal_id)
         if outcome == "busy":
@@ -3720,9 +3735,19 @@ def exit_terminal(terminal_id: str) -> ExitTerminalResult:
         target = None
     else:
         try:
-            target = tmux_client.exact_pane_target(
-                metadata["tmux_session"], metadata["tmux_window"]
-            )
+            if handoff_message_id is not None:
+                target = tmux_client.exact_runtime_target(
+                    metadata["tmux_session"], metadata["tmux_window"]
+                )
+                if not _matches_runtime_target(metadata, target):
+                    raise ExitAuthorityError(
+                        "EXIT_TERMINAL_AUTHORITY_STALE",
+                        "The live pane no longer belongs to the completed handoff",
+                    )
+            else:
+                target = tmux_client.exact_pane_target(
+                    metadata["tmux_session"], metadata["tmux_window"]
+                )
         except PaneTargetError as exc:
             if exc.reason_code in _POSITIVE_RUNTIME_ABSENCE_REASONS:
                 if reconcile_terminal_runtime(terminal_id, provider) is True:
@@ -3742,7 +3767,11 @@ def exit_terminal(terminal_id: str) -> ExitTerminalResult:
             ) from exc
         if target.current_command in SHELL_COMMANDS:
             current = get_terminal_metadata(terminal_id)
-            if not current or current.get("runtime_operation_kind") != "reconnect":
+            if (
+                handoff_message_id is not None
+                or not current
+                or current.get("runtime_operation_kind") != "reconnect"
+            ):
                 raise ExitAuthorityError(
                     "EXIT_PROVIDER_NOT_LIVE",
                     "The exact pane is at a shell, not a live provider process",
@@ -3794,9 +3823,18 @@ def exit_terminal(terminal_id: str) -> ExitTerminalResult:
             return _already_exited_result(
                 terminal_id, "Terminal exited before command delivery; no command sent"
             )
-        prepare_terminal_for_destruction(terminal_id)
+        if handoff_message_id is not None:
+            validate_managed_worktree_cleanup(current)
+        else:
+            prepare_terminal_for_destruction(terminal_id)
 
-    claim = claim_terminal_runtime_exit(terminal_id)
+    claim = (
+        claim_terminal_runtime_exit(
+            terminal_id, handoff_message_id=handoff_message_id, expected_runtime_authority=metadata
+        )
+        if handoff_message_id is not None
+        else claim_terminal_runtime_exit(terminal_id)
+    )
     if claim == "missing":
         raise ValueError(f"Terminal '{terminal_id}' not found")
     if claim == "exited":

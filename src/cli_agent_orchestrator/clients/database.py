@@ -12280,7 +12280,12 @@ def mark_terminal_runtime_exit_pending(terminal_id: str) -> bool:
         return True
 
 
-def claim_terminal_runtime_exit(terminal_id: str) -> str:
+def claim_terminal_runtime_exit(
+    terminal_id: str,
+    *,
+    handoff_message_id: Optional[int] = None,
+    expected_runtime_authority: Mapping[str, Any] | None = None,
+) -> str:
     """Atomically reserve the sole provider-exit dispatch for one runtime.
 
     ``dispatch`` is returned only to the transaction that moves a live runtime
@@ -12300,6 +12305,31 @@ def claim_terminal_runtime_exit(terminal_id: str) -> str:
         if terminal.runtime_lifecycle == "exit_pending":
             return "observe"
         now = datetime.now()
+        if handoff_message_id is not None:
+            # The parent may have acknowledged the callback before the child
+            # reached its final prompt.  Recheck ownership *under the same
+            # write lock* as the exit reservation, after all provider probes.
+            if (
+                terminal.runtime_lifecycle != "running"
+                or (
+                    expected_runtime_authority is not None
+                    and any(
+                        field not in expected_runtime_authority
+                        or getattr(terminal, field) != expected_runtime_authority[field]
+                        for field in TERMINAL_RUNTIME_DEATH_AUTHORITY_FIELDS
+                    )
+                )
+                or _terminal_runtime_mutation_blocked(db, terminal_id, now)
+                or db.get(ProviderExecutionLeaseModel, terminal_id) is not None
+                or _pending_acknowledged_handoffs(db)
+                .filter(
+                    ChildAssignmentModel.child_terminal_id == terminal_id,
+                    ChildAssignmentModel.result_message_id == handoff_message_id,
+                )
+                .first()
+                is None
+            ):
+                return "busy"
         if (
             terminal.runtime_operation_token is not None
             and terminal.runtime_operation_expires_at is not None
@@ -29238,7 +29268,11 @@ def get_handoff_child_result_message(child_terminal_id: str) -> Optional[InboxMe
     _ensure_child_assignment_schema()
     with SessionLocal() as db:
         assignment = _latest_child_assignment(db, child_terminal_id)
-        if assignment is None or assignment.result_message_id is None:
+        if (
+            assignment is None
+            or not assignment.status.startswith("handoff_")
+            or assignment.result_message_id is None
+        ):
             return None
         inbox_msg = (
             db.query(InboxModel).filter(InboxModel.id == assignment.result_message_id).first()
@@ -29246,14 +29280,19 @@ def get_handoff_child_result_message(child_terminal_id: str) -> Optional[InboxMe
         return _inbox_model_to_message(inbox_msg) if inbox_msg is not None else None
 
 
-def handoff_child_cleanup_acknowledged(child_terminal_id: str) -> bool:
+def handoff_child_cleanup_acknowledged(
+    child_terminal_id: str, *, handoff_message_id: Optional[int] = None
+) -> bool:
     """Record the once-only cleanup receipt after a durable recovery result."""
     _ensure_child_assignment_schema()
     with SessionLocal() as db:
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
         assignment = _latest_child_assignment(db, child_terminal_id)
         if assignment is None or not assignment.status.startswith("handoff_"):
             return False
         if assignment.result_message_id is None:
+            return False
+        if handoff_message_id is not None and assignment.result_message_id != handoff_message_id:
             return False
         if assignment.cleanup_acknowledged:
             return True
@@ -29506,9 +29545,97 @@ def acknowledge_handoff_child_result_direct(
         return body
 
 
+def _pending_acknowledged_handoffs(db: Any) -> Any:
+    """Only the original, finished managed attempt may outlive a fast parent ACK.
+
+    Older rows missing the launch, workflow or notice binding prove nothing
+    about the current process. Never use the terminal name alone for cleanup.
+    """
+    assignment = ChildAssignmentModel
+    attempt = ManagedAttemptLifecycleModel
+    result = DelegationResultModel
+    later = aliased(ChildAssignmentModel)
+    successor = aliased(WorkflowModel)
+    incoming = aliased(InboxModel)
+    return (
+        db.query(assignment.child_terminal_id)
+        .join(attempt, attempt.assignment_id == assignment.id)
+        .join(TerminalModel, TerminalModel.id == assignment.child_terminal_id)
+        .join(WorkflowModel, WorkflowModel.id == assignment.child_workflow_id)
+        .join(result, result.child_assignment_id == assignment.id)
+        .join(InboxModel, InboxModel.id == assignment.result_message_id)
+        .filter(
+            assignment.status == ChildAssignmentStatus.HANDOFF_RESULT_ACKNOWLEDGED.value,
+            assignment.cleanup_acknowledged.is_(False),
+            assignment.review_superseded_at.is_(None),
+            assignment.retirement_claim_token.is_(None),
+            attempt.attempt_id == assignment.attempt_id,
+            attempt.child_terminal_id == assignment.child_terminal_id,
+            attempt.parent_terminal_id == assignment.parent_terminal_id,
+            attempt.state == "completed",
+            # A migration can backfill generations from the then-current
+            # terminal. Only an original registration proves launch ownership.
+            db.query(ManagedAttemptLifecycleEventModel.id)
+            .filter(
+                ManagedAttemptLifecycleEventModel.assignment_id == assignment.id,
+                ManagedAttemptLifecycleEventModel.event_type == "assignment_created",
+            )
+            .exists(),
+            attempt.expected_runtime_generation != "",
+            attempt.expected_runtime_generation == TerminalModel.runtime_generation,
+            attempt.expected_writer_authority_generation.is_not_distinct_from(
+                TerminalModel.writer_authority_generation
+            ),
+            TerminalModel.runtime_lifecycle.in_(("running", "exit_pending", "exited")),
+            WorkflowModel.root_terminal_id == assignment.child_terminal_id,
+            WorkflowModel.status == WORKFLOW_TERMINAL,
+            WorkflowModel.id == attempt.child_workflow_id,
+            WorkflowModel.active_turn_id == attempt.child_workflow_turn_id,
+            WorkflowModel.active_turn_id == assignment.child_workflow_turn_id,
+            result.delegation_kind == "handoff",
+            result.child_terminal_id == assignment.child_terminal_id,
+            result.parent_terminal_id == assignment.parent_terminal_id,
+            result.status == DelegationResultStatus.COMPLETE.value,
+            result.finalized_at.is_not(None),
+            InboxModel.result_id == result.id,
+            InboxModel.kind == "delegation_result_notice",
+            InboxModel.sender_id == assignment.child_terminal_id,
+            InboxModel.receiver_id == assignment.parent_terminal_id,
+            InboxModel.status == MessageStatus.DELIVERED.value,
+            ~db.query(later.id)
+            .filter(
+                later.child_terminal_id == assignment.child_terminal_id, later.id > assignment.id
+            )
+            .exists(),
+            ~db.query(later.id)
+            .filter(
+                later.parent_terminal_id == assignment.child_terminal_id,
+                later.status.in_(_active_child_assignment_statuses()),
+            )
+            .exists(),
+            ~db.query(successor.id)
+            .filter(
+                successor.root_terminal_id == assignment.child_terminal_id,
+                successor.id > WorkflowModel.id,
+            )
+            .exists(),
+            ~db.query(incoming.id)
+            .filter(
+                incoming.receiver_id == assignment.child_terminal_id,
+                incoming.status == MessageStatus.PENDING.value,
+            )
+            .exists(),
+        )
+    )
+
+
 def get_pending_handoff_child_terminal_ids() -> List[str]:
     """List direct handoffs needing a safe boundary/restart capture or cleanup."""
     _ensure_child_assignment_schema()
+    _ensure_managed_attempt_lifecycle_schema()
+    _ensure_delegation_result_schema()
+    _ensure_terminal_worktree_authority_schema()
+    _ensure_workflow_schema()
     with SessionLocal() as db:
         rows = (
             db.query(ChildAssignmentModel.child_terminal_id)
@@ -29533,7 +29660,7 @@ def get_pending_handoff_child_terminal_ids() -> List[str]:
             )
             .all()
         )
-        return [row[0] for row in rows]
+        return [row[0] for row in rows] + [row[0] for row in _pending_acknowledged_handoffs(db)]
 
 
 def arm_handoff_continuations_for_restart() -> int:

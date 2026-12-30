@@ -811,7 +811,14 @@ def _reconcile_handoff_continuations_with_admission(
             continue
         try:
             state = get_handoff_child_status(child_id)
+            # A scan returns terminal IDs. The newest immutable assignment
+            # may already belong to an unrelated task by the time we read it.
+            if state is None:
+                continue
             result = get_handoff_child_result_message(child_id)
+            acknowledged = state == "handoff_result_acknowledged"
+            if acknowledged and result is None:
+                continue
             terminal = terminal_service.get_terminal(child_id)
             if result is None:
                 if state == "handoff_recovery_awaiting_result":
@@ -917,7 +924,11 @@ def _reconcile_handoff_continuations_with_admission(
                         if lifecycle == "running":
                             continue
                     try:
-                        exit_result = terminal_service.exit_terminal(child_id)
+                        exit_result = (
+                            terminal_service.exit_terminal(child_id, handoff_message_id=result.id)
+                            if acknowledged
+                            else terminal_service.exit_terminal(child_id)
+                        )
                     except Exception as exc:
                         logger.warning("Handoff child cleanup failed for %s: %s", child_id, exc)
                         continue
@@ -925,8 +936,13 @@ def _reconcile_handoff_continuations_with_admission(
                         continue
                 elif lifecycle != "exited":
                     continue
-                if not handoff_child_cleanup_acknowledged(child_id):
+                if acknowledged:
+                    handoff_child_cleanup_acknowledged(child_id, handoff_message_id=result.id)
+                elif not handoff_child_cleanup_acknowledged(child_id):
                     continue
+            if acknowledged:
+                # The callback was already consumed, never wake the parent again.
+                continue
             # Only an acknowledged cleanup may wake the same parent.  Repeated
             # retries reuse this one Inbox row and the normal transport claim.
             check_and_send_pending_messages(result.receiver_id, registry=registry)

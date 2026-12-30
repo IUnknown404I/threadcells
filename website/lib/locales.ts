@@ -28,6 +28,7 @@ type LocaleCopy = {
     closeButton: string
     expand: string
     expandButton: string
+    fit: string
   }
   docsUi: {
     copy: string
@@ -70,7 +71,7 @@ export const localeCopy: Record<Locale, LocaleCopy> = {
     homeLabel: 'ThreadCells home', primaryNav: 'Primary navigation', controlPlane: 'CONTROL PLANE',
     creator: 'Created and maintained by Subaev Ruslan, with contributions from the ThreadCells community',
     downstream: 'Independent, unofficial downstream of AWS Labs CLI Agent Orchestrator. No AWS sponsorship or endorsement is implied.',
-    screenshot: { expanded: 'Expanded screenshot:', close: 'Close expanded screenshot', closeButton: 'Close', expand: 'Click to expand:', expandButton: 'Click to expand' },
+    screenshot: { expanded: 'Expanded screenshot:', close: 'Close expanded screenshot', closeButton: 'Close', expand: 'Click to expand:', expandButton: 'Click to expand', fit: 'Fit to window' },
     docsUi: {
       copy: 'Copy', copied: 'Copied', manual: 'Copy manually',
       browse: 'Browse docs', publicGuide: 'PUBLIC GUIDE', articles: 'articles', article: 'article', onThisPage: 'On this page', previous: 'Previous', next: 'Next', startHere: 'Start here',
@@ -90,7 +91,7 @@ export const localeCopy: Record<Locale, LocaleCopy> = {
     homeLabel: 'Главная ThreadCells', primaryNav: 'Основная навигация', controlPlane: 'ПАНЕЛЬ УПРАВЛЕНИЯ',
     creator: 'Создано и поддерживается Субаевым Русланом при участии сообщества ThreadCells',
     downstream: 'Независимый неофициальный проект на основе AWS Labs CLI Agent Orchestrator. AWS не спонсирует и не участвует в нём.',
-    screenshot: { expanded: 'Развёрнутый скриншот:', close: 'Закрыть развёрнутый скриншот', closeButton: 'Закрыть', expand: 'Открыть:', expandButton: 'Открыть' },
+    screenshot: { expanded: 'Развёрнутый скриншот:', close: 'Закрыть развёрнутый скриншот', closeButton: 'Закрыть', expand: 'Открыть:', expandButton: 'Открыть', fit: 'Показать целиком' },
     docsUi: {
       copy: 'Копировать', copied: 'Скопировано', manual: 'Скопируйте вручную',
       browse: 'Разделы документации', publicGuide: 'ПУБЛИЧНОЕ РУКОВОДСТВО', articles: 'статей', article: 'статья', articleFew: 'статьи', onThisPage: 'На этой странице', previous: 'Назад', next: 'Далее', startHere: 'С чего начать',
@@ -110,7 +111,7 @@ export const localeCopy: Record<Locale, LocaleCopy> = {
     homeLabel: 'ThreadCells 首页', primaryNav: '主导航', controlPlane: '控制平面',
     creator: '由 Subaev Ruslan 创建并维护，ThreadCells 社区共同贡献',
     downstream: '基于 AWS Labs CLI Agent Orchestrator 的独立非官方下游项目。并非由 AWS 赞助或认可。',
-    screenshot: { expanded: '展开的屏幕截图：', close: '关闭展开的屏幕截图', closeButton: '关闭', expand: '点击展开：', expandButton: '点击展开' },
+    screenshot: { expanded: '展开的屏幕截图：', close: '关闭展开的屏幕截图', closeButton: '关闭', expand: '点击展开：', expandButton: '点击展开', fit: '适应窗口' },
     docsUi: {
       copy: '复制', copied: '已复制', manual: '请手动复制',
       browse: '浏览文档', publicGuide: '公开指南', articles: '篇文章', article: '篇文章', onThisPage: '本页内容', previous: '上一篇', next: '下一篇', startHere: '从这里开始',
@@ -130,7 +131,7 @@ export const localeCopy: Record<Locale, LocaleCopy> = {
     homeLabel: 'Inicio de ThreadCells', primaryNav: 'Navegación principal', controlPlane: 'PLANO DE CONTROL',
     creator: 'Creado y mantenido por Subaev Ruslan, con contribuciones de la comunidad de ThreadCells',
     downstream: 'Proyecto derivado, independiente y no oficial de AWS Labs CLI Agent Orchestrator. AWS no lo patrocina ni lo respalda.',
-    screenshot: { expanded: 'Captura ampliada:', close: 'Cerrar la captura ampliada', closeButton: 'Cerrar', expand: 'Ampliar:', expandButton: 'Ampliar' },
+    screenshot: { expanded: 'Captura ampliada:', close: 'Cerrar la captura ampliada', closeButton: 'Cerrar', expand: 'Ampliar:', expandButton: 'Ampliar', fit: 'Ajustar a la ventana' },
     docsUi: {
       copy: 'Copiar', copied: 'Copiado', manual: 'Copia manualmente',
       browse: 'Explorar la documentación', publicGuide: 'GUÍA PÚBLICA', articles: 'artículos', article: 'artículo', onThisPage: 'En esta página', previous: 'Anterior', next: 'Siguiente', startHere: 'Empieza aquí',
@@ -150,7 +151,7 @@ export const localeCopy: Record<Locale, LocaleCopy> = {
     homeLabel: 'Início do ThreadCells', primaryNav: 'Navegação principal', controlPlane: 'PLANO DE CONTROLE',
     creator: 'Criado e mantido por Subaev Ruslan, com contribuições da comunidade ThreadCells',
     downstream: 'Projeto derivado, independente e não oficial do AWS Labs CLI Agent Orchestrator. Não é patrocinado nem endossado pela AWS.',
-    screenshot: { expanded: 'Captura ampliada:', close: 'Fechar a captura ampliada', closeButton: 'Fechar', expand: 'Ampliar:', expandButton: 'Ampliar' },
+    screenshot: { expanded: 'Captura ampliada:', close: 'Fechar a captura ampliada', closeButton: 'Fechar', expand: 'Ampliar:', expandButton: 'Ampliar', fit: 'Ajustar à janela' },
     docsUi: {
       copy: 'Copiar', copied: 'Copiado', manual: 'Copie manualmente',
       browse: 'Explorar a documentação', publicGuide: 'GUIA PÚBLICO', articles: 'artigos', article: 'artigo', onThisPage: 'Nesta página', previous: 'Anterior', next: 'Próximo', startHere: 'Comece aqui',
@@ -170,7 +171,7 @@ export const localeCopy: Record<Locale, LocaleCopy> = {
     homeLabel: 'ThreadCells-Startseite', primaryNav: 'Hauptnavigation', controlPlane: 'STEUERUNGSEBENE',
     creator: 'Erstellt und gepflegt von Subaev Ruslan, mit Beiträgen der ThreadCells-Community',
     downstream: 'Unabhängiges, inoffizielles Derivat des AWS Labs CLI Agent Orchestrator. Keine Förderung oder Unterstützung durch AWS.',
-    screenshot: { expanded: 'Vergrößerter Screenshot:', close: 'Vergrößerten Screenshot schließen', closeButton: 'Schließen', expand: 'Vergrößern:', expandButton: 'Vergrößern' },
+    screenshot: { expanded: 'Vergrößerter Screenshot:', close: 'Vergrößerten Screenshot schließen', closeButton: 'Schließen', expand: 'Vergrößern:', expandButton: 'Vergrößern', fit: 'Ganzes Bild anzeigen' },
     docsUi: {
       copy: 'Kopieren', copied: 'Kopiert', manual: 'Manuell kopieren',
       browse: 'Dokumentation durchsuchen', publicGuide: 'ÖFFENTLICHER LEITFADEN', articles: 'Artikel', article: 'Artikel', onThisPage: 'Auf dieser Seite', previous: 'Zurück', next: 'Weiter', startHere: 'Hier beginnen',
@@ -190,7 +191,7 @@ export const localeCopy: Record<Locale, LocaleCopy> = {
     homeLabel: 'ThreadCells ホーム', primaryNav: 'メインナビゲーション', controlPlane: 'コントロールプレーン',
     creator: 'Subaev Ruslan が作成・保守し、ThreadCells コミュニティが貢献しています',
     downstream: 'AWS Labs CLI Agent Orchestrator を基にした独立・非公式の派生プロジェクトです。AWS による支援や推奨はありません。',
-    screenshot: { expanded: '拡大したスクリーンショット：', close: '拡大表示を閉じる', closeButton: '閉じる', expand: '拡大表示：', expandButton: '拡大表示' },
+    screenshot: { expanded: '拡大したスクリーンショット：', close: '拡大表示を閉じる', closeButton: '閉じる', expand: '拡大表示：', expandButton: '拡大表示', fit: '全体を表示' },
     docsUi: {
       copy: 'コピー', copied: 'コピーしました', manual: '手動でコピーしてください',
       browse: 'ドキュメントを見る', publicGuide: '公開ガイド', articles: '記事', article: '記事', onThisPage: 'このページの内容', previous: '前へ', next: '次へ', startHere: 'ここから始める',

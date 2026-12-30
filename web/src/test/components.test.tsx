@@ -845,6 +845,8 @@ describe('InboxPanel composer and fullscreen', () => {
     vi.useFakeTimers()
     try {
       await act(async () => { render(<InboxPanel terminalId="owner" onClose={() => {}} />) })
+      const copy = screen.getByRole('button', { name: 'Copy result as JSON · Delivered · review' })
+      expect(within(copy).getByText('JSON')).toBeVisible()
       const messages = within(screen.getByTestId('inbox-message-list'))
       expect(messages.getByText('Delivered')).toBeInTheDocument()
       expect(messages.queryByText('Superseded')).toBeNull()

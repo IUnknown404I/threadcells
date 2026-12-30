@@ -304,6 +304,35 @@ describe('session creation and canonical ordering', () => {
     )
   })
 
+  it.each([false, true])('focuses a newly created agent unless the user moved on (%s)', async movedOn => {
+    const created = session('session-focus', '100')
+    const terminal = { id: 'new-agent', tmux_session: created.name, tmux_window: '0', provider: 'codex', agent_profile: 'developer', last_active: null }
+    vi.spyOn(api, 'createSession').mockResolvedValue({ session_id: created.id } as never)
+    vi.spyOn(api, 'listSessions').mockResolvedValue([created])
+    vi.spyOn(api, 'getSession').mockResolvedValue({ session: created, terminals: [terminal] })
+    let release!: () => void
+    const delayed = new Promise<void>(resolve => { release = resolve })
+    const agents = vi.mocked(api.listAgentSummaries).getMockImplementation()!
+    vi.mocked(api.listAgentSummaries).mockImplementation(async (...args) => {
+      await delayed
+      return agents(...args)
+    })
+    render(<AgentPanel/>)
+    const launch = screen.getByRole('button', { name: 'Create Session & Spawn Agent' })
+    fireEvent.click(launch)
+    fireEvent.click(await screen.findByRole('button', { name: 'Select a profile...' }))
+    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
+    await screen.findByTestId('agent-session-detail-session-focus')
+    if (movedOn) {
+      fireEvent.pointerDown(launch)
+      launch.focus()
+    }
+    release()
+    const agent = await screen.findByTestId('agent-detail-card-new-agent')
+    expect(movedOn ? launch : agent).toHaveFocus()
+  })
+
   it('opens Create Session from a one-shot navigation intent without affecting Add Agent', async () => {
     const consumed = vi.fn()
     const { rerender } = render(<AgentPanel navigationIntent="create-session" onNavigationIntentConsumed={consumed} />)

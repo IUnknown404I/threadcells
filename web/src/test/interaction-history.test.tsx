@@ -538,6 +538,17 @@ describe('InteractionHistoryDrawer', () => {
       expect(draft).toHaveValue('Revised after the refusal')
     })
 
+    it('returns focus to the original result after discarding the nested draft', async () => {
+      const { posts } = prepare()
+      const inbox = await openDraft()
+      const trigger = screen.getByRole('button', { name: 'Forward result' })
+      fireEvent.keyDown(inbox.getByRole('textbox', { name: 'Inbox draft' }), { key: 'Escape' })
+      fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
+      expect(screen.getAllByRole('dialog')).toHaveLength(1)
+      expect(trigger).toHaveFocus()
+      expect(posts).toHaveLength(0)
+    })
+
     it('removes the draft when refresh reports the session is gone', async () => {
       const { posts, interactions } = prepare()
       const inbox = await openDraft()
@@ -547,6 +558,7 @@ describe('InteractionHistoryDrawer', () => {
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Agent inbox' })).toBeNull())
       expect(screen.queryByRole('dialog', { name: 'Choose a recipient' })).toBeNull()
       expect(screen.queryByText(/Keep only the changes/)).toBeNull()
+      expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' })).toHaveFocus()
       expect(posts).toHaveLength(0)
     })
 

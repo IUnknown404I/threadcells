@@ -16,6 +16,32 @@ describe('canonical profile metadata UI', () => {
     expect(screen.getByText('Implements and fixes code')).toBeInTheDocument()
   })
 
+  it('opens touch choices without the keyboard and restores the trigger on Escape', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    try {
+      const choose = vi.fn()
+      render(<ProfilePicker profiles={[profile]} value="" onChange={choose}/>)
+      const trigger = screen.getByRole('button', { name: 'Select a profile...' })
+      trigger.focus()
+      fireEvent.click(trigger, { detail: 1 })
+      expect(trigger).toHaveFocus()
+      expect(screen.getByRole('button', { name: /developer Implements/ })).toBeVisible()
+      fireEvent.keyDown(trigger, { key: 'Escape' })
+      expect(trigger).toHaveFocus()
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(trigger, { detail: 0 })
+      const search = screen.getByRole('textbox', { name: 'Search profiles...' })
+      expect(search).toHaveFocus()
+      fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+      expect(choose).not.toHaveBeenCalled()
+      fireEvent.keyDown(search, { key: 'Enter' })
+      expect(choose).toHaveBeenCalledWith('developer')
+      expect(trigger).toHaveFocus()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('uses the same canonical English description in Spawn quick pick and Settings', async () => {
     vi.spyOn(api, 'listProfiles').mockResolvedValue([profile])
     vi.spyOn(api, 'listProviders').mockResolvedValue([{ name: 'codex', binary: 'codex', installed: true }])

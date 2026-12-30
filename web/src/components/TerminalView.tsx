@@ -24,6 +24,7 @@ interface TerminalViewProps {
   provider?: string
   agentProfile?: string | null
   inbox?: InboxTarget
+  focusComposer?: boolean
   onClose: () => void
 }
 
@@ -51,7 +52,7 @@ function newWorkflowRequestId(): string {
   })
 }
 
-export function TerminalView({ terminalId, provider, agentProfile, inbox, onClose }: TerminalViewProps) {
+export function TerminalView({ terminalId, provider, agentProfile, inbox, focusComposer = true, onClose }: TerminalViewProps) {
   const { locale, t } = useI18n()
   const localeRef = useRef(locale)
   localeRef.current = locale
@@ -86,14 +87,18 @@ export function TerminalView({ terminalId, provider, agentProfile, inbox, onClos
     else onClose()
   }
 
-  useDialogFocus(dialogRef, composerRef)
+  // Opening the monitor must not summon a touch keyboard or send keystrokes
+  // to the PTY. The dedicated task action still starts in the composer.
+  useDialogFocus(dialogRef, focusComposer ? composerRef : dialogRef)
   const wasSending = useRef(false)
   useEffect(() => {
     if (wasSending.current && !sending && !childOpen.current) composerRef.current?.focus()
     wasSending.current = sending
   }, [sending])
+  const wasRaw = useRef(false)
   useEffect(() => {
-    if (!rawTerminalOpen) composerRef.current?.focus()
+    if (wasRaw.current && !rawTerminalOpen) composerRef.current?.focus()
+    wasRaw.current = rawTerminalOpen
   }, [rawTerminalOpen])
 
   useEffect(() => {
@@ -461,7 +466,7 @@ export function TerminalView({ terminalId, provider, agentProfile, inbox, onClos
   }
 
   return (
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('terminal.label', { id: terminalId })}
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('terminal.label', { id: terminalId })}
       className="fixed inset-0 z-50 flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#0d1117]"
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented || childOpen.current) return

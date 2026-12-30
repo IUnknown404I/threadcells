@@ -398,17 +398,20 @@ function Conversation({ terminalId, onClose, readOnly = false, inactive, initial
         {resultHistory.length > 0 && (
           <div className="inbox-results px-5 py-2 border-b border-gray-700/30 shrink-0">
             <p className="text-[10px] uppercase tracking-wide text-gray-500 mb-1">{t('inbox.resultHistory')}</p>
-            <div className="flex gap-2 overflow-x-auto">
+            <div className="flex min-w-0 gap-2 overflow-x-auto">
               {resultHistory.slice(0, 6).map(result => (
                 <button
                   key={result.id}
                   onClick={() => void copyResult(result.id)}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-sky-800/60 bg-sky-950/20 px-2 py-1 text-xs text-sky-300 hover:text-sky-100"
+                  className="inline-flex min-h-11 max-w-full shrink-0 items-center gap-2 rounded-lg border border-sky-800/60 bg-sky-950/20 px-2 py-1 text-left text-xs text-sky-300 hover:text-sky-100"
                   aria-label={`${t('inbox.copyResult')} · ${t(resultLifecycleKey(result.status, result.delivery_status))} · ${result.id.slice(0, 8)}`}
                   data-tip={t('inbox.copyResult')}
                 >
-                  <Copy size={13}/>{t(resultLifecycleKey(result.status, result.delivery_status))} · {result.id.slice(0, 8)}
-                  {reviewAuthorityKey(result) && <> · {t(reviewAuthorityKey(result)!)}{result.review?.revision ? ` ${result.review.revision.slice(0, 8)}` : ''}</>}
+                  <span className="inline-flex shrink-0 items-center gap-1 border-r border-sky-800/70 pr-2 font-semibold"><Copy size={14}/>{t('inbox.resultFormat')}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {t(resultLifecycleKey(result.status, result.delivery_status))} · {result.id.slice(0, 8)}
+                    {reviewAuthorityKey(result) && <> · {t(reviewAuthorityKey(result)!)}{result.review?.revision ? ` ${result.review.revision.slice(0, 8)}` : ''}</>}
+                  </span>
                 </button>
               ))}
             </div>

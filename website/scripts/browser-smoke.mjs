@@ -136,10 +136,26 @@ try {
       const toggle = page.getByRole('button', { name: 'Primary navigation' })
       await toggle.tap()
       const menu = page.getByRole('navigation', { name: 'Primary navigation' })
-      assert.equal(await menu.locator('a').count(), 4)
+      assert.equal(await menu.getByRole('link').count(), viewport.width <= 834 ? 5 : 4)
+      await toggle.press('ArrowDown')
+      await page.waitForFunction(() => document.activeElement === document.querySelector('#primary-links > a'))
+      await page.keyboard.press('End')
+      await page.waitForFunction(() => document.activeElement === Array.from(document.querySelectorAll('#primary-links > a')).filter(a => a.offsetWidth).at(-1))
+      if (viewport.width <= 834) {
+        assert.equal(await menu.getByRole('link', { name: 'Docs' }).getAttribute('href'), `${basePath}/docs`)
+      }
       await page.keyboard.press('Escape')
       assert.equal(await menu.isVisible(), false)
       assert.equal(await toggle.evaluate(node => node === document.activeElement), true)
+      await toggle.tap()
+      if (viewport.width === 320) {
+        await page.setViewportSize({ width: 568, height: 320 })
+        assert(await menu.evaluate(node => node.scrollHeight <= node.clientHeight), 'all labels fit on a landscape phone')
+      }
+      await page.setViewportSize({ width: 1440, height: 960 })
+      await page.waitForFunction(() => document.querySelector('.primary-menu button')?.getAttribute('aria-expanded') === 'false')
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      assert.equal(await menu.isVisible(), false, 'closing mobile navigation survives a wide layout')
       await toggle.tap()
       await menu.getByRole('link', { name: 'Get started' }).tap()
       await page.waitForURL(/#get-started$/)
@@ -169,6 +185,25 @@ try {
     await dialog.waitFor({ state: 'hidden' })
     await page.waitForFunction(element => document.activeElement === element, await screenshotTrigger.elementHandle())
     assert.equal(await screenshotTrigger.evaluate(element => document.activeElement === element), true, `${viewport.name} lightbox restores focus`)
+
+    if (viewport.width <= 390) {
+      await page.locator('#control-plane .screenshot-trigger').tap()
+      const history = page.getByRole('dialog')
+      await history.locator('img').evaluate(image => image.decode())
+      await history.getByRole('button', { name: '100%' }).tap()
+      const view = history.getByRole('region')
+      const start = await view.evaluate(element => element.scrollLeft)
+      assert(start >= 740 && start <= 800, 'zoom opens the history drawer instead of the obscured background')
+      await page.keyboard.press('ArrowRight')
+      assert(await view.evaluate(element => element.scrollLeft) > start, 'arrow keys pan the screenshot')
+      await history.getByRole('button', { name: 'Fit to window' }).tap()
+      assert(await view.evaluate(element => element.scrollWidth <= element.clientWidth))
+      const fitted = await history.locator('img').boundingBox()
+      await history.locator('img').tap({ position: { x: fitted.width * .75, y: fitted.height * .5 } })
+      assert(await view.evaluate(element => Math.abs((element.scrollLeft + element.clientWidth / 2) / element.scrollWidth - .75) < .02), 'zoom follows a tap on the image')
+      await page.keyboard.press('Escape')
+      await history.waitFor({ state: 'hidden' })
+    }
 
     for (const route of ['/docs', '/docs/overview', '/docs/remote-access', '/docs/troubleshooting', '/docs/getting-started']) {
       await assertPage(page, route, viewport.name)

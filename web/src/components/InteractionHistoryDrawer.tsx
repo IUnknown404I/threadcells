@@ -1,6 +1,6 @@
 import { ForwardResult, type ForwardDraft } from './ForwardResult'
 import { ChoiceField } from './ChoiceField'
-import { type Ref, useEffect, useRef, useState } from 'react'
+import { type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Forward, AlertTriangle, ArrowRight, ChevronDown, ChevronUp, CircleCheck, Copy, History as HistoryIcon, Search, ListTodo, Loader2, RefreshCw, X } from 'lucide-react'
 import { api, type DelegationResult, type InteractionItem, type InteractionMode } from '../api'
 import { useI18n, type TranslationKey } from '../i18n'
@@ -235,7 +235,7 @@ function InteractionCard({
   result?: DelegationResult
   resultLoading: boolean
   resultError: boolean
-  onForward?: (draft: ForwardDraft) => void
+  onForward?: (draft: ForwardDraft, trigger: HTMLButtonElement) => void
   onToggle: () => void
 }) {
   const { locale, t } = useI18n()
@@ -334,10 +334,10 @@ function InteractionCard({
           }}><Copy size={14}/>{t(copyState === 'copied' ? 'common.copied' : 'interactions.copyBody')}</button>}
           {onForward && complete && result?.document?.body_markdown?.trim() && <button type="button"
             className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-300"
-            onClick={() => onForward({
+            onClick={event => onForward({
               body: result.document!.body_markdown!,
               author: item.interaction_type === 'delegation' ? item.source.target_terminal_id : null,
-            })}>
+            }, event.currentTarget)}>
             <Forward size={16}/>{t('forward.open')}
           </button>}
           </div>
@@ -391,6 +391,11 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
   const [historyOpened, setHistoryOpened] = useState(initialMode === 'history')
   const [search, setSearch] = useState('')
   const [forward, setForward] = useState<ForwardDraft | null>(null)
+  const forwardTrigger = useRef<HTMLButtonElement | null>(null)
+  const openForward = (draft: ForwardDraft, trigger: HTMLButtonElement) => {
+    forwardTrigger.current = trigger
+    setForward(draft)
+  }
   const [interactionType, setInteractionType] = useState<InteractionItem['interaction_type']>()
   const query = useDebouncedSearch(search)
   const queue = useInteractionFeed({ sessionId, terminalId, mode: 'current', enabled: true })
@@ -455,6 +460,16 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
     setResultLoading({})
   }, [queue.unavailable, history.unavailable, queue.invalidate])
   useDialogFocus(drawerRef, closeRef, true, onClose)
+  useLayoutEffect(() => {
+    // Discarding the draft closes the picker, Inbox and confirmation together.
+    // The top dialog's opener disappears with the other two dialogs.
+    const trigger = forwardTrigger.current
+    if (forward || !trigger) return
+    forwardTrigger.current = null
+    const target = trigger.isConnected ? trigger : closeRef.current
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView?.({ block: 'nearest' })
+  }, [forward])
 
   useEffect(() => {
     const unavailable = new Set(items.filter(item => !item.result.available).map(item => item.result.id))
@@ -577,7 +592,7 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
               result={item.result.available && item.result.id ? resultCache[item.result.id] : undefined}
               resultLoading={Boolean(item.result.id && resultLoading[item.result.id])}
               resultError={Boolean(item.result.id && resultErrors[item.result.id])}
-              onForward={!sessionId.startsWith('legacy:') ? setForward : undefined}
+              onForward={!sessionId.startsWith('legacy:') ? openForward : undefined}
               onToggle={() => toggleItem(item)}/>)}
           </div>}
         {cursor && !searching && <div className="flex justify-center pt-4">

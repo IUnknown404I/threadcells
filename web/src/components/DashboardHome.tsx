@@ -1,3 +1,4 @@
+import { WorkspaceMetrics } from './WorkspaceMetrics'
 import { ProjectMark, RecordedTime, AgentContext, SessionWorkspace, WriterHistory } from './WorkspaceInfo'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { useStore } from '../store'
@@ -181,15 +182,6 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
 
   const firstRun = overview?.sessions === 0 && !sessionSearch && !sessionFeed.items.length
     && !sessionFeed.error && !overviewError
-  const metrics = [
-    { key: 'sessions', label: t('home.sessions'), name: t('home.viewSessions') },
-    { key: 'agents', label: t('home.totalAgents'), short: t('home.shortAgents'), name: t('home.viewTotalAgents'), filter: 'all' },
-    { key: 'active', label: t('home.activeAgents'), short: t('home.shortActive'), name: t('home.viewActiveAgents'), filter: 'active' },
-    { key: 'owner_gate', label: t('home.needsAttention'), filter: 'owner_gate' },
-    { key: 'waiting', label: t('home.readyWaiting'), short: t('home.shortWaiting'), filter: 'waiting' },
-    { key: 'completed', label: t('status.workflow.completed'), filter: 'completed' },
-    { key: 'cancelled', label: t('status.workflow.cancelled'), filter: 'cancelled' },
-  ] as const
 
   return <WriterHistory.Provider value={agent => setInteractionTarget({
     sessionId: agent.session_id, sessionName: agent.session_name, terminalId: agent.id, initialMode: 'history',
@@ -214,19 +206,7 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
         <a href="/docs/first-agent">{t('home.firstGuide')} <ChevronRight size={16}/></a>
       </div>
     </section> : <>
-    <div className="workspace-metrics">
-      {metrics.map(metric => {
-        const highlight = metric.key === 'owner_gate' && Boolean(overview?.owner_gate)
-        return <button type="button" key={metric.key} aria-describedby={`metric-${metric.key}`}
-          aria-label={'name' in metric ? metric.name : t('home.viewAgents', { label: metric.label })}
-          onClick={() => onNavigate('filter' in metric ? { tab: 'agents', filter: metric.filter } : 'agents')}
-          data-metric={metric.key} className={highlight ? 'attention' : ''}>
-          <span className="metric-value"><strong id={`metric-${metric.key}`}>{overview ? overview[metric.key] : '…'}</strong></span>
-          {'short' in metric ? <><span className="hidden sm:inline">{metric.label}</span>
-            <span className="sm:hidden">{metric.short}</span></> : <span>{metric.label}</span>}
-        </button>
-      })}
-    </div>
+    <WorkspaceMetrics overview={overview} onNavigate={onNavigate}/>
     <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h3 className="text-xl font-bold tracking-tight text-white">{t('home.sessions')}</h3>

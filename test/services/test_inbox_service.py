@@ -297,6 +297,15 @@ class TestCheckAndSendPendingMessages:
 class TestLogFileHandler:
     """Tests for LogFileHandler class."""
 
+    def test_byte_paths_are_decoded_before_dispatch(self):
+        from watchdog.events import FileModifiedEvent
+
+        handler = LogFileHandler()
+        with patch.object(handler, "_handle_log_change") as on_change:
+            handler.on_modified(FileModifiedEvent(b"/logs/1234abcd.log"))
+            handler.on_modified(FileModifiedEvent(b"/logs/1234abcd.log.old"))
+        on_change.assert_called_once_with("1234abcd")
+
     @patch("cli_agent_orchestrator.services.inbox_service.reconcile_provider_execution_queue")
     @patch("cli_agent_orchestrator.services.inbox_service._has_idle_pattern")
     @patch("cli_agent_orchestrator.services.inbox_service.get_pending_messages")

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import click
-import requests  # type: ignore[import-untyped]
+import requests
 
 from cli_agent_orchestrator.constants import API_BASE_URL
 

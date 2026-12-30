@@ -28,6 +28,24 @@ PROVIDERS_REQUIRING_WORKSPACE_ACCESS = {
 }
 
 
+def _launch_grant_fields(document: object) -> tuple[str, str]:
+    """Validate the one-use ID and HTTP header value without echoing the grant."""
+    if isinstance(document, dict):
+        launch_id = document.get("launch_id")
+        grant = document.get("grant")
+        if (
+            isinstance(launch_id, str)
+            and launch_id.strip()
+            and isinstance(grant, str)
+            and grant.isascii()
+            and grant.isprintable()
+            and grant.strip()
+            and grant == grant.strip()
+        ):
+            return launch_id, grant
+    raise click.ClickException("Invalid owner launch grant")
+
+
 def _mint_local_owner_xhigh_grant(
     *,
     agent_profile: str,
@@ -285,16 +303,16 @@ def launch(
         if resolved_allowed_tools:
             # Pass as comma-separated string for query param
             params["allowed_tools"] = ",".join(resolved_allowed_tools)
-        headers = None
+        grant_fields = None
         if agents == "critical_sol_xhigh_owner":
-            grant_document = _mint_local_owner_xhigh_grant(
-                agent_profile=agents,
-                provider=provider,
-                working_directory=params["working_directory"],
-                requested_session_name=session_name.strip() if session_name else None,
+            grant_fields = _launch_grant_fields(
+                _mint_local_owner_xhigh_grant(
+                    agent_profile=agents,
+                    provider=provider,
+                    working_directory=params["working_directory"],
+                    requested_session_name=session_name.strip() if session_name else None,
+                )
             )
-            params["owner_grant_launch_id"] = grant_document["launch_id"]
-            headers = {"X-ThreadCells-Owner-Grant": grant_document["grant"]}
         elif privileged_profile:
             from cli_agent_orchestrator.services.terminal_service import _canonical_worktree
 
@@ -313,10 +331,13 @@ def launch(
                 },
             )
             grant_response.raise_for_status()
-            grant_document = grant_response.json()
-            params["owner_grant_launch_id"] = grant_document["launch_id"]
-            # The plaintext capability exists only in this local request object.
-            headers = {"X-ThreadCells-Owner-Grant": grant_document["grant"]}
+            grant_fields = _launch_grant_fields(grant_response.json())
+
+        headers = None
+        if grant_fields is not None:
+            launch_id, grant = grant_fields
+            params["owner_grant_launch_id"] = launch_id
+            headers = {"X-ThreadCells-Owner-Grant": grant}
 
         response = requests.post(url, params=params, headers=headers)
         status_code = getattr(response, "status_code", None)
@@ -352,10 +373,23 @@ def launch(
                 json={"message": message},
             )
             response.raise_for_status()
-            time.sleep(3)
-            if is_async:
+            try:
+                receipt = response.json()
+            except ValueError as exc:
+                raise click.ClickException("Invalid response to terminal input") from exc
+            if not isinstance(receipt, dict) or not isinstance(receipt.get("queued", False), bool):
+                raise click.ClickException("Invalid response to terminal input")
+            if receipt.get("success") is not True:
+                raise click.ClickException("Terminal input was not confirmed")
+            if receipt.get("queued"):
+                click.echo(
+                    f"Message queued for {terminal['name']}. Check the session queue for progress."
+                )
+            elif is_async:
                 click.echo(f"Message sent to {terminal['name']}. Running in background.")
+            if is_async:
                 return
+            time.sleep(3)
             poll_until_done(terminal["id"], timeout=300)
             output_resp = requests.get(
                 f"{API_BASE_URL}/terminals/{terminal['id']}/output",

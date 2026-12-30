@@ -114,7 +114,9 @@ def test_direct_delegation_uses_the_bound_internal_api_path():
 
     with patch("cli_agent_orchestrator.mcp_server.server.requests.post") as post:
         post.return_value.raise_for_status.return_value = None
-        _send_direct_input("worker-1", "task", OrchestrationType.ASSIGN, "opaque-binding")
+        post.return_value.json.return_value = {"success": True}
+        receipt = _send_direct_input("worker-1", "task", OrchestrationType.ASSIGN, "opaque-binding")
+    assert receipt == {"success": True}
 
     assert post.call_args.args[0] == f"{API_BASE_URL}/_internal/terminals/worker-1/input"
     assert "params" not in post.call_args.kwargs

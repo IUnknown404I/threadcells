@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta] - 2026-12-30
+
+### Changed
+
+- Make `mypy` mandatory in Code Quality and the provider workflows. Check unannotated function bodies and remove module-specific error suppressions.
+- Describe database columns with SQLAlchemy mapped types and explicit nullability, preserving the SQLite schema.
+- Publish beta distribution bundles under `latest-beta` while retaining the alpha channel.
+
+### Fixed
+
+- Validate launch grant fields and custom tool lists before passing them to a provider.
+- Compare non-ASCII launch and recovery paths consistently and report queued messages accurately in headless launches.
+- Handle optional fields in terminal and handoff results and check the response shape before reporting successful delivery.
+
 ## [0.8.0-alpha] - 2026-12-30
 
 ### Added

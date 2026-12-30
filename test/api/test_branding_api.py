@@ -2,6 +2,31 @@
 
 from unittest.mock import patch
 
+from cli_agent_orchestrator.api.main import app
+
+
+def test_branding_openapi_describes_the_same_payload_for_all_operations():
+    schema = app.openapi()
+    payload = schema["components"]["schemas"]["BrandingPayload"]
+    expected = {
+        "title": "string",
+        "subtitle": "string",
+        "logoUrl": "string",
+        "customLogo": "boolean",
+    }
+    assert set(payload["required"]) == set(expected)
+    assert {key: field["type"] for key, field in payload["properties"].items()} == expected
+    for path, verb in (
+        ("/settings/branding", "get"),
+        ("/settings/branding", "patch"),
+        ("/settings/branding/logo", "post"),
+        ("/settings/branding/logo/reset", "post"),
+    ):
+        response = schema["paths"][path][verb]["responses"]["200"]
+        assert response["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/BrandingPayload"
+        }
+
 
 def test_runtime_branding_read_update_upload_and_reset(client):
     current = {

@@ -5,6 +5,7 @@ pattern matching, and cleanup — targeting >90% code coverage.
 """
 
 import re
+import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -38,6 +39,22 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 def _read_fixture(name: str) -> str:
     """Read a test fixture file."""
     return (FIXTURES_DIR / name).read_text()
+
+
+@pytest.mark.parametrize("allowed_tools", [None, [], ["*"], ["fs_read"]])
+def test_only_restricted_tools_create_a_deny_policy(tmp_path, allowed_tools):
+    provider = GeminiCliProvider("ab123456", "session", "window", allowed_tools=allowed_tools)
+    with patch.object(Path, "home", return_value=tmp_path):
+        provider._build_gemini_command()
+    policy = tmp_path / ".gemini" / "policies" / "cao-ab123456.toml"
+    if allowed_tools != ["fs_read"]:
+        assert not policy.exists()
+        return
+    rules = tomllib.loads(policy.read_text())["rule"]
+    assert {rule["toolName"] for rule in rules} == {"run_shell_command", "replace", "write_file"}
+    assert all(rule["decision"] == "deny" for rule in rules)
+    provider._remove_policy_deny_rules()
+    assert not policy.exists()
 
 
 # =============================================================================

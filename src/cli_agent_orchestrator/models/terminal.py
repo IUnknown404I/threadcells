@@ -41,67 +41,77 @@ class Terminal(BaseModel):
     provider: str = Field(..., description="Registered provider adapter identifier")
     session_name: str = Field(..., description="Session name")
     session_id: Optional[str] = Field(
-        None, description="Canonical durable session lifetime identifier"
+        default=None, description="Canonical durable session lifetime identifier"
     )
-    agent_profile: Optional[str] = Field(None, description="Agent profile")
-    allowed_tools: Optional[List[str]] = Field(None, description="Allowed CAO tools")
+    agent_profile: Optional[str] = Field(default=None, description="Agent profile")
+    allowed_tools: Optional[List[str]] = Field(default=None, description="Allowed CAO tools")
     status: Optional[TerminalStatus] = Field(
-        None, description="Current terminal status (live only)"
+        default=None, description="Current terminal status (live only)"
     )
     execution_state: Optional[str] = Field(
-        None,
+        default=None,
         description="Provider execution projection: ready, processing, or a durable wait reason",
     )
     lifecycle: Optional[TerminalLifecycle] = Field(
-        None, description="Provider-process lifecycle; independent of persistent tmux panes"
+        default=None, description="Provider-process lifecycle; independent of persistent tmux panes"
     )
     workflow_state: Optional[str] = Field(
-        None, description="Canonical durable lifecycle projection; this alone authorizes Completed"
+        default=None,
+        description="Canonical durable lifecycle projection; this alone authorizes Completed",
     )
     workflow_status: Optional[str] = Field(
-        None, description="Raw durable workflow status retained as diagnostic metadata"
+        default=None, description="Raw durable workflow status retained as diagnostic metadata"
     )
     provider_outcome_code: Optional[str] = Field(
-        None, description="Normalized structured outcome for the active provider turn"
+        default=None, description="Normalized structured outcome for the active provider turn"
     )
     provider_outcome_detail: Optional[str] = Field(
-        None, description="Bounded provider-native outcome identifier; never response content"
+        default=None,
+        description="Bounded provider-native outcome identifier; never response content",
     )
     assignment_status: Optional[str] = Field(
-        None, description="Raw delegated-child relation status retained as diagnostic metadata"
+        default=None,
+        description="Raw delegated-child relation status retained as diagnostic metadata",
     )
     result_status: Optional[str] = Field(
-        None, description="Raw durable delegation-result status retained as diagnostic metadata"
+        default=None,
+        description="Raw durable delegation-result status retained as diagnostic metadata",
     )
     delivery_status: Optional[str] = Field(
-        None, description="Raw durable result-delivery status retained as diagnostic metadata"
+        default=None,
+        description="Raw durable result-delivery status retained as diagnostic metadata",
     )
     context_role: Optional[str] = Field(
-        None, description="Explicit provider accounting role: supervisor or work"
+        default=None, description="Explicit provider accounting role: supervisor or work"
     )
-    launch_worktree: Optional[str] = Field(None, description="Immutable canonical launch worktree")
+    launch_worktree: Optional[str] = Field(
+        default=None, description="Immutable canonical launch worktree"
+    )
     managed_worktree_kind: Optional[str] = Field(
-        None, description="ThreadCells-managed worktree lifecycle: supervisor, task, or reviewer"
+        default=None,
+        description="ThreadCells-managed worktree lifecycle: supervisor, task, or reviewer",
     )
     managed_worktree_commit: Optional[str] = Field(
-        None, description="Exact source commit used to create a managed worktree"
+        default=None, description="Exact source commit used to create a managed worktree"
     )
     managed_worktree_branch: Optional[str] = Field(
-        None, description="Preserved task branch for deterministic integration"
+        default=None, description="Preserved task branch for deterministic integration"
     )
     writable_work_context_id: Optional[str] = Field(
-        None, description="Stable independent writable work-context identity"
+        default=None, description="Stable independent writable work-context identity"
     )
     writer_authority_generation: Optional[str] = Field(
-        None, description="Current fenced writer-authority generation"
+        default=None, description="Current fenced writer-authority generation"
     )
     workspace_classification: Optional[str] = Field(
-        None, description="Managed-isolated or preserved legacy workspace classification"
+        default=None, description="Managed-isolated or preserved legacy workspace classification"
     )
-    project_id: Optional[str] = Field(None, alias="projectId", description="Launch project ID")
-    project_name: Optional[str] = Field(None, description="Historical launch project name")
-    project_path: Optional[str] = Field(None, description="Historical launch project path")
+    project_id: Optional[str] = Field(
+        default=None, alias="projectId", description="Launch project ID"
+    )
+    project_name: Optional[str] = Field(default=None, description="Historical launch project name")
+    project_path: Optional[str] = Field(default=None, description="Historical launch project path")
     project_description: Optional[str] = Field(
-        None, description="Historical launch project description"
+        default=None, description="Historical launch project description"
     )
-    last_active: Optional[datetime] = Field(None, description="Last active timestamp")
+    last_active: Optional[datetime] = Field(default=None, description="Last active timestamp")

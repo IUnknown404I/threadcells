@@ -66,10 +66,14 @@ def _get_role_defaults(role: str) -> List[str] | None:
 
     settings = _load()
     custom_roles = settings.get("roles", {})
-    if role in custom_roles:
-        return list(custom_roles[role])
-
-    return None
+    if not isinstance(custom_roles, dict):
+        raise ValueError("Expected a mapping of roles to tool lists in settings.json")
+    if role not in custom_roles:
+        return None
+    tools = custom_roles[role]
+    if not isinstance(tools, list) or not all(isinstance(tool, str) for tool in tools):
+        raise ValueError("Expected a list of tool names for the custom role")
+    return list(tools)
 
 
 def resolve_allowed_tools(

@@ -47,6 +47,11 @@ def _validate_agent_name(agent_name: str) -> None:
         raise ValueError(f"Invalid agent name '{agent_name}': must not contain '/', '\\', or '..'")
 
 
+def _profile_description(content: str) -> str:
+    description = frontmatter.loads(content).metadata.get("description")
+    return description if isinstance(description, str) else ""
+
+
 def _scan_directory(directory: Path, source_label: str, profiles: Dict[str, Dict]) -> None:
     """Scan a directory for agent profiles (.md files, .json files, or subdirectories)."""
     if not directory.exists():
@@ -59,8 +64,7 @@ def _scan_directory(directory: Path, source_label: str, profiles: Dict[str, Dict
             agent_md = item / "agent.md"
             if agent_md.exists():
                 try:
-                    data = frontmatter.loads(agent_md.read_text())
-                    desc = data.metadata.get("description", "")
+                    desc = _profile_description(agent_md.read_text())
                 except Exception:
                     pass
             if profile_name not in profiles:
@@ -73,8 +77,7 @@ def _scan_directory(directory: Path, source_label: str, profiles: Dict[str, Dict
             profile_name = item.stem
             desc = ""
             try:
-                data = frontmatter.loads(item.read_text())
-                desc = data.metadata.get("description", "")
+                desc = _profile_description(item.read_text())
             except Exception:
                 pass
             if profile_name not in profiles:
@@ -106,10 +109,9 @@ def _list_legacy_agent_profiles() -> List[Dict]:
             if name.endswith(".md"):
                 profile_name = name[:-3]
                 try:
-                    data = frontmatter.loads(item.read_text())
                     profiles[profile_name] = {
                         "name": profile_name,
-                        "description": data.metadata.get("description", ""),
+                        "description": _profile_description(item.read_text()),
                         "source": "built-in",
                     }
                 except Exception:
@@ -182,7 +184,7 @@ def parse_agent_profile_text(resolved_text: str, profile_name: str) -> AgentProf
         meta["name"] = profile_name
     if "description" not in meta:
         meta["description"] = ""
-    profile = AgentProfile(**meta)
+    profile = AgentProfile.model_validate(meta)
     if profile.mcpServers:
         profile.mcpServers = {
             server_name: canonicalize_cao_mcp_server_config(

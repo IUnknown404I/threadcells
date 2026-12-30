@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from cli_agent_orchestrator.clients.tmux import tmux_client
+from cli_agent_orchestrator.clients.tmux import get_active_pane, tmux_client
 from cli_agent_orchestrator.constants import TERMINAL_LOG_DIR
 from cli_agent_orchestrator.models.provider import ProviderTurnOutcome
 from cli_agent_orchestrator.models.terminal import TerminalStatus
@@ -1805,11 +1805,12 @@ class CodexProvider(BaseProvider):
 
             if re.search(TRUST_PROMPT_PATTERN, clean_output):
                 logger.info("Codex workspace trust prompt detected, auto-accepting")
-                session = tmux_client.server.sessions.get(session_name=self.session_name)
-                window = session.windows.get(window_name=self.window_name)
-                pane = window.active_pane
-                if pane:
-                    pane.send_keys("", enter=True)
+                pane = get_active_pane(tmux_client.server, self.session_name, self.window_name)
+                if pane is None:
+                    raise CodexStartupError(
+                        "Codex pane unavailable during workspace approval", self._startup_evidence
+                    )
+                pane.send_keys("", enter=True)
                 return
 
             # Check if Codex has fully started (welcome banner visible)

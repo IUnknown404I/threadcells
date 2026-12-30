@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:94e2111e40b5d9a5fe29571af6adba03ef88decf06f66b66a16b3563c3d43237
+source_sha256: sha256:199fea204e697d9a613f5e01950f32f4348b2ded5745850f5b69d7b4ce370c25
 ---
 
 # Processo de lançamento
@@ -23,15 +23,20 @@ As evidências de lançamento comprovam o que foi testado e empacotado; elas nã
 
 ## Distribuição de lançamento OCI
 
-Os lançamentos alpha publicados aprovados também têm um artefato público de distribuição OCI em `ghcr.io/iunknown404i/threadcells-release-bundle`. Ele contém o arquivo de lançamento verificado, wheel Python, inventários de checksum, manifesto do candidato, SBOM e metadados do pacote de lançamento para uma tag de lançamento e revisão de origem exatas.
+Os lançamentos alfa e beta publicados aprovados também têm um artefato público de distribuição OCI em `ghcr.io/iunknown404i/threadcells-release-bundle`. Ele contém o arquivo de lançamento verificado, wheel Python, inventários de checksum, manifesto do candidato, SBOM e metadados do pacote de lançamento para uma tag de lançamento e revisão de origem exatas.
 
 Esse pacote é um bundle de distribuição, não uma imagem Docker nem um ambiente de implantação em contêiner compatível. Use o processo normal de instalação e implantação do candidato depois de verificar seus checksums; não tente executar o artefato OCI como um serviço ThreadCells.
 
-`.github/workflows/publish-release-bundle.yml` publica em um GitHub Release aprovado ou por um dispatch explícito de preenchimento retroativo. Ele aceita tags anotadas `v0.X.Y-alpha` com uma prerelease não rascunho existente, preserva a compatibilidade com tags históricas imutáveis `v0.X.Y-alpha.N`, recompila e verifica a origem exata da tag, recusa substituir uma tag de versão incompatível e atualiza apenas `latest-alpha`. O ThreadCells não publica uma tag `latest` sem qualificação durante a prévia técnica.
+`.github/workflows/publish-release-bundle.yml` é executado após a publicação ou manualmente. Verifica a tag anotada e o commit da prévia no GitHub e recompila o pacote. Cada canal tem seu próprio alias.
+
+- `v1.X.Y-beta` → `latest-beta`
+- `v0.X.Y-alpha`, `v0.X.Y-alpha.N` → `latest-alpha`
+
+A restauração manual publica apenas o pacote da versão escolhida. Os dois aliases ficam inalterados. A tag `latest` é reservada para versões estáveis.
 
 ## Convenção de linhas de versão
 
-O ThreadCells segue a ordenação normal de prereleases do SemVer. Durante a prévia alpha, cada nova publicação avança a versão semântica normal e mantém `alpha` como estágio de prerelease. O empacotamento Python normaliza um alpha sem sufixo, como `v0.3.3-alpha`, para `0.3.3a0`.
+Os pacotes Python usam `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3.3a0`.
 
 - `v0.1.0-alpha.1` foi o primeiro alpha público.
 - `v0.1.0-alpha.2` é uma prévia técnica publicada e imutável.
@@ -40,6 +45,6 @@ O ThreadCells segue a ordenação normal de prereleases do SemVer. Durante a pr�
 - `v0.3.0-alpha.2` corrige a entrega do Workflow Composer e torna a saída do terminal definitiva para a autoridade de workflow executável.
 - `v0.3.3-alpha` adiciona localização em inglês e russo à interface autenticada e um único corpus canônico de Docs por idioma para o aplicativo e o site público.
 - `v0.4.0-alpha` alinha o estado durável de workflows, recuperação, exclusão e Housekeeping com a interface autenticada, a documentação pública e a mídia do lançamento.
-- Uma publicação alpha posterior incrementa deliberadamente a versão semântica e mantém o estágio `alpha` sem sufixo numérico.
+- `v1.0.0-beta` exige que o `mypy` verifique todo o diretório `src` na tarefa Code Quality.
 
 Nunca mova uma tag existente. Mudanças apenas de governança do repositório não acionam aumento de versão nem lançamento. Atualize todas as superfícies canônicas que carregam versão juntas somente quando o próximo contorno significativo de implementação estiver pronto para publicação.

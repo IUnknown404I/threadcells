@@ -14,15 +14,17 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Dict, List, Mapping, Optional, Sequence, cast
+from typing import Any, ClassVar, Dict, List, Mapping, Optional, Sequence, cast
 
 from sqlalchemy import (
     Boolean,
-    Column,
+    ColumnElement,
     DateTime,
     Float,
     Integer,
+    Row,
     String,
+    Table,
     Text,
     UniqueConstraint,
     and_,
@@ -35,7 +37,15 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import DeclarativeBase, aliased, declarative_base, sessionmaker
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Query,
+    Session,
+    aliased,
+    mapped_column,
+    sessionmaker,
+)
 
 from cli_agent_orchestrator.constants import DATABASE_URL, DB_DIR, DEFAULT_PROVIDER
 from cli_agent_orchestrator.models.flow import Flow
@@ -60,7 +70,11 @@ logger = logging.getLogger(__name__)
 # durable so restart and daemon reconciliation make the same decision.
 REVIEWER_REUSE_TTL_SECONDS = 15 * 60
 
-Base: Any = declarative_base()
+
+class Base(DeclarativeBase):
+    """Shared metadata for the existing ThreadCells SQLite schema."""
+
+    __table__: ClassVar[Table]
 
 
 class AmbiguousSessionIdentity(RuntimeError):
@@ -94,111 +108,119 @@ class TerminalModel(Base):
 
     __tablename__ = "terminals"
 
-    id = Column(String, primary_key=True)  # "abc123ef"
-    tmux_session = Column(String, nullable=False)  # "cao-session-name"
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # "abc123ef"
+    tmux_session: Mapped[str] = mapped_column(String, nullable=False)  # "cao-session-name"
     # The tmux name is reusable.  Keep an opaque per-lifetime identity so
     # historical usage cannot be merged when a user recreates a session with
     # the same display name.
-    session_id = Column(String, nullable=True, index=True)
-    tmux_window = Column(String, nullable=False)  # "window-name"
-    provider = Column(String, nullable=False)  # "q_cli", "claude_code"
-    agent_profile = Column(String)  # "developer", "reviewer" (optional)
-    allowed_tools = Column(String, nullable=True)  # JSON-encoded list of CAO tool names
+    session_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    tmux_window: Mapped[str] = mapped_column(String, nullable=False)  # "window-name"
+    provider: Mapped[str] = mapped_column(String, nullable=False)  # "q_cli", "claude_code"
+    agent_profile: Mapped[str | None] = mapped_column(String)  # "developer", "reviewer" (optional)
+    allowed_tools: Mapped[str | None] = mapped_column(
+        String, nullable=True
+    )  # JSON-encoded list of CAO tool names
     # Immutable launch-time ownership metadata.  Pane cwd is mutable and must
     # never be used to infer which worktree a terminal is authorized to write.
-    launch_worktree = Column(String, nullable=True)
-    write_enabled = Column(Boolean, nullable=True)
+    launch_worktree: Mapped[str | None] = mapped_column(String, nullable=True)
+    write_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Stable writer epoch. Provider/runtime generations may change during a
     # reconnect, but a recovery takeover must CAS the exact authority it
     # inspected and permanently fence every earlier writer token.
-    writer_authority_generation = Column(String, nullable=True, index=True)
+    writer_authority_generation: Mapped[str | None] = mapped_column(
+        String, nullable=True, index=True
+    )
     # Explicit launch-time accounting authority. Only an actual orchestration
     # supervisor is exempt; every substantive developer/reviewer/worker is a
     # work context regardless of session topology. NULL is a legacy unknown
     # and is conservatively counted as work.
-    context_role = Column(String, nullable=True)
+    context_role: Mapped[str | None] = mapped_column(String, nullable=True)
     # Optional CAO-managed Git worktree lifecycle metadata.
-    managed_worktree_kind = Column(String, nullable=True)
-    managed_worktree_source = Column(String, nullable=True)
-    managed_worktree_branch = Column(String, nullable=True)
-    managed_worktree_commit = Column(String, nullable=True)
-    managed_worktree_origin_terminal_id = Column(String, nullable=True)
+    managed_worktree_kind: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_branch: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_commit: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_origin_terminal_id: Mapped[str | None] = mapped_column(String, nullable=True)
     # Stable writable-context identity. New Project supervisors own a durable
     # per-session context; legacy shared-root sessions deliberately remain NULL.
-    writable_work_context_id = Column(String, nullable=True, index=True)
-    workspace_classification = Column(String, nullable=True)
+    writable_work_context_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    workspace_classification: Mapped[str | None] = mapped_column(String, nullable=True)
     # Project context is copied at launch, so history remains truthful even if
     # an administrator later changes or removes the registry entry.
-    project_id = Column(String, nullable=True)
-    project_name = Column(String, nullable=True)
-    project_path = Column(String, nullable=True)
-    project_description = Column(Text, nullable=True)
+    project_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    project_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    project_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    project_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Runtime ownership is deliberately independent from durable terminal
     # history.  NULL is a rolling-upgrade unknown and therefore remains
     # fail-closed until exact runtime observation reconciles it.
-    runtime_lifecycle = Column(String, nullable=True)
-    runtime_exit_requested_at = Column(DateTime, nullable=True)
-    runtime_exited_at = Column(DateTime, nullable=True)
-    recovery_fenced_at = Column(DateTime, nullable=True)
-    recovery_fenced_reason = Column(String, nullable=True)
-    recovery_takeover_id = Column(String, nullable=True, index=True)
-    replaced_by_terminal_id = Column(String, nullable=True, unique=True)
+    runtime_lifecycle: Mapped[str | None] = mapped_column(String, nullable=True)
+    runtime_exit_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    runtime_exited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    recovery_fenced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    recovery_fenced_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    recovery_takeover_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    replaced_by_terminal_id: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
     # Exact launch identity for destructive runtime retirement. Names and PIDs
     # are reusable; the opaque generation is present in both pane metadata and
     # the inherited shell environment, while process start ticks fence PID reuse.
-    runtime_pane_id = Column(String, nullable=True)
-    runtime_pane_pid = Column(Integer, nullable=True)
-    runtime_generation = Column(String, nullable=True)
-    runtime_generation_origin = Column(String, nullable=True)
-    runtime_process_start_ticks = Column(Integer, nullable=True)
-    runtime_process_group_id = Column(Integer, nullable=True)
-    runtime_process_session_id = Column(Integer, nullable=True)
+    runtime_pane_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    runtime_pane_pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    runtime_generation: Mapped[str | None] = mapped_column(String, nullable=True)
+    runtime_generation_origin: Mapped[str | None] = mapped_column(String, nullable=True)
+    runtime_process_start_ticks: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    runtime_process_group_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    runtime_process_session_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Provider-native continuation authority is captured from the exact
     # foreground runtime only after its initial ready boundary.  Reconnect may
     # copy this opaque value into an attempt, but may never rediscover or
     # replace it from provider-global state.
-    provider_resume_identity = Column(String, nullable=True)
-    provider_resume_runtime_generation = Column(String, nullable=True)
+    provider_resume_identity: Mapped[str | None] = mapped_column(String, nullable=True)
+    provider_resume_runtime_generation: Mapped[str | None] = mapped_column(String, nullable=True)
     # Compatibility identity of the code/config that launched the resident
     # provider process. Unlike ``runtime_generation`` (the physical pane
     # epoch), this changes when a promoted ThreadCells runtime changes the
     # Codex hook or MCP protocol. NULL is deliberately legacy/unknown and
     # therefore requires a provider reconnect before compact continuation.
-    provider_runtime_compatibility_generation = Column(String, nullable=True)
+    provider_runtime_compatibility_generation: Mapped[str | None] = mapped_column(
+        String, nullable=True
+    )
     # Bounded provider-native response cache. It is readable only through an
     # exact provider/session binding and cannot be replaced by terminal-tail
     # inference from a newer in-progress turn.
-    provider_last_response_identity = Column(String, nullable=True)
-    provider_last_response = Column(Text, nullable=True)
-    provider_last_response_offset = Column(Integer, nullable=True)
-    provider_last_response_at = Column(DateTime, nullable=True)
+    provider_last_response_identity: Mapped[str | None] = mapped_column(String, nullable=True)
+    provider_last_response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provider_last_response_offset: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider_last_response_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Exactly one operation may mutate a live pane at a time.  Provider
     # execution capacity is deliberately separate: status observation may
     # release that capacity while a physical paste is still completing.
-    runtime_operation_kind = Column(String, nullable=True)
-    runtime_operation_token = Column(String, nullable=True)
-    runtime_operation_claimed_at = Column(DateTime, nullable=True)
-    runtime_operation_expires_at = Column(DateTime, nullable=True)
+    runtime_operation_kind: Mapped[str | None] = mapped_column(String, nullable=True)
+    runtime_operation_token: Mapped[str | None] = mapped_column(String, nullable=True)
+    runtime_operation_claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    runtime_operation_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Immutable durable insertion order. IDs, activity timestamps, runtime
     # presence, and provider response order are not creation-order facts.
-    creation_order = Column(Integer, nullable=True)
+    creation_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Revocable child-only capability for the hidden structured handoff submit
     # endpoint.  The plaintext token exists only in the terminal environment.
-    auth_token_sha256 = Column(String, nullable=True)
+    auth_token_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
     # Immutable receipt linking a privileged launch to its one-use owner grant.
-    owner_grant_id = Column(String, nullable=True, unique=True)
+    owner_grant_id: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
     # New launches carry an immutable public-control-plane snapshot. Existing
     # rows remain explicitly legacy rather than receiving invented history.
-    profile_revision_id = Column(String, nullable=True, index=True)
-    provider_config_revision_id = Column(String, nullable=True, index=True)
-    launch_snapshot_json = Column(Text, nullable=True)
-    launch_snapshot_status = Column(String, nullable=True)
+    profile_revision_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    provider_config_revision_id: Mapped[str | None] = mapped_column(
+        String, nullable=True, index=True
+    )
+    launch_snapshot_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    launch_snapshot_status: Mapped[str | None] = mapped_column(String, nullable=True)
     # UTC registration times. Copy the first registration onto every member
     # of a lifetime so retiring the first terminal cannot move the start time.
     # Legacy rows have no reliable start time and deliberately stay NULL.
-    created_at_utc = Column(DateTime, nullable=True)
-    session_created_at_utc = Column(DateTime, nullable=True)
-    last_active = Column(DateTime, default=datetime.now)
+    created_at_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    session_created_at_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_active: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
 
 
 class SessionDeletionReceiptModel(Base):
@@ -206,29 +228,37 @@ class SessionDeletionReceiptModel(Base):
 
     __tablename__ = "session_deletion_receipts"
 
-    session_id = Column(String, primary_key=True)
-    session_name = Column(String, nullable=False, index=True)
-    retained_resources_json = Column(Text, nullable=False, default="[]", server_default="[]")
-    deletion_reason = Column(
+    session_id: Mapped[str] = mapped_column(String, primary_key=True)
+    session_name: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    retained_resources_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default="[]"
+    )
+    deletion_reason: Mapped[str] = mapped_column(
         String,
         nullable=False,
         default="operator_session_delete",
         server_default="operator_session_delete",
     )
-    authority_fingerprint = Column(String, nullable=True)
+    authority_fingerprint: Mapped[str | None] = mapped_column(String, nullable=True)
     # The final Session tombstone owns only the bounded identities needed to
     # reject stale terminal callbacks. Transitional per-terminal receipts and
     # their workspace/history metadata are purged with the Session graph.
-    terminal_fences_json = Column(Text, nullable=False, default="[]", server_default="[]")
+    terminal_fences_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default="[]"
+    )
     # Machine-readable proof of whether this Session's physical workspace was
     # retired or deliberately preserved because another durable authority had
     # acquired the same path/ref.  The latter must survive operation-row purge.
-    workspace_disposition = Column(
+    workspace_disposition: Mapped[str] = mapped_column(
         String, nullable=False, default="retired", server_default="retired"
     )
-    workspace_evidence_json = Column(Text, nullable=False, default="[]", server_default="[]")
-    receipt_version = Column(Integer, nullable=False, default=2, server_default=text("2"))
-    deleted_at = Column(DateTime, nullable=False, default=datetime.now)
+    workspace_evidence_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default="[]"
+    )
+    receipt_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=2, server_default=text("2")
+    )
+    deleted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class SessionDeletedTerminalFenceModel(Base):
@@ -242,10 +272,10 @@ class SessionDeletedTerminalFenceModel(Base):
 
     __tablename__ = "session_deleted_terminal_fences"
 
-    terminal_id = Column(String, primary_key=True)
-    session_id = Column(String, nullable=False, index=True)
-    auth_token_sha256 = Column(String, nullable=True, index=True)
-    deleted_at = Column(DateTime, nullable=False)
+    terminal_id: Mapped[str] = mapped_column(String, primary_key=True)
+    session_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    auth_token_sha256: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 class SessionDeletionOperationModel(Base):
@@ -253,29 +283,31 @@ class SessionDeletionOperationModel(Base):
 
     __tablename__ = "session_deletion_operations"
 
-    session_id = Column(String, primary_key=True)
-    session_name = Column(String, nullable=False, unique=True, index=True)
-    state = Column(String, nullable=False, default="fenced", index=True)
-    terminal_ids_json = Column(Text, nullable=False)
-    allow_dirty_workspace = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    session_id: Mapped[str] = mapped_column(String, primary_key=True)
+    session_name: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="fenced", index=True)
+    terminal_ids_json: Mapped[str] = mapped_column(Text, nullable=False)
+    allow_dirty_workspace: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("0")
+    )
     # Explicit non-destructive authority for legacy receipt-only Sessions whose
     # physical workspace cannot be proven.  This never authorizes cleanup: it
     # permits only preserving the protected resource identity in the final
     # Session tombstone while the known runtime/artifact graph is retired.
-    preserve_protected_workspace = Column(
+    preserve_protected_workspace: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("0")
     )
-    authority_fingerprint = Column(String, nullable=False)
+    authority_fingerprint: Mapped[str] = mapped_column(String, nullable=False)
     # Exact current (not launch-time) Git/worktree authority captured before
     # the first destructive cleanup boundary. Legacy in-progress operations
     # bind this once on their first safe retry.
-    workspace_authority_json = Column(Text, nullable=True)
-    workspace_authority_sha256 = Column(String, nullable=True)
-    workspace_disposition = Column(String, nullable=True)
-    workspace_evidence_json = Column(Text, nullable=True)
-    workspace_evidence_sha256 = Column(String, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    workspace_authority_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    workspace_authority_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
+    workspace_disposition: Mapped[str | None] = mapped_column(String, nullable=True)
+    workspace_evidence_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    workspace_evidence_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class FullCleanupOperationModel(Base):
@@ -283,28 +315,30 @@ class FullCleanupOperationModel(Base):
 
     __tablename__ = "full_cleanup_operations"
 
-    operation_id = Column(String, primary_key=True)
-    plan_id = Column(String, nullable=False, index=True)
-    retire_dirty_worktrees = Column(
+    operation_id: Mapped[str] = mapped_column(String, primary_key=True)
+    plan_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    retire_dirty_worktrees: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("0")
     )
-    actor_kind = Column(String, nullable=False)
-    state = Column(String, nullable=False, default="admitted", index=True)
+    actor_kind: Mapped[str] = mapped_column(String, nullable=False)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="admitted", index=True)
     # Exactly one admitted/running operation may own the destructive boundary.
     # NULL terminal rows do not conflict under SQLite UNIQUE semantics.
-    active_key = Column(Integer, nullable=True, unique=True)
-    operation_token_sha256 = Column(String, nullable=True)
-    token_consumed_at = Column(DateTime, nullable=True)
-    helper_pid = Column(Integer, nullable=True)
-    helper_process_start_ticks = Column(Integer, nullable=True)
-    progress_json = Column(Text, nullable=False, default="{}", server_default="{}")
-    report_json = Column(Text, nullable=True)
-    reason_code = Column(String, nullable=True)
-    diagnostic_id = Column(String, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    started_at = Column(DateTime, nullable=True)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
-    completed_at = Column(DateTime, nullable=True)
+    active_key: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    operation_token_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
+    token_consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    helper_pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    helper_process_start_ticks: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    progress_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="{}", server_default="{}"
+    )
+    report_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reason_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    diagnostic_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class SessionDeletionCancellationAuditModel(Base):
@@ -313,15 +347,15 @@ class SessionDeletionCancellationAuditModel(Base):
     __tablename__ = "session_deletion_cancellation_audit"
     __table_args__ = (UniqueConstraint("event_key", name="uq_session_delete_cancel_event"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    event_key = Column(String, nullable=False)
-    session_id = Column(String, nullable=False, index=True)
-    item_kind = Column(String, nullable=False)
-    item_id = Column(String, nullable=False)
-    previous_state = Column(String, nullable=False)
-    final_state = Column(String, nullable=False)
-    reason_code = Column(String, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_key: Mapped[str] = mapped_column(String, nullable=False)
+    session_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    item_kind: Mapped[str] = mapped_column(String, nullable=False)
+    item_id: Mapped[str] = mapped_column(String, nullable=False)
+    previous_state: Mapped[str] = mapped_column(String, nullable=False)
+    final_state: Mapped[str] = mapped_column(String, nullable=False)
+    reason_code: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class TerminalDeletionReceiptModel(Base):
@@ -329,31 +363,31 @@ class TerminalDeletionReceiptModel(Base):
 
     __tablename__ = "terminal_deletion_receipts"
 
-    terminal_id = Column(String, primary_key=True)
-    session_id = Column(String, nullable=True, index=True)
-    session_created_at_utc = Column(DateTime, nullable=True)
-    session_name = Column(String, nullable=False, index=True)
-    window_name = Column(String, nullable=False)
+    terminal_id: Mapped[str] = mapped_column(String, primary_key=True)
+    session_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    session_created_at_utc: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    session_name: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    window_name: Mapped[str] = mapped_column(String, nullable=False)
     # Digest-only terminal capability retained solely to turn a late callback
     # into an explicit SESSION_DELETED rejection.  The bearer secret itself is
     # never persisted here.
-    auth_token_sha256 = Column(String, nullable=True, index=True)
+    auth_token_sha256: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     # Version 1 proves that this receipt was written (or explicitly upgraded)
     # while an exact current Terminal still bound the stable Session lifetime.
     # Schema presence alone never upgrades legacy receipt authority.
-    session_lifetime_authority_version = Column(Integer, nullable=True)
+    session_lifetime_authority_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Individually retired terminals may have already removed their physical
     # worktree while deliberately preserving the private task branch. Retain
     # the exact, bounded cleanup authority until the owning Session is hard
     # deleted; the final purge clears these transitional fields.
-    workspace_cleanup_authority_version = Column(Integer, nullable=True)
-    managed_worktree_kind = Column(String, nullable=True)
-    managed_worktree_source = Column(String, nullable=True)
-    managed_worktree_path = Column(String, nullable=True)
-    managed_worktree_branch = Column(String, nullable=True)
-    managed_worktree_branch_object_id = Column(String, nullable=True)
-    managed_worktree_identity = Column(String, nullable=True)
-    deleted_at = Column(DateTime, nullable=False, default=datetime.now)
+    workspace_cleanup_authority_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    managed_worktree_kind: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_branch: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_branch_object_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    managed_worktree_identity: Mapped[str | None] = mapped_column(String, nullable=True)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class WorktreeWriterLeaseModel(Base):
@@ -361,10 +395,10 @@ class WorktreeWriterLeaseModel(Base):
 
     __tablename__ = "worktree_writer_leases"
 
-    canonical_worktree = Column(String, primary_key=True)
-    terminal_id = Column(String, nullable=False, unique=True, index=True)
-    authority_generation = Column(String, nullable=True, index=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    canonical_worktree: Mapped[str] = mapped_column(String, primary_key=True)
+    terminal_id: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    authority_generation: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class WritableWorkContextModel(Base):
@@ -372,28 +406,30 @@ class WritableWorkContextModel(Base):
 
     __tablename__ = "writable_work_contexts"
 
-    id = Column(String, primary_key=True)
-    request_id = Column(String, nullable=False, unique=True, index=True)
-    project_id = Column(String, nullable=False, index=True)
-    session_id = Column(String, nullable=False, unique=True, index=True)
-    terminal_id = Column(String, nullable=False, unique=True, index=True)
-    canonical_source = Column(String, nullable=False)
-    canonical_worktree = Column(String, nullable=False, unique=True)
-    branch = Column(String, nullable=False, unique=True)
-    base_revision = Column(String, nullable=False)
-    state = Column(String, nullable=False, default="reserved", index=True)
-    writer_authority_generation = Column(String, nullable=True, unique=True)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    request_id: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    project_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    terminal_id: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    canonical_source: Mapped[str] = mapped_column(String, nullable=False)
+    canonical_worktree: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    branch: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    base_revision: Mapped[str] = mapped_column(String, nullable=False)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="reserved", index=True)
+    writer_authority_generation: Mapped[str | None] = mapped_column(
+        String, nullable=True, unique=True
+    )
     # Persist only the exact owner-approved destructive retirement bit. It is
     # false for ordinary cleanup and authorizes deleting the exact managed
     # workspace, including its contents at deletion time, after lifecycle and
     # identity authority are revalidated.
-    retirement_allow_dirty = Column(
+    retirement_allow_dirty: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("0")
     )
-    retirement_authority_fingerprint = Column(String, nullable=True)
-    failure_reason = Column(String, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    retirement_authority_fingerprint: Mapped[str | None] = mapped_column(String, nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class WritableWorkContextAuditModel(Base):
@@ -402,14 +438,14 @@ class WritableWorkContextAuditModel(Base):
     __tablename__ = "writable_work_context_audit"
     __table_args__ = (UniqueConstraint("event_key", name="uq_work_context_audit_event"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    work_context_id = Column(String, nullable=False, index=True)
-    event_key = Column(String, nullable=False)
-    event_type = Column(String, nullable=False)
-    terminal_id = Column(String, nullable=False, index=True)
-    reason_code = Column(String, nullable=True)
-    detail_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    work_context_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    event_key: Mapped[str] = mapped_column(String, nullable=False)
+    event_type: Mapped[str] = mapped_column(String, nullable=False)
+    terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    reason_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    detail_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class RecoveryTakeoverModel(Base):
@@ -417,34 +453,34 @@ class RecoveryTakeoverModel(Base):
 
     __tablename__ = "recovery_takeovers"
 
-    id = Column(String, primary_key=True)
-    request_id = Column(String, nullable=False, unique=True)
-    old_terminal_id = Column(String, nullable=False, index=True)
-    new_terminal_id = Column(String, nullable=False, unique=True, index=True)
-    old_session_id = Column(String, nullable=False)
-    expected_authority_generation = Column(String, nullable=False)
-    expected_runtime_generation = Column(String, nullable=False)
-    new_authority_generation = Column(String, nullable=False, unique=True)
-    canonical_worktree = Column(String, nullable=False)
-    project_id = Column(String, nullable=False, index=True)
-    agent_profile = Column(String, nullable=False)
-    provider = Column(String, nullable=False)
-    profile_revision_id = Column(String, nullable=True)
-    provider_config_revision_id = Column(String, nullable=True)
-    owner_grant_id = Column(String, nullable=False, unique=True)
-    new_session_name = Column(String, nullable=False, unique=True)
-    new_session_id = Column(String, nullable=False, unique=True)
-    new_window_name = Column(String, nullable=False)
-    new_runtime_generation = Column(String, nullable=False, unique=True)
-    state = Column(String, nullable=False, default="claimed", index=True)
-    dispatch_attempt_count = Column(Integer, nullable=False, default=0)
-    failure_reason = Column(String, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
-    fenced_at = Column(DateTime, nullable=True)
-    dispatch_started_at = Column(DateTime, nullable=True)
-    admitted_at = Column(DateTime, nullable=True)
-    completed_at = Column(DateTime, nullable=True)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    request_id: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    old_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    new_terminal_id: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    old_session_id: Mapped[str] = mapped_column(String, nullable=False)
+    expected_authority_generation: Mapped[str] = mapped_column(String, nullable=False)
+    expected_runtime_generation: Mapped[str] = mapped_column(String, nullable=False)
+    new_authority_generation: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    canonical_worktree: Mapped[str] = mapped_column(String, nullable=False)
+    project_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    agent_profile: Mapped[str] = mapped_column(String, nullable=False)
+    provider: Mapped[str] = mapped_column(String, nullable=False)
+    profile_revision_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    provider_config_revision_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    owner_grant_id: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    new_session_name: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    new_session_id: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    new_window_name: Mapped[str] = mapped_column(String, nullable=False)
+    new_runtime_generation: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="claimed", index=True)
+    dispatch_attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failure_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    fenced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    dispatch_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    admitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class RecoveryTakeoverAuditModel(Base):
@@ -453,15 +489,15 @@ class RecoveryTakeoverAuditModel(Base):
     __tablename__ = "recovery_takeover_audit"
     __table_args__ = (UniqueConstraint("event_key", name="uq_recovery_takeover_audit_event"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    takeover_id = Column(String, nullable=True, index=True)
-    event_key = Column(String, nullable=False)
-    event_type = Column(String, nullable=False)
-    old_terminal_id = Column(String, nullable=False, index=True)
-    new_terminal_id = Column(String, nullable=True, index=True)
-    reason_code = Column(String, nullable=True)
-    detail_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    takeover_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    event_key: Mapped[str] = mapped_column(String, nullable=False)
+    event_type: Mapped[str] = mapped_column(String, nullable=False)
+    old_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    new_terminal_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    reason_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    detail_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ProviderExecutionLeaseModel(Base):
@@ -469,9 +505,9 @@ class ProviderExecutionLeaseModel(Base):
 
     __tablename__ = "provider_execution_leases"
 
-    terminal_id = Column(String, primary_key=True)
-    workflow_turn_id = Column(Integer, nullable=False, unique=True, index=True)
-    acquired_at = Column(DateTime, nullable=False, default=datetime.now)
+    terminal_id: Mapped[str] = mapped_column(String, primary_key=True)
+    workflow_turn_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True, index=True)
+    acquired_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class CapacitySettingsModel(Base):
@@ -479,14 +515,14 @@ class CapacitySettingsModel(Base):
 
     __tablename__ = "capacity_settings"
 
-    id = Column(Integer, primary_key=True)
-    schema_version = Column(Integer, nullable=False, default=1)
-    max_resident_supervisors = Column(Integer, nullable=False)
-    max_provider_executions = Column(Integer, nullable=False)
-    max_work_contexts = Column(Integer, nullable=False)
-    max_heavy_execution_slots = Column(Integer, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    max_resident_supervisors: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_provider_executions: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_work_contexts: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_heavy_execution_slots: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class CapacitySettingsAuditModel(Base):
@@ -494,12 +530,12 @@ class CapacitySettingsAuditModel(Base):
 
     __tablename__ = "capacity_settings_audit"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    actor = Column(String, nullable=False)
-    reason = Column(String, nullable=False)
-    previous_json = Column(Text, nullable=True)
-    settings_json = Column(Text, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor: Mapped[str] = mapped_column(String, nullable=False)
+    reason: Mapped[str] = mapped_column(String, nullable=False)
+    previous_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    settings_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class HousekeepingSettingsModel(Base):
@@ -507,12 +543,12 @@ class HousekeepingSettingsModel(Base):
 
     __tablename__ = "housekeeping_settings"
 
-    id = Column(Integer, primary_key=True)
-    schema_version = Column(Integer, nullable=False, default=1)
-    policy_json = Column(Text, nullable=False)
-    schedule_json = Column(Text, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    policy_json: Mapped[str] = mapped_column(Text, nullable=False)
+    schedule_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class HousekeepingSettingsAuditModel(Base):
@@ -520,12 +556,12 @@ class HousekeepingSettingsAuditModel(Base):
 
     __tablename__ = "housekeeping_settings_audit"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    actor = Column(String, nullable=False)
-    reason = Column(String, nullable=False)
-    previous_json = Column(Text, nullable=True)
-    settings_json = Column(Text, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor: Mapped[str] = mapped_column(String, nullable=False)
+    reason: Mapped[str] = mapped_column(String, nullable=False)
+    previous_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    settings_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class HousekeepingRunModel(Base):
@@ -533,14 +569,14 @@ class HousekeepingRunModel(Base):
 
     __tablename__ = "housekeeping_runs"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    started_at = Column(DateTime, nullable=False, index=True)
-    completed_at = Column(DateTime, nullable=False)
-    mode = Column(String, nullable=False)
-    outcome = Column(String, nullable=False, index=True)
-    duration_seconds = Column(Float, nullable=False, default=0.0)
-    freed_bytes = Column(Integer, nullable=False, default=0)
-    report_json = Column(Text, nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    completed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    mode: Mapped[str] = mapped_column(String, nullable=False)
+    outcome: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    duration_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    freed_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    report_json: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class TelegramSettingsModel(Base):
@@ -548,15 +584,15 @@ class TelegramSettingsModel(Base):
 
     __tablename__ = "telegram_settings"
 
-    id = Column(Integer, primary_key=True)
-    schema_version = Column(Integer, nullable=False, default=1)
-    enabled = Column(Boolean, nullable=False, default=False)
-    chat_id = Column(String, nullable=True)
-    message_thread_id = Column(Integer, nullable=True)
-    last_result = Column(String, nullable=True)
-    last_result_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    chat_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    message_thread_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_result: Mapped[str | None] = mapped_column(String, nullable=True)
+    last_result_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class TelegramDeliveryModel(Base):
@@ -564,15 +600,15 @@ class TelegramDeliveryModel(Base):
 
     __tablename__ = "telegram_notification_deliveries"
 
-    event_key = Column(String, primary_key=True)
-    event_kind = Column(String, nullable=False)
-    workflow_id = Column(Integer, nullable=False, index=True)
-    root_terminal_id = Column(String, nullable=False, index=True)
-    state = Column(String, nullable=False, default="claimed")
-    error_code = Column(String, nullable=True)
-    attempt_count = Column(Integer, nullable=False, default=1)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    event_key: Mapped[str] = mapped_column(String, primary_key=True)
+    event_kind: Mapped[str] = mapped_column(String, nullable=False)
+    workflow_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    root_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="claimed")
+    error_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class MigrationReceiptModel(Base):
@@ -580,10 +616,10 @@ class MigrationReceiptModel(Base):
 
     __tablename__ = "migration_receipts"
 
-    name = Column(String, primary_key=True)
-    schema_version = Column(Integer, nullable=False)
-    detail_json = Column(Text, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    detail_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class OwnerLaunchGrantModel(Base):
@@ -591,19 +627,19 @@ class OwnerLaunchGrantModel(Base):
 
     __tablename__ = "owner_launch_grants"
 
-    id = Column(String, primary_key=True)
-    token_sha256 = Column(String, nullable=False, unique=True)
-    launch_id = Column(String, nullable=False, unique=True)
-    agent_profile = Column(String, nullable=False)
-    provider = Column(String, nullable=False)
-    canonical_worktree = Column(String, nullable=False)
-    requested_session_name = Column(String, nullable=True)
-    scope_json = Column(Text, nullable=True)
-    issued_by = Column(String, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    expires_at = Column(DateTime, nullable=False)
-    consumed_at = Column(DateTime, nullable=True)
-    consumed_terminal_id = Column(String, nullable=True, unique=True)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    token_sha256: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    launch_id: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    agent_profile: Mapped[str] = mapped_column(String, nullable=False)
+    provider: Mapped[str] = mapped_column(String, nullable=False)
+    canonical_worktree: Mapped[str] = mapped_column(String, nullable=False)
+    requested_session_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    scope_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    issued_by: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    consumed_terminal_id: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
 
 
 class OperatorSessionModel(Base):
@@ -611,11 +647,11 @@ class OperatorSessionModel(Base):
 
     __tablename__ = "operator_sessions"
 
-    id = Column(String, primary_key=True)
-    token_sha256 = Column(String, nullable=False, unique=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    expires_at = Column(DateTime, nullable=False)
-    revoked_at = Column(DateTime, nullable=True)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    token_sha256: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ControlPlaneSchemaModel(Base):
@@ -623,9 +659,9 @@ class ControlPlaneSchemaModel(Base):
 
     __tablename__ = "control_plane_schema"
 
-    id = Column(Integer, primary_key=True)
-    schema_version = Column(Integer, nullable=False)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ProviderConfigRecordModel(Base):
@@ -633,14 +669,14 @@ class ProviderConfigRecordModel(Base):
 
     __tablename__ = "provider_config_records"
 
-    config_id = Column(String, primary_key=True)
-    adapter_id = Column(String, nullable=False, index=True)
-    display_name = Column(String, nullable=False)
-    active_revision_id = Column(String, nullable=False)
-    enabled = Column(Boolean, nullable=False, default=True)
-    built_in = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    config_id: Mapped[str] = mapped_column(String, primary_key=True)
+    adapter_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    display_name: Mapped[str] = mapped_column(String, nullable=False)
+    active_revision_id: Mapped[str] = mapped_column(String, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    built_in: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ProviderConfigRevisionModel(Base):
@@ -652,13 +688,13 @@ class ProviderConfigRevisionModel(Base):
         UniqueConstraint("config_id", "fingerprint", name="uq_provider_config_fingerprint"),
     )
 
-    id = Column(String, primary_key=True)
-    config_id = Column(String, nullable=False, index=True)
-    revision_number = Column(Integer, nullable=False)
-    document_json = Column(Text, nullable=False)
-    fingerprint = Column(String, nullable=False)
-    created_by = Column(String, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    config_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    document_json: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String, nullable=False)
+    created_by: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ProfileRecordModel(Base):
@@ -666,14 +702,14 @@ class ProfileRecordModel(Base):
 
     __tablename__ = "profile_records"
 
-    profile_id = Column(String, primary_key=True)
-    display_name = Column(String, nullable=False)
-    description = Column(String, nullable=False)
-    active_revision_id = Column(String, nullable=False)
-    enabled = Column(Boolean, nullable=False, default=True)
-    built_in = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    profile_id: Mapped[str] = mapped_column(String, primary_key=True)
+    display_name: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[str] = mapped_column(String, nullable=False)
+    active_revision_id: Mapped[str] = mapped_column(String, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    built_in: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ProfileRevisionModel(Base):
@@ -685,13 +721,13 @@ class ProfileRevisionModel(Base):
         UniqueConstraint("profile_id", "fingerprint", name="uq_profile_fingerprint"),
     )
 
-    id = Column(String, primary_key=True)
-    profile_id = Column(String, nullable=False, index=True)
-    revision_number = Column(Integer, nullable=False)
-    document_json = Column(Text, nullable=False)
-    fingerprint = Column(String, nullable=False)
-    created_by = Column(String, nullable=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    profile_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    document_json: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String, nullable=False)
+    created_by: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ProfileReferenceModel(Base):
@@ -704,10 +740,10 @@ class ProfileReferenceModel(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    profile_revision_id = Column(String, nullable=False, index=True)
-    reference_kind = Column(String, nullable=False)
-    reference_id = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_revision_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    reference_kind: Mapped[str] = mapped_column(String, nullable=False)
+    reference_id: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class WorktreeWriterLeaseConflict(RuntimeError):
@@ -759,20 +795,20 @@ class InboxModel(Base):
 
     __tablename__ = "inbox"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    sender_id = Column(String, nullable=False)
-    receiver_id = Column(String, nullable=False)
-    message = Column(String, nullable=False)
-    status = Column(String, nullable=False)  # MessageStatus enum value
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sender_id: Mapped[str] = mapped_column(String, nullable=False)
+    receiver_id: Mapped[str] = mapped_column(String, nullable=False)
+    message: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False)  # MessageStatus enum value
     # A result notice is still delivered by Inbox, but the immutable artifact
     # is its content authority. These nullable columns keep rolling upgrades
     # and ordinary messages compatible.
-    result_id = Column(String, nullable=True, index=True)
-    kind = Column(String, nullable=False, default="message")
-    superseded_at = Column(DateTime, nullable=True)
-    callback_reconciled_at = Column(DateTime, nullable=True)
-    callback_reconciled_from_turn_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.now)
+    result_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String, nullable=False, default="message")
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    callback_reconciled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    callback_reconciled_from_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
 
 
 class ChildAssignmentModel(Base):
@@ -780,15 +816,15 @@ class ChildAssignmentModel(Base):
 
     __tablename__ = "child_assignments"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    parent_terminal_id = Column(String, nullable=False)
-    child_terminal_id = Column(String, nullable=False, index=True)
-    status = Column(String, nullable=False)
-    result_message_id = Column(Integer, nullable=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    parent_terminal_id: Mapped[str] = mapped_column(String, nullable=False)
+    child_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String, nullable=False)
+    result_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Every callback expectation is one immutable attempt.  The child
     # terminal is a producer identity, not an attempt identity: a bounded
     # rereview may reuse the same reviewer runtime without rebinding history.
-    attempt_id = Column(
+    attempt_id: Mapped[str] = mapped_column(
         String,
         nullable=False,
         unique=True,
@@ -800,57 +836,61 @@ class ChildAssignmentModel(Base):
         # provenance or an exact revision.
         server_default=text("(lower(hex(randomblob(16))))"),
     )
-    request_workflow_id = Column(Integer, nullable=True, index=True)
-    request_workflow_turn_id = Column(Integer, nullable=True, index=True)
-    request_workflow_effect_id = Column(Integer, nullable=True, unique=True)
-    request_sha256 = Column(String, nullable=True)
-    child_workflow_id = Column(Integer, nullable=True, unique=True)
-    child_workflow_turn_id = Column(Integer, nullable=True, unique=True)
+    request_workflow_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    request_workflow_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    request_workflow_effect_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+    request_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
+    child_workflow_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    child_workflow_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
     # Reviewer-only immutable subject authority.  The source worktree is
     # internal revalidation state and is deliberately omitted from public
     # result projections.  Legacy rows remain explicitly unscoped rather than
     # receiving fabricated revision authority during migration.
-    review_scope_sha256 = Column(String, nullable=True, index=True)
-    review_subject_id = Column(String, nullable=True, index=True)
-    review_subject_kind = Column(String, nullable=True)
-    review_subject_revision = Column(String, nullable=True)
+    review_scope_sha256: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    review_subject_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    review_subject_kind: Mapped[str | None] = mapped_column(String, nullable=True)
+    review_subject_revision: Mapped[str | None] = mapped_column(String, nullable=True)
     # ``explicit`` means the caller supplied an immutable full commit ID and
     # the server proved that object before creating the attempt. ``snapshot``
     # retains the #81 behavior where authority follows the source worktree
     # HEAD and becomes stale when that HEAD moves. NULL is legacy history.
-    review_subject_revision_source = Column(String, nullable=True)
-    review_subject_worktree = Column(String, nullable=True)
-    review_superseded_at = Column(DateTime, nullable=True)
-    reviewer_reuse_expires_at = Column(DateTime, nullable=True)
+    review_subject_revision_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    review_subject_worktree: Mapped[str | None] = mapped_column(String, nullable=True)
+    review_superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewer_reuse_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Recovery must not wake a parent until the completed child has been
     # cleaned up.  Keep that receipt independent from Inbox delivery state.
-    cleanup_acknowledged = Column(Boolean, nullable=False, default=False)
+    cleanup_acknowledged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # A direct handoff has no Inbox row.  Persist its validated result while
     # cleanup is retried so a lost cleanup response cannot consume it twice.
-    direct_result_output = Column(String, nullable=True)
+    direct_result_output: Mapped[str | None] = mapped_column(String, nullable=True)
     # Codex completion detection needs to distinguish a long submitted
     # handoff whose user row scrolled out of capture history from an ordinary
     # idle prompt after a provider is rebuilt.  This belongs to the direct
     # handoff relation, never to the terminal globally.
-    handoff_input_received = Column(Boolean, nullable=False, default=False)
+    handoff_input_received: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # An acknowledged assigned child may be retired only after it claims this
     # durable quiescence fence.  While claimed, the child cannot be reopened
     # or register a descendant between the completion barrier check and /exit.
-    retirement_claim_token = Column(String, nullable=True)
-    retirement_claimed_at = Column(DateTime, nullable=True)
+    retirement_claim_token: Mapped[str | None] = mapped_column(String, nullable=True)
+    retirement_claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # This durable reservation is written immediately before the non-transactional
     # provider /exit.  Unlike the transient quiescence claim, it is never
     # released: an interrupted call has an unknown provider outcome and must be
     # reconciled by observation rather than dispatched again.
-    retirement_exit_dispatched_at = Column(DateTime, nullable=True)
+    retirement_exit_dispatched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Immutable, exact authority used by the post-exit cleanup saga.  Runtime
     # ownership may be released before this intent is fulfilled, but a child
     # is not finally retired until cleanup_completed_at is durably recorded.
-    retirement_cleanup_intent = Column(Text, nullable=True)
-    retirement_cleanup_completed_at = Column(DateTime, nullable=True)
-    retirement_completed_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.now)
-    updated_at = Column(DateTime, default=datetime.now)
+    retirement_cleanup_intent: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retirement_cleanup_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    retirement_completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
 
 
 class ManagedAttemptLifecycleModel(Base):
@@ -858,37 +898,45 @@ class ManagedAttemptLifecycleModel(Base):
 
     __tablename__ = "managed_attempt_lifecycle"
 
-    assignment_id = Column(Integer, primary_key=True)
-    attempt_id = Column(String, nullable=False, unique=True, index=True)
-    parent_terminal_id = Column(String, nullable=False, index=True)
-    child_terminal_id = Column(String, nullable=False, index=True)
-    request_workflow_effect_id = Column(Integer, nullable=True, unique=True)
-    child_workflow_id = Column(Integer, nullable=True, unique=True)
-    child_workflow_turn_id = Column(Integer, nullable=True, unique=True)
-    state = Column(String, nullable=False, default="assignment_created", index=True)
-    reason_code = Column(String, nullable=True)
-    delivery_attempt_count = Column(Integer, nullable=False, default=0)
-    recovery_attempt_count = Column(Integer, nullable=False, default=0)
-    prompt_delivery_scheduled_at = Column(DateTime, nullable=True)
-    prompt_delivery_acknowledged_at = Column(DateTime, nullable=True)
-    provider_admitted_at = Column(DateTime, nullable=True)
-    provider_running_at = Column(DateTime, nullable=True)
-    waiting_result_at = Column(DateTime, nullable=True)
-    recovery_scheduled_at = Column(DateTime, nullable=True)
-    recovery_next_retry_at = Column(DateTime, nullable=True)
-    recovery_deadline_at = Column(DateTime, nullable=True)
-    fence_claim_token = Column(String, nullable=True, unique=True)
-    fence_claimed_at = Column(DateTime, nullable=True)
-    fenced_at = Column(DateTime, nullable=True)
-    failed_at = Column(DateTime, nullable=True)
-    completed_at = Column(DateTime, nullable=True)
-    expected_runtime_generation = Column(String, nullable=True)
-    expected_writer_authority_generation = Column(String, nullable=True)
-    parent_wake_message_id = Column(Integer, nullable=True, unique=True)
-    replacement_assignment_id = Column(Integer, nullable=True, unique=True)
-    replacement_effect_id = Column(Integer, nullable=True, unique=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    assignment_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    attempt_id: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    parent_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    child_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    request_workflow_effect_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+    child_workflow_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    child_workflow_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    state: Mapped[str] = mapped_column(
+        String, nullable=False, default="assignment_created", index=True
+    )
+    reason_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    delivery_attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recovery_attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    prompt_delivery_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    prompt_delivery_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    provider_admitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    provider_running_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    waiting_result_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    recovery_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    recovery_next_retry_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    recovery_deadline_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    fence_claim_token: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
+    fence_claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    fenced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expected_runtime_generation: Mapped[str | None] = mapped_column(String, nullable=True)
+    expected_writer_authority_generation: Mapped[str | None] = mapped_column(String, nullable=True)
+    parent_wake_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    replacement_assignment_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+    replacement_effect_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ManagedAttemptLifecycleEventModel(Base):
@@ -897,14 +945,14 @@ class ManagedAttemptLifecycleEventModel(Base):
     __tablename__ = "managed_attempt_lifecycle_events"
     __table_args__ = (UniqueConstraint("event_key", name="uq_managed_attempt_event_key"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    assignment_id = Column(Integer, nullable=False, index=True)
-    event_key = Column(String, nullable=False)
-    event_type = Column(String, nullable=False)
-    state = Column(String, nullable=False)
-    reason_code = Column(String, nullable=True)
-    detail_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    assignment_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    event_key: Mapped[str] = mapped_column(String, nullable=False)
+    event_type: Mapped[str] = mapped_column(String, nullable=False)
+    state: Mapped[str] = mapped_column(String, nullable=False)
+    reason_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    detail_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class DelegationResultModel(Base):
@@ -915,30 +963,30 @@ class DelegationResultModel(Base):
         UniqueConstraint("child_assignment_id", name="uq_delegation_result_assignment"),
     )
 
-    id = Column(String, primary_key=True)
-    child_assignment_id = Column(Integer, nullable=False)
-    schema_version = Column(Integer, nullable=False, default=1)
-    delegation_kind = Column(String, nullable=False)
-    parent_terminal_id = Column(String, nullable=False)
-    child_terminal_id = Column(String, nullable=False)
-    session_name = Column(String, nullable=True)
-    child_provider = Column(String, nullable=True)
-    child_agent_profile = Column(String, nullable=True)
-    parent_workflow_id = Column(Integer, nullable=True)
-    workflow_turn_id = Column(Integer, nullable=True)
-    workflow_effect_id = Column(Integer, nullable=True)
-    authorship = Column(String, nullable=False)
-    status = Column(String, nullable=False)
-    reason_code = Column(String, nullable=True)
-    document_json = Column(Text, nullable=True)
-    content_sha256 = Column(String, nullable=True)
-    content_bytes = Column(Integer, nullable=True)
-    capture_sha256 = Column(String, nullable=True)
-    capture_bytes = Column(Integer, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    finalized_at = Column(DateTime, nullable=True)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
-    content_purged_at = Column(DateTime, nullable=True)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    child_assignment_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    delegation_kind: Mapped[str] = mapped_column(String, nullable=False)
+    parent_terminal_id: Mapped[str] = mapped_column(String, nullable=False)
+    child_terminal_id: Mapped[str] = mapped_column(String, nullable=False)
+    session_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    child_provider: Mapped[str | None] = mapped_column(String, nullable=True)
+    child_agent_profile: Mapped[str | None] = mapped_column(String, nullable=True)
+    parent_workflow_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    workflow_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    workflow_effect_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    authorship: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False)
+    reason_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    document_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
+    content_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    capture_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
+    capture_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    content_purged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class DelegationResultEventModel(Base):
@@ -947,15 +995,15 @@ class DelegationResultEventModel(Base):
     __tablename__ = "delegation_result_events"
     __table_args__ = (UniqueConstraint("event_key", name="uq_delegation_result_event_key"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    result_id = Column(String, nullable=False, index=True)
-    event_key = Column(String, nullable=False)
-    event_type = Column(String, nullable=False)
-    actor_kind = Column(String, nullable=False)
-    actor_terminal_id = Column(String, nullable=True)
-    workflow_turn_id = Column(Integer, nullable=True)
-    detail_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    result_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    event_key: Mapped[str] = mapped_column(String, nullable=False)
+    event_type: Mapped[str] = mapped_column(String, nullable=False)
+    actor_kind: Mapped[str] = mapped_column(String, nullable=False)
+    actor_terminal_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    workflow_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    detail_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class DelegationResultSubmissionModel(Base):
@@ -963,15 +1011,15 @@ class DelegationResultSubmissionModel(Base):
 
     __tablename__ = "delegation_result_submissions"
 
-    result_id = Column(String, primary_key=True)
-    child_terminal_id = Column(String, nullable=False, index=True)
-    workflow_turn_id = Column(Integer, nullable=False)
-    workflow_effect_id = Column(Integer, nullable=False, unique=True)
-    schema_version = Column(Integer, nullable=False, default=1)
-    document_json = Column(Text, nullable=False)
-    content_sha256 = Column(String, nullable=False)
-    content_bytes = Column(Integer, nullable=False)
-    submitted_at = Column(DateTime, nullable=False, default=datetime.now)
+    result_id: Mapped[str] = mapped_column(String, primary_key=True)
+    child_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    workflow_turn_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    workflow_effect_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    document_json: Mapped[str] = mapped_column(Text, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String, nullable=False)
+    content_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class FlowModel(Base):
@@ -979,19 +1027,19 @@ class FlowModel(Base):
 
     __tablename__ = "flows"
 
-    name = Column(String, primary_key=True)
-    file_path = Column(String, nullable=False)
-    schedule = Column(String, nullable=False)
-    agent_profile = Column(String, nullable=False)
-    provider = Column(String, nullable=False)
-    script = Column(String, nullable=True)
-    last_run = Column(DateTime, nullable=True)
-    next_run = Column(DateTime, nullable=True)
-    enabled = Column(Boolean, default=True)
-    project_id = Column(String, nullable=True)
-    project_name = Column(String, nullable=True)
-    project_path = Column(String, nullable=True)
-    project_description = Column(Text, nullable=True)
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    file_path: Mapped[str] = mapped_column(String, nullable=False)
+    schedule: Mapped[str] = mapped_column(String, nullable=False)
+    agent_profile: Mapped[str] = mapped_column(String, nullable=False)
+    provider: Mapped[str] = mapped_column(String, nullable=False)
+    script: Mapped[str | None] = mapped_column(String, nullable=True)
+    last_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    next_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    enabled: Mapped[bool | None] = mapped_column(Boolean, default=True)
+    project_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    project_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    project_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    project_description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ProjectModel(Base):
@@ -999,15 +1047,17 @@ class ProjectModel(Base):
 
     __tablename__ = "projects"
 
-    id = Column(String, primary_key=True)
-    name = Column(String, nullable=False)
-    normalized_name = Column(String, nullable=False, unique=True)
-    path = Column(String, nullable=False)
-    normalized_path = Column(String, nullable=False, unique=True)
-    description = Column(Text, nullable=True)
-    is_default = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now, onupdate=datetime.now)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    path: Mapped[str] = mapped_column(String, nullable=False)
+    normalized_path: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now, onupdate=datetime.now
+    )
 
 
 class RuntimeBrandingModel(Base):
@@ -1015,13 +1065,17 @@ class RuntimeBrandingModel(Base):
 
     __tablename__ = "runtime_branding"
 
-    id = Column(Integer, primary_key=True)
-    title = Column(String, nullable=False, default="ThreadCells")
-    subtitle = Column(String, nullable=False, default="Multi-agent control plane")
-    logo_filename = Column(String, nullable=True)
-    logo_hash = Column(String, nullable=True)
-    logo_content_type = Column(String, nullable=True)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now, onupdate=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String, nullable=False, default="ThreadCells")
+    subtitle: Mapped[str] = mapped_column(
+        String, nullable=False, default="Multi-agent control plane"
+    )
+    logo_filename: Mapped[str | None] = mapped_column(String, nullable=True)
+    logo_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    logo_content_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now, onupdate=datetime.now
+    )
 
 
 class UsageRecordModel(Base):
@@ -1035,30 +1089,32 @@ class UsageRecordModel(Base):
     __tablename__ = "usage_records"
     __table_args__ = (UniqueConstraint("source_run_identity", name="uq_usage_records_run"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    source_run_identity = Column(String, nullable=False)
-    extractor = Column(String, nullable=False)
-    provider = Column(String, nullable=True)
-    model = Column(String, nullable=True)
-    agent_profile = Column(String, nullable=True)
-    terminal_id = Column(String, nullable=True, index=True)
-    terminal_name = Column(String, nullable=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_run_identity: Mapped[str] = mapped_column(String, nullable=False)
+    extractor: Mapped[str] = mapped_column(String, nullable=False)
+    provider: Mapped[str | None] = mapped_column(String, nullable=True)
+    model: Mapped[str | None] = mapped_column(String, nullable=True)
+    agent_profile: Mapped[str | None] = mapped_column(String, nullable=True)
+    terminal_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    terminal_name: Mapped[str | None] = mapped_column(String, nullable=True)
     # IDs are aggregate keys; names are immutable-at-recording snapshots for
     # display only.  In particular, tmux session names are not identities.
-    session_id = Column(String, nullable=True, index=True)
-    session_name = Column(String, nullable=True, index=True)
-    project_id = Column(String, nullable=True, index=True)
-    project_name = Column(String, nullable=True)
-    project_path = Column(String, nullable=True)
-    input_tokens = Column(Integer, nullable=True)
-    cached_input_tokens = Column(Integer, nullable=True)
-    cache_write_input_tokens = Column(Integer, nullable=True)
-    output_tokens = Column(Integer, nullable=True)
-    reasoning_output_tokens = Column(Integer, nullable=True)
-    total_tokens = Column(Integer, nullable=True)
-    superseded_by_source_identity = Column(String, nullable=True, index=True)
-    recorded_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(
+    session_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    session_name: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    project_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    project_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    project_path: Mapped[str | None] = mapped_column(String, nullable=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cache_write_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reasoning_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    superseded_by_source_identity: Mapped[str | None] = mapped_column(
+        String, nullable=True, index=True
+    )
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
         default=datetime.now,
@@ -1075,14 +1131,16 @@ class ProviderUsageBindingModel(Base):
         UniqueConstraint("provider", "provider_session_id", name="uq_provider_usage_session"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    provider = Column(String, nullable=False)
-    provider_session_id = Column(String, nullable=False)
-    terminal_id = Column(String, nullable=False, index=True)
-    source = Column(String, nullable=False)
-    byte_offset = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now, onupdate=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(String, nullable=False)
+    provider_session_id: Mapped[str] = mapped_column(String, nullable=False)
+    terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    source: Mapped[str] = mapped_column(String, nullable=False)
+    byte_offset: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now, onupdate=datetime.now
+    )
 
 
 class WorkflowModel(Base):
@@ -1095,21 +1153,23 @@ class WorkflowModel(Base):
 
     __tablename__ = "workflows"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    root_terminal_id = Column(String, nullable=False)
-    status = Column(String, nullable=False, default="open")
-    no_progress_count = Column(Integer, nullable=False, default=0)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    root_terminal_id: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="open")
+    no_progress_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # The one model invocation currently admitted to act for this workflow.
     # A receipt supplied by model text is not a capability by itself: it must
     # match this server-owned transport binding.
-    active_turn_id = Column(Integer, nullable=True)
+    active_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # A deliberate owner input may reopen a prior owner gate.  Retain that
     # provenance so the resident recovery turn can be distinguished from
     # autonomous continuation when disk pressure is RED.
-    resumed_from_owner_gate_workflow_id = Column(Integer, nullable=True, index=True)
-    terminal_reason = Column(String, nullable=True)
-    created_at = Column(DateTime, default=datetime.now)
-    updated_at = Column(DateTime, default=datetime.now)
+    resumed_from_owner_gate_workflow_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    terminal_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
 
 
 class WorkflowTurnModel(Base):
@@ -1118,78 +1178,88 @@ class WorkflowTurnModel(Base):
     __tablename__ = "workflow_turns"
     __table_args__ = (UniqueConstraint("workflow_id", "dedupe_key", name="uq_workflow_turn"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    workflow_id = Column(Integer, nullable=False)
-    kind = Column(String, nullable=False)
-    dedupe_key = Column(String, nullable=False)
-    payload = Column(String, nullable=True)
-    state = Column(String, nullable=False, default="queued")
-    inbox_message_id = Column(Integer, nullable=True, unique=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workflow_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String, nullable=False)
+    payload: Mapped[str | None] = mapped_column(String, nullable=True)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="queued")
+    inbox_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
     # Parent follow-ups for an unfinished assigned child retain their exact
     # delegation authority on the provider turn itself.  These are audit and
     # authorization links, not hints inferred from the message payload.
-    child_assignment_id = Column(Integer, nullable=True, index=True)
-    assignment_predecessor_turn_id = Column(Integer, nullable=True, index=True)
-    continuation_parent_effect_id = Column(Integer, nullable=True, unique=True)
-    attempt_count = Column(Integer, nullable=False, default=0)
-    not_before = Column(DateTime, nullable=True)
+    child_assignment_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    assignment_predecessor_turn_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    continuation_parent_effect_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    not_before: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # The stable reason an executable turn is waiting before provider
     # transport.  This is diagnostic/read-model state, never authority.
-    queue_reason = Column(String, nullable=True)
+    queue_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     # A lease alone is insufficient: a worker can wake after its lease was
     # reclaimed and accidentally commit the next worker's attempt.  Every
     # claimant receives a fresh opaque token and monotonically increasing
     # generation; all claim-owned transitions compare both values.
-    claim_generation = Column(Integer, nullable=False, default=0)
-    claim_token = Column(String, nullable=True)
-    claim_expires_at = Column(DateTime, nullable=True)
+    claim_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    claim_token: Mapped[str | None] = mapped_column(String, nullable=True)
+    claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Opaque capability used only between CAO's MCP transport and API. Unlike a
     # logical turn ID it is not model-selected or publicly enumerable.
-    transport_binding = Column(String, nullable=True)
+    transport_binding: Mapped[str | None] = mapped_column(String, nullable=True)
     # Provider status can move straight from a fast final to Ready/IDLE, and
     # that observation must survive a server restart. A short durable debounce
     # prevents a transient pre-processing idle frame from manufacturing a
     # successor while guaranteeing that a stable Ready OPEN workflow advances.
-    provider_processing_observed_at = Column(DateTime, nullable=True)
-    provider_ready_observed_at = Column(DateTime, nullable=True)
+    provider_processing_observed_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    provider_ready_observed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # A provider-native, response-free classification for the settled turn.
     # The normalized code drives lifecycle/read-model behavior; the optional
     # detail is a bounded provider protocol identifier, never response prose.
-    provider_outcome_code = Column(String, nullable=True)
-    provider_outcome_detail = Column(String, nullable=True)
-    provider_outcome_observed_at = Column(DateTime, nullable=True)
+    provider_outcome_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    provider_outcome_detail: Mapped[str | None] = mapped_column(String, nullable=True)
+    provider_outcome_observed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Provider-native event-stream boundary captured before this exact turn's
     # physical transport. It is opaque to workflow logic and compared by CAS.
-    provider_outcome_cursor = Column(String, nullable=True)
+    provider_outcome_cursor: Mapped[str | None] = mapped_column(String, nullable=True)
     # A fresh Codex runtime has no provider session identity until its first
     # SessionStart hook.  Reserve that one deferred cursor handshake before
     # physical transport and bind the real event boundary synchronously from
     # the authenticated hook before the first model request proceeds.
-    provider_outcome_cursor_bootstrap_generation = Column(String, nullable=True)
+    provider_outcome_cursor_bootstrap_generation: Mapped[str | None] = mapped_column(
+        String, nullable=True
+    )
     # Rolling-upgrade recovery for the pre-fix failure which exhausted an
     # explicit Composer input before its first physical send.  The recovery is
     # deliberately one-shot so a genuine recurring transport failure cannot
     # become an automatic restart loop.
-    dispatch_recovery_count = Column(Integer, nullable=False, default=0)
+    dispatch_recovery_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # A stale MCP sidecar is recovered by one provider-native context
     # reinitialization. This durable timestamp is a short retry lease so two
     # workflow reconcilers cannot race the restart. The opaque provider resume
     # identity is persisted before the old process exits, so a service crash in
     # the exit/resume gap can restart the exact conversation instead of
     # guessing from provider-global recency.
-    provider_reconnect_requested_at = Column(DateTime, nullable=True)
-    provider_reconnect_claim_token = Column(String, nullable=True)
-    provider_reconnect_resume_identity = Column(String, nullable=True)
+    provider_reconnect_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    provider_reconnect_claim_token: Mapped[str | None] = mapped_column(String, nullable=True)
+    provider_reconnect_resume_identity: Mapped[str | None] = mapped_column(String, nullable=True)
     # An execution-resume turn transfers authority away from an interrupted
     # admitted turn without reusing that turn's receipt.  The parent link is
     # audit history; the workflow's active_turn_id remains the live fence.
-    resume_parent_turn_id = Column(Integer, nullable=True)
+    resume_parent_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Resume reconciliation never reuses a stale logical turn.  Retain its
     # exact successor as audit history while the fresh turn owns transport.
-    superseded_by_turn_id = Column(Integer, nullable=True, index=True)
-    superseded_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.now)
-    updated_at = Column(DateTime, default=datetime.now)
+    superseded_by_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now)
 
 
 class WorkflowProviderReconnectAttemptModel(Base):
@@ -1213,27 +1283,27 @@ class WorkflowProviderReconnectAttemptModel(Base):
         UniqueConstraint("attempt_token", name="uq_workflow_provider_reconnect_attempt_token"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    workflow_id = Column(Integer, nullable=False, index=True)
-    workflow_turn_id = Column(Integer, nullable=False, index=True)
-    root_terminal_id = Column(String, nullable=False, index=True)
-    attempt_number = Column(Integer, nullable=False)
-    attempt_token = Column(String, nullable=False)
-    resume_identity = Column(String, nullable=True)
-    state = Column(String, nullable=False, default="reserved")
-    outcome_code = Column(String, nullable=True)
-    runtime_generation = Column(String, nullable=True)
-    sidecar_process_id = Column(Integer, nullable=True)
-    sidecar_process_start_ticks = Column(Integer, nullable=True)
-    output_log_device = Column(Integer, nullable=True)
-    output_log_inode = Column(Integer, nullable=True)
-    output_log_offset = Column(Integer, nullable=True)
-    output_boundary_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    launched_at = Column(DateTime, nullable=True)
-    ready_at = Column(DateTime, nullable=True)
-    finished_at = Column(DateTime, nullable=True)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workflow_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    workflow_turn_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    root_terminal_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempt_token: Mapped[str] = mapped_column(String, nullable=False)
+    resume_identity: Mapped[str | None] = mapped_column(String, nullable=True)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="reserved")
+    outcome_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    runtime_generation: Mapped[str | None] = mapped_column(String, nullable=True)
+    sidecar_process_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sidecar_process_start_ticks: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_log_device: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_log_inode: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_log_offset: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_boundary_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    launched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class ProviderRuntimeCompatibilityScanModel(Base):
@@ -1241,10 +1311,10 @@ class ProviderRuntimeCompatibilityScanModel(Base):
 
     __tablename__ = "provider_runtime_compatibility_scan"
 
-    id = Column(Integer, primary_key=True)
-    active_runtime_generation = Column(String, nullable=False)
-    after_terminal_id = Column(String, nullable=True)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    active_runtime_generation: Mapped[str] = mapped_column(String, nullable=False)
+    after_terminal_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class WorkflowTurnReceiptModel(Base):
@@ -1263,19 +1333,19 @@ class WorkflowTurnReceiptModel(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    workflow_turn_id = Column(Integer, nullable=False)
-    receiver_terminal_id = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workflow_turn_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    receiver_terminal_id: Mapped[str] = mapped_column(String, nullable=False)
     # Only the model execution that received this opaque capability may
     # transfer an interrupted turn to a fresh admitted continuation. Store
     # only its digest. Managed runtimes additionally retain a random nonce;
     # the raw capability can then be re-derived only with that terminal's
     # separately protected bearer after a proven Codex compaction boundary.
-    resume_token_sha256 = Column(String, nullable=True)
-    resume_token_nonce = Column(String, nullable=True)
-    resumed_by_turn_id = Column(Integer, nullable=True)
-    resumed_at = Column(DateTime, nullable=True)
-    consumed_at = Column(DateTime, nullable=False, default=datetime.now)
+    resume_token_sha256: Mapped[str | None] = mapped_column(String, nullable=True)
+    resume_token_nonce: Mapped[str | None] = mapped_column(String, nullable=True)
+    resumed_by_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    resumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    consumed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class WorkflowEffectModel(Base):
@@ -1304,21 +1374,21 @@ class WorkflowEffectModel(Base):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    workflow_id = Column(Integer, nullable=False)
-    workflow_turn_id = Column(Integer, nullable=False)
-    effect_kind = Column(String, nullable=False)
-    effect_key = Column(String, nullable=False)
-    state = Column(String, nullable=False, default="claimed")
-    claim_token = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workflow_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    workflow_turn_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    effect_kind: Mapped[str] = mapped_column(String, nullable=False)
+    effect_key: Mapped[str] = mapped_column(String, nullable=False)
+    state: Mapped[str] = mapped_column(String, nullable=False, default="claimed")
+    claim_token: Mapped[str] = mapped_column(String, nullable=False)
     # Recovery copies are durable replay fences, not new product operations.
     # New copies point at the first physical effect; legacy repair may point
     # at a proven predecessor in the same recovery lineage. Any non-null link
     # lets History collapse only proven mirrors while preserving independently
     # admitted same-key effects from other logical turns.
-    mirrored_from_effect_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    mirrored_from_effect_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class WorkflowEffectResolutionModel(Base):
@@ -1334,15 +1404,15 @@ class WorkflowEffectResolutionModel(Base):
     __tablename__ = "workflow_effect_resolutions"
     __table_args__ = (UniqueConstraint("workflow_effect_id", name="uq_workflow_effect_resolution"),)
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    workflow_effect_id = Column(Integer, nullable=False, index=True)
-    outcome = Column(String, nullable=False)
-    reason_code = Column(String, nullable=False)
-    evidence_effect_id = Column(Integer, nullable=True)
-    evidence_workflow_turn_id = Column(Integer, nullable=True)
-    evidence_assignment_id = Column(Integer, nullable=True)
-    evidence_result_id = Column(String, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workflow_effect_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    outcome: Mapped[str] = mapped_column(String, nullable=False)
+    reason_code: Mapped[str] = mapped_column(String, nullable=False)
+    evidence_effect_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    evidence_workflow_turn_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    evidence_assignment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    evidence_result_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 class WorkflowEffectReconciliationCursorModel(Base):
@@ -1350,12 +1420,12 @@ class WorkflowEffectReconciliationCursorModel(Base):
 
     __tablename__ = "workflow_effect_reconciliation_cursor"
 
-    id = Column(Integer, primary_key=True)
-    last_workflow_effect_id = Column(Integer, nullable=False, default=0)
-    last_fence_effect_id = Column(Integer, nullable=False, default=0)
-    fence_probe_effect_id = Column(Integer, nullable=True)
-    last_fence_assignment_id = Column(Integer, nullable=False, default=0)
-    updated_at = Column(DateTime, nullable=False, default=datetime.now)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    last_workflow_effect_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_fence_effect_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    fence_probe_effect_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_fence_assignment_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
 
 # Module-level singletons
@@ -2518,6 +2588,11 @@ def revoke_operator_session(token: str) -> bool:
         return changed == 1
 
 
+def _grant_text_matches(stored: str, supplied: str) -> bool:
+    """Compare exact UTF-8 values, including non-ASCII paths and profile names."""
+    return hmac.compare_digest(stored.encode("utf-8"), supplied.encode("utf-8"))
+
+
 def validate_owner_launch_grant(
     token: str,
     *,
@@ -2539,12 +2614,12 @@ def validate_owner_launch_grant(
             row
             and row.consumed_at is None
             and row.expires_at >= now
-            and hmac.compare_digest(row.launch_id, launch_id)
-            and hmac.compare_digest(row.agent_profile, agent_profile)
-            and hmac.compare_digest(row.provider, provider)
-            and hmac.compare_digest(row.canonical_worktree, canonical_worktree)
+            and _grant_text_matches(row.launch_id, launch_id)
+            and _grant_text_matches(row.agent_profile, agent_profile)
+            and _grant_text_matches(row.provider, provider)
+            and _grant_text_matches(row.canonical_worktree, canonical_worktree)
             and row.requested_session_name == requested_session_name
-            and hmac.compare_digest(row.scope_json or "{}", serialized_scope)
+            and _grant_text_matches(row.scope_json or "{}", serialized_scope)
         )
 
 
@@ -3012,7 +3087,7 @@ def record_provider_usage_checkpoint(
 def _usage_aggregate_rows(group_column: Any = None) -> List[Dict[str, Any]]:
     """Project nullable provider telemetry without replacing absent values by zero."""
     with SessionLocal() as db:
-        aggregate_columns = [
+        aggregate_columns = (
             func.count(UsageRecordModel.id).label("provider_run_count"),
             func.sum(UsageRecordModel.input_tokens).label("input_tokens"),
             func.sum(UsageRecordModel.cached_input_tokens).label("cached_input_tokens"),
@@ -3020,7 +3095,7 @@ def _usage_aggregate_rows(group_column: Any = None) -> List[Dict[str, Any]]:
             func.sum(UsageRecordModel.output_tokens).label("output_tokens"),
             func.sum(UsageRecordModel.reasoning_output_tokens).label("reasoning_output_tokens"),
             func.sum(UsageRecordModel.total_tokens).label("total_tokens"),
-        ]
+        )
         if group_column is None:
             row = (
                 db.query(*aggregate_columns)
@@ -3215,7 +3290,9 @@ def _usage_row(row: Any, identity: Optional[str]) -> Dict[str, Any]:
         "reasoning_output_tokens": row.reasoning_output_tokens,
         "total_tokens": row.total_tokens,
     }
-    result = {key: int(value) if value is not None else None for key, value in values.items()}
+    result: dict[str, int | str | None] = {
+        key: int(value) if value is not None else None for key, value in values.items()
+    }
     if identity is not None:
         result["id"] = identity
     return result
@@ -3504,7 +3581,7 @@ def _ensure_child_assignment_schema() -> None:
 
 
 def _managed_attempt_event(
-    db: Any,
+    db: Session,
     lifecycle: ManagedAttemptLifecycleModel,
     event_key: str,
     event_type: str,
@@ -3933,7 +4010,7 @@ def _result_document(text: str) -> str:
 
 
 def _record_result_event(
-    db: Any,
+    db: Session,
     result_id: str,
     event_key: str,
     event_type: str,
@@ -3957,7 +4034,7 @@ def _record_result_event(
 
 
 def _create_result_for_assignment(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     delegation_kind: str,
     workflow: Optional[WorkflowModel],
@@ -4828,7 +4905,7 @@ def _workflow_effect_retirement_classification(
 
 
 def _session_unresolved_work_plan_in_transaction(
-    db: Any,
+    db: Session,
     *,
     session_id: str,
     terminals: Sequence[TerminalModel],
@@ -4875,7 +4952,7 @@ def _session_unresolved_work_plan_in_transaction(
             "unsafe": unsafe_items,
         }
         target = targets[disposition]
-        item = {
+        item: dict[str, object] = {
             "item_kind": item_kind,
             "item_id": str(item_id),
             "state": str(state),
@@ -5227,15 +5304,15 @@ def _session_unresolved_work_plan_in_transaction(
                 workflow.status,
             )
 
-        receipt = aliased(WorkflowTurnReceiptModel)
+        turn_receipt = aliased(WorkflowTurnReceiptModel)
         turns = bounded(
             db.query(WorkflowTurnModel)
             .join(WorkflowModel, WorkflowModel.id == WorkflowTurnModel.workflow_id)
             .outerjoin(
-                receipt,
+                turn_receipt,
                 and_(
-                    receipt.workflow_turn_id == WorkflowTurnModel.id,
-                    receipt.receiver_terminal_id == WorkflowModel.root_terminal_id,
+                    turn_receipt.workflow_turn_id == WorkflowTurnModel.id,
+                    turn_receipt.receiver_terminal_id == WorkflowModel.root_terminal_id,
                 ),
             )
             .filter(
@@ -5244,7 +5321,7 @@ def _session_unresolved_work_plan_in_transaction(
                 WorkflowTurnModel.superseded_by_turn_id.is_(None),
                 or_(
                     WorkflowTurnModel.state.in_((TURN_QUEUED, TURN_CLAIMED)),
-                    and_(WorkflowTurnModel.state == TURN_SENT, receipt.id.is_(None)),
+                    and_(WorkflowTurnModel.state == TURN_SENT, turn_receipt.id.is_(None)),
                 ),
             )
             .order_by(WorkflowTurnModel.id.asc())
@@ -5499,7 +5576,7 @@ def _public_session_unresolved_work_plan(plan: Mapping[str, Any]) -> Dict[str, A
 
 
 def _session_workspace_snapshot_in_transaction(
-    db: Any, context: WritableWorkContextModel
+    db: Session, context: WritableWorkContextModel
 ) -> Dict[str, Any]:
     """Return the exact durable authority that can block workspace retirement."""
     terminals = (
@@ -5670,13 +5747,12 @@ def _session_identity_changed_plan() -> Dict[str, Any]:
 
 
 def _session_plan_terminals(
-    db: Any,
+    db: Session,
     session_id: str,
     expected_terminal_ids: Sequence[str] | None,
 ) -> Optional[List[TerminalModel]]:
     expected = list(dict.fromkeys(str(value) for value in expected_terminal_ids or () if value))
-    terminals = cast(
-        List[TerminalModel],
+    terminals = (
         db.query(TerminalModel)
         .filter(
             or_(
@@ -5689,7 +5765,7 @@ def _session_plan_terminals(
         )
         .order_by(TerminalModel.creation_order.asc(), TerminalModel.id.asc())
         .limit(_SESSION_DELETION_PLAN_LIMIT + 1)
-        .all(),
+        .all()
     )
     if (
         len(terminals) <= _SESSION_DELETION_PLAN_LIMIT
@@ -5722,6 +5798,7 @@ def get_session_unresolved_work_plan(
         if not terminals:
             receipts = _session_historical_terminal_receipts(db, session_id)
             names = {str(receipt.session_name) for receipt in receipts}
+            reason_code: str | None
             if len(names) != 1:
                 reason_code = (
                     "SESSION_LIFETIME_AUTHORITY_INCOMPLETE"
@@ -6476,15 +6553,15 @@ def create_terminal(
                 grant
                 and grant.consumed_at is None
                 and grant.expires_at >= now
-                and hmac.compare_digest(grant.launch_id, owner_grant_launch_id)
-                and hmac.compare_digest(grant.agent_profile, agent_profile or "")
-                and hmac.compare_digest(grant.provider, provider)
-                and hmac.compare_digest(
+                and _grant_text_matches(grant.launch_id, owner_grant_launch_id)
+                and _grant_text_matches(grant.agent_profile, agent_profile or "")
+                and _grant_text_matches(grant.provider, provider)
+                and _grant_text_matches(
                     grant.canonical_worktree,
                     owner_grant_canonical_worktree or launch_worktree or "",
                 )
                 and grant.requested_session_name == owner_grant_requested_session_name
-                and hmac.compare_digest(grant.scope_json or "{}", serialized_scope)
+                and _grant_text_matches(grant.scope_json or "{}", serialized_scope)
             ):
                 raise OwnerGrantRejected("OWNER_GRANT_INVALID_OR_EXPIRED")
             consumed = (
@@ -7237,7 +7314,7 @@ def _ensure_session_deleted_terminal_fence_backfill() -> None:
 
 
 def _hard_deleted_terminal_fence_in_transaction(
-    db: Any, terminal_id: str
+    db: Session, terminal_id: str
 ) -> tuple[bool, str | None]:
     """Resolve one terminal identity through the indexed final tombstone."""
     row = db.get(SessionDeletedTerminalFenceModel, terminal_id)
@@ -7251,16 +7328,16 @@ def _hard_deleted_terminal_fence_in_transaction(
         isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)
     ):
         raise AmbiguousTerminalIdentity(terminal_id)
-    return True, cast(str | None, digest)
+    return True, digest
 
 
-def _terminal_deletion_fence_exists_in_transaction(db: Any, terminal_id: str) -> bool:
+def _terminal_deletion_fence_exists_in_transaction(db: Session, terminal_id: str) -> bool:
     return db.get(TerminalDeletionReceiptModel, terminal_id) is not None or (
         _hard_deleted_terminal_fence_in_transaction(db, terminal_id)[0]
     )
 
 
-def _hard_deleted_terminal_digest_exists_in_transaction(db: Any, token_digest: str) -> bool:
+def _hard_deleted_terminal_digest_exists_in_transaction(db: Session, token_digest: str) -> bool:
     row = (
         db.query(SessionDeletedTerminalFenceModel.terminal_id)
         .join(
@@ -7513,7 +7590,7 @@ def _normalize_session_workspace_authority(
 
 
 def _session_workspace_context_authority_in_transaction(
-    db: Any,
+    db: Session,
     session_id: str,
 ) -> Dict[str, Any] | None:
     contexts = (
@@ -7550,7 +7627,7 @@ def _workspace_context_authority_document(
 
 
 def _session_workspace_context_progress_is_valid(
-    db: Any,
+    db: Session,
     expected: Mapping[str, Any] | None,
     current: WritableWorkContextModel | None,
     *,
@@ -7611,7 +7688,7 @@ def _session_workspace_context_progress_is_valid(
 
 
 def _completed_takeover_foreign_workspace_is_valid(
-    db: Any,
+    db: Session,
     *,
     session_id: str,
     terminal_by_id: Mapping[str, TerminalModel],
@@ -7711,7 +7788,7 @@ def _completed_takeover_foreign_workspace_is_valid(
 
 
 def _validate_session_workspace_relational_authority_in_transaction(
-    db: Any,
+    db: Session,
     *,
     session_id: str,
     terminal_ids: Sequence[str],
@@ -7852,7 +7929,9 @@ def _validate_session_workspace_relational_authority_in_transaction(
         )
     )
     if target_paths:
-        foreign_terminal_filters = [TerminalModel.launch_worktree.in_(target_paths)]
+        foreign_terminal_filters: list[ColumnElement[bool]] = [
+            TerminalModel.launch_worktree.in_(target_paths)
+        ]
         if target_sources and target_branches:
             foreign_terminal_filters.append(
                 and_(
@@ -7871,7 +7950,9 @@ def _validate_session_workspace_relational_authority_in_transaction(
             and not allow_foreign_workspace
         ):
             return "WORKSPACE_FOREIGN_OWNER"
-        receipt_filters = [TerminalDeletionReceiptModel.managed_worktree_path.in_(target_paths)]
+        receipt_filters: list[ColumnElement[bool]] = [
+            TerminalDeletionReceiptModel.managed_worktree_path.in_(target_paths)
+        ]
         if target_sources and target_branches:
             receipt_filters.append(
                 and_(
@@ -7893,7 +7974,9 @@ def _validate_session_workspace_relational_authority_in_transaction(
             and not allow_foreign_workspace
         ):
             return "WORKSPACE_FOREIGN_OWNER"
-        foreign_context_filters = [WritableWorkContextModel.canonical_worktree.in_(target_paths)]
+        foreign_context_filters: list[ColumnElement[bool]] = [
+            WritableWorkContextModel.canonical_worktree.in_(target_paths)
+        ]
         if target_sources and target_branches:
             foreign_context_filters.append(
                 and_(
@@ -7928,7 +8011,7 @@ def _validate_session_workspace_relational_authority_in_transaction(
 
 
 def _session_foreign_workspace_evidence_in_transaction(
-    db: Any,
+    db: Session,
     *,
     session_id: str,
     terminal_ids: Sequence[str],
@@ -7955,9 +8038,13 @@ def _session_foreign_workspace_evidence_in_transaction(
     if not target_paths:
         return None
 
-    terminal_filters = [TerminalModel.launch_worktree.in_(target_paths)]
-    receipt_filters = [TerminalDeletionReceiptModel.managed_worktree_path.in_(target_paths)]
-    context_filters = [WritableWorkContextModel.canonical_worktree.in_(target_paths)]
+    terminal_filters: list[ColumnElement[bool]] = [TerminalModel.launch_worktree.in_(target_paths)]
+    receipt_filters: list[ColumnElement[bool]] = [
+        TerminalDeletionReceiptModel.managed_worktree_path.in_(target_paths)
+    ]
+    context_filters: list[ColumnElement[bool]] = [
+        WritableWorkContextModel.canonical_worktree.in_(target_paths)
+    ]
     if target_sources and target_branches:
         source_branch = and_(
             TerminalModel.managed_worktree_source.in_(target_sources),
@@ -8205,25 +8292,24 @@ def _session_deletion_operation_dict(
 
 
 def _session_historical_terminal_receipts(
-    db: Any,
+    db: Session,
     session_id: str,
 ) -> List[TerminalDeletionReceiptModel]:
     """Return the bounded terminal tombstones owned by one Session lifetime."""
-    query = db.query(TerminalDeletionReceiptModel).filter(
-        or_(
-            TerminalDeletionReceiptModel.session_id == session_id,
+    belongs_to_session = TerminalDeletionReceiptModel.session_id == session_id
+    if session_id.startswith("legacy:"):
+        belongs_to_session = or_(
+            belongs_to_session,
             and_(
                 TerminalDeletionReceiptModel.session_id.is_(None),
-                session_id.startswith("legacy:"),
                 TerminalDeletionReceiptModel.session_name == session_id.removeprefix("legacy:"),
             ),
         )
-    )
-    return cast(
-        List[TerminalDeletionReceiptModel],
+    query = db.query(TerminalDeletionReceiptModel).filter(belongs_to_session)
+    return (
         query.order_by(TerminalDeletionReceiptModel.terminal_id.asc())
         .limit(_SESSION_DELETION_PLAN_LIMIT + 1)
-        .all(),
+        .all()
     )
 
 
@@ -8234,7 +8320,7 @@ def _terminal_receipt_session_identity(receipt: TerminalDeletionReceiptModel) ->
 
 
 def _validate_session_terminal_receipt_authority(
-    db: Any,
+    db: Session,
     session_id: str,
     session_name: str,
     *,
@@ -8316,7 +8402,7 @@ def list_session_historical_terminal_cleanup_authorities(
 
 
 def _session_graph_terminal_ids(
-    db: Any,
+    db: Session,
     session_id: str,
     current_terminal_ids: Sequence[str],
 ) -> List[str] | None:
@@ -8329,7 +8415,7 @@ def _session_graph_terminal_ids(
 
 
 def _session_deletion_operation_with_graph(
-    db: Any,
+    db: Session,
     operation: SessionDeletionOperationModel,
 ) -> Dict[str, Any]:
     parsed = _session_deletion_operation_dict(operation)
@@ -8619,13 +8705,12 @@ def resolve_session_lifetime(identifier: str) -> Optional[Dict[str, Any]]:
             .order_by(TerminalModel.creation_order.asc(), TerminalModel.id.asc())
             .all()
         )
-        named_terminal_receipts = cast(
-            List[TerminalDeletionReceiptModel],
+        named_terminal_receipts = (
             db.query(TerminalDeletionReceiptModel)
             .filter(TerminalDeletionReceiptModel.session_name == identifier)
             .order_by(TerminalDeletionReceiptModel.terminal_id.asc())
             .limit(_SESSION_DELETION_PLAN_LIMIT + 1)
-            .all(),
+            .all()
         )
         if len(named_terminal_receipts) > _SESSION_DELETION_PLAN_LIMIT:
             raise SessionLifetimeAuthorityError("SESSION_DELETE_PLAN_TOO_LARGE", identifier)
@@ -9518,7 +9603,7 @@ def list_terminal_ui_session_page(*, limit: int, offset: int, query: str = "") -
 
 
 def _release_or_transfer_worktree_writer_lease(
-    db: Any, terminal_id: str, *, excluding_terminal_ids: List[str] | None = None
+    db: Session, terminal_id: str, *, excluding_terminal_ids: List[str] | None = None
 ) -> bool:
     """Keep a legacy duplicate writer fenced or release the final owner."""
     lease = (
@@ -9864,7 +9949,7 @@ _SESSION_WORKSPACE_DISPOSITION_PRESERVED_FOREIGN = "preserved_foreign"
 _SESSION_WORKSPACE_DISPOSITION_PRESERVED_PROTECTED = "preserved_protected"
 
 
-def _session_terminal_scope(db: Any, session_id: str) -> Any:
+def _session_terminal_scope(db: Session, session_id: str) -> Query[Row[tuple[str]]]:
     return db.query(TerminalModel.id).filter(
         or_(
             TerminalModel.session_id == session_id,
@@ -9877,7 +9962,7 @@ def _session_terminal_scope(db: Any, session_id: str) -> Any:
 
 
 def _session_owned_graph_queries(
-    db: Any, session_id: str, terminal_ids: Sequence[str]
+    db: Session, session_id: str, terminal_ids: Sequence[str]
 ) -> Dict[str, Any]:
     """Build fixed-shape ownership queries while terminal/workflow roots still exist."""
     terminal_values = tuple(str(value) for value in terminal_ids)
@@ -9932,7 +10017,7 @@ def _session_owned_graph_queries(
 
 
 def _session_owned_row_counts_in_transaction(
-    db: Any, session_id: str, terminal_ids: Sequence[str]
+    db: Session, session_id: str, terminal_ids: Sequence[str]
 ) -> Dict[str, int]:
     owned = _session_owned_graph_queries(db, session_id, terminal_ids)
     terminal_values = owned["terminal_ids"]
@@ -10070,7 +10155,7 @@ def _session_owned_row_counts_in_transaction(
 
 
 def _session_hard_delete_authority_fingerprint(
-    db: Any,
+    db: Session,
     session_id: str,
     session_name: str,
     terminals: Sequence[TerminalModel],
@@ -10157,7 +10242,7 @@ def _session_hard_delete_authority_fingerprint(
 
 
 def _revalidate_session_hard_deletion_in_transaction(
-    db: Any,
+    db: Session,
     operation: SessionDeletionOperationModel,
     *,
     require_workspace_retired: bool,
@@ -10409,7 +10494,7 @@ def begin_session_hard_deletion(
             db, session_id, session_name, terminals
         )
         now = datetime.now()
-        operation = SessionDeletionOperationModel(
+        new_operation = SessionDeletionOperationModel(
             session_id=session_id,
             session_name=session_name,
             state=_SESSION_HARD_DELETE_FENCED,
@@ -10422,7 +10507,7 @@ def begin_session_hard_deletion(
             created_at=now,
             updated_at=now,
         )
-        db.add(operation)
+        db.add(new_operation)
         try:
             db.commit()
         except IntegrityError:
@@ -10437,7 +10522,7 @@ def begin_session_hard_deletion(
                 ) != set(expected_terminal_ids):
                     raise AmbiguousSessionIdentity(session_id)
                 return {"started": True, "already_started": True, **raced_operation}
-        parsed_operation = _session_deletion_operation_dict(operation)
+        parsed_operation = _session_deletion_operation_dict(new_operation)
         parsed_operation["graph_terminal_ids"] = graph_terminal_ids
         return {"started": True, **parsed_operation}
 
@@ -10477,7 +10562,7 @@ def _session_protected_workspace_preservation_document(
 
 
 def _promote_session_protected_workspace_in_transaction(
-    db: Any,
+    db: Session,
     operation: SessionDeletionOperationModel,
 ) -> tuple[bool, str | None]:
     """Repair a pre-fix bind/admit gap before any destructive retry branch."""
@@ -11163,7 +11248,7 @@ def complete_session_hard_deletion(session_id: str, session_name: str) -> Dict[s
             return {"completed": False, "reason_code": "SESSION_IDENTITY_CHANGED"}
         for fence in terminal_fences:
             terminal_id = str(fence["terminal_id"])
-            digest = cast(str | None, fence["auth_token_sha256"])
+            digest = fence["auth_token_sha256"]
             db.add(
                 SessionDeletedTerminalFenceModel(
                     terminal_id=terminal_id,
@@ -12076,12 +12161,12 @@ def persist_terminal_provider_last_response(
             terminal.provider_last_response_identity == provider_session_id
             and terminal.provider_last_response_offset is not None
         ):
-            current_offset = cast(int, terminal.provider_last_response_offset)
+            current_offset = terminal.provider_last_response_offset
             if current_offset > completion_offset:
                 db.rollback()
                 return False
             if current_offset == completion_offset:
-                matches = cast(Optional[str], terminal.provider_last_response) == response
+                matches = terminal.provider_last_response == response
                 db.rollback()
                 return matches
         terminal.provider_last_response_identity = provider_session_id
@@ -12387,7 +12472,7 @@ def _terminal_runtime_operation_live(terminal: Optional[TerminalModel], now: dat
     )
 
 
-def _terminal_has_pending_provider_reconnect(db, terminal_id: str) -> bool:
+def _terminal_has_pending_provider_reconnect(db: Session, terminal_id: str) -> bool:
     return (
         db.query(WorkflowTurnModel.id)
         .join(WorkflowModel, WorkflowModel.active_turn_id == WorkflowTurnModel.id)
@@ -12428,7 +12513,7 @@ def _terminal_requires_provider_runtime_compatibility_reconnect(
     )
 
 
-def _terminal_runtime_mutation_blocked(db, terminal_id: str, now: datetime) -> bool:
+def _terminal_runtime_mutation_blocked(db: Session, terminal_id: str, now: datetime) -> bool:
     terminal = db.query(TerminalModel).filter(TerminalModel.id == terminal_id).first()
     if terminal is None:
         return False
@@ -12934,7 +13019,7 @@ def _recovery_takeover_dict(row: RecoveryTakeoverModel) -> Dict[str, Any]:
 
 
 def _add_recovery_audit(
-    db,
+    db: Session,
     *,
     event_key: str,
     event_type: str,
@@ -13061,12 +13146,12 @@ def recovery_takeover_durable_eligibility(
         elif not terminal.writer_authority_generation or not terminal.runtime_generation:
             reason = "RECOVERY_TARGET_AUTHORITY_AMBIGUOUS"
         elif expected_authority_generation is not None and not hmac.compare_digest(
-            cast(str, terminal.writer_authority_generation),
+            terminal.writer_authority_generation,
             expected_authority_generation,
         ):
             reason = "RECOVERY_AUTHORITY_GENERATION_STALE"
         elif expected_runtime_generation is not None and not hmac.compare_digest(
-            cast(str, terminal.runtime_generation), expected_runtime_generation
+            terminal.runtime_generation, expected_runtime_generation
         ):
             reason = "RECOVERY_RUNTIME_GENERATION_STALE"
         elif terminal.runtime_operation_kind or terminal.runtime_operation_token:
@@ -13116,15 +13201,14 @@ def recovery_takeover_durable_eligibility(
             if terminal is not None and terminal.launch_worktree
             else None
         )
-        if reason is None and terminal.runtime_lifecycle == "recovery_required":
-            if lease is not None:
-                reason = "RECOVERY_WRITER_AUTHORITY_AMBIGUOUS"
-        elif reason is None:
-            eligible_terminal = cast(TerminalModel, terminal)
-            if not (
+        if reason is None and terminal is not None:
+            if terminal.runtime_lifecycle == "recovery_required":
+                if lease is not None:
+                    reason = "RECOVERY_WRITER_AUTHORITY_AMBIGUOUS"
+            elif not (
                 lease
                 and lease.terminal_id == old_terminal_id
-                and lease.authority_generation == eligible_terminal.writer_authority_generation
+                and lease.authority_generation == terminal.writer_authority_generation
             ):
                 reason = "RECOVERY_WRITER_AUTHORITY_AMBIGUOUS"
         return {
@@ -13234,12 +13318,12 @@ def claim_recovery_takeover(
         if terminal.runtime_lifecycle not in {"starting", "running", "recovery_required"}:
             blockers.append("RECOVERY_TARGET_NOT_TAKEOVER_ELIGIBLE")
         if not terminal.writer_authority_generation or not hmac.compare_digest(
-            cast(str, terminal.writer_authority_generation),
+            terminal.writer_authority_generation,
             expected_authority_generation,
         ):
             blockers.append("RECOVERY_AUTHORITY_GENERATION_STALE")
         if not terminal.runtime_generation or not hmac.compare_digest(
-            cast(str, terminal.runtime_generation), expected_runtime_generation
+            terminal.runtime_generation, expected_runtime_generation
         ):
             blockers.append("RECOVERY_RUNTIME_GENERATION_STALE")
         if terminal.runtime_operation_kind or terminal.runtime_operation_token:
@@ -13304,12 +13388,13 @@ def claim_recovery_takeover(
             grant
             and grant.consumed_at is None
             and grant.expires_at >= now
-            and hmac.compare_digest(grant.launch_id, owner_grant_launch_id)
-            and hmac.compare_digest(grant.agent_profile, agent_profile)
-            and hmac.compare_digest(grant.provider, provider)
-            and hmac.compare_digest(grant.canonical_worktree, terminal.launch_worktree)
+            and _grant_text_matches(grant.launch_id, owner_grant_launch_id)
+            and _grant_text_matches(grant.agent_profile, agent_profile)
+            and _grant_text_matches(grant.provider, provider)
+            and terminal.launch_worktree is not None
+            and _grant_text_matches(grant.canonical_worktree, terminal.launch_worktree)
             and grant.requested_session_name is None
-            and hmac.compare_digest(grant.scope_json or "{}", serialized_scope)
+            and _grant_text_matches(grant.scope_json or "{}", serialized_scope)
         ):
             blockers.append("OWNER_GRANT_INVALID_OR_EXPIRED")
         if blockers:
@@ -13431,12 +13516,12 @@ def fence_claimed_recovery_takeover(takeover_id: str) -> Optional[Dict[str, Any]
             if terminal.runtime_lifecycle not in {"starting", "running", "recovery_required"}:
                 blockers.append("RECOVERY_TARGET_NOT_TAKEOVER_ELIGIBLE")
             if not terminal.writer_authority_generation or not hmac.compare_digest(
-                cast(str, terminal.writer_authority_generation),
+                terminal.writer_authority_generation,
                 row.expected_authority_generation,
             ):
                 blockers.append("RECOVERY_AUTHORITY_GENERATION_STALE")
             if not terminal.runtime_generation or not hmac.compare_digest(
-                cast(str, terminal.runtime_generation), row.expected_runtime_generation
+                terminal.runtime_generation, row.expected_runtime_generation
             ):
                 blockers.append("RECOVERY_RUNTIME_GENERATION_STALE")
             if (
@@ -13519,7 +13604,7 @@ def fence_claimed_recovery_takeover(takeover_id: str) -> Optional[Dict[str, Any]
             db.commit()
             return _recovery_takeover_dict(row)
         valid_terminal = cast(TerminalModel, terminal)
-        valid_lease = cast(Optional[WorktreeWriterLeaseModel], lease)
+        valid_lease = lease
         now = datetime.now()
         valid_terminal.runtime_lifecycle = "recovery_fenced"
         valid_terminal.recovery_fenced_at = now
@@ -13804,7 +13889,7 @@ def create_inbox_message(
 
 
 def _materialize_pending_inbox_turn_in_transaction(
-    db: Any,
+    db: Session,
     inbox: InboxModel,
     workflow: WorkflowModel,
     now: datetime,
@@ -13814,7 +13899,7 @@ def _materialize_pending_inbox_turn_in_transaction(
         db.query(WorkflowTurnModel).filter(WorkflowTurnModel.inbox_message_id == inbox.id).first()
     )
     if existing is not None:
-        return cast(WorkflowTurnModel, existing)
+        return existing
     turn = WorkflowTurnModel(
         workflow_id=workflow.id,
         kind="inbox_message",
@@ -13830,7 +13915,7 @@ def _materialize_pending_inbox_turn_in_transaction(
         db,
         int(workflow.id),
         now,
-        superseding_turn_id=cast(int, turn.id),
+        superseding_turn_id=turn.id,
     )
     workflow.updated_at = now
     return turn
@@ -13880,7 +13965,7 @@ def ensure_workflow_turn_for_inbox(message_id: int) -> Optional[int]:
         )
         if existing is not None:
             db.commit()
-            return cast(int, existing.id)
+            return existing.id
         workflow = _open_workflow(db, str(inbox.receiver_id), create=True)
         assert workflow is not None
         if workflow.status != WORKFLOW_OPEN:
@@ -13896,7 +13981,7 @@ def ensure_workflow_turn_for_inbox(message_id: int) -> Optional[int]:
             datetime.now(),
         )
         db.commit()
-        return cast(int, turn.id)
+        return turn.id
 
 
 def schedule_assigned_child_continuation(
@@ -13963,7 +14048,7 @@ def schedule_assigned_child_continuation(
             duplicate_assignment = (
                 db.get(
                     ChildAssignmentModel,
-                    cast(int, duplicate_turn.child_assignment_id),
+                    duplicate_turn.child_assignment_id,
                 )
                 if duplicate_turn.child_assignment_id is not None
                 else None
@@ -13976,7 +14061,7 @@ def schedule_assigned_child_continuation(
                 else None
             )
             duplicate_message = (
-                db.get(InboxModel, cast(int, duplicate_turn.inbox_message_id))
+                db.get(InboxModel, duplicate_turn.inbox_message_id)
                 if duplicate_turn.inbox_message_id is not None
                 else None
             )
@@ -14076,7 +14161,7 @@ def schedule_assigned_child_continuation(
 
         child_workflow = _open_workflow(db, child_terminal_id, create=False)
         predecessor = (
-            db.get(WorkflowTurnModel, cast(int, child_workflow.active_turn_id))
+            db.get(WorkflowTurnModel, child_workflow.active_turn_id)
             if child_workflow is not None and child_workflow.active_turn_id is not None
             else None
         )
@@ -14084,9 +14169,9 @@ def schedule_assigned_child_continuation(
             _assignment_for_child_workflow(
                 db,
                 child_terminal_id,
-                cast(int, child_workflow.id),
+                child_workflow.id,
                 parent_terminal_id=parent_terminal_id,
-                authority_turn_id=cast(int, predecessor.id),
+                authority_turn_id=predecessor.id,
             )
             if child_workflow is not None and predecessor is not None
             else None
@@ -14481,7 +14566,7 @@ def update_pending_message_status(message_id: int, status: MessageStatus) -> boo
 
 
 def _fail_closed_workflow_inbox_transports_in_transaction(
-    db: Any,
+    db: Session,
     receiver_id: Optional[str] = None,
     workflow_id: Optional[int] = None,
 ) -> int:
@@ -14512,8 +14597,7 @@ def _fail_closed_workflow_inbox_transports_in_transaction(
     stale_ids = [int(row[0]) for row in query.all()]
     if not stale_ids:
         return 0
-    return cast(
-        int,
+    return (
         db.query(InboxModel)
         .filter(
             InboxModel.id.in_(stale_ids),
@@ -14522,20 +14606,19 @@ def _fail_closed_workflow_inbox_transports_in_transaction(
         .update(
             {InboxModel.status: MessageStatus.FAILED.value},
             synchronize_session=False,
-        ),
+        )
     )
 
 
 def _fail_pending_terminal_inbox_transports_in_transaction(
-    db: Any,
+    db: Session,
     terminal_ids: Sequence[str],
 ) -> int:
     """Fail every undeliverable FIFO row after terminal runtime closure."""
     normalized = list(dict.fromkeys(str(value) for value in terminal_ids if value))
     if not normalized:
         return 0
-    return cast(
-        int,
+    return (
         db.query(InboxModel)
         .filter(
             InboxModel.receiver_id.in_(normalized),
@@ -14544,7 +14627,7 @@ def _fail_pending_terminal_inbox_transports_in_transaction(
         .update(
             {InboxModel.status: MessageStatus.FAILED.value},
             synchronize_session=False,
-        ),
+        )
     )
 
 
@@ -14779,7 +14862,7 @@ def _derive_workflow_execution_resume_token(
 
 
 def _mint_workflow_execution_resume_token(
-    db: Any,
+    db: Session,
     receiver_terminal_id: str,
     logical_turn_id: int,
     terminal_auth_token: Optional[str],
@@ -14799,6 +14882,7 @@ def _mint_workflow_execution_resume_token(
     if (
         terminal is not None
         and terminal.auth_token_sha256
+        and terminal_auth_token is not None
         and token_digest
         and hmac.compare_digest(str(terminal.auth_token_sha256), token_digest)
     ):
@@ -14833,7 +14917,7 @@ def _dispatch_workflow_notification_fail_open(
         )
 
 
-def _workflow_has_unadmitted_active_turn(db: Any, workflow: WorkflowModel) -> bool:
+def _workflow_has_unadmitted_active_turn(db: Session, workflow: WorkflowModel) -> bool:
     """Return whether the active logical turn still owns the parent receiver.
 
     ``claimed`` is already an in-flight continuation: the physical transport
@@ -14866,7 +14950,7 @@ def _workflow_has_unadmitted_active_turn(db: Any, workflow: WorkflowModel) -> bo
     )
 
 
-def _workflow_has_unadmitted_active_continuation(db: Any, workflow: WorkflowModel) -> bool:
+def _workflow_has_unadmitted_active_continuation(db: Session, workflow: WorkflowModel) -> bool:
     """Narrow the shared fence to callbacks, not the initial external input."""
     if not _workflow_has_unadmitted_active_turn(db, workflow):
         return False
@@ -14882,7 +14966,7 @@ def _workflow_has_unadmitted_active_continuation(db: Any, workflow: WorkflowMode
 
 
 def _cancel_superseded_open_final_turns(
-    db: Any,
+    db: Session,
     workflow_id: int,
     now: datetime,
     *,
@@ -14911,8 +14995,7 @@ def _cancel_superseded_open_final_turns(
             )
             .first()
         )
-    cancelled = cast(
-        int,
+    cancelled = (
         db.query(WorkflowTurnModel)
         .filter(
             WorkflowTurnModel.workflow_id == workflow_id,
@@ -14928,9 +15011,14 @@ def _cancel_superseded_open_final_turns(
                 WorkflowTurnModel.updated_at: now,
             },
             synchronize_session=False,
-        ),
+        )
     )
-    if cancelled and active_open_final is not None and superseding_turn_id is not None:
+    if (
+        cancelled
+        and workflow is not None
+        and active_open_final is not None
+        and superseding_turn_id is not None
+    ):
         # Advance the receiver capability in the same write transaction. If
         # the old claimant had already crossed into tmux, its later receipt is
         # now rejected even though physical delivery cannot be taken back.
@@ -14955,7 +15043,7 @@ def _active_child_assignment_statuses() -> tuple[str, ...]:
     )
 
 
-def _cancel_parent_assignments(db, parent_terminal_id: str, now: datetime) -> int:
+def _cancel_parent_assignments(db: Session, parent_terminal_id: str, now: datetime) -> int:
     """Fence unresolved callback edges without discarding a direct V1 claim."""
     return _cancel_parent_assignments_for_workflow(
         db,
@@ -14966,7 +15054,7 @@ def _cancel_parent_assignments(db, parent_terminal_id: str, now: datetime) -> in
 
 
 def _cancel_parent_assignments_for_workflow(
-    db: Any,
+    db: Session,
     parent_terminal_id: str,
     now: datetime,
     *,
@@ -15034,7 +15122,7 @@ def _cancel_parent_assignments_for_workflow(
     return len(assignments)
 
 
-def _open_workflow(db, root_terminal_id: str, create: bool) -> Optional[WorkflowModel]:
+def _open_workflow(db: Session, root_terminal_id: str, create: bool) -> Optional[WorkflowModel]:
     workflow = (
         db.query(WorkflowModel)
         .filter(WorkflowModel.root_terminal_id == root_terminal_id)
@@ -15048,7 +15136,7 @@ def _open_workflow(db, root_terminal_id: str, create: bool) -> Optional[Workflow
     return workflow
 
 
-def _workspace_accepts_new_work(db: Any, terminal_id: str) -> bool:
+def _workspace_accepts_new_work(db: Session, terminal_id: str) -> bool:
     terminal = db.get(TerminalModel, terminal_id)
     if terminal is None:
         # Existing relation-registration paths may durably bind child
@@ -15070,7 +15158,7 @@ def _workspace_accepts_new_work(db: Any, terminal_id: str) -> bool:
     return context is None or context.state not in {"retiring", "retired"}
 
 
-def _retirement_quiescence_allows_commit(db, terminal_id: str) -> bool:
+def _retirement_quiescence_allows_commit(db: Session, terminal_id: str) -> bool:
     """Atomically fence a pending input/descendant write against retirement.
 
     A retiring relation exists only for an assigned child.  For that relation,
@@ -15096,8 +15184,7 @@ def _retirement_quiescence_allows_commit(db, terminal_id: str) -> bool:
         for assignment in assignments
     ):
         return False
-    return cast(
-        int,
+    return (
         db.query(ChildAssignmentModel)
         .filter(
             ChildAssignmentModel.child_terminal_id == terminal_id,
@@ -15107,12 +15194,12 @@ def _retirement_quiescence_allows_commit(db, terminal_id: str) -> bool:
         .update(
             {ChildAssignmentModel.updated_at: datetime.now()},
             synchronize_session=False,
-        ),
+        )
     ) == len(assignments)
 
 
 def _resume_owner_gated_successor_in_transaction(
-    db: Any, workflow: WorkflowModel, now: datetime
+    db: Session, workflow: WorkflowModel, now: datetime
 ) -> Optional[WorkflowTurnModel]:
     """Promote one already-accepted explicit successor without minting a turn.
 
@@ -15138,7 +15225,7 @@ def _resume_owner_gated_successor_in_transaction(
         # Never reopen the historical workflow beside it; its old request is
         # non-executable and must not create a second OPEN authority.
         return None
-    active = db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+    active = db.get(WorkflowTurnModel, workflow.active_turn_id)
     if active is None or active.workflow_id != workflow.id or active.state != TURN_CANCELLED:
         return None
     successor = (
@@ -15176,7 +15263,7 @@ def _resume_owner_gated_successor_in_transaction(
     successor.queue_reason = "WORKFLOW_CONTINUATION_PENDING"
     successor.not_before = None
     successor.updated_at = now
-    return cast(WorkflowTurnModel, successor)
+    return successor
 
 
 def _prepare_workflow_input(
@@ -15280,7 +15367,7 @@ def _prepare_workflow_input(
                         break
                     successor = db.get(WorkflowTurnModel, successor_id)
                     successor_workflow = (
-                        db.get(WorkflowModel, cast(int, successor.workflow_id))
+                        db.get(WorkflowModel, successor.workflow_id)
                         if successor is not None
                         else None
                     )
@@ -15302,7 +15389,7 @@ def _prepare_workflow_input(
                         "accepted": False,
                         "reason_code": "WORKFLOW_INPUT_NO_LONGER_EXECUTABLE",
                     }
-                existing_workflow = db.get(WorkflowModel, cast(int, effective_turn.workflow_id))
+                existing_workflow = db.get(WorkflowModel, effective_turn.workflow_id)
                 if existing_workflow is not None:
                     # A retry of the stable request can arrive before the
                     # background queue's first recovery tick. Reopen the exact
@@ -15363,7 +15450,7 @@ def _prepare_workflow_input(
                 db.commit()
                 prepared = {
                     "accepted": True,
-                    "turn_id": cast(int, effective_turn.id),
+                    "turn_id": effective_turn.id,
                     "queued": queued,
                     "queue_reason": (
                         "runtime_recovery"
@@ -15395,9 +15482,7 @@ def _prepare_workflow_input(
                     root_terminal_id=root_terminal_id,
                     status=WORKFLOW_OPEN,
                     resumed_from_owner_gate_workflow_id=(
-                        cast(int, prior_workflow.id)
-                        if prior_workflow.status == WORKFLOW_OWNER_GATE
-                        else None
+                        prior_workflow.id if prior_workflow.status == WORKFLOW_OWNER_GATE else None
                     ),
                 )
                 db.add(workflow)
@@ -15502,7 +15587,7 @@ def _prepare_workflow_input(
             return None
         db.commit()
         prepared = {
-            "turn_id": cast(int, turn.id),
+            "turn_id": turn.id,
             "queued": queued,
             "queue_reason": (
                 "runtime_recovery"
@@ -15690,8 +15775,8 @@ def get_workflow_input_binding_delivery(
         queued = turn.state in (TURN_QUEUED, TURN_CLAIMED) and payload_matches
         accepted = payload_matches and (queued or provider_admitted or receipted)
         return {
-            "turn_id": cast(int, turn.id),
-            "state": cast(str, turn.state),
+            "turn_id": turn.id,
+            "state": turn.state,
             "queue_reason": turn.queue_reason,
             "reconnect_pending": turn.provider_reconnect_requested_at is not None,
             "accepted": accepted,
@@ -15750,8 +15835,8 @@ def retain_queued_workflow_input_binding(
             db.rollback()
             return None
         result = {
-            "turn_id": cast(int, turn.id),
-            "state": cast(str, turn.state),
+            "turn_id": turn.id,
+            "state": turn.state,
             "queue_reason": turn.queue_reason,
             "reconnect_pending": turn.provider_reconnect_requested_at is not None,
             "accepted": True,
@@ -15778,7 +15863,7 @@ def resolve_workflow_input_binding(root_terminal_id: str, binding: str) -> Optio
             )
             .first()
         )
-        return cast(int, turn.id) if turn is not None else None
+        return turn.id if turn is not None else None
 
 
 def activate_workflow_turn(root_terminal_id: str, logical_turn_id: int) -> bool:
@@ -15807,10 +15892,7 @@ def activate_workflow_turn(root_terminal_id: str, logical_turn_id: int) -> bool:
         )
         if turn is None:
             return False
-        if (
-            workflow.active_turn_id is not None
-            and cast(int, workflow.active_turn_id) > logical_turn_id
-        ):
+        if workflow.active_turn_id is not None and workflow.active_turn_id > logical_turn_id:
             # Logical turn IDs are monotonically created within one workflow.
             # A delayed claimant for an older continuation must never move the
             # active capability backward after a newer turn took authority.
@@ -15844,14 +15926,12 @@ def activate_workflow_turn_for_inbox(message_id: int) -> Optional[int] | str:
         workflow = db.query(WorkflowModel).filter(WorkflowModel.id == turn.workflow_id).first()
         if workflow is None or workflow.status != WORKFLOW_OPEN:
             return None
-        if _terminal_runtime_mutation_blocked(
-            db, cast(str, workflow.root_terminal_id), datetime.now()
-        ):
+        if _terminal_runtime_mutation_blocked(db, workflow.root_terminal_id, datetime.now()):
             db.rollback()
             return DEFER_UNADMITTED
 
         active_turn_id = workflow.active_turn_id
-        if active_turn_id is not None and cast(int, active_turn_id) > cast(int, turn.id):
+        if active_turn_id is not None and active_turn_id > turn.id:
             # The Inbox row is stale relative to an already newer active turn.
             # Keep its transport inert; historical payload cannot reacquire
             # the workflow capability by replaying after restart.
@@ -15950,11 +16030,11 @@ def is_owner_gate_resume_turn(root_terminal_id: str, logical_turn_id: int) -> bo
 
 
 def _pre_fix_transport_recovery_turn(
-    db: Any, workflow: WorkflowModel
+    db: Session, workflow: WorkflowModel
 ) -> Optional[WorkflowTurnModel]:
     """Return one exact unreceipted turn stranded by the pre-fix cursor bug."""
     active = (
-        db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+        db.get(WorkflowTurnModel, workflow.active_turn_id)
         if workflow.active_turn_id is not None
         else None
     )
@@ -15971,15 +16051,11 @@ def _pre_fix_transport_recovery_turn(
         or int(active.dispatch_recovery_count or 0) != 0
     ):
         return None
-    return (
-        cast(WorkflowTurnModel, active)
-        if _workflow_is_transport_only_gate(db, workflow, active)
-        else None
-    )
+    return active if _workflow_is_transport_only_gate(db, workflow, active) else None
 
 
 def _workflow_is_transport_only_gate(
-    db: Any, workflow: WorkflowModel, active: WorkflowTurnModel
+    db: Session, workflow: WorkflowModel, active: WorkflowTurnModel
 ) -> bool:
     """Prove a gate has no semantic authority besides its failed transport."""
     turn_ids = [
@@ -16029,7 +16105,7 @@ def _workflow_is_transport_only_gate(
 
 
 def _newer_transport_gates_for_historical_recovery(
-    db: Any, workflow: WorkflowModel
+    db: Session, workflow: WorkflowModel
 ) -> Optional[list[WorkflowModel]]:
     """Prove every newer workflow is another unadmitted transport-only gate."""
     newer = (
@@ -16043,11 +16119,11 @@ def _newer_transport_gates_for_historical_recovery(
     )
     if not newer:
         return []
-    if db.get(ProviderExecutionLeaseModel, cast(str, workflow.root_terminal_id)) is not None:
+    if db.get(ProviderExecutionLeaseModel, workflow.root_terminal_id) is not None:
         return None
     for candidate in newer:
         active = (
-            db.get(WorkflowTurnModel, cast(int, candidate.active_turn_id))
+            db.get(WorkflowTurnModel, candidate.active_turn_id)
             if candidate.active_turn_id is not None
             else None
         )
@@ -16064,7 +16140,7 @@ def _newer_transport_gates_for_historical_recovery(
             or not _workflow_is_transport_only_gate(db, candidate, active)
         ):
             return None
-    return cast(list[WorkflowModel], newer)
+    return newer
 
 
 def _queue_pre_fix_transport_recovery(
@@ -16121,7 +16197,7 @@ def reconcile_owner_gated_workflow_successors(now: Optional[datetime] = None) ->
         for workflow in workflows:
             if workflow.status != WORKFLOW_OWNER_GATE:
                 continue
-            terminal = db.get(TerminalModel, cast(str, workflow.root_terminal_id))
+            terminal = db.get(TerminalModel, workflow.root_terminal_id)
             if terminal is None or terminal.runtime_lifecycle in (
                 "exit_pending",
                 "exited",
@@ -16160,7 +16236,7 @@ def reconcile_owner_gated_workflow_successors(now: Optional[datetime] = None) ->
                         successor = active
             if successor is None:
                 continue
-            reopened.append(cast(str, workflow.root_terminal_id))
+            reopened.append(workflow.root_terminal_id)
         db.commit()
     return reopened
 
@@ -16181,7 +16257,7 @@ def get_terminal_workflow_projection(terminal_id: str) -> Dict[str, Any]:
         workflow = _open_workflow(db, terminal_id, create=False)
         raw_workflow = workflow.status if workflow is not None else None
         active_turn = (
-            db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+            db.get(WorkflowTurnModel, workflow.active_turn_id)
             if workflow is not None and workflow.active_turn_id is not None
             else None
         )
@@ -16219,6 +16295,7 @@ def get_terminal_workflow_projection(terminal_id: str) -> Dict[str, Any]:
             and workflow.terminal_reason.strip()
             else None
         )
+        state: str | None
         if raw_workflow == WORKFLOW_OWNER_GATE and owner_reason is not None:
             state = WORKFLOW_OWNER_GATE
         elif raw_workflow == WORKFLOW_TERMINAL:
@@ -16621,7 +16698,7 @@ def get_terminal_execution_projection(terminal_id: str) -> Dict[str, Any]:
         retiring_child = aliased(TerminalModel)
         retiring_execution = aliased(ProviderExecutionLeaseModel)
         retiring_writer = aliased(WorktreeWriterLeaseModel)
-        relation_filters = [
+        relation_filters: list[ColumnElement[bool]] = [
             (ChildAssignmentModel.parent_terminal_id == terminal_id)
             & (
                 retiring_child.id.is_(None)
@@ -16898,7 +16975,7 @@ def claim_handoff_result_batch_for_inbox(
             return None
 
         active_turn_id = workflow.active_turn_id
-        if active_turn_id is not None and cast(int, active_turn_id) > cast(int, turn.id):
+        if active_turn_id is not None and active_turn_id > turn.id:
             # A callback selected before a concurrent execution-resume commit
             # cannot roll the receiver capability back after that newer turn
             # was admitted. Leave the stale callback queued so the ordinary
@@ -16991,7 +17068,7 @@ def claim_handoff_result_batch_for_inbox(
 
 
 def _mirror_workflow_effect_ledger(
-    db: Any,
+    db: Session,
     workflow_id: int,
     source_turn_id: int,
     target_turn_id: int,
@@ -17100,7 +17177,7 @@ def _mirror_workflow_effect_ledger(
 
 
 def _bind_receipted_provider_execution(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
     receiver_terminal_id: str,
@@ -17825,7 +17902,7 @@ def _durable_workflow_effect_key(kind: str, *parts: object) -> str:
 
 
 def _append_workflow_effect_resolution(
-    db: Any,
+    db: Session,
     effect: WorkflowEffectModel,
     outcome: str,
     reason_code: str,
@@ -17860,7 +17937,7 @@ def _append_workflow_effect_resolution(
     return True
 
 
-def _workflow_effect_semantic_outcome(db: Any, effect: WorkflowEffectModel) -> str:
+def _workflow_effect_semantic_outcome(db: Session, effect: WorkflowEffectModel) -> str:
     """Return canonical logical truth while retaining the raw transport state."""
     resolution = (
         db.query(WorkflowEffectResolutionModel.outcome)
@@ -17994,7 +18071,7 @@ def retire_indeterminate_workflow_effect(
         }
 
 
-def _terminal_session_identity_in_transaction(db: Any, terminal_id: str) -> Optional[str]:
+def _terminal_session_identity_in_transaction(db: Session, terminal_id: str) -> Optional[str]:
     terminal = db.get(TerminalModel, terminal_id)
     if terminal is not None:
         return str(terminal.session_id or f"legacy:{terminal.tmux_session}")
@@ -18003,7 +18080,7 @@ def _terminal_session_identity_in_transaction(db: Any, terminal_id: str) -> Opti
 
 
 def _assignment_effect_resolution_evidence(
-    db: Any,
+    db: Session,
     effect: WorkflowEffectModel,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
@@ -18047,50 +18124,49 @@ def _assignment_effect_resolution_evidence(
         .one_or_none()
     )
     lifecycle = db.get(ManagedAttemptLifecycleModel, assignment.id)
-    lifecycle_matches = bool(
-        lifecycle is not None
-        and lifecycle.attempt_id == assignment.attempt_id
+    if lifecycle is not None and not (
+        lifecycle.attempt_id == assignment.attempt_id
         and lifecycle.parent_terminal_id == assignment.parent_terminal_id
         and lifecycle.child_terminal_id == assignment.child_terminal_id
         and lifecycle.request_workflow_effect_id == effect.id
         and lifecycle.child_workflow_id == child_workflow.id
         and lifecycle.child_workflow_turn_id == child_turn.id
-    )
+    ):
+        lifecycle = None
     result = (
         db.query(DelegationResultModel).filter_by(child_assignment_id=assignment.id).one_or_none()
     )
-    result_matches = bool(
-        result is not None
-        and result.parent_terminal_id == assignment.parent_terminal_id
+    if result is not None and not (
+        result.parent_terminal_id == assignment.parent_terminal_id
         and result.child_terminal_id == assignment.child_terminal_id
         and result.parent_workflow_id == workflow.id
         and result.delegation_kind == effect.effect_kind
-    )
+    ):
+        result = None
     delivered = bool(
         child_receipt is not None
         or (
-            lifecycle_matches
+            lifecycle is not None
             and (
                 lifecycle.prompt_delivery_acknowledged_at is not None
                 or lifecycle.provider_admitted_at is not None
             )
         )
         or (effect.effect_kind == "handoff" and assignment.handoff_input_received)
-        or (result_matches and result.status == DelegationResultStatus.COMPLETE.value)
+        or (result is not None and result.status == DelegationResultStatus.COMPLETE.value)
     )
-    result_id = str(result.id) if result_matches and result is not None else None
+    result_id = str(result.id) if result is not None else None
     if delivered:
         return "completed", "DELEGATION_ATTEMPT_DELIVERED", int(assignment.id), result_id
     terminal_failure = bool(
-        (lifecycle_matches and lifecycle.state in {"failed", "fenced"})
+        (lifecycle is not None and lifecycle.state in {"failed", "fenced"})
         or assignment.status
         in {
             ChildAssignmentStatus.FENCED.value,
             ChildAssignmentStatus.CANCELLED.value,
         }
         or (
-            result_matches
-            and result is not None
+            result is not None
             and result.status
             in {
                 DelegationResultStatus.INCOMPLETE.value,
@@ -18105,7 +18181,7 @@ def _assignment_effect_resolution_evidence(
 
 
 def _fence_effect_matches_lifecycle(
-    db: Any,
+    db: Session,
     effect: WorkflowEffectModel,
     workflow: WorkflowModel,
     lifecycle: ManagedAttemptLifecycleModel,
@@ -18135,7 +18211,7 @@ def _fence_effect_matches_lifecycle(
 
 
 def _resumed_effect_descends_from(
-    db: Any, workflow_id: int, descendant_turn_id: int, ancestor_turn_id: int
+    db: Session, workflow_id: int, descendant_turn_id: int, ancestor_turn_id: int
 ) -> bool:
     """Prove one same-workflow replay chain through turns and receipts."""
     workflow = db.get(WorkflowModel, workflow_id)
@@ -18197,8 +18273,7 @@ def reconcile_workflow_effect_resolutions(
             db.flush()
 
         def unresolved_effect_page(after_id: int) -> List[WorkflowEffectModel]:
-            return cast(
-                List[WorkflowEffectModel],
+            return (
                 db.query(WorkflowEffectModel)
                 .outerjoin(
                     WorkflowEffectResolutionModel,
@@ -18212,7 +18287,7 @@ def reconcile_workflow_effect_resolutions(
                 )
                 .order_by(WorkflowEffectModel.id.asc())
                 .limit(limit)
-                .all(),
+                .all()
             )
 
         effects = unresolved_effect_page(int(cursor.last_workflow_effect_id))
@@ -18461,8 +18536,7 @@ def reconcile_workflow_effect_resolutions(
         if fence_effect is None:
 
             def next_fence_effect(after_id: int) -> Optional[WorkflowEffectModel]:
-                return cast(
-                    Optional[WorkflowEffectModel],
+                return (
                     db.query(WorkflowEffectModel)
                     .outerjoin(
                         WorkflowEffectResolutionModel,
@@ -18475,7 +18549,7 @@ def reconcile_workflow_effect_resolutions(
                         WorkflowEffectResolutionModel.id.is_(None),
                     )
                     .order_by(WorkflowEffectModel.id.asc())
-                    .first(),
+                    .first()
                 )
 
             fence_effect = next_fence_effect(int(cursor.last_fence_effect_id))
@@ -18650,7 +18724,7 @@ def mark_workflow_turn_sent_for_inbox(message_id: int) -> bool:
 
 
 def _child_workflow_authority_descends_from_assignment(
-    db: Any,
+    db: Session,
     child_workflow: WorkflowModel,
     assignment_turn_id: int,
     child_terminal_id: str,
@@ -18666,16 +18740,14 @@ def _child_workflow_authority_descends_from_assignment(
     cannot borrow the assignment's result authority.
     """
     current_turn_id = (
-        authority_turn_id
-        if authority_turn_id is not None
-        else cast(Optional[int], child_workflow.active_turn_id)
+        authority_turn_id if authority_turn_id is not None else child_workflow.active_turn_id
     )
     if current_turn_id is None:
         return False
-    current = db.get(WorkflowTurnModel, cast(int, current_turn_id))
+    current = db.get(WorkflowTurnModel, current_turn_id)
     visited: set[int] = set()
     while current is not None:
-        current_id = cast(int, current.id)
+        current_id = current.id
         if (
             current_id in visited
             or current.workflow_id != child_workflow.id
@@ -18698,9 +18770,9 @@ def _child_workflow_authority_descends_from_assignment(
         if current_id == assignment_turn_id:
             return True
         parent_id = current.resume_parent_turn_id
-        if parent_id is None or cast(int, parent_id) >= current_id:
+        if parent_id is None or parent_id >= current_id:
             return False
-        parent = db.get(WorkflowTurnModel, cast(int, parent_id))
+        parent = db.get(WorkflowTurnModel, parent_id)
         parent_receipt = (
             db.query(WorkflowTurnReceiptModel)
             .filter_by(
@@ -18732,7 +18804,7 @@ def _child_workflow_authority_descends_from_assignment(
 
 
 def _assigned_continuation_authority_descends_from_assignment(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     authority_turn_id: int,
 ) -> bool:
@@ -18749,8 +18821,8 @@ def _assigned_continuation_authority_descends_from_assignment(
     current = db.get(WorkflowTurnModel, authority_turn_id)
     visited: set[int] = set()
     while current is not None:
-        current_id = cast(int, current.id)
-        workflow = db.get(WorkflowModel, cast(int, current.workflow_id))
+        current_id = current.id
+        workflow = db.get(WorkflowModel, current.workflow_id)
         receipt = (
             db.query(WorkflowTurnReceiptModel)
             .filter_by(
@@ -18775,7 +18847,7 @@ def _assigned_continuation_authority_descends_from_assignment(
             and _child_workflow_authority_descends_from_assignment(
                 db,
                 workflow,
-                cast(int, assignment.child_workflow_turn_id),
+                assignment.child_workflow_turn_id,
                 assignment.child_terminal_id,
                 authority_turn_id=current_id,
             )
@@ -18784,19 +18856,19 @@ def _assigned_continuation_authority_descends_from_assignment(
 
         parent_id: Optional[int]
         if current.kind == "assigned_followup":
-            parent_id = cast(Optional[int], current.assignment_predecessor_turn_id)
+            parent_id = current.assignment_predecessor_turn_id
             inbox = (
-                db.get(InboxModel, cast(int, current.inbox_message_id))
+                db.get(InboxModel, current.inbox_message_id)
                 if current.inbox_message_id is not None
                 else None
             )
             effect = (
-                db.get(WorkflowEffectModel, cast(int, current.continuation_parent_effect_id))
+                db.get(WorkflowEffectModel, current.continuation_parent_effect_id)
                 if current.continuation_parent_effect_id is not None
                 else None
             )
             effect_workflow = (
-                db.get(WorkflowModel, cast(int, effect.workflow_id)) if effect is not None else None
+                db.get(WorkflowModel, effect.workflow_id) if effect is not None else None
             )
             if (
                 current.child_assignment_id != assignment.id
@@ -18816,7 +18888,7 @@ def _assigned_continuation_authority_descends_from_assignment(
             ):
                 return False
         elif current.kind == "execution_resume":
-            parent_id = cast(Optional[int], current.resume_parent_turn_id)
+            parent_id = current.resume_parent_turn_id
             parent_receipt = (
                 db.query(WorkflowTurnReceiptModel)
                 .filter_by(
@@ -18836,7 +18908,7 @@ def _assigned_continuation_authority_descends_from_assignment(
             ):
                 return False
         elif current.kind == "open_final":
-            parent_id = cast(Optional[int], current.resume_parent_turn_id)
+            parent_id = current.resume_parent_turn_id
             if (
                 parent_id is None
                 or parent_id >= current_id
@@ -18846,9 +18918,7 @@ def _assigned_continuation_authority_descends_from_assignment(
         else:
             return False
         parent = db.get(WorkflowTurnModel, parent_id)
-        parent_workflow = (
-            db.get(WorkflowModel, cast(int, parent.workflow_id)) if parent is not None else None
-        )
+        parent_workflow = db.get(WorkflowModel, parent.workflow_id) if parent is not None else None
         explicitly_terminalized = bool(
             current.kind == "assigned_followup"
             and parent is not None
@@ -18876,7 +18946,7 @@ def _assigned_continuation_authority_descends_from_assignment(
     return False
 
 
-def _assigned_result_completion_workflow(db, assignment, result):
+def _assigned_result_completion_workflow(db: Session, assignment, result):
     """Resolve the completing child turn when a parent follow-up owns the result."""
     if result.delegation_kind != "assign" or result.workflow_effect_id is None:
         return None
@@ -18899,7 +18969,7 @@ def _assigned_result_completion_workflow(db, assignment, result):
 
 
 def _validated_result_callback_transport(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
     root_terminal_id: str,
@@ -18958,8 +19028,8 @@ def _validated_result_callback_transport(
             and _child_workflow_authority_descends_from_assignment(
                 db,
                 child_workflow,
-                cast(int, assignment.child_workflow_turn_id),
-                cast(str, assignment.child_terminal_id),
+                assignment.child_workflow_turn_id,
+                assignment.child_terminal_id,
             )
         )
         continued_workflow = _assigned_result_completion_workflow(db, assignment, result)
@@ -19061,7 +19131,7 @@ def _validated_result_callback_transport(
 
 
 def _provider_reconnect_result_callback_state(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
     root_terminal_id: str,
@@ -19112,7 +19182,7 @@ def _canonical_acknowledgement_effect_key(result_id: str) -> str:
 
 
 def _reconcile_proven_result_effect_authority(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     source_turn: WorkflowTurnModel,
     members: Sequence[tuple[InboxModel, ChildAssignmentModel]],
@@ -19166,7 +19236,7 @@ def _reconcile_proven_result_effect_authority(
 
 
 def _materialize_provider_reconnect_result_successor(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     source_turn: WorkflowTurnModel,
     resume_parent_turn: WorkflowTurnModel,
@@ -19206,7 +19276,7 @@ def _materialize_provider_reconnect_result_successor(
         .one_or_none()
     )
     if existing is not None:
-        return cast(WorkflowTurnModel, existing)
+        return existing
 
     anchor = members[0][0]
     source_turn.inbox_message_id = None
@@ -19290,7 +19360,7 @@ def _materialize_provider_reconnect_result_successor(
 
 
 def _materialize_provider_reconnect_execution_successor(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     source_turn: WorkflowTurnModel,
     now: datetime,
@@ -19328,7 +19398,7 @@ def _materialize_provider_reconnect_execution_successor(
 
 
 def _queued_result_turn_authorizes_provider_reconnect(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
     root_terminal_id: str,
@@ -19394,7 +19464,7 @@ def _queued_result_turn_authorizes_provider_reconnect(
 
 
 def _provider_reconnect_authority_turn(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
     root_terminal_id: str,
@@ -19481,7 +19551,7 @@ def _provider_reconnect_authority_turn(
 
 
 def _request_workflow_provider_reconnect_in_transaction(
-    db: Any,
+    db: Session,
     root_terminal_id: str,
     now: datetime,
     *,
@@ -19503,7 +19573,7 @@ def _request_workflow_provider_reconnect_in_transaction(
             == incompatible_with_runtime_generation
         ):
             return False
-    turn = db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+    turn = db.get(WorkflowTurnModel, workflow.active_turn_id)
     if turn is None or turn.workflow_id != workflow.id:
         return False
     if _provider_reconnect_authority_turn(db, workflow, turn, root_terminal_id) is None:
@@ -19743,7 +19813,7 @@ def claim_workflow_provider_reconnect(
         if db.get(ProviderExecutionLeaseModel, root_terminal_id) is not None:
             db.rollback()
             return None
-        active_turn_id = cast(int, workflow.active_turn_id)
+        active_turn_id = workflow.active_turn_id
         active_turn = db.get(WorkflowTurnModel, active_turn_id)
         if (
             active_turn is None
@@ -20253,7 +20323,12 @@ def get_latest_workflow_provider_reconnect_output_boundary(
             .order_by(WorkflowProviderReconnectAttemptModel.id.desc())
             .first()
         )
-        if attempt is None:
+        if (
+            attempt is None
+            or attempt.output_log_device is None
+            or attempt.output_log_inode is None
+            or attempt.output_log_offset is None
+        ):
             return None
         if attempt.state == PROVIDER_RECONNECT_READY:
             workflow = db.get(WorkflowModel, attempt.workflow_id)
@@ -20347,7 +20422,7 @@ def complete_workflow_provider_reconnect(
         if completed != 1:
             db.rollback()
             return False
-        workflow = db.get(WorkflowModel, cast(int, attempt.workflow_id))
+        workflow = db.get(WorkflowModel, attempt.workflow_id)
         turn = db.get(WorkflowTurnModel, turn_id)
         if workflow is None or turn is None:
             db.rollback()
@@ -20704,7 +20779,7 @@ def observe_workflow_processing(root_terminal_id: str, now: Optional[datetime] =
         workflow = _open_workflow(db, root_terminal_id, create=False)
         if workflow is None or workflow.status != WORKFLOW_OPEN or workflow.active_turn_id is None:
             return False
-        active_turn_id = cast(int, workflow.active_turn_id)
+        active_turn_id = workflow.active_turn_id
         admitted = (
             db.query(WorkflowTurnReceiptModel)
             .filter_by(
@@ -20770,7 +20845,7 @@ def observe_workflow_ready(
         workflow = _open_workflow(db, root_terminal_id, create=False)
         if workflow is None or workflow.status != WORKFLOW_OPEN or workflow.active_turn_id is None:
             return None
-        active_turn_id = cast(int, workflow.active_turn_id)
+        active_turn_id = workflow.active_turn_id
         turn = (
             db.query(WorkflowTurnModel)
             .filter(
@@ -20930,7 +21005,7 @@ def get_workflow_turn_provider_outcome_cursor_bootstrap(
         workflow = _open_workflow(db, root_terminal_id, create=False)
         if workflow is None or workflow.status != WORKFLOW_OPEN or workflow.active_turn_id is None:
             return None
-        turn = db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+        turn = db.get(WorkflowTurnModel, workflow.active_turn_id)
         if (
             turn is None
             or turn.workflow_id != workflow.id
@@ -20951,7 +21026,7 @@ def get_workflow_provider_outcome_observation(
         workflow = _open_workflow(db, root_terminal_id, create=False)
         if workflow is None or workflow.status != WORKFLOW_OPEN or workflow.active_turn_id is None:
             return None
-        turn = db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+        turn = db.get(WorkflowTurnModel, workflow.active_turn_id)
         if (
             turn is None
             or turn.workflow_id != workflow.id
@@ -21050,7 +21125,7 @@ def get_workflow_provider_outcome(root_terminal_id: str) -> Optional[Dict[str, s
         workflow = _open_workflow(db, root_terminal_id, create=False)
         if workflow is None or workflow.active_turn_id is None:
             return None
-        turn = db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+        turn = db.get(WorkflowTurnModel, workflow.active_turn_id)
         if turn is None or turn.workflow_id != workflow.id or not turn.provider_outcome_code:
             return None
         result = {"code": str(turn.provider_outcome_code)}
@@ -21081,7 +21156,7 @@ def observe_workflow_final(
         if workflow is None or workflow.status != WORKFLOW_OPEN or workflow.active_turn_id is None:
             return None
 
-        active_turn_id = cast(int, workflow.active_turn_id)
+        active_turn_id = workflow.active_turn_id
         active_turn = (
             db.query(WorkflowTurnModel)
             .filter(
@@ -21276,7 +21351,7 @@ def claim_workflow_turn(
         if workflow is None or workflow.status != WORKFLOW_OPEN:
             return None
         if workflow.active_turn_id is not None:
-            active = db.get(WorkflowTurnModel, cast(int, workflow.active_turn_id))
+            active = db.get(WorkflowTurnModel, workflow.active_turn_id)
             if active is not None and active.provider_reconnect_requested_at is not None:
                 return None
         outstanding = _workflow_has_unadmitted_active_turn(db, workflow)
@@ -21320,7 +21395,7 @@ def claim_workflow_turn(
             if workflow.active_turn_id is not None:
                 # Same-turn transport recovery remains eligible, but a queued
                 # predecessor can never roll authority back from a newer turn.
-                query = query.filter(WorkflowTurnModel.id >= cast(int, workflow.active_turn_id))
+                query = query.filter(WorkflowTurnModel.id >= workflow.active_turn_id)
             turn = query.order_by(WorkflowTurnModel.id.asc()).first()
         if turn is None:
             return None
@@ -21511,7 +21586,7 @@ def workflow_turn_transport_fence(
             and lease.workflow_turn_id == turn_id
             and not receipted
         )
-        if not permitted:
+        if turn is None or not permitted:
             db.rollback()
             yield False
             return
@@ -21526,7 +21601,7 @@ def workflow_turn_transport_fence(
 
 
 def _record_inbox_delivery(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
     message_ids: Sequence[int],
@@ -21602,9 +21677,7 @@ def mark_workflow_turn_sent(
         if (
             workflow is None
             or workflow.status != WORKFLOW_OPEN
-            or (
-                workflow.active_turn_id is not None and cast(int, workflow.active_turn_id) > turn_id
-            )
+            or (workflow.active_turn_id is not None and workflow.active_turn_id > turn_id)
         ):
             return False
         # Re-check ownership in the UPDATE itself.  Reading a matching ORM row
@@ -21694,9 +21767,7 @@ def requeue_workflow_turn(
         workflow = db.query(WorkflowModel).filter(WorkflowModel.id == turn.workflow_id).first()
         if workflow is None or workflow.status != WORKFLOW_OPEN:
             return False
-        lifecycle = _managed_attempt_for_turn(
-            db, cast(str, workflow.root_terminal_id), int(turn.id)
-        )
+        lifecycle = _managed_attempt_for_turn(db, workflow.root_terminal_id, int(turn.id))
         if lifecycle is not None and lifecycle.provider_admitted_at is None:
             resulting = _schedule_managed_attempt_recovery_in_transaction(
                 db,
@@ -21715,7 +21786,7 @@ def requeue_workflow_turn(
             WorkflowTurnModel.updated_at: now,
         }
         admission_deferred = admission_reason_code is not None
-        owner_gate = not admission_deferred and cast(int, turn.attempt_count) >= 3
+        owner_gate = not admission_deferred and turn.attempt_count >= 3
         successor = None
         if owner_gate:
             successor = (
@@ -21744,12 +21815,12 @@ def requeue_workflow_turn(
                 # claim_workflow_turn increments before the policy probe. Put
                 # that accounting back so a long-lived RED/capacity wait can
                 # never masquerade as repeated transport breakage.
-                values[WorkflowTurnModel.attempt_count] = max(0, cast(int, turn.attempt_count) - 1)
+                values[WorkflowTurnModel.attempt_count] = max(0, turn.attempt_count - 1)
                 values[WorkflowTurnModel.not_before] = datetime.fromtimestamp(now.timestamp() + 2)
                 values[WorkflowTurnModel.queue_reason] = admission_reason_code
             else:
                 values[WorkflowTurnModel.not_before] = datetime.fromtimestamp(
-                    now.timestamp() + 2 ** (cast(int, turn.attempt_count) - 1)
+                    now.timestamp() + 2 ** (turn.attempt_count - 1)
                 )
                 values[WorkflowTurnModel.queue_reason] = "PROVIDER_TRANSPORT_RETRY_PENDING"
         requeued = (
@@ -21894,7 +21965,7 @@ def requeue_unadmitted_workflow_turns_for_restart(now: Optional[datetime] = None
 
 
 def _restore_unreceipted_inbox_transport_for_replay(
-    db: Any,
+    db: Session,
     workflow: WorkflowModel,
     turn: WorkflowTurnModel,
     now: datetime,
@@ -22021,7 +22092,7 @@ def _restore_unreceipted_inbox_transport_for_replay(
                         db,
                         workflow,
                         cast(int, assignment.child_workflow_turn_id),
-                        cast(str, message.receiver_id),
+                        message.receiver_id,
                         authority_turn_id=predecessor_id,
                     )
                 ):
@@ -22032,7 +22103,7 @@ def _restore_unreceipted_inbox_transport_for_replay(
         db,
         workflow,
         turn,
-        cast(str, workflow.root_terminal_id),
+        workflow.root_terminal_id,
         allow_delivered=True,
     )
     if members is None:
@@ -22093,7 +22164,7 @@ def requeue_settled_unadmitted_workflow_turn(
         ):
             db.rollback()
             return False
-        if cast(int, turn.attempt_count) >= 3:
+        if turn.attempt_count >= 3:
             workflow.status = WORKFLOW_OWNER_GATE
             workflow.terminal_reason = BOUNDED_TRANSPORT_RETRY_GUARD_REASON
             workflow.updated_at = now
@@ -22424,9 +22495,7 @@ def reconcile_result_callbacks_superseded_by_resume(
                 and settled_reconnect_attempt is not None
                 and db.get(ProviderExecutionLeaseModel, workflow.root_terminal_id) is None
                 and active_recovery is None
-                and not _terminal_runtime_mutation_blocked(
-                    db, cast(str, workflow.root_terminal_id), now
-                )
+                and not _terminal_runtime_mutation_blocked(db, workflow.root_terminal_id, now)
             )
 
             resume_ancestry = {int(resume_turn.id)}
@@ -22815,7 +22884,7 @@ def reconcile_superseded_workflow_turns_for_restart(
             if (
                 newest_admitted is not None
                 and active is not None
-                and cast(int, newest_admitted.id) > cast(int, active.id)
+                and newest_admitted.id > active.id
                 and active.kind == "open_final"
                 and active.state in (TURN_QUEUED, TURN_CLAIMED, TURN_SENT)
                 and db.query(WorkflowTurnReceiptModel.id)
@@ -23028,7 +23097,7 @@ def set_workflow_terminal_state(
 
 
 def _cancel_protected_workflows_in_transaction(
-    db: Any,
+    db: Session,
     terminal_ids: Sequence[str],
     *,
     reason: str,
@@ -23088,7 +23157,7 @@ def _cancel_protected_workflows_in_transaction(
 
 
 def _provider_execution_continuation_authority_exists_in_transaction(
-    db: Any, terminal: TerminalModel
+    db: Session, terminal: TerminalModel
 ) -> bool:
     """Return whether durable recovery may still continue this provider runtime."""
     if terminal.replaced_by_terminal_id is not None or (
@@ -23127,7 +23196,7 @@ def _provider_execution_continuation_authority_exists_in_transaction(
 
 
 def _reconcile_exited_provider_execution_in_transaction(
-    db: Any,
+    db: Session,
     terminal: TerminalModel,
     *,
     now: datetime,
@@ -23331,7 +23400,7 @@ def list_exited_terminal_provider_execution_candidates(
 
 
 def _exited_provider_execution_reconciliation_targets_in_transaction(
-    db: Any, terminal: TerminalModel
+    db: Session, terminal: TerminalModel
 ) -> Optional[tuple[Optional[ProviderExecutionLeaseModel], List[WorkflowTurnModel]]]:
     """Validate every durable continuation axis and return exact target rows."""
     reconnect_requested = (
@@ -23645,7 +23714,7 @@ def cancel_workflows_for_terminal(terminal_id: str) -> int:
 
 
 def _orphaned_protected_workflow_authority_snapshot(
-    db: Any,
+    db: Session,
     root_terminal_id: str,
 ) -> Dict[str, Any] | None:
     """Return the complete mutable authority snapshot for one absent root."""
@@ -23920,25 +23989,27 @@ def reconcile_orphaned_protected_workflow_authority(
 
 
 def _inbox_model_to_message(inbox_msg: InboxModel) -> InboxMessage:
-    return InboxMessage(
-        id=inbox_msg.id,
-        sender_id=inbox_msg.sender_id,
-        receiver_id=inbox_msg.receiver_id,
-        message=inbox_msg.message,
-        status=MessageStatus(inbox_msg.status),
-        result_id=inbox_msg.result_id,
-        # Legacy rows and lightweight mocked rows can predate the additive
-        # non-null migration; they remain ordinary transport messages.
-        kind=inbox_msg.kind or "message",
-        superseded_at=inbox_msg.superseded_at,
-        callback_reconciled_at=inbox_msg.callback_reconciled_at,
-        callback_reconciled_from_turn_id=inbox_msg.callback_reconciled_from_turn_id,
-        created_at=inbox_msg.created_at,
+    return InboxMessage.model_validate(
+        {
+            "id": inbox_msg.id,
+            "sender_id": inbox_msg.sender_id,
+            "receiver_id": inbox_msg.receiver_id,
+            "message": inbox_msg.message,
+            "status": MessageStatus(inbox_msg.status),
+            "result_id": inbox_msg.result_id,
+            # Legacy rows and lightweight mocked rows can predate the additive
+            # non-null migration; they remain ordinary transport messages.
+            "kind": inbox_msg.kind or "message",
+            "superseded_at": inbox_msg.superseded_at,
+            "callback_reconciled_at": inbox_msg.callback_reconciled_at,
+            "callback_reconciled_from_turn_id": inbox_msg.callback_reconciled_from_turn_id,
+            "created_at": inbox_msg.created_at,
+        }
     )
 
 
 def _review_attempt_projection(
-    db: Any, assignment: Optional[ChildAssignmentModel]
+    db: Session, assignment: Optional[ChildAssignmentModel]
 ) -> Optional[Dict[str, Any]]:
     if assignment is None:
         return None
@@ -23993,7 +24064,7 @@ def _review_attempt_projection(
             and (
                 _git_review_revision_available(
                     cast(str, assignment.review_subject_worktree),
-                    cast(str, assignment.review_subject_revision),
+                    assignment.review_subject_revision,
                 )
                 if revision_source == "explicit"
                 else snapshot[0] == assignment.review_subject_revision
@@ -24029,7 +24100,7 @@ def _result_to_dict(
     delivery_status: Optional[str] = None,
     *,
     assignment: Optional[ChildAssignmentModel] = None,
-    db: Any = None,
+    db: Session | None = None,
 ) -> Dict[str, Any]:
     payload = {
         "id": result.id,
@@ -24243,7 +24314,7 @@ get_assigned_child_retirement_cleanup_intent = get_child_retirement_cleanup_inte
 
 
 def _reviewer_reuse_window_open(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     terminal: TerminalModel,
     *,
@@ -24391,7 +24462,7 @@ _HANDOFF_RETIREMENT_RESULT_STATUSES = (
 
 
 def _completed_retirement_result(
-    db: Any, assignment: ChildAssignmentModel, delegation_kind: str
+    db: Session, assignment: ChildAssignmentModel, delegation_kind: str
 ) -> Optional[DelegationResultModel]:
     """Return only one exact, immutable, finalized result for this relation."""
     result = (
@@ -24408,11 +24479,11 @@ def _completed_retirement_result(
         or result.finalized_at is None
     ):
         return None
-    return cast(DelegationResultModel, result)
+    return result
 
 
 def _handoff_retirement_eligible(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     terminal: TerminalModel,
 ) -> tuple[bool, str]:
@@ -24440,7 +24511,7 @@ def _handoff_retirement_eligible(
 
 
 def _historical_assigned_retirement_error(
-    db: Any,
+    db: Session,
     supervisor_terminal_id: str,
     assignment: ChildAssignmentModel,
     child_terminal: TerminalModel,
@@ -24737,8 +24808,8 @@ def claim_completed_child_retirement(
             assignment.updated_at = datetime.now()
             db.flush()
         elif delegation_kind == "handoff" or historical_supervisor:
-            cleanup_intent = _decode_retirement_cleanup_intent(assignment)
-            if cleanup_intent is None or cleanup_intent.get("managed") is not True:
+            decoded_intent = _decode_retirement_cleanup_intent(assignment)
+            if decoded_intent is None or decoded_intent.get("managed") is not True:
                 return {
                     "eligible": False,
                     "recoverable": True,
@@ -25255,7 +25326,7 @@ def _submission_response(
     }
 
 
-def _terminal_for_handoff_submission(db: Any, token_digest: str) -> TerminalModel:
+def _terminal_for_handoff_submission(db: Session, token_digest: str) -> TerminalModel:
     terminals = (
         db.query(TerminalModel)
         .filter(TerminalModel.auth_token_sha256 == token_digest)
@@ -25285,11 +25356,11 @@ def _terminal_for_handoff_submission(db: Any, token_digest: str) -> TerminalMode
         raise HandoffResultSubmissionError(401, "invalid_terminal_auth")
     if not _workspace_accepts_new_work(db, str(terminals[0].id)):
         raise HandoffResultSubmissionError(409, "session_deleted")
-    return cast(TerminalModel, terminals[0])
+    return terminals[0]
 
 
 def _submission_relation(
-    db: Any, child_terminal_id: str, logical_turn_id: int
+    db: Session, child_terminal_id: str, logical_turn_id: int
 ) -> tuple[ChildAssignmentModel, WorkflowModel, DelegationResultModel]:
     assignment = _latest_child_assignment(db, child_terminal_id)
     if assignment is None or not assignment.status.startswith("handoff_"):
@@ -25326,11 +25397,11 @@ def _submission_relation(
     )
     if result is None or result.status != DelegationResultStatus.AWAITING.value:
         raise HandoffResultSubmissionError(409, "result_not_awaiting")
-    return assignment, cast(WorkflowModel, child_workflow), cast(DelegationResultModel, result)
+    return assignment, child_workflow, result
 
 
 def _raise_submission_conflict(
-    db: Any,
+    db: Session,
     result_id: str,
     child_terminal_id: str,
     logical_turn_id: int,
@@ -25367,7 +25438,7 @@ def _submit_handoff_result_v1_once(
     with SessionLocal() as db:
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
         terminal = _terminal_for_handoff_submission(db, token_digest)
-        child_terminal_id = cast(str, terminal.id)
+        child_terminal_id = terminal.id
         existing_assignment = _latest_child_assignment(db, child_terminal_id)
         if existing_assignment is not None:
             existing_result = (
@@ -25385,9 +25456,7 @@ def _submit_handoff_result_v1_once(
                 and existing_submission is not None
                 and existing_result.status == DelegationResultStatus.COMPLETE.value
             ):
-                if hmac.compare_digest(
-                    cast(str, existing_submission.content_sha256), content_sha256
-                ):
+                if hmac.compare_digest(existing_submission.content_sha256, content_sha256):
                     response = _submission_response(existing_result.id, content_sha256, True)
                     response["finalized"] = True
                     return response
@@ -25417,8 +25486,8 @@ def _submit_handoff_result_v1_once(
 
         existing = db.query(DelegationResultSubmissionModel).filter_by(result_id=result.id).first()
         if existing is not None:
-            if hmac.compare_digest(cast(str, existing.content_sha256), content_sha256):
-                return _submission_response(result.id, cast(str, existing.content_sha256), True)
+            if hmac.compare_digest(existing.content_sha256, content_sha256):
+                return _submission_response(result.id, existing.content_sha256, True)
             _raise_submission_conflict(
                 db, result.id, child_terminal_id, logical_turn_id, content_sha256
             )
@@ -25519,7 +25588,7 @@ def _resolve_committed_handoff_submission(
     """Classify an exact staged result from a fresh durable snapshot."""
     with SessionLocal() as db:
         terminal = _terminal_for_handoff_submission(db, token_digest)
-        child_terminal_id = cast(str, terminal.id)
+        child_terminal_id = terminal.id
         assignment = _latest_child_assignment(db, child_terminal_id)
         result = (
             db.query(DelegationResultModel).filter_by(child_assignment_id=assignment.id).first()
@@ -25535,10 +25604,8 @@ def _resolve_committed_handoff_submission(
             if require_staged:
                 raise HandoffResultSubmissionError(409, "submission_effect_indeterminate")
             return None
-        if hmac.compare_digest(cast(str, staged.content_sha256), content_sha256):
-            return _submission_response(
-                result.id, cast(str, staged.content_sha256), True, result.status
-            )
+        if hmac.compare_digest(staged.content_sha256, content_sha256):
+            return _submission_response(result.id, staged.content_sha256, True, result.status)
         _raise_submission_conflict(
             db, result.id, child_terminal_id, logical_turn_id, content_sha256
         )
@@ -25546,22 +25613,19 @@ def _resolve_committed_handoff_submission(
 
 
 def _staged_handoff_submission(
-    db: Any, result_id: str
+    db: Session, result_id: str
 ) -> Optional[DelegationResultSubmissionModel]:
-    return cast(
-        Optional[DelegationResultSubmissionModel],
-        db.query(DelegationResultSubmissionModel).filter_by(result_id=result_id).first(),
-    )
+    return db.query(DelegationResultSubmissionModel).filter_by(result_id=result_id).first()
 
 
-def _purge_staged_handoff_submission(db: Any, result_id: str) -> None:
+def _purge_staged_handoff_submission(db: Session, result_id: str) -> None:
     """Delete a staging row only in the transaction ending its result path."""
     db.query(DelegationResultSubmissionModel).filter_by(result_id=result_id).delete(
         synchronize_session=False
     )
 
 
-def _purge_staged_handoff_submissions_for_terminals(db: Any, terminal_ids: List[str]) -> None:
+def _purge_staged_handoff_submissions_for_terminals(db: Session, terminal_ids: List[str]) -> None:
     if terminal_ids:
         result_ids = db.query(DelegationResultModel.id).filter(
             (DelegationResultModel.child_terminal_id.in_(terminal_ids))
@@ -25573,7 +25637,7 @@ def _purge_staged_handoff_submissions_for_terminals(db: Any, terminal_ids: List[
 
 
 def _finalize_result(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     body: str,
     authorship: str,
@@ -25653,7 +25717,7 @@ def _finalize_result(
 
 
 def _terminalize_child_after_authoritative_result(
-    db: Any, child_terminal_id: str, reason: str
+    db: Session, child_terminal_id: str, reason: str
 ) -> bool:
     """Make durable child completion part of result finalization.
 
@@ -25710,7 +25774,7 @@ def _ensure_reviewer_reuse_deadline(
         )
 
 
-def _handoff_requires_structured_result(db: Any, assignment: ChildAssignmentModel) -> bool:
+def _handoff_requires_structured_result(db: Session, assignment: ChildAssignmentModel) -> bool:
     """Whether this handoff has the injected authenticated V1 capability."""
     terminal = db.query(TerminalModel).filter_by(id=assignment.child_terminal_id).first()
     return bool(terminal and terminal.auth_token_sha256)
@@ -25727,10 +25791,9 @@ _MANAGED_PROGRESS_ONLY = re.compile(
 _MAX_HANDOFF_EXIT_RECOVERY_CYCLES = 2
 
 
-def _handoff_recovery_count(db: Any, result_id: str) -> int:
+def _handoff_recovery_count(db: Session, result_id: str) -> int:
     """Count every bounded same-child recovery path against one budget."""
-    return cast(
-        int,
+    return (
         db.query(DelegationResultEventModel)
         .filter(
             DelegationResultEventModel.result_id == result_id,
@@ -25738,12 +25801,12 @@ def _handoff_recovery_count(db: Any, result_id: str) -> int:
                 ("handoff-provider-exit-recovery", "handoff-continuation-recovery")
             ),
         )
-        .count(),
+        .count()
     )
 
 
 def _terminalize_handoff_recovery_exhausted(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     result: DelegationResultModel,
     terminal_id: str,
@@ -25787,7 +25850,7 @@ def _terminalize_handoff_recovery_exhausted(
 
 
 def _terminalize_assigned_result_incomplete(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     reason_code: str,
     actor_terminal_id: str,
@@ -25895,7 +25958,7 @@ def managed_final_problem(body: object) -> Optional[str]:
 
 
 def _queue_delegation_result_notice(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     result: DelegationResultModel,
     body: str,
@@ -25989,7 +26052,7 @@ def _queue_delegation_result_notice(
 
 
 def _finalize_managed_delegation_result(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     body: str,
     authorship: str,
@@ -26274,7 +26337,7 @@ _REVIEW_REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
 
 
 def _latest_child_assignment(
-    db: Any,
+    db: Session,
     child_terminal_id: str,
     *,
     statuses: Optional[Sequence[str]] = None,
@@ -26285,14 +26348,11 @@ def _latest_child_assignment(
     )
     if statuses is not None:
         query = query.filter(ChildAssignmentModel.status.in_(tuple(statuses)))
-    return cast(
-        Optional[ChildAssignmentModel],
-        query.order_by(ChildAssignmentModel.id.desc()).first(),
-    )
+    return query.order_by(ChildAssignmentModel.id.desc()).first()
 
 
 def _assignment_for_child_workflow(
-    db: Any,
+    db: Session,
     child_terminal_id: str,
     child_workflow_id: int,
     *,
@@ -26312,7 +26372,7 @@ def _assignment_for_child_workflow(
         db.get(WorkflowTurnModel, authority_turn_id)
         if authority_turn_id is not None
         else (
-            db.get(WorkflowTurnModel, cast(int, child_workflow.active_turn_id))
+            db.get(WorkflowTurnModel, child_workflow.active_turn_id)
             if child_workflow is not None and child_workflow.active_turn_id is not None
             else None
         )
@@ -26326,12 +26386,12 @@ def _assignment_for_child_workflow(
         and _child_workflow_authority_descends_from_assignment(
             db,
             child_workflow,
-            cast(int, exact.child_workflow_turn_id),
+            exact.child_workflow_turn_id,
             child_terminal_id,
             authority_turn_id=authority_turn_id,
         )
     ):
-        return cast(ChildAssignmentModel, exact)
+        return exact
     if (
         exact is not None
         and authority_turn is not None
@@ -26339,10 +26399,10 @@ def _assignment_for_child_workflow(
         and _assigned_continuation_authority_descends_from_assignment(
             db,
             exact,
-            cast(int, authority_turn.id),
+            authority_turn.id,
         )
     ):
-        return cast(ChildAssignmentModel, exact)
+        return exact
     if exact is not None:
         return None
     if authority_turn is not None and authority_turn.child_assignment_id is not None:
@@ -26354,18 +26414,17 @@ def _assignment_for_child_workflow(
         if _assigned_continuation_authority_descends_from_assignment(
             db,
             continued,
-            cast(int, authority_turn.id),
+            authority_turn.id,
         ):
-            return cast(ChildAssignmentModel, continued)
+            return continued
         return None
-    return cast(
-        Optional[ChildAssignmentModel],
+    return (
         query.filter(
             ChildAssignmentModel.child_workflow_id.is_(None),
             ChildAssignmentModel.request_workflow_effect_id.is_(None),
         )
         .order_by(ChildAssignmentModel.id.desc())
-        .first(),
+        .first()
     )
 
 
@@ -26540,7 +26599,7 @@ def _review_subject_for_child(
 
 
 def _request_effect_for_assignment(
-    db: Any,
+    db: Session,
     parent_terminal_id: str,
     delegation_kind: str,
     workflow_turn_id: Optional[int],
@@ -26567,7 +26626,7 @@ def _request_effect_for_assignment(
     )
     if effect is None or workflow.active_turn_id != workflow_turn_id:
         raise ValueError("assignment request authority is not current")
-    return workflow, cast(WorkflowEffectModel, effect)
+    return workflow, effect
 
 
 def _register_child_attempt(
@@ -26695,7 +26754,7 @@ def _register_child_attempt(
         review_subject = (
             _review_subject_for_child(
                 child,
-                cast(str, request_sha256),
+                request_sha256,
                 allow_source_advance=reused_review_child,
                 requested_revision=requested_review_revision,
             )
@@ -26729,7 +26788,7 @@ def _register_child_attempt(
                 same_scope_current_workflow = (
                     ChildAssignmentModel.request_workflow_id == workflow.id
                 ) & (ChildAssignmentModel.review_scope_sha256 == assignment.review_scope_sha256)
-                superseded_predicates = [
+                superseded_predicates: list[ColumnElement[bool]] = [
                     same_scope_current_workflow,
                     ChildAssignmentModel.review_subject_kind.in_(("legacy_unscoped", "unbound")),
                 ]
@@ -26881,10 +26940,10 @@ def get_child_assignment_request_authority(
         ):
             return None
         return {
-            "attempt_id": cast(str, assignment.attempt_id),
-            "subject_id": cast(str, assignment.review_subject_id),
-            "revision": cast(str, assignment.review_subject_revision),
-            "revision_source": cast(str, assignment.review_subject_revision_source or "snapshot"),
+            "attempt_id": assignment.attempt_id,
+            "subject_id": assignment.review_subject_id,
+            "revision": assignment.review_subject_revision,
+            "revision_source": (assignment.review_subject_revision_source or "snapshot"),
         }
 
 
@@ -27016,7 +27075,7 @@ _MANAGED_ATTEMPT_TERMINAL_STATES = {"fenced", "failed", "completed"}
 
 
 def _managed_attempt_for_turn(
-    db: Any, child_terminal_id: str, workflow_turn_id: int
+    db: Session, child_terminal_id: str, workflow_turn_id: int
 ) -> Optional[ManagedAttemptLifecycleModel]:
     return (
         db.query(ManagedAttemptLifecycleModel)
@@ -27120,7 +27179,7 @@ def mark_managed_attempt_prompt_delivered(
 
 
 def _mark_managed_attempt_provider_admitted_in_transaction(
-    db: Any, child_terminal_id: str, workflow_turn_id: int, now: datetime
+    db: Session, child_terminal_id: str, workflow_turn_id: int, now: datetime
 ) -> None:
     lifecycle = _managed_attempt_for_turn(db, child_terminal_id, workflow_turn_id)
     if lifecycle is None or lifecycle.state in _MANAGED_ATTEMPT_TERMINAL_STATES | {"fence_claimed"}:
@@ -27184,7 +27243,7 @@ def observe_managed_attempt_provider_state(
 
 
 def _schedule_managed_attempt_recovery_in_transaction(
-    db: Any,
+    db: Session,
     lifecycle: ManagedAttemptLifecycleModel,
     turn: WorkflowTurnModel,
     reason_code: str,
@@ -27377,7 +27436,7 @@ def managed_attempt_fence_identity_matches(
 
 
 def _critical_owner_recovery_scope_matches_in_transaction(
-    db: Any,
+    db: Session,
     caller_terminal_id: str,
     parent_terminal_id: str,
     *,
@@ -27842,7 +27901,7 @@ def list_managed_attempt_fence_candidates(limit: int = 20) -> List[Dict[str, Any
 
 
 def _review_input_authority_in_transaction(
-    db: Any, child_terminal_id: str, workflow_turn_id: int
+    db: Session, child_terminal_id: str, workflow_turn_id: int
 ) -> tuple[ChildAssignmentModel, WorkflowModel, WorkflowTurnModel, TerminalModel] | None:
     """Resolve the one exact review attempt authorized for provider transport."""
     turn = db.get(WorkflowTurnModel, workflow_turn_id)
@@ -27893,7 +27952,7 @@ def _review_input_authority_in_transaction(
     if not valid:
         raise ValueError("review input authority is not exact")
     return (
-        cast(ChildAssignmentModel, assignment),
+        assignment,
         cast(WorkflowModel, workflow),
         cast(WorkflowTurnModel, turn),
         cast(TerminalModel, terminal),
@@ -27901,7 +27960,7 @@ def _review_input_authority_in_transaction(
 
 
 def _review_worktree_writer_authority_conflicts(
-    db,
+    db: Session,
     terminal: TerminalModel,
     child_terminal_id: str,
     path: str,
@@ -28006,7 +28065,7 @@ def claim_review_worktree_preparation(
             "required": True,
             "claimed": True,
             "claim_token": claim_token,
-            "attempt_id": cast(str, assignment.attempt_id),
+            "attempt_id": assignment.attempt_id,
             "revision": cast(str, assignment.review_subject_revision),
             "worktree": path,
             "source": cast(str, terminal.managed_worktree_source),
@@ -28115,7 +28174,7 @@ def cancel_child_assignment_attempt(
             db.rollback()
             return False
         if assignment.child_workflow_turn_id is not None:
-            child_turn = db.get(WorkflowTurnModel, cast(int, assignment.child_workflow_turn_id))
+            child_turn = db.get(WorkflowTurnModel, assignment.child_workflow_turn_id)
             provider_lease = db.get(ProviderExecutionLeaseModel, child_terminal_id)
             provider_admitted = bool(
                 child_turn is not None
@@ -28582,7 +28641,9 @@ def get_parent_completion_barrier(parent_terminal_id: str) -> tuple[int, int]:
         return _parent_completion_barrier_in_transaction(db, parent_terminal_id)
 
 
-def _parent_completion_barrier_in_transaction(db: Any, parent_terminal_id: str) -> tuple[int, int]:
+def _parent_completion_barrier_in_transaction(
+    db: Session, parent_terminal_id: str
+) -> tuple[int, int]:
     """Read the descendant barrier from the caller's transaction snapshot."""
     assignments = (
         db.query(ChildAssignmentModel)
@@ -28607,7 +28668,7 @@ def _parent_completion_barrier_in_transaction(db: Any, parent_terminal_id: str) 
 
 
 def _review_acknowledgement_reason(
-    db: Any,
+    db: Session,
     assignment: ChildAssignmentModel,
     parent_workflow: WorkflowModel,
     result: Optional[DelegationResultModel],
@@ -28697,9 +28758,9 @@ def _review_acknowledgement_reason(
             and not _child_workflow_authority_descends_from_assignment(
                 db,
                 child_workflow,
-                cast(int, assignment.child_workflow_turn_id),
-                cast(str, assignment.child_terminal_id),
-                authority_turn_id=cast(int, child_effect.workflow_turn_id),
+                assignment.child_workflow_turn_id,
+                assignment.child_terminal_id,
+                authority_turn_id=child_effect.workflow_turn_id,
             )
         )
         or not hmac.compare_digest(expected_subject, assignment.review_subject_id)
@@ -29256,11 +29317,11 @@ def create_handoff_child_result_message(
             result is None or _staged_handoff_submission(db, result.id) is None
         ):
             return None, False
-        inbox_msg, duplicate, _reason = _finalize_managed_delegation_result(
+        finalized_message, duplicate, _reason = _finalize_managed_delegation_result(
             db, assignment, message, "child_structured_submission"
         )
         db.commit()
-        return inbox_msg, duplicate
+        return finalized_message, duplicate
 
 
 def get_handoff_child_result_message(child_terminal_id: str) -> Optional[InboxMessage]:
@@ -29545,7 +29606,7 @@ def acknowledge_handoff_child_result_direct(
         return body
 
 
-def _pending_acknowledged_handoffs(db: Any) -> Any:
+def _pending_acknowledged_handoffs(db: Session) -> Query[Row[tuple[str]]]:
     """Only the original, finished managed attempt may outlive a fast parent ACK.
 
     Older rows missing the launch, workflow or notice binding prove nothing
@@ -30053,6 +30114,27 @@ def delete_project(project_id: str) -> bool:
 # Flow database functions
 
 
+def _flow_to_model(flow: FlowModel) -> Flow:
+    """Validate persisted fields without inventing values for nullable legacy columns."""
+    return Flow.model_validate(
+        {
+            "name": flow.name,
+            "file_path": flow.file_path,
+            "schedule": flow.schedule,
+            "agent_profile": flow.agent_profile,
+            "provider": flow.provider,
+            "script": flow.script,
+            "last_run": flow.last_run,
+            "next_run": flow.next_run,
+            "enabled": flow.enabled,
+            "projectId": flow.project_id,
+            "project_name": flow.project_name,
+            "project_path": flow.project_path,
+            "project_description": flow.project_description,
+        }
+    )
+
+
 def create_flow(
     name: str,
     file_path: str,
@@ -30084,21 +30166,7 @@ def create_flow(
         db.add(flow)
         db.commit()
         db.refresh(flow)
-        return Flow(
-            name=flow.name,
-            file_path=flow.file_path,
-            schedule=flow.schedule,
-            agent_profile=flow.agent_profile,
-            provider=flow.provider,
-            script=flow.script,
-            last_run=flow.last_run,
-            next_run=flow.next_run,
-            enabled=flow.enabled,
-            projectId=flow.project_id,
-            project_name=flow.project_name,
-            project_path=flow.project_path,
-            project_description=flow.project_description,
-        )
+        return _flow_to_model(flow)
 
 
 def get_flow(name: str) -> Optional[Flow]:
@@ -30107,45 +30175,14 @@ def get_flow(name: str) -> Optional[Flow]:
         flow = db.query(FlowModel).filter(FlowModel.name == name).first()
         if not flow:
             return None
-        return Flow(
-            name=flow.name,
-            file_path=flow.file_path,
-            schedule=flow.schedule,
-            agent_profile=flow.agent_profile,
-            provider=flow.provider,
-            script=flow.script,
-            last_run=flow.last_run,
-            next_run=flow.next_run,
-            enabled=flow.enabled,
-            projectId=flow.project_id,
-            project_name=flow.project_name,
-            project_path=flow.project_path,
-            project_description=flow.project_description,
-        )
+        return _flow_to_model(flow)
 
 
 def list_flows() -> List[Flow]:
     """List all flows."""
     with SessionLocal() as db:
         flows = db.query(FlowModel).order_by(FlowModel.next_run).all()
-        return [
-            Flow(
-                name=f.name,
-                file_path=f.file_path,
-                schedule=f.schedule,
-                agent_profile=f.agent_profile,
-                provider=f.provider,
-                script=f.script,
-                last_run=f.last_run,
-                next_run=f.next_run,
-                enabled=f.enabled,
-                projectId=f.project_id,
-                project_name=f.project_name,
-                project_path=f.project_path,
-                project_description=f.project_description,
-            )
-            for f in flows
-        ]
+        return [_flow_to_model(flow) for flow in flows]
 
 
 def update_flow_run_times(name: str, last_run: datetime, next_run: datetime) -> bool:
@@ -30199,21 +30236,4 @@ def get_flows_to_run() -> List[Flow]:
         flows = (
             db.query(FlowModel).filter(FlowModel.enabled == True, FlowModel.next_run <= now).all()
         )
-        return [
-            Flow(
-                name=f.name,
-                file_path=f.file_path,
-                schedule=f.schedule,
-                agent_profile=f.agent_profile,
-                provider=f.provider,
-                script=f.script,
-                last_run=f.last_run,
-                next_run=f.next_run,
-                enabled=f.enabled,
-                projectId=f.project_id,
-                project_name=f.project_name,
-                project_path=f.project_path,
-                project_description=f.project_description,
-            )
-            for f in flows
-        ]
+        return [_flow_to_model(flow) for flow in flows]

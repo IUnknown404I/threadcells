@@ -5,10 +5,10 @@ import logging
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Tuple, cast
+from typing import Dict, List, Tuple
 
-import frontmatter  # type: ignore
-from apscheduler.triggers.cron import CronTrigger  # type: ignore
+import frontmatter
+from apscheduler.triggers.cron import CronTrigger
 
 from cli_agent_orchestrator.clients.database import create_flow as db_create_flow
 from cli_agent_orchestrator.clients.database import delete_flow as db_delete_flow
@@ -38,7 +38,9 @@ def _get_next_run_time(cron_expression: str) -> datetime:
         raise ValueError(
             f"Could not calculate next run time for cron expression: {cron_expression}"
         )
-    return cast(datetime, next_time)
+    if not isinstance(next_time, datetime):
+        raise ValueError("Cron trigger returned an invalid next run time")
+    return next_time
 
 
 def _parse_flow_file(file_path: Path) -> Tuple[Dict, str]:
@@ -229,9 +231,9 @@ def execute_flow(name: str) -> bool:
             return False
 
         # Render prompt template
-        if not isinstance(output["output"], dict):
+        output_dict = output["output"]
+        if not isinstance(output_dict, dict):
             raise ValueError("Script output 'output' field must be a dictionary")
-        output_dict: Dict[str, Any] = output["output"]  # type: ignore[assignment]
         rendered_prompt = render_template(prompt_template, output_dict)
 
         # Launch session

@@ -1032,6 +1032,9 @@ class TestResumableHandoffWait:
     @pytest.mark.parametrize(
         "output",
         [
+            None,
+            {"body_markdown": "not a terminal capture"},
+            ["not a terminal capture"],
             "Working (11s • esc to interrupt)",
             "• Working (1m 01s · Esc to interrupt)",
             "\x1b[38;5;244m• Working (1m 01s • esc to interrupt)\x1b[0m\x1b[?25h",

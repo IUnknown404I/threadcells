@@ -62,7 +62,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
       <main id="top" className="landing" lang={copy.htmlLang}>
         <section className="hero section-shell" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <p className="eyebrow"><Terminal /> Linux · Apache 2.0 · Alpha</p>
+            <p className="eyebrow"><Terminal /> Linux · Apache 2.0 · Beta</p>
             <h1 id="hero-title">{t.hero}<em>{t.heroAccent}</em></h1>
             <p className="hero-lede">{copy.description}</p>
             <div className="hero-actions">

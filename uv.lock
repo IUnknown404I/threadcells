@@ -1895,7 +1895,7 @@ wheels = [
 
 [[package]]
 name = "threadcells"
-version = "0.8.0a0"
+version = "1.0.0b0"
 source = { editable = "." }
 dependencies = [
     { name = "aiofiles" },
@@ -1911,6 +1911,7 @@ dependencies = [
     { name = "python-frontmatter" },
     { name = "requests" },
     { name = "sqlalchemy" },
+    { name = "typing-extensions" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "watchdog" },
     { name = "websockets" },
@@ -1943,6 +1944,7 @@ requires-dist = [
     { name = "python-frontmatter", specifier = ">=1.1.0" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "sqlalchemy", specifier = ">=2.0.0" },
+    { name = "typing-extensions", specifier = ">=4.12.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.24.0" },
     { name = "watchdog", specifier = "==6.0.0" },
     { name = "websockets", specifier = ">=12.0" },

@@ -94,6 +94,15 @@ npm run audit:i18n --prefix web
 npm run build --prefix web
 ```
 
+The required **Code Quality** job runs `uv run --locked mypy src/` from the
+repository root. It uses `mypy.ini` and checks all application modules,
+including function bodies without annotations. When an external payload has
+an unknown shape, validate it before accessing its fields. Cover behavior
+changes with regression tests.
+
+To experiment with additional strict rules, use
+`uv run --locked mypy --config-file pyproject.toml src/` separately.
+
 Use `-x -vv` to stop at the first failure and `--lf` to rerun failures.
 Check the tmux version and provider prerequisites before treating a skipped
 integration test as coverage. Live provider tests require a dedicated authorized

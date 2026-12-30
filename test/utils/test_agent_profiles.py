@@ -672,3 +672,14 @@ class TestLoadAgentProfileEnvResolution:
         assert profile.system_prompt == "Body token: builtin-secret"
         assert profile.mcpServers is not None
         assert profile.mcpServers["service"]["env"]["API_TOKEN"] == "builtin-secret"
+
+
+def test_nontext_description_does_not_break_profile_discovery(tmp_path):
+    from cli_agent_orchestrator.utils.agent_profiles import _scan_directory
+
+    (tmp_path / "review.md").write_text("---\ndescription: [one, two]\n---\nText")
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other/agent.md").write_text("---\ndescription: 42\n---\nOther")
+    profiles = {}
+    _scan_directory(tmp_path, "custom", profiles)
+    assert {key: row["description"] for key, row in profiles.items()} == {"review": "", "other": ""}

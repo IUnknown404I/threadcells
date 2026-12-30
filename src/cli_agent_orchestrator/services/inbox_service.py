@@ -22,12 +22,13 @@ Performance Optimization:
 """
 
 import logging
+import os
 import re
 import subprocess
 import threading
 from pathlib import Path
 
-from watchdog.events import FileModifiedEvent, FileSystemEventHandler
+from watchdog.events import FileModifiedEvent, FileSystemEvent, FileSystemEventHandler
 
 from cli_agent_orchestrator.clients.database import (
     DEFER_UNADMITTED,
@@ -83,7 +84,7 @@ from cli_agent_orchestrator.clients.database import (
     update_pending_message_status,
 )
 from cli_agent_orchestrator.constants import TERMINAL_LOG_DIR
-from cli_agent_orchestrator.models.inbox import MessageStatus, OrchestrationType
+from cli_agent_orchestrator.models.inbox import InboxMessage, MessageStatus, OrchestrationType
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.plugins import PluginRegistry
 from cli_agent_orchestrator.providers.manager import provider_manager
@@ -93,7 +94,7 @@ logger = logging.getLogger(__name__)
 _provider_queue_reconcile_lock = threading.Lock()
 
 
-def _message_for_delivery(message, logical_turn_id: int | None = None) -> str:
+def _message_for_delivery(message: InboxMessage, logical_turn_id: int | None = None) -> str:
     """Add acknowledgement metadata only to durable assigned callbacks.
 
     Generic Inbox messages retain their byte-for-byte payload. The envelope is
@@ -977,10 +978,12 @@ class LogFileHandler(FileSystemEventHandler):
         super().__init__()
         self._registry = registry
 
-    def on_modified(self, event):
+    def on_modified(self, event: FileSystemEvent) -> None:
         """Handle file modification events."""
-        if isinstance(event, FileModifiedEvent) and event.src_path.endswith(".log"):
-            log_path = Path(event.src_path)
+        if not isinstance(event, FileModifiedEvent):
+            return
+        log_path = Path(os.fsdecode(event.src_path))
+        if log_path.suffix == ".log":
             terminal_id = log_path.stem
             logger.debug(f"Log file modified: {terminal_id}.log")
             self._handle_log_change(terminal_id)

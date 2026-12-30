@@ -7,8 +7,23 @@ import platform
 import shutil
 import sys
 from importlib.metadata import PackageNotFoundError, version
+from typing import TypedDict
 
 import click
+
+
+class PrerequisiteCheck(TypedDict):
+    name: str
+    ok: bool
+    detail: str
+
+
+class DoctorReport(TypedDict):
+    product: str
+    version: str
+    read_only: bool
+    checks: list[PrerequisiteCheck]
+    ready: bool
 
 
 def _package_version() -> str:
@@ -18,7 +33,7 @@ def _package_version() -> str:
         return "source checkout"
 
 
-def _command_check(name: str) -> dict[str, object]:
+def _command_check(name: str) -> PrerequisiteCheck:
     path = shutil.which(name)
     return {
         "name": name,
@@ -27,9 +42,9 @@ def _command_check(name: str) -> dict[str, object]:
     }
 
 
-def doctor_report() -> dict[str, object]:
+def doctor_report() -> DoctorReport:
     """Return deterministic, non-mutating local prerequisite evidence."""
-    checks = [
+    checks: list[PrerequisiteCheck] = [
         {"name": "platform", "ok": platform.system() == "Linux", "detail": platform.system()},
         {
             "name": "python",
@@ -46,7 +61,7 @@ def doctor_report() -> dict[str, object]:
         "version": _package_version(),
         "read_only": True,
         "checks": checks,
-        "ready": all(bool(check["ok"]) for check in checks),
+        "ready": all(check["ok"] for check in checks),
     }
 
 

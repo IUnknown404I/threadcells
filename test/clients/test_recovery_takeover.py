@@ -16,7 +16,7 @@ RUNTIME_GENERATION = "11111111-1111-4111-8111-111111111111"
 
 
 @pytest.fixture()
-def takeover_db(monkeypatch, tmp_path):
+def takeover_db(monkeypatch, tmp_path, request):
     engine = create_engine(
         f"sqlite:///{tmp_path / 'takeover.db'}",
         connect_args={"check_same_thread": False},
@@ -31,8 +31,9 @@ def takeover_db(monkeypatch, tmp_path):
     monkeypatch.setattr(database, "_ensure_workflow_schema", lambda: None)
     monkeypatch.setattr(database, "_ensure_control_plane_schema", lambda: None)
     monkeypatch.setattr(database, "_ensure_usage_schema", lambda: None)
-    worktree = str(tmp_path / "repo")
-    (tmp_path / "repo").mkdir()
+    project = tmp_path / getattr(request, "param", "repo")
+    project.mkdir()
+    worktree = str(project)
     with sessions() as db:
         db.add(
             database.TerminalModel(
@@ -133,6 +134,7 @@ def _runtime_authority(terminal_id: str = OLD_ID):
     }
 
 
+@pytest.mark.parametrize("takeover_db", ["repo", "Проект café"], indirect=True)
 def test_durable_claim_precedes_runtime_and_writer_fencing(takeover_db):
     sessions, worktree = takeover_db
     claimed = _claim_only(worktree, suffix="durable-claim", new_terminal_id="b22ce099")

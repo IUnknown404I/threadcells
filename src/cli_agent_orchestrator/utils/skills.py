@@ -43,7 +43,7 @@ def _parse_skill_file(skill_file: Path) -> Tuple[SkillMetadata, str]:
         raise ValueError(f"Failed to parse skill file '{skill_file}': {exc}") from exc
 
     try:
-        metadata = SkillMetadata(**parsed_skill.metadata)
+        metadata = SkillMetadata.model_validate(parsed_skill.metadata)
     except ValidationError as exc:
         raise ValueError(f"Invalid skill metadata in '{skill_file}': {exc}") from exc
 

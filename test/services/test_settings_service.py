@@ -49,6 +49,44 @@ class TestLoad:
         result = _load()
         assert result == {}
 
+    @pytest.mark.parametrize("value", [None, [], "path", 1])
+    def test_ignores_non_object_settings(self, settings_file, value):
+        settings_file.write_text(json.dumps(value))
+        assert get_agent_dirs() == _DEFAULTS
+        assert get_extra_agent_dirs() == []
+
+    def test_invalid_paths_are_skipped_without_losing_other_settings(self, settings_file):
+        roles = {"reviewer": ["fs_read"]}
+        _save(
+            {
+                "agent_dirs": {"kiro_cli": None, "codex": "/agents"},
+                "extra_agent_dirs": ["/other", 1, None, " "],
+                "roles": roles,
+            }
+        )
+        assert get_agent_dirs() == {**_DEFAULTS, "codex": "/agents"}
+        assert get_extra_agent_dirs() == ["/other"]
+        set_agent_dirs({"kiro_cli": "/updated"})
+        assert _load()["roles"] == roles
+        assert get_agent_dirs()["codex"] == "/agents"
+
+    def test_malformed_collections_can_be_replaced(self, settings_file):
+        _save({"agent_dirs": [], "extra_agent_dirs": "/not-a-list"})
+        assert get_extra_agent_dirs() == []
+        assert set_agent_dirs({"codex": "/agents"})["codex"] == "/agents"
+        assert set_extra_agent_dirs(["/valid"]) == ["/valid"]
+
+    def test_utf8_directory_names_round_trip_without_logging_paths(self, settings_file, caplog):
+        path = "/проекты/агенты"
+        settings_file.write_text(
+            json.dumps({"agent_dirs": {"codex": path}}, ensure_ascii=False), encoding="utf-8"
+        )
+        assert get_agent_dirs()["codex"] == path
+        with caplog.at_level("INFO"):
+            set_agent_dirs({"kiro_cli": path})
+        assert get_agent_dirs()["kiro_cli"] == path
+        assert path not in caplog.text
+
     def test_load_returns_data_when_file_is_valid(self, settings_file):
         """_load returns parsed dict from a valid settings file."""
         data = {"agent_dirs": {"kiro_cli": "/custom/path"}, "extra_agent_dirs": ["/extra"]}

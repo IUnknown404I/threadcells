@@ -91,7 +91,7 @@ def refresh_agent_md_prompt(md_path: Path, profile: AgentProfile) -> bool:
     if not md_path.exists():
         return False
 
-    post = frontmatter.load(md_path)
+    post = frontmatter.load(str(md_path))
 
     # Copilot prompt resolution: system_prompt takes priority over prompt
     system_prompt = profile.system_prompt.strip() if profile.system_prompt else ""
@@ -168,7 +168,7 @@ def refresh_all_cao_managed_agents() -> List[Path]:
 
     # Copilot .agent.md agents — identified by matching context file in AGENT_CONTEXT_DIR
     for md_path in _iter_installed_copilot_agents():
-        post = frontmatter.load(md_path)
+        post = frontmatter.load(str(md_path))
         profile_name = post.metadata.get("name")
         if not isinstance(profile_name, str) or not profile_name:
             logger.warning("Skipping Copilot agent with missing name: %s", md_path)

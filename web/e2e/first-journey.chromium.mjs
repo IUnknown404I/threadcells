@@ -80,7 +80,11 @@ try {
     await press(page.getByRole('option').first())
     const record = page.getByTestId('interaction-task-1')
     await press(record.getByRole('button', { name: /Show details|Показать подробности/ }))
-    await press(record.getByRole('button', { name: /Forward result|Переслать результат/ }))
+    const forward = record.getByRole('button', { name: /Forward result|Переслать результат/ })
+    // Centering a result must scroll the feed alone, keeping the close button visible.
+    await forward.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    assert.equal(await page.getByRole('dialog').evaluate(el => el.scrollTop), 0)
+    await press(forward)
     await press(page.getByRole('button', { name: /Forward to supervisor|Переслать агенту supervisor/ }))
     const draft = page.locator('.inbox-composer textarea')
     await draft.waitFor()

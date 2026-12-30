@@ -497,7 +497,7 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
 
   return <div className="fixed inset-0 z-[70]">
     <button type="button" tabIndex={-1} aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm"/>
-    <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="interaction-drawer-title" className="absolute inset-0 flex min-h-0 flex-col overflow-hidden bg-gray-950 shadow-2xl sm:left-auto sm:w-[min(42rem,100vw)] sm:border-l sm:border-gray-700/60">
+    <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="interaction-drawer-title" className="absolute inset-0 flex min-h-0 flex-col overflow-clip bg-gray-950 shadow-2xl sm:left-auto sm:w-[min(42rem,100vw)] sm:border-l sm:border-gray-700/60">
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-700/50 px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <h2 id="interaction-drawer-title" className="flex items-center gap-2 text-lg font-bold text-white"><HistoryIcon size={17} className="text-emerald-400"/>{t('interactions.title')}</h2>

@@ -2,6 +2,8 @@
 
 An upgrade is a controlled candidate promotion with a verified rollback, not an in-place overwrite of whatever files happen to be running.
 
+For a [Quick setup](../QUICK_SETUP.md) installation, stop the server after the checks below. Keep the old checkout for rollback and use a new clone at the reviewed commit. Run `python3 scripts/quickstart.py` with the same account and state directory. Never run both versions against the same database. The staging and promotion commands below apply to managed hosts only.
+
 ## Before the upgrade
 
 - Read the release notes and [Limitations](LIMITATIONS.md).
@@ -16,8 +18,9 @@ An upgrade is a controlled candidate promotion with a verified rollback, not an 
 From the intended source commit:
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 

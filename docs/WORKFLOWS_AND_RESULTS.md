@@ -2,7 +2,7 @@
 
 A workflow represents work that must remain coherent across several model turns, terminals, or delegated agents. It prevents a provider's final message from being mistaken for completion of the larger mission.
 
-![Expanded live ThreadCells session showing processing and recovery-replaced workflow participants](/media/screenshots/threadcells-session-workflow.webp)
+![A supervisor, developer and reviewer working on a sample checkout form](/media/screenshots/threadcells-session-workflow.webp)
 
 ## Top-level and delegated work
 

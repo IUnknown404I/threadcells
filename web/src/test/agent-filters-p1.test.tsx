@@ -94,7 +94,7 @@ describe('Agents filters P1', () => {
     expect(screen.getByRole('button', { name: 'developer' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'reviewer' })).toHaveAttribute('aria-pressed', 'true')
 
-    fireEvent.click(screen.getByTitle('Delete exited terminal history'))
+    fireEvent.click(await screen.findByTitle('Delete exited terminal history'))
     expect(screen.getByRole('heading', { name: 'Delete Exited Terminal' })).toBeInTheDocument()
     expect(close).not.toHaveBeenCalled()
   })

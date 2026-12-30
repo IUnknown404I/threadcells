@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, CaoApiError } from '../api'
 import { BUILD_IDENTITY } from '../buildIdentity'
@@ -651,6 +651,82 @@ describe('Control-plane settings routes', () => {
     expect(input.value).toBe('')
     expect(getStatus).toHaveBeenCalled()
     expect(await screen.findByText(/Unlocked for this browser/)).toBeInTheDocument()
+  })
+
+  it('keeps failed operator sign-ins visible without reflecting secrets or stale requests', async () => {
+    let completePoll!: (status: ReturnType<typeof operatorStatus>) => void
+    const get = vi.spyOn(api, 'getOperatorSession')
+      .mockResolvedValueOnce(operatorStatus(false))
+      .mockImplementationOnce(() => new Promise(resolve => { completePoll = resolve }))
+      .mockResolvedValueOnce(operatorStatus(false))
+      .mockResolvedValue(operatorStatus(true))
+    const create = vi.spyOn(api, 'createOperatorSession')
+      .mockRejectedValueOnce(new Error('server echoed a synthetic passphrase'))
+      .mockResolvedValueOnce({ authenticated: true })
+    vi.spyOn(api, 'getProviderSettings').mockResolvedValue({ api_version: '1', adapters: [], configurations: [], load_failures: [], entry_point_group: 'test' })
+    render(<ControlPlaneSettings section="providers" navigate={() => {}} />)
+    const field = await screen.findByLabelText('Operator secret')
+    fireEvent(document, new Event('visibilitychange'))
+    expect(get).toHaveBeenCalledTimes(2)
+    fireEvent.change(field, { target: { value: 'synthetic passphrase' } })
+    fireEvent.submit(field.closest('form')!)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Operator authentication failed')
+    expect(field).toHaveValue('')
+    expect(screen.queryByText(/synthetic passphrase/)).toBeNull()
+    fireEvent.change(field, { target: { value: 'synthetic passphrase' } })
+    fireEvent.submit(field.closest('form')!)
+    await screen.findByRole('button', { name: 'Lock now' })
+    await act(async () => { completePoll(operatorStatus(false)) })
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(screen.queryByLabelText('Operator secret')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('distinguishes a status outage and missing session cookie from an unconfigured verifier', async () => {
+    vi.spyOn(api, 'getOperatorSession').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(operatorStatus(false))
+    vi.spyOn(api, 'createOperatorSession').mockResolvedValue({ authenticated: true })
+    vi.spyOn(api, 'getProviderSettings').mockResolvedValue({ api_version: '1', adapters: [], configurations: [], load_failures: [], entry_point_group: 'test' })
+    render(<ControlPlaneSettings section="providers" navigate={() => {}} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Operator authorization status is unavailable')
+    expect(screen.queryByText(/Not configured/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check operator access again' }))
+    const field = await screen.findByLabelText('Operator secret')
+    fireEvent.change(field, { target: { value: 'synthetic passphrase' } })
+    fireEvent.submit(field.closest('form')!)
+    expect(await screen.findByRole('alert')).toHaveTextContent('cookie settings')
+    expect(field).toHaveValue('')
+  })
+
+  it('retries registry loads and keeps malformed JSON local with an actionable message', async () => {
+    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus())
+    vi.spyOn(api, 'listRegistryProfiles').mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
+    const validate = vi.spyOn(api, 'validateProfile')
+    render(<ControlPlaneSettings section="profiles" navigate={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await screen.findByText(/No profiles found/)
+    fireEvent.click(screen.getByRole('button', { name: /Advanced import and validation/ }))
+    fireEvent.change(screen.getByLabelText('Profile JSON'), { target: { value: '["synthetic"]' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
+    expect(await screen.findByRole('dialog', { name: 'Result' })).toHaveTextContent('Enter a valid JSON object')
+    expect(validate).not.toHaveBeenCalled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('recovers a failed housekeeping load without inventing a healthy disk when metrics are missing', async () => {
+    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
+    vi.spyOn(api, 'getHousekeepingSettings').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(housekeepingSettings())
+    vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
+    vi.spyOn(api, 'getHousekeepingHistory').mockResolvedValue({ items: [], next_before_id: null })
+    vi.spyOn(api, 'getOrchestrationCapacity').mockRejectedValue(new Error('offline'))
+    const update = vi.spyOn(api, 'updateHousekeepingSettings').mockResolvedValue(housekeepingSettings())
+    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    const save = await screen.findByRole('button', { name: 'Save policy and schedule' })
+    expect(screen.queryByText('GREEN')).toBeNull()
+    fireEvent.click(save)
+    await screen.findByText('Cleanup policy and schedule saved.')
+    expect(update).toHaveBeenCalledTimes(1)
   })
 
   it('explains unconfigured and expired operator states without exposing credentials', () => {

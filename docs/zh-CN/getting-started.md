@@ -1,83 +1,43 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:94a15d270b4399f5b225b42d9d6a53a90f5f6154ee7a7064d7b0868cf4918813
+source_sha256: sha256:a2268fd6a06529d2c90103ddb4c7cc668b44f484aa3bd6b956fed06788976770
 ---
-# ThreadCells 快速设置
+# 快速启动 ThreadCells
 
-这是从源代码检出到本地 ThreadCells 服务器最快的受支持路径。它会构建不可变的本地候选版本，验证其内容，将它安装在当前仓库下，并且仅监听 loopback。
+请在可信的 Ubuntu 或 Debian 服务器上使用普通用户账户。安装 Python 3.11 或更高版本、Git、tmux、[uv](https://docs.astral.sh/uv/getting-started/installation/) 和 [Node.js 24 及 npm](https://nodejs.org/en/download)。无需登录提供商账户即可先浏览控制台。
 
-有关前置条件、失败说明和服务安装，请使用完整的[安装指南](docs/INSTALLATION.md)。
-
-## 1. 检查主机
-
-ThreadCells 当前面向 Ubuntu/Debian Linux，需要 Python 3.11 或更高版本、Git、tmux、用于 Web 构建的 Node.js/npm，以及至少一个受支持的提供商 CLI。Codex 是主要测试的提供商。
-
-在仓库根目录中运行：
+## 克隆仓库并启动
 
 ```bash
-python3 --version
-git --version
-tmux -V
-node --version
-npm --version
+git clone https://github.com/IUnknown404I/threadcells.git
+cd threadcells
+python3 scripts/quickstart.py --check
+python3 scripts/quickstart.py
 ```
 
-## 2. 构建并验证候选版本
+检查命令会报告缺少的工具和端口占用情况，不会安装任何内容。最后一条命令下载依赖，从当前提交构建界面和 Python 包，校验文件后安装到 `.threadcells`，并在前台启动服务器。系统服务和防火墙规则保持不变。
+
+启动前请停止使用同一数据目录的其他 ThreadCells 服务器。 只安装而不启动时，请加上 `--install-only`。要更换本地端口，请加上 `--port 19889`。手动构建步骤和常见问题见[安装指南](docs/INSTALLATION.md)。
+
+## 打开控制台
+
+在服务器上访问 `http://127.0.0.1:9889`。如果使用笔记本电脑，请将 `user@server` 换成你的 SSH 目标地址，建立以下隧道，在浏览器中打开相同的网址。使用期间请保持隧道连接。
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
-python3 scripts/verify_local_candidate.py --candidate "$candidate"
+ssh -N -L 127.0.0.1:9889:127.0.0.1:9889 user@server
 ```
 
-预期结果：候选版本清单、文件、校验和以及打包的 Web UI 均验证成功。候选版本是一个自包含的、具备发布形态的目录；保持其不可变可识别正在运行的构建，也便于回滚。
-
-## 3. 先预览，再安装
+在另一个终端检查服务器。健康检查应返回 HTTP 200。
 
 ```bash
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells"
+curl -fsS http://127.0.0.1:9889/health
 ```
 
-预期结果：dry run 说明目标且不作改动，随后安装会创建带有 Python 环境和 ThreadCells 命令的 `.threadcells`。
+控制台没有统一的登录页面。请仅监听本机回环地址。其他方案见[远程访问](docs/REMOTE_ACCESS.md)。
 
-## 4. 运行诊断
+## 启动智能体并恢复工作
 
-```bash
-"$PWD/.threadcells/venv/bin/threadcells" doctor
-```
+用同一用户账户安装并登录[提供商 CLI](docs/PROVIDERS.md)。先按照[首个智能体指南](docs/FIRST_AGENT.md)完成任务，再用[示例项目](examples/threadcells-starter/README.md)练习委派。
 
-启动智能体前请解决失败的必需检查。可选提供商可以缺失；其会在 UI 中显示为 **CLI not installed**。
-
-## 5. 启动服务器
-
-```bash
-"$PWD/.threadcells/venv/bin/threadcells-server" --host 127.0.0.1 --port 9889
-```
-
-打开 `http://127.0.0.1:9889`。
-
-预期结果：Home 加载，Settings → About 显示正在运行的构建标识，此文档在 Docs 下可用。
-
-首次运行时，请让主机和端口严格保持仅 loopback。若需从另一台计算机访问，不要将监听地址改为 `0.0.0.0`；请使用[远程访问](docs/REMOTE_ACCESS.md)。
-
-运行模型刻意保持简短：创建会话，选择智能体或主管智能体，交付工作，观察工作流，并且只在需要明确的所有者决定或最终审查时介入。仅凭提供商完成并不会关闭一个开放工作流。
-
-## 6. 开始有用的工作
-
-请按照[你的第一个项目和智能体](docs/FIRST_AGENT.md)操作。附带的[安全入门示例](examples/threadcells-starter/README.md)也是一个有界的主管/开发/审查练习，不会发布或变更服务。
-
-## 停止与恢复
-
-使用 `Ctrl-C` 停止前台服务器。智能体终端由 tmux 支撑，可能比浏览器连接存活得更久，但不要假定被中断的服务器已经完成其工作流。重启同一已安装的 `threadcells-server`，打开 Agents，并检查当前状态和持久化结果。
-
-## 接下来阅读
-
-- [核心概念](docs/CONCEPTS.md)
-- [提供商](docs/PROVIDERS.md)和[配置文件](docs/PROFILES.md)
-- [容量与资源模型](docs/RESOURCE_MODEL.md)
-- [Housekeeping](docs/HOUSEKEEPING.md)
-- [Telegram 通知](docs/TELEGRAM_NOTIFICATIONS.md)
-- [备份与恢复](docs/BACKUP_AND_RESTORE.md)
-- [安全模型](docs/SECURITY_MODEL.md)
+按 `Ctrl-C` 停止服务器。再次运行 `python3 scripts/quickstart.py` 即可复用已安装的版本。在“智能体”中检查仍在 tmux 内运行的终端。数据库和历史记录默认保存在仓库之外。[升级](docs/UPGRADING.md)前请先备份。

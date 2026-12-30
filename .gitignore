@@ -30,6 +30,8 @@ web/public/docs-bundle.json
 src/cli_agent_orchestrator/web_ui/
 
 # Project specific
+/.threadcells/
+/threadcells-candidate/
 *.log
 *.db
 .amazonq/

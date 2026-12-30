@@ -1,14 +1,14 @@
 ---
 slug: statistics
 source: docs/STATISTICS.md
-source_sha256: sha256:4b8facbc779d119e0db62e2c3664eb538ad9fc4f6b0f841ef45f3576f62a17c6
+source_sha256: sha256:3c55b7faa58e5294ccd87517d4d089b452d048e5914b6e987b2199d66e8f22e1
 ---
 
 # Estadísticas y uso del proveedor
 
 Statistics resume el uso que emiten realmente las CLI de proveedor compatibles. Ayuda a responder qué sesiones, perfiles, proyectos y proveedores consumieron tokens de modelo; no es un libro mayor de facturación ni inventa valores que faltan.
 
-![Estadísticas activas de ThreadCells con el uso informado por el proveedor agrupado por identidad operativa](/media/screenshots/threadcells-statistics.webp)
+![Ejemplo de consumo por terminal y sesión](/media/screenshots/threadcells-statistics.webp)
 
 ## Qué significan los números
 

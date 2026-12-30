@@ -56,7 +56,7 @@ function useProgressiveReadModel<T extends { id: string }, P extends PageResult<
         setNextOffset(page.items.length >= maxItems ? null : page.next_offset)
       }
     } catch (reason) {
-      if ((reason as { name?: string })?.name !== 'AbortError') {
+      if (generation === generationRef.current && (reason as { name?: string })?.name !== 'AbortError') {
         setError(reason instanceof Error ? reason.message : 'Unable to load this page')
       }
     } finally {
@@ -71,7 +71,7 @@ function useProgressiveReadModel<T extends { id: string }, P extends PageResult<
     controllerRef.current?.abort()
     inFlightRef.current = false
     nextOffsetRef.current = null
-    setItems([]); setTotal(0); setNextOffset(null); setLoading(enabled); setError(null)
+    setItems([]); if (!enabled) setLatestPage(null); setTotal(0); setNextOffset(null); setLoading(enabled); setError(null)
     if (!enabled) return () => { generationRef.current += 1; controllerRef.current?.abort() }
     void request('initial')
     const timer = window.setInterval(() => {
@@ -149,4 +149,15 @@ export function useNearViewport(loadMore: () => void, enabled: boolean) {
     return () => observer.disconnect()
   }, [enabled])
   return sentinelRef
+}
+
+export function useDebouncedSearch(input: string, delay = 250) {
+  const [query, setQuery] = useState(input.trim())
+  useEffect(() => {
+    const value = input.trim()
+    if (!value) { setQuery(''); return }
+    const timeout = window.setTimeout(() => setQuery(value), delay)
+    return () => window.clearTimeout(timeout)
+  }, [input, delay])
+  return query
 }

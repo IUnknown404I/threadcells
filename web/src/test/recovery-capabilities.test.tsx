@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentSummary, api } from '../api'
 import { RecoveryTakeoverAction } from '../components/RecoveryTakeoverAction'
@@ -61,6 +61,30 @@ describe('recovery action capability projection', () => {
     render(<Harness refreshKey={0}/>)
     await waitFor(() => expect(api.getRecoveryTakeoverCapabilities).toHaveBeenCalled())
     expect(screen.getByText('pending')).toBeInTheDocument()
+  })
+
+  it('cannot apply an old recovery preview after closing and reopening', async () => {
+    vi.spyOn(api, 'listProfiles').mockResolvedValue([])
+    vi.spyOn(api, 'listProviders').mockResolvedValue([])
+    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({
+      configured: true, authenticated: true, expires_in_seconds: 300, session_ttl_seconds: 300, verifier_reference: '',
+    })
+    let resolve!: (value: Awaited<ReturnType<typeof api.getRecoveryTakeoverPreview>>) => void
+    vi.spyOn(api, 'getRecoveryTakeoverPreview').mockReturnValue(new Promise(done => { resolve = done }))
+    render(<RecoveryTakeoverAction agent={agent} capability={{ terminal_id: agent.id, eligible: true, reason_code: null }}
+      className="action" onCompleted={() => {}}/>)
+    fireEvent.click(screen.getByText('Recover agent'))
+    fireEvent.click(await screen.findByText('Inspect recovery'))
+    expect(api.getRecoveryTakeoverPreview).toHaveBeenCalledOnce()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByText('Recover agent'))
+    await act(async () => resolve({
+      eligible: false, reason_code: 'STALE_PREVIEW', runtime_absent: null,
+      consequence: 'OLD_SUPERVISOR_PERMANENTLY_LOSES_WRITER_AUTHORITY', terminal: null, worktree: null,
+    }))
+    expect(screen.queryByText(/STALE_PREVIEW/)).toBeNull()
+    expect(screen.getByText('Inspect recovery')).toBeEnabled()
   })
 
   it('drops an open dialog when refreshed authority becomes ineligible', async () => {

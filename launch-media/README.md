@@ -1,50 +1,33 @@
-# ThreadCells release media
+# ThreadCells product media
 
-The canonical public capture set comes from the real loopback production
-instance. It preserves authentic lifecycle, capacity, usage, and host-scale
-values while the capture tool anonymizes Session/Project labels, removes local
-filesystem paths, and replaces Telegram destination and credential fields with
-explicit public-redaction labels.
+The capture script runs the React console in a temporary loopback Vite server.
+Playwright intercepts API calls and serves fictional checkout and billing work
+from [demo-data.mjs](demo-data.mjs). It blocks external requests. No running
+installation, provider account, terminal log or production database is needed.
 
-The capture tool refuses non-loopback origins and fails if the rendered DOM
-contains credential-shaped values, private workflow/Inbox copy, or common
-private host paths. Recorded pages stay hidden until identity/path redaction and
-the privacy assertion have completed, so navigation frames follow the same
-boundary as still images.
+From the repository root, use Node 24, npm, Python 3.11+ and FFmpeg with
+libx264 and libvpx-vp9. Set `FFMPEG` to an executable path if needed.
 
-Generate the complete screenshot set and WebM tour:
+```bash
+npm ci --prefix web
+npm ci --prefix website
+(cd web && npx playwright install chromium)
+node launch-media/capture-product.mjs
+```
 
-~~~bash
-cao-heavy-run node launch-media/capture-product.mjs
-~~~
+Use `screens` for eight 1440×960 captures, `videos` for the two recorded
+walkthroughs or `check` to exercise the screenshot routes without writing
+files. Run resource-heavy jobs through `threadcells-heavy-run` on managed hosts.
 
-The default source is `http://127.0.0.1:9889`. A different loopback listener
-may be selected explicitly:
+- `output/screenshots/` contains PNG masters. The script writes identical WebP
+  copies to `website/public/media/screenshots/` and `web/public/media/screenshots/`.
+- [Find a review](output/demo/threadcells-demo.mp4) shows session expansion,
+  the queue, a history search and the saved result. The website also gets WebM.
+- [Message an agent](output/demo/threadcells-inbox.mp4) shows the mobile Inbox,
+  an explicit recipient and a pending delivery. Neither video contains audio.
+- [History GIF](output/demo/threadcells-history.gif) and [Inbox GIF](output/demo/threadcells-inbox.gif)
+  are smaller looping previews.
 
-~~~bash
-THREADCELLS_LIVE_URL=http://127.0.0.1:4173 \
-cao-heavy-run node launch-media/capture-product.mjs
-~~~
-
-To refresh only selected surfaces, set a comma-separated capture set. Valid
-values are `home`, `session`, `agents`, `statistics`, `housekeeping`, `telegram`,
-`capacity`, and `demo`.
-
-~~~bash
-THREADCELLS_CAPTURE_SET=home,session,housekeeping \
-cao-heavy-run node launch-media/capture-product.mjs
-~~~
-
-PNG screenshot masters and the WebM master live under `launch-media/output/`.
-The script writes optimized WebP screenshot derivatives directly to
-`website/public/media/screenshots/` and the runtime Docs asset directory.
-
-Generate the compressed MP4 fallback and synchronize both video formats to the
-website:
-
-~~~bash
-cao-heavy-run bash launch-media/encode-demo.sh
-~~~
-
-Before committing captures, inspect every frame/screenshot for accidental
-private content and confirm that real operational metrics remain truthful.
+Review every capture, including the first and last video frames. Keep sample
+data clearly identified. Regenerate the share image as described in the
+[website guide](../website/README.md) after changing the home screenshot.

@@ -33,7 +33,7 @@ const violations = []
 const russianOperatorTerms = /\b(?:Housekeeping|Workflows?|Ready|Exited|Providers?|Heavy|Work|turn)\b/i
 
 for (const absoluteFile of files) {
-  const relativeFile = path.relative(process.cwd(), absoluteFile)
+  const relativeFile = path.relative(process.cwd(), absoluteFile).split(path.sep).join('/')
   const source = await readFile(absoluteFile, 'utf8')
   const ast = ts.createSourceFile(relativeFile, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const inspect = node => {

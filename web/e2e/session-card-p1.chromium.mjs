@@ -151,15 +151,15 @@ try {
     const fewSummary = fewCard.getByLabel('Session status')
     const fewActions = fewHeader.getByTestId(`session-actions-${fewSession.id}`)
     const agentLayout = fewSummary.getByRole('group', { name: 'Agent layout' })
-    assert.equal(await agentLayout.isVisible(), true, `session List/Grid controls must remain available at ${width}px`)
+    assert.equal(await agentLayout.isVisible(), width >= 768, `session List/Grid availability at ${width}px`)
     assert.equal(await fewActions.getByRole('group', { name: 'Agent layout' }).count(), 0, 'layout controls must not remain in the Home action row')
     assert.equal(await fewSummary.evaluate((summary, sessionId) => {
       const badges = summary.querySelector(`[data-testid="session-status-badges-${sessionId}"]`)
       const actions = summary.querySelector(`[data-testid="session-status-actions-${sessionId}"]`)
       return Boolean(badges && actions && (badges.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING))
     }, fewSession.id), true, 'Home layout controls must follow the status badges')
-    await agentLayout.getByRole('button', { name: 'List view' }).click()
-    assert.equal(await agentLayout.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed'), 'true')
+    if (width >= 768) await agentLayout.getByRole('button', { name: 'List view' }).click()
+    if (width >= 768) assert.equal(await agentLayout.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed'), 'true')
     if (width < 768) {
       const [titleRowBox, metadataBox, actionsBox] = await Promise.all([
         longTitleRow.boundingBox(), longMetadata.boundingBox(), longActions.boundingBox(),
@@ -172,8 +172,8 @@ try {
     await longCard.screenshot({ path: `${evidenceDir}/${width}-many-expanded-list.png` })
 
     const longLayout = longCard.getByLabel('Session status').getByRole('group', { name: 'Agent layout' })
-    await longLayout.getByRole('button', { name: 'Grid view' }).click()
-    assert.equal(await longLayout.getByRole('button', { name: 'Grid view' }).getAttribute('aria-pressed'), 'true')
+    if (width >= 768) await longLayout.getByRole('button', { name: 'Grid view' }).click()
+    if (width >= 768) assert.equal(await longLayout.getByRole('button', { name: 'Grid view' }).getAttribute('aria-pressed'), 'true')
     const gridEvidence = await longCard.getByTestId('session-agent-container').evaluate(node => ({
       display: getComputedStyle(node).display,
       columns: getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length,
@@ -189,7 +189,7 @@ try {
       assert.equal(gridEvidence.columns, 2, `tablet/desktop Grid must render exactly two columns at ${width}px`)
     }
     await page.waitForTimeout(240)
-    assert.equal(await longLayout.getByRole('button', { name: 'Grid view' }).getAttribute('aria-pressed'), 'true', `polling reset Grid preference at ${width}px`)
+    if (width >= 768) assert.equal(await longLayout.getByRole('button', { name: 'Grid view' }).getAttribute('aria-pressed'), 'true', `polling reset Grid preference at ${width}px`)
     await longCard.screenshot({ path: `${evidenceDir}/${width}-many-expanded-grid.png` })
 
     await longHeader.getByRole('button', { name: `Collapse ${displayName(longSession)} using chevron` }).click()
@@ -207,9 +207,9 @@ try {
     await agentSession.waitFor()
     const agentActions = agentSession.getByTestId(`agent-session-actions-${longSession.id}`)
     const agentsLayout = agentActions.getByRole('group', { name: 'Agent layout' })
-    assert.equal(await agentsLayout.isVisible(), true, `Agents List/Grid controls must remain available at ${width}px`)
-    assert.equal(await otherSession.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed'), 'true', 'another session must retain its own List preference')
-    await agentsLayout.getByRole('button', { name: 'Grid view' }).click()
+    assert.equal(await agentsLayout.isVisible(), width >= 768, `Agents List/Grid availability at ${width}px`)
+    if (width >= 768) assert.equal(await otherSession.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed'), 'true', 'another session must retain its own List preference')
+    if (width >= 768) await agentsLayout.getByRole('button', { name: 'Grid view' }).click()
     assert.equal(await agentSession.getByTestId(`agent-session-detail-${longSession.id}`).count(), 0, 'changing a collapsed session preference must not expand it')
     await agentSession.getByRole('button', { name: `Expand ${displayName(longSession)}` }).click()
     const agentContainer = agentSession.getByTestId(`agent-session-agent-container-${longSession.id}`)
@@ -228,7 +228,7 @@ try {
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `Agents horizontal overflow at ${width}px`)
     await agentSession.screenshot({ path: `${evidenceDir}/${width}-agents-grid.png` })
-    await agentsLayout.getByRole('button', { name: 'List view' }).click()
+    if (width >= 768) await agentsLayout.getByRole('button', { name: 'List view' }).click()
     assert.equal(await agentContainer.evaluate(node => getComputedStyle(node).display), 'block', `Agents List must use the compact list flow at ${width}px`)
     assert.equal(await agentSession.locator(':scope > div').first().getByText('active', { exact: true }).count(), 1, 'layout toggling must not change session lifecycle state')
 

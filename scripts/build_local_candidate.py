@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
-import io
 import json
 import os
 import re
@@ -83,11 +82,17 @@ def safe_extract(archive: tarfile.TarFile, destination: Path) -> None:
     defaults, while preserving fail-closed path traversal validation.
     """
     root = destination.resolve()
+    has_filter = hasattr(tarfile, "data_filter")
     for member in archive.getmembers():
         path = (destination / member.name).resolve()
         if root != path and root not in path.parents:
             raise ValueError(f"unsafe archive member: {member.name}")
-    if hasattr(tarfile, "data_filter"):
+        if not has_filter:
+            # Early Python 3.11 builds lack the backported tar extraction policy.
+            if not (member.isfile() or member.isdir()):
+                raise ValueError(f"unsupported archive member: {member.name}")
+            member.mode &= 0o755
+    if has_filter:
         archive.extractall(destination, filter="data")
     else:
         archive.extractall(destination)
@@ -269,8 +274,7 @@ def prune_to_install_candidate(candidate: Path) -> None:
     canonical_docs.update(Path(item["source"]) for item in manifest["documents"])
     for locale in ("ru", "zh-CN", "es", "pt-BR", "de", "ja"):
         canonical_docs.update(
-            Path("docs") / locale / f"{item['slug']}.md"
-            for item in manifest["documents"]
+            Path("docs") / locale / f"{item['slug']}.md" for item in manifest["documents"]
         )
         canonical_docs.add(Path("docs") / locale / "README.md")
     shutil.copytree(
@@ -345,10 +349,35 @@ def write_archive(candidate: Path, archive: Path, epoch: int) -> None:
                     tar.addfile(info, handle)
 
 
+def build_wheel(candidate: Path, revision: str, *, fetch: bool = False) -> None:
+    # The wheel hook builds both the web UI and docs in this same checkout.
+    # Running npm here as well would build the application twice.
+    environment = {
+        **os.environ,
+        "THREADCELLS_SOURCE_REVISION": revision,
+        "THREADCELLS_FETCH_BUILD_DEPS": "1" if fetch else "0",
+    }
+    command(
+        "uv",
+        "build",
+        *([] if fetch else ["--offline"]),
+        "--wheel",
+        "--out-dir",
+        "packages",
+        cwd=candidate,
+        env=environment,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--output", required=True, type=Path, help="new directory for candidate artifacts"
+    )
+    parser.add_argument(
+        "--fetch",
+        action="store_true",
+        help="allow uv and npm to download build dependencies on a fresh host",
     )
     args = parser.parse_args()
     if args.output.exists():
@@ -358,40 +387,34 @@ def main() -> None:
     command(sys.executable, "scripts/validate_localizations.py")
     revision = command("git", "rev-parse", "HEAD", capture_output=True).stdout.strip()
     epoch = int(
-        command("git", "show", "-s", "--format=%ct", "HEAD", capture_output=True).stdout.strip()
+        command("git", "show", "-s", "--format=%ct", revision, capture_output=True).stdout.strip()
     )
     version = source_version()
     name = f"threadcells-{version}-local"
     args.output.mkdir(parents=True)
     with tempfile.TemporaryDirectory(dir=args.output) as temporary:
         staging = Path(temporary)
-        stream = command(
-            "git", "archive", "--format=tar", "HEAD", stdout=subprocess.PIPE, text=False
-        ).stdout
-        with tarfile.open(fileobj=io.BytesIO(stream), mode="r:") as source:
-            safe_extract(source, staging)
-        for private_root in ("agents", "memory"):
-            path = staging / private_root
-            if path.exists():
-                shutil.rmtree(path)
+        # Archive the same commit as the manifest, even if HEAD moves mid-build.
+        # Keep large media off the Python heap and private directories out of staging.
+        with tempfile.TemporaryFile(dir=args.output) as stream:
+            command(
+                "git",
+                "archive",
+                "--format=tar",
+                revision,
+                "--",
+                ".",
+                ":(exclude)agents",
+                ":(exclude)memory",
+                stdout=stream,
+                text=False,
+            )
+            stream.seek(0)
+            with tarfile.open(fileobj=stream, mode="r:") as source:
+                safe_extract(source, staging)
         candidate = args.output / name
         shutil.move(str(staging), candidate)
-        environment = {**os.environ, "THREADCELLS_SOURCE_REVISION": revision}
-        command(
-            "npm", "ci", "--offline", "--ignore-scripts", cwd=candidate / "web", env=environment
-        )
-        command("npm", "run", "build", cwd=candidate / "web", env=environment)
-        shutil.rmtree(candidate / "web" / "node_modules")
-        command(
-            "uv",
-            "build",
-            "--offline",
-            "--wheel",
-            "--out-dir",
-            "packages",
-            cwd=candidate,
-            env=environment,
-        )
+        build_wheel(candidate, revision, fetch=args.fetch)
         components = dependency_components(candidate, version)
         node_licenses = direct_node_license_evidence(candidate)
         prune_to_install_candidate(candidate)

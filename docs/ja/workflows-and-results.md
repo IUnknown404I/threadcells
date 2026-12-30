@@ -1,13 +1,13 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:cca4aa78d9406e06aecd234b9a46197381b3792de57a47da035ca0ca075922ae
+source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
 ---
 # ワークフローと永続的な結果
 
 ワークフローは、複数のモデルターン、ターミナル、または委任されたエージェントにまたがって一貫性を保つ必要がある作業を表します。これにより、プロバイダーの最終メッセージがより大きなミッションの完了と誤認されるのを防ぎます。
 
-![処理中および復旧時に置き換えられたワークフロー参加者を示す、展開されたライブ ThreadCells セッション](/media/screenshots/threadcells-session-workflow.webp)
+![サンプルの決済フォームを調べる監督役、開発者、レビュアー](/media/screenshots/threadcells-session-workflow.webp)
 
 ## トップレベルと委任された作業
 

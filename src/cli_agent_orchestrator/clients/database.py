@@ -9064,6 +9064,10 @@ def _ensure_terminal_ui_projection_schema() -> None:
                 "ON inbox (receiver_id, status, created_at, id)"
             )
             connection.exec_driver_sql(
+                "CREATE INDEX IF NOT EXISTS ix_inbox_receiver_created "
+                "ON inbox (receiver_id, created_at, id)"
+            )
+            connection.exec_driver_sql(
                 "CREATE INDEX IF NOT EXISTS ix_inbox_sender_status_created "
                 "ON inbox (sender_id, status, created_at, id)"
             )
@@ -9078,6 +9082,14 @@ def _ensure_terminal_ui_projection_schema() -> None:
             connection.exec_driver_sql(
                 "CREATE INDEX IF NOT EXISTS ix_workflow_effects_workflow_turn_state "
                 "ON workflow_effects (workflow_id, workflow_turn_id, state, id)"
+            )
+            # Orphaned effects can belong to either the declared workflow
+            # or the linked turn. Keep that lookup independent of the size
+            # of the retained, already-settled history.
+            connection.exec_driver_sql(
+                "CREATE INDEX IF NOT EXISTS ix_workflow_effects_unresolved "
+                "ON workflow_effects (workflow_id, workflow_turn_id) "
+                "WHERE state IN ('claimed', 'indeterminate')"
             )
             connection.exec_driver_sql(
                 "CREATE INDEX IF NOT EXISTS ix_recovery_takeovers_old_state_created "
@@ -14217,7 +14229,11 @@ def get_pending_messages(receiver_id: str, limit: int = 1) -> List[InboxMessage]
 
 
 def get_inbox_messages(
-    receiver_id: str, limit: int = 10, status: Optional[MessageStatus] = None
+    receiver_id: str,
+    limit: int = 10,
+    status: Optional[MessageStatus] = None,
+    *,
+    recent: bool = False,
 ) -> List[InboxMessage]:
     """Get inbox messages with optional status filter ordered by created_at ASC (oldest first).
 
@@ -14225,6 +14241,7 @@ def get_inbox_messages(
         receiver_id: Terminal ID to get messages for
         limit: Maximum number of messages to return (default: 10)
         status: Optional filter by message status (None = all statuses)
+        recent: Select the latest matching window for display. Delivery uses FIFO.
 
     Returns:
         List of inbox messages ordered by creation time (oldest first)
@@ -14235,7 +14252,17 @@ def get_inbox_messages(
         if status is not None:
             query = query.filter(InboxModel.status == status.value)
 
-        messages = query.order_by(InboxModel.created_at.asc()).limit(limit).all()
+        if recent:
+            messages = (
+                query.order_by(InboxModel.created_at.desc(), InboxModel.id.desc())
+                .limit(limit)
+                .all()
+            )
+            messages.reverse()
+        else:
+            messages = (
+                query.order_by(InboxModel.created_at.asc(), InboxModel.id.asc()).limit(limit).all()
+            )
 
         return [_inbox_model_to_message(msg) for msg in messages]
 

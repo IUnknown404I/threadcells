@@ -1,168 +1,67 @@
-# ThreadCells Web UI
+# ThreadCells console
 
-A single-page dashboard for managing ThreadCells sessions, agents, flows, and settings from the browser.
+This React and TypeScript app is packaged with the Python server. See
+[Quick Setup](../QUICK_SETUP.md) for a complete install or the
+[operator guide](../docs/WEB_UI.md) for the controls.
 
-## Architecture
+## Run a development build
 
-```
-┌─────────────────────────────────────────────────────┐
-│  Browser (localhost:5173 dev / localhost:9889 prod)  │
-│                                                      │
-│  ┌──────────┐  ┌──────────┐  ┌───────┐  ┌────────┐ │
-│  │   Home   │  │  Agents  │  │ Flows │  │Settings│ │
-│  └────┬─────┘  └────┬─────┘  └───┬───┘  └───┬────┘ │
-│       └──────────────┴────────────┴──────────┘      │
-│                       │                              │
-│              ┌────────┴────────┐                     │
-│              │   Zustand Store │                     │
-│              └────────┬────────┘                     │
-│                       │                              │
-│              ┌────────┴────────┐                     │
-│              │    api.ts       │                     │
-│              │  (REST + WS)   │                     │
-│              └────────┬────────┘                     │
-└───────────────────────┼─────────────────────────────┘
-                        │  HTTP / WebSocket
-┌───────────────────────┼─────────────────────────────┐
-│          threadcells-server (:9889)                    │
-│  REST API: /sessions, /terminals, /agents, /flows    │
-│  WebSocket: /terminals/{id}/ws (live PTY)            │
-│  Settings: /settings/agent-dirs                      │
-└──────────────────────────────────────────────────────┘
-```
-
-### Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| UI Framework | React 18 |
-| State Management | Zustand |
-| Styling | Tailwind CSS |
-| Terminal Emulator | xterm.js |
-| Icons | Lucide React |
-| Build Tool | Vite |
-| Testing | Vitest + React Testing Library |
-| Language | TypeScript |
-
-### Data Flow
-
-1. **`api.ts`** — HTTP client wrapping all `threadcells-server` REST endpoints (sessions, terminals, agents, flows, settings). Handles timeouts and error responses.
-2. **`store.ts`** — Zustand store that holds application state (sessions, active session, terminal statuses, snackbar notifications). Components subscribe to slices of state, re-rendering only when data changes.
-3. **Components** — React components consume the store and call `api.ts` functions. No direct `fetch()` calls in components.
-
-### Dev vs Production
-
-| Mode | Frontend | Backend | URL |
-|------|----------|---------|-----|
-| **Development** | `npm run dev` (Vite dev server with hot-reload) | `threadcells-server` | `http://localhost:5173` |
-| **Production** | `npm run build` (static files emitted into `src/cli_agent_orchestrator/web_ui/`) | `threadcells-server` serves the bundled UI from the installed package | `http://localhost:9889` |
-
-In development mode, Vite proxies API requests (`/sessions`, `/terminals`, `/agents`, `/flows`, `/settings`, `/health`) to `threadcells-server` on port 9889 (configured in `vite.config.ts`).
-
-## Pages and Components
-
-### Home (`DashboardHome.tsx`)
-
-The main dashboard showing all active sessions with their terminals. Provides session creation (provider + agent profile selection), session deletion, and real-time terminal status via polling. Clicking a terminal opens it in the Terminal View.
-
-### Agents (`AgentPanel.tsx`)
-
-Lists all discovered agent profiles from all configured directories (built-in, local store, provider-specific, custom). Shows profile name, description, and source label. Supports launching agents directly with provider and working directory selection.
-
-### Flows (`FlowsPanel.tsx`)
-
-Manages scheduled agent sessions (cron-based). Lists all flows with schedule, next run time, and enabled status. Supports adding flows from markdown files, enabling/disabling, manual triggering, and removal.
-
-### Settings (`SettingsPanel.tsx`)
-
-Configures agent profile directories per provider. Reads and writes to `~/.aws/cli-agent-orchestrator/settings.json` via the `/settings/agent-dirs` API endpoint. Default directories:
-
-| Provider | Default Directory |
-|----------|------------------|
-| Kiro CLI | `~/.kiro/agents` |
-| Q CLI | `~/.aws/amazonq/cli-agents` |
-| Claude Code | `~/.aws/cli-agent-orchestrator/agent-store` |
-| Codex | `~/.aws/cli-agent-orchestrator/agent-store` |
-| ThreadCells managed (compatibility path) | `~/.aws/cli-agent-orchestrator/agent-context` |
-
-Users can also add extra custom directories that are scanned for agent profiles.
-
-For details on the settings service backend, see [docs/settings.md](../docs/settings.md).
-
-### Terminal View (`TerminalView.tsx`)
-
-Full PTY terminal access via WebSocket (`/terminals/{id}/ws`). Uses xterm.js for terminal rendering with automatic fit-to-container sizing.
-
-### Supporting Components
-
-| Component | Purpose |
-|-----------|---------|
-| `InboxPanel.tsx` | Displays agent-to-agent messages queued in a terminal's inbox |
-| `OutputViewer.tsx` | Extracts and displays the last assistant response from a terminal |
-| `StatusBadge.tsx` | Color-coded terminal status indicator (idle, processing, completed, error) |
-| `ConfirmModal.tsx` | Reusable confirmation dialog for destructive actions |
-| `CustomSelect.tsx` | Styled dropdown select component |
-| `ErrorBoundary.tsx` | React error boundary with fallback UI |
-
-## Project Structure
-
-```
-web/
-├── src/
-│   ├── api.ts              # REST + WebSocket client for threadcells-server
-│   ├── App.tsx             # Root component with tab navigation
-│   ├── store.ts            # Zustand global state
-│   ├── main.tsx            # React entry point
-│   ├── index.css           # Tailwind CSS imports
-│   ├── components/
-│   │   ├── DashboardHome.tsx
-│   │   ├── AgentPanel.tsx
-│   │   ├── FlowsPanel.tsx
-│   │   ├── SettingsPanel.tsx
-│   │   ├── TerminalView.tsx
-│   │   ├── InboxPanel.tsx
-│   │   ├── OutputViewer.tsx
-│   │   ├── StatusBadge.tsx
-│   │   ├── ConfirmModal.tsx
-│   │   ├── CustomSelect.tsx
-│   │   └── ErrorBoundary.tsx
-│   └── test/
-│       ├── setup.ts
-│       ├── api.test.ts
-│       ├── store.test.ts
-│       └── components.test.tsx
-├── vite.config.ts
-├── tailwind.config.js
-├── tsconfig.json
-├── package.json
-└── README.md               # (this file)
-```
-
-## Development
+Prepare an isolated Linux development account as described in
+[DEVELOPMENT.md](../DEVELOPMENT.md). From the repository root, start the API
+in one terminal and keep it on loopback. Use only disposable data for testing.
 
 ```bash
-# Install dependencies
-cd web/
-npm install
+uv run --locked threadcells-server --help
+uv run --locked threadcells-server
+```
 
-# Start dev server (requires threadcells-server running on :9889)
+In a second terminal, run the following commands from this `web` directory.
+
+```bash
+npm ci
+npm run build:docs
 npm run dev
-
-# Run tests
-npm test
-
-# Build for production
-npm run build
 ```
 
-## Testing
+Open `http://localhost:5173`. Vite proxies API requests and terminal
+WebSockets to `http://127.0.0.1:9889`. Set `CAO_API_URL` before starting Vite to
+use another isolated backend. Settings pages and the documentation reader stay
+in the client router. The dev server forwards real actions to the chosen API.
+
+## Trace an interaction
+
+| Area | Code and contract |
+| --- | --- |
+| Navigation | `src/App.tsx` handles history and lazy routes. `PrimaryNavigation` exposes six destinations. Settings and Docs support deep links. |
+| Home and Agents | `DashboardHome` and `AgentPanel` use paged summaries in `src/uiReadModels.ts`. Keep stable row keys and preserve expanded sessions across refreshes. |
+| Queue and History | `InteractionHistoryDrawer` uses separate cursors and cancellation via `useInteractionFeed`. Search is a read-only POST. Keep user-entered terms out of URLs. |
+| Inbox | `InboxPanel` requests the most recent messages. A submitted message can still be waiting for delivery. Preserve drafts across refreshes and failed sends. |
+| Terminal | `TerminalView` loads xterm.js on demand. Check focus, paste and resizing in a real browser. |
+| Flows, statistics and settings | `FlowsPanel`, `UsageStatistics` and `ControlPlaneSettings` load independently. Preserve unknown usage values and operator authorization checks. |
+| Transport and state | `src/api.ts` defines API types and requests. `src/store.ts` holds shared Zustand state. |
+| Text and layout | `src/i18n/catalogs.ts` contains English and Russian labels. Tailwind and `src/index.css` define shared navigation, responsive layouts and focus styles. |
+
+## Verify the result
+
+From `web`, run Vitest, check translations and build the packaged console.
+The build regenerates `public/docs-bundle.json`, runs TypeScript and replaces
+`../src/cli_agent_orchestrator/web_ui/`. Edit the sources for any changes.
 
 ```bash
-# Run frontend tests
-cd web/
 npm test
-
-# Run from project root
-uv run pytest test/ -k "web"  # Backend API tests
-cd web/ && npm test            # Frontend unit tests
+npm run audit:i18n
+npm run build
+npx playwright install chromium
+npm run test:e2e:primary-navigation
+npm run test:e2e:session-creation
+npm run test:e2e:interaction-history-p1
+npm run test:e2e:usage-statistics-p1
+npm run test:e2e:touch-scroll
+npm run test:e2e:render-stability
 ```
+
+These browser scenarios start local fixture servers. Use `npm run` to list
+other checks. Exercise narrow screens, keyboard-only interaction, long names,
+stale responses, missing data and server errors. Check both languages, including
+after browser Back and reload. For deployment, use the verified package from
+[Installation](../docs/INSTALLATION.md).

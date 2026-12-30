@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0-alpha] - 2026-12-30
+
+### Added
+
+- Check prerequisites, build, verify and start a checkout with `python3 scripts/quickstart.py`. The launcher can reuse a verified installation for the same commit.
+- Search interaction history by text and type, load earlier entries and inspect individual results from a session or agent.
+
+### Changed
+
+- Reworked the home screen, session actions, Inbox, usage statistics and settings for small screens and keyboard navigation.
+- Refreshed the website, translated setup guides and product recordings using isolated example data.
+
+### Fixed
+
+- Keep pending sends and draft edits separate, ask before discarding unsent messages and bind deletion confirmations to the selected session.
+- Use named weekdays in new weekly flow presets. Reject invalid or duplicate flows without overwriting saved definitions.
+
+### Security
+
+- Updated `docutils` to 0.23.2 for [GHSA-c3cf-rq9c-2hg9](https://github.com/advisories/GHSA-c3cf-rq9c-2hg9) and [GHSA-v94f-35v7-v735](https://github.com/advisories/GHSA-v94f-35v7-v735).
+
 ## [0.6.0-alpha] - 2026-12-13
 
 ### Security

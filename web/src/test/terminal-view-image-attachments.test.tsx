@@ -173,6 +173,31 @@ describe('TerminalView image attachments', () => {
     return screen.getByRole('application', { name: `Terminal ${terminalId}` })
   }
 
+  it('keeps Escape in the terminal, protects drafts and lets the operator discard explicitly', () => {
+    const onClose = vi.fn()
+    render(<TerminalView terminalId="test" onClose={onClose}/>)
+    const composer = screen.getByRole('textbox', { name: 'Workflow Composer' })
+    fireEvent.change(composer, { target: { value: 'unsent' } })
+    fireEvent.keyDown(testState.textareas[0], { key: 'Escape' })
+    expect(screen.queryByText('Discard unsent task?')).toBeNull()
+    fireEvent.keyDown(composer, { key: 'Escape' })
+    fireEvent.click(screen.getByText('Keep editing'))
+    expect(composer).toHaveValue('unsent')
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close terminal' }))
+    fireEvent.click(screen.getByText('Discard draft'))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('does not send a task on an IME confirmation or repeated shortcut', () => {
+    renderTerminal()
+    const composer = screen.getByRole('textbox', { name: 'Workflow Composer' })
+    fireEvent.change(composer, { target: { value: '確認' } })
+    fireEvent.keyDown(composer, { key: 'Enter', ctrlKey: true, isComposing: true })
+    fireEvent.keyDown(composer, { key: 'Enter', metaKey: true, repeat: true })
+    expect(sendWorkflowInput).not.toHaveBeenCalled()
+  })
+
   it('defaults to the Workflow Composer and submits one multiline workflow input on Ctrl+Enter', async () => {
     sendWorkflowInput.mockResolvedValue(admittedWorkflowInput())
     renderTerminal()
@@ -337,6 +362,7 @@ describe('TerminalView image attachments', () => {
     expect(upload).toHaveBeenCalledTimes(1)
     expect(composer).toHaveValue('submitted draft')
     expect(screen.getByRole('button', { name: 'Remove image.png' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Close terminal' })).toBeDisabled()
 
     pendingSend.resolve(admittedWorkflowInput())
     await waitFor(() => expect(composer).toHaveValue(''))
@@ -412,6 +438,19 @@ describe('TerminalView image attachments', () => {
     ))
     expect(testState.sockets[0].send).not.toHaveBeenCalledWith(JSON.stringify({ type: 'input', data: '\x16' }))
     expect(testState.sockets[0].send).not.toHaveBeenCalledWith(JSON.stringify({ type: 'input', data: `${text}\r` }))
+  })
+
+  it.each([false, true])('sends one LF per Windows clipboard line break (bracketed %s)', async bracketed => {
+    renderTerminal()
+    testState.bracketedPasteMode = bracketed
+    const paste = fileEvent('paste', [], 'first\r\n\r\nlast')
+    testState.textareas[0].dispatchEvent(paste)
+    const data = bracketed ? '\x1b[200~first\n\nlast\x1b[201~' : 'first\n\nlast'
+    expect(paste.defaultPrevented).toBe(true)
+    expect(testState.inputCalls).toEqual([data])
+    await waitFor(() => expect(testState.sockets[0].send).toHaveBeenCalledWith(
+      JSON.stringify({ type: 'input', data }),
+    ))
   })
 
   it('preserves LF exactly while using xterm input with the active bracketed-paste wrapper', async () => {

@@ -5,7 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { DashboardHome, HomeNavigation } from './components/DashboardHome'
 import type { SettingsSection } from './components/ControlPlaneSettings'
 import { BookOpen, CheckCircle, ExternalLink, Github, Info, Wifi, WifiOff, XCircle } from 'lucide-react'
-import { applyAgentFilterState, homeAgentFilterState } from './agentFilters'
+import { applyAgentFilterState, DEFAULT_AGENT_FILTER_STATE, homeAgentFilterState } from './agentFilters'
 import { NAVIGATION_ITEMS, PrimaryNavigation, type TabKey } from './components/PrimaryNavigation'
 import { useUiOverview } from './uiReadModels'
 import { appLocales, useI18n } from './i18n'
@@ -46,7 +46,7 @@ function Snackbar() {
   }
 
   return (
-    <div role="alert" className={`fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md z-50 px-4 py-3 rounded-lg border shadow-lg flex items-start gap-2 text-white ${colors[snackbar.type]}`}>
+    <div role="alert" className={`fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md z-[90] px-4 py-3 rounded-lg border shadow-lg flex items-start gap-2 text-white ${colors[snackbar.type]}`}>
       {icons[snackbar.type]}
       <span className="text-sm">{snackbar.message}</span>
     </div>
@@ -88,28 +88,36 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
+  const pushPage = (url: URL) => {
+    url.hash = ''
+    if (url.href !== window.location.href) window.history.pushState({}, '', url)
+    if (window.scrollY) window.scrollTo(0, 0)
+  }
+
   const navigate = (nextTab: TabKey, search = window.location.search) => {
     const url = new URL(window.location.href)
     if (nextTab === 'docs') {
       url.pathname = '/docs'
       url.search = ''
-      window.history.pushState({}, '', url)
+      pushPage(url)
+      if (tab === 'docs') window.dispatchEvent(new PopStateEvent('popstate'))
       setTab(nextTab); setNavigationSearch('')
       return
     }
     if (nextTab === 'settings') {
       url.pathname = '/settings'
       url.search = ''
-      window.history.pushState({}, '', url)
+      pushPage(url)
       setTab(nextTab); setSettingsSection('general'); setNavigationSearch('')
       return
     }
     url.pathname = '/'
-    const params = new URLSearchParams(search)
+    const params = nextTab === 'agents' ? new URLSearchParams(search)
+      : applyAgentFilterState(new URLSearchParams(search), DEFAULT_AGENT_FILTER_STATE)
     if (nextTab === 'home') params.delete('tab')
     else params.set('tab', nextTab)
     url.search = params.toString()
-    window.history.pushState({}, '', url)
+    pushPage(url)
     setTab(nextTab)
     setNavigationSearch(url.search)
   }
@@ -118,7 +126,7 @@ export default function App() {
     const url = new URL(window.location.href)
     url.pathname = section === 'general' ? '/settings' : `/settings/${section}`
     url.search = ''
-    window.history.pushState({}, '', url)
+    pushPage(url)
     setTab('settings')
     setSettingsSection(section)
     setNavigationSearch('')
@@ -126,12 +134,12 @@ export default function App() {
 
   const navigateHome = (destination: HomeNavigation) => {
     if (typeof destination === 'string') {
-      navigate(destination as TabKey)
+      navigate(destination as TabKey, '')
       return
     }
     if (destination.intent === 'create-session') {
       setAgentIntent('create-session')
-      navigate('agents')
+      navigate('agents', '')
       return
     }
     const params = applyAgentFilterState(new URLSearchParams(window.location.search), homeAgentFilterState(destination.filter!))
@@ -155,10 +163,12 @@ export default function App() {
     icon.href = branding.logoUrl
   }, [branding])
 
-  // Keyboard shortcuts: Alt+1-4
+  // Respect modal focus and native browser shortcuts.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.altKey && e.key >= '1' && e.key <= String(NAVIGATION_ITEMS.length)) {
+      if (e.defaultPrevented || e.isComposing || (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable=true]'))) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key >= '1' && e.key <= String(NAVIGATION_ITEMS.length)) {
         e.preventDefault()
         navigate(NAVIGATION_ITEMS[parseInt(e.key) - 1].key)
       }
@@ -168,18 +178,23 @@ export default function App() {
   }, [navigate])
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#0f0f14] text-gray-200">
+    <div className="app-shell flex min-h-[100dvh] flex-col text-gray-200">
+      <a href="#content" onClick={event => {
+        event.preventDefault()
+        document.getElementById('content')?.focus()
+      }} className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-gray-800 focus:p-3">{t('common.skipToContent')}</a>
       {/* Header */}
-      <header className="border-b border-gray-800 bg-gray-900/80 backdrop-blur-sm sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-0 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <img src={branding.logoUrl} alt={`${branding.title} logo`} className="h-16 w-16 rounded-lg object-cover" />
+      <header className="app-header">
+        <div className="app-header-inner mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="flex items-center gap-2 min-w-0">
+            <img src={branding.logoUrl} alt={`${branding.title} logo`} className="h-10 w-10 rounded-xl object-cover sm:h-12 sm:w-12" />
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-bold text-white truncate" title={branding.title}>{branding.title}</h1>
-              <p className="hidden text-[10px] uppercase tracking-[0.18em] text-emerald-400 sm:block">{branding.subtitle}</p>
+              <p className="hidden truncate text-xs text-gray-400 sm:block">{branding.subtitle}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <PrimaryNavigation tab={tab} navigate={navigate} />
+          <div className="app-tools flex items-center gap-1 shrink-0">
             <LanguageSelector
               locale={locale}
               label={t('language')}
@@ -187,8 +202,8 @@ export default function App() {
               onSelect={setLocale}
               className="language-menu app-language-menu"
             />
-            <span className="hidden sm:inline text-xs text-gray-500">{tp('sessions', sessionCount)}</span>
-            <div className="flex items-center gap-1.5" title={connected ? t('connection.connected') : t('connection.disconnected')}>
+            <span className="hidden text-xs text-gray-400 2xl:inline 2xl:mr-2">{tp('sessions', sessionCount)}</span>
+            <div className="flex items-center gap-1.5 rounded-full bg-gray-800/80 px-2.5 py-1.5" title={connected ? t('connection.connected') : t('connection.disconnected')}>
               {connected ? (
                 <Wifi size={14} className="text-emerald-400" />
               ) : (
@@ -202,19 +217,12 @@ export default function App() {
         </div>
       </header>
 
-      {/* Tab Bar */}
-      <div className="border-b border-gray-800">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6">
-          <PrimaryNavigation tab={tab} sessions={sessionCount} navigate={navigate} />
-        </div>
-      </div>
-
       {/* Content */}
-      <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6">
+      <main id="content" tabIndex={-1} className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6">
         <ErrorBoundary>
           <Suspense fallback={<div className="text-gray-500 text-sm py-12 text-center">{t('common.loading')}</div>}>
             {tab === 'home' && <DashboardHome onNavigate={navigateHome} overviewState={overviewState} />}
-            {tab === 'agents' && <AgentPanel navigationSearch={navigationSearch} navigationIntent={agentIntent} onNavigationIntentConsumed={() => setAgentIntent(null)} />}
+            {tab === 'agents' && <AgentPanel navigationSearch={navigationSearch} onNavigationSearchChange={setNavigationSearch} navigationIntent={agentIntent} onNavigationIntentConsumed={() => setAgentIntent(null)} />}
             {tab === 'flows' && <FlowsPanel />}
             {tab === 'statistics' && <UsageStatistics />}
             {tab === 'settings' && <ControlPlaneSettings section={settingsSection} navigate={navigateSettings} />}
@@ -223,10 +231,10 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      <footer className="mt-6 border-t border-gray-800 bg-[#0c1421]">
+      <footer className="mt-6 border-t border-gray-800">
         <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-3 px-4 py-[2px] text-center text-xs sm:px-6 md:flex-row md:text-left">
           <div className="flex min-w-0 flex-col items-center gap-2 sm:flex-row sm:items-center sm:gap-4">
-            <img src="/threadcells-logo-horizontal.png" alt="ThreadCells" className="h-24 w-auto max-w-[20rem] shrink-0 rounded-md object-contain" />
+            <img src="/threadcells-logo-horizontal.png" alt="ThreadCells" className="h-16 w-auto max-w-full shrink-0 rounded-md object-contain" />
             <div className="min-w-0">
               <p className="text-sm text-gray-200">{t('footer.contributions')}</p>
               <p className="mt-1 text-blue-200/60">© 2026 ThreadCells</p>

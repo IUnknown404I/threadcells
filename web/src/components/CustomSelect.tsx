@@ -31,15 +31,6 @@ export function CustomSelect({ value, onChange, options, placeholder, className 
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
-  }, [open])
-
   const selected = options.find(o => o.value === value)
 
   // Group options
@@ -55,11 +46,45 @@ export function CustomSelect({ value, onChange, options, placeholder, className 
   }
 
   return (
-    <div ref={ref} className={`relative ${className}`}>
+    <div ref={ref} className={`relative ${className}`}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return
+        const down = event.key === 'ArrowDown'
+        if (down || event.key === 'ArrowUp' || (open && ['Home', 'End'].includes(event.key))) {
+          event.preventDefault()
+          const root = event.currentTarget
+          const key = event.key
+          const move = () => {
+            const choices = [...root.querySelectorAll<HTMLButtonElement>('button[data-choice]:enabled')]
+            if (!choices.length) return
+            const current = choices.indexOf(document.activeElement as HTMLButtonElement)
+            const next = key === 'Home' ? 0 : key === 'End' ? choices.length - 1
+              : current < 0 ? (down ? 0 : choices.length - 1)
+                : (current + (down ? 1 : -1) + choices.length) % choices.length
+            choices[next].focus()
+          }
+          if (open) move()
+          else {
+            setOpen(true)
+            requestAnimationFrame(() => { if (root.contains(document.activeElement)) move() })
+          }
+        }
+        if (open && event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          setOpen(false)
+          ref.current?.querySelector('button')?.focus()
+        }
+      }}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+    >
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="w-full min-h-11 flex items-center justify-between gap-2 bg-gray-900 border border-gray-700 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none transition-colors hover:border-gray-600"
+        className="w-full min-h-11 [overflow-wrap:anywhere] flex items-center justify-between gap-2 bg-gray-900 border border-gray-700 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none transition-colors hover:border-gray-600"
       >
         <span className={selected ? 'text-gray-200' : 'text-gray-500'}>
           {selected ? selected.label : placeholder || t('common.select')}
@@ -80,9 +105,11 @@ export function CustomSelect({ value, onChange, options, placeholder, className 
                 <button
                   key={opt.value}
                   type="button"
+                  data-choice aria-pressed={value === opt.value}
                   disabled={opt.disabled}
                   onClick={() => {
                     if (!opt.disabled) {
+                      ref.current?.querySelector('button')?.focus()
                       onChange(opt.value)
                       setOpen(false)
                     }
@@ -96,9 +123,9 @@ export function CustomSelect({ value, onChange, options, placeholder, className 
                   }`}
                 >
                   <div className="min-w-0">
-                    <span className="text-sm block truncate">{opt.label}</span>
+                    <span className="text-sm block [overflow-wrap:anywhere]">{opt.label}</span>
                     {opt.sublabel && (
-                      <span className="text-[11px] text-gray-500 block truncate">{opt.sublabel}</span>
+                      <span className="text-[11px] text-gray-400 block [overflow-wrap:anywhere]">{opt.sublabel}</span>
                     )}
                   </div>
                   {value === opt.value && <Check size={14} className="text-emerald-400 shrink-0 ml-2" />}

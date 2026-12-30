@@ -14,6 +14,8 @@ import {
   terminalImageValidationError,
 } from './terminal-image-attachments'
 import { InboxPanel } from './InboxPanel'
+import { ConfirmModal } from './ConfirmModal'
+import { useDialogFocus } from './useDialogFocus'
 import { OutputViewer } from './OutputViewer'
 import { translate, useI18n, type TranslationKey } from '../i18n'
 
@@ -58,6 +60,10 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [isComposerDraggingFile, setIsComposerDraggingFile] = useState(false)
+  const [discard, setDiscard] = useState(false)
+  const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting')
+  const [reconnect, setReconnect] = useState(0)
+  const [rawUploads, setRawUploads] = useState(0)
   const [rawTerminalOpen, setRawTerminalOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [outputOpen, setOutputOpen] = useState(false)
@@ -65,17 +71,36 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const childOpen = useRef(false)
+  childOpen.current = inboxOpen || outputOpen || discard
   const activeUploadCountRef = useRef(0)
   const composerRequestRef = useRef<{ message: string; requestId: string } | null>(null)
   const showSnackbar = useStore(state => state.showSnackbar)
 
+  const busy = sending || uploading || rawUploads > 0
+  const requestClose = () => {
+    if (busy) return
+    if (draft.trim() || attachments.length) setDiscard(true)
+    else onClose()
+  }
+
+  useDialogFocus(dialogRef, composerRef)
+  const wasSending = useRef(false)
   useEffect(() => {
-    composerRef.current?.focus()
-  }, [])
+    if (wasSending.current && !sending && !childOpen.current) composerRef.current?.focus()
+    wasSending.current = sending
+  }, [sending])
+  useEffect(() => {
+    if (!rawTerminalOpen) composerRef.current?.focus()
+  }, [rawTerminalOpen])
 
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
+    let disposed = false
+    setConnection('connecting')
+    setRawUploads(0)
 
     const term = new Terminal({
       cursorBlink: true,
@@ -109,6 +134,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
     ws.binaryType = 'arraybuffer'
 
     ws.onopen = () => {
+      setConnection('connected')
       // Fit once the connection is live so we send correct dimensions
       fitAddon.fit()
       ws.send(JSON.stringify({ type: 'resize', rows: term.rows, cols: term.cols }))
@@ -121,14 +147,14 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
     }
 
     ws.onclose = () => {
-      term.write('\r\n\x1b[33m[Connection closed]\x1b[0m\r\n')
+      setConnection('disconnected')
     }
 
     // Copy selection to clipboard on mouse-up
     term.onSelectionChange(() => {
       const selection = term.getSelection()
       if (selection) {
-        navigator.clipboard.writeText(selection).catch(() => {})
+        navigator.clipboard?.writeText(selection).catch(() => {})
       }
     })
 
@@ -137,24 +163,29 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
     // emit the raw Ctrl+V control byte. Only that exact byte is discarded here;
     // every other printable and control input remains owned by xterm as usual.
     term.onData((data) => {
-      if (data === '\x16') return
+      if (data === '\x16' || childOpen.current) return
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'input', data }))
       }
     })
 
     const uploadAttachment = async (file: File) => {
+      setRawUploads(count => count + 1)
       try {
         const attachment = supportedTerminalImage([file])
           ? await api.uploadTerminalImage(terminalId, file)
           : await api.uploadTerminalFile(terminalId, file)
         if (!attachment.path.startsWith('/')) throw new Error('Terminal attachment path must be absolute')
+        if (disposed) return
+        if (ws.readyState !== WebSocket.OPEN) throw new Error('Terminal connection closed')
         // Deliberately no newline/Enter: the terminal editor remains in control of submission.
         sendTerminalAttachmentPath(ws, attachment.path)
         showSnackbar({ type: 'success', message: translate(localeRef.current, 'terminal.fileAttached') })
       } catch {
         // Failed uploads leave normal keyboard/text input untouched.
-        showSnackbar({ type: 'error', message: translate(localeRef.current, 'terminal.attachFailed') })
+        if (!disposed) showSnackbar({ type: 'error', message: translate(localeRef.current, 'terminal.attachFailed') })
+      } finally {
+        if (!disposed) setRawUploads(count => count - 1)
       }
     }
 
@@ -171,7 +202,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return false
       if (e.ctrlKey && e.shiftKey && e.key === 'C') {
         const selection = term.getSelection()
-        if (selection) navigator.clipboard.writeText(selection).catch(() => {})
+        if (selection) navigator.clipboard?.writeText(selection).catch(() => {})
         return false
       }
       return true
@@ -189,7 +220,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
       || Array.from(clipboardData.types).includes('text/plain')
 
     const onTerminalPasteCapture = (event: ClipboardEvent) => {
-      if (!terminalOwnsPaste(event)) return
+      if (childOpen.current || !terminalOwnsPaste(event)) return
 
       // `clipboardData` is synchronously available during the trusted native
       // paste event. Do not make navigator.clipboard the primary path: it is
@@ -215,9 +246,11 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
 
       if (!hasPlainText(clipboardData)) return
       suppressNativePaste(event)
-      const text = clipboardData.getData('text/plain')
-      // xterm 6's public `paste` API normalizes LF to CR. Preserve the native
-      // text/plain payload exactly, while applying the same DECSET 2004 wrapper
+      // Windows clipboard text uses CRLF. Send one LF per line break so that
+      // the Linux terminal never receives an extra carriage return for it.
+      const text = clipboardData.getData('text/plain').replace(/\r\n/g, '\n')
+      // xterm 6's public `paste` API normalizes LF to CR. Keep the LF and
+      // apply the same DECSET 2004 wrapper
       // that xterm uses when bracketed paste is enabled. `input` is xterm's
       // supported application-input API, so onData remains the sole WebSocket
       // boundary rather than treating the payload as direct PTY keystrokes.
@@ -233,6 +266,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
     }
 
     const isOverTerminal = (event: DragEvent) => {
+      if (childOpen.current) return false
       const rect = el.getBoundingClientRect()
       // Layout-less test environments have no usable client rectangle; their
       // event target still provides the same ownership boundary.
@@ -300,11 +334,15 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
       document.removeEventListener('paste', onTerminalPasteCapture, true)
       window.removeEventListener('dragover', onGlobalFileDragOver, true)
       window.removeEventListener('drop', onGlobalFileDrop, true)
+      disposed = true
+      ws.onopen = null
+      ws.onmessage = null
+      ws.onclose = null
       ws.close()
       term.dispose()
       terminalRef.current = null
     }
-  }, [showSnackbar, terminalId])
+  }, [showSnackbar, terminalId, reconnect])
 
   const selectedAttachment = (files: FileList | File[]) =>
     supportedTerminalImage(files) ?? supportedTerminalTextFile(files)
@@ -390,7 +428,6 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
             ? t('terminal.inputDuplicate', { turn: result.turn_id })
             : t('terminal.inputAdmitted', { turn: result.turn_id }),
       })
-      composerRef.current?.focus()
     } catch (error: any) {
       if (
         error?.reasonCode === 'WORKFLOW_INPUT_IDEMPOTENCY_CONFLICT'
@@ -405,6 +442,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
   }
 
   const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing || event.repeat) return
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault()
       void submitWorkflowInput()
@@ -422,28 +460,42 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ background: '#0d1117' }}>
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2 bg-gray-900 border-b border-gray-700/50 shrink-0">
-        <div className="flex items-center gap-3">
-          <TermIcon size={16} className="text-emerald-400" />
-          <span className="text-sm font-mono text-gray-300">{terminalId}</span>
-          {provider && <span className="text-xs text-gray-500 bg-gray-800 px-2 py-0.5 rounded">{provider}</span>}
-          {agentProfile && <span className="text-xs text-emerald-400 bg-emerald-900/30 px-2 py-0.5 rounded">{agentProfile}</span>}
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('terminal.label', { id: terminalId })}
+      className="fixed inset-0 z-50 flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#0d1117]"
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented || childOpen.current) return
+        // Escape belongs to the active xterm client, including interactive CLI menus.
+        if (containerRef.current?.contains(event.target as Node)) return
+        event.preventDefault()
+        requestClose()
+      }}>
+      <div className="flex min-w-0 shrink-0 items-center gap-2 border-b border-gray-700/50 bg-gray-900 px-3 py-1 sm:gap-3 sm:px-4 sm:py-2">
+        <TermIcon size={18} className="shrink-0 text-emerald-300" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span title={terminalId} className="select-all truncate font-mono text-sm font-semibold text-gray-100">{terminalId}</span>
+            <span role="status" title={t(`terminal.${connection}`)} className="inline-flex shrink-0 items-center gap-1.5 text-xs text-gray-300">
+              <span className={`size-2 rounded-full ${connection === 'connected' ? 'bg-emerald-400' : 'bg-amber-300'}`} />
+              <span className="sr-only sm:not-sr-only">{t(`terminal.${connection}`)}</span>
+            </span>
+          </div>
+          {(provider || agentProfile) && <div className="flex min-w-0 items-center gap-2 text-xs text-gray-300">
+            {provider && <span className="max-w-[40%] truncate" title={provider}>{provider}</span>}
+            {agentProfile && <span title={agentProfile} className="truncate text-emerald-300">{agentProfile}</span>}
+          </div>}
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-[10px] text-gray-600">{t('terminal.closeHint')}</span>
-          <button
-            onClick={onClose}
-            className="p-1 text-gray-500 hover:text-white transition-colors rounded"
-            title={t('terminal.close')}
-          >
-            <X size={18} />
-          </button>
-        </div>
+        <button type="button" onClick={requestClose} disabled={busy}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-gray-300 hover:bg-gray-800 hover:text-white disabled:opacity-40"
+          aria-label={t('terminal.close')} title={t('terminal.close')}>
+          <X size={20} />
+        </button>
       </div>
+      {connection === 'disconnected' && <div className="flex shrink-0 items-center justify-between gap-2 bg-amber-950/60 px-3 text-sm text-amber-100">
+        <span role="alert">{t('terminal.disconnected')}</span>
+        <button type="button" className="min-h-11 font-semibold underline" onClick={() => setReconnect(value => value + 1)}>{t('terminal.reconnect')}</button>
+      </div>}
       {/* Terminal output remains live; PTY input is deliberately secondary. */}
-      <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+      <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
         <div
           ref={containerRef}
           role="application"
@@ -462,7 +514,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
       </div>
       {!rawTerminalOpen ? (
         <div
-          className="shrink-0 border-t border-gray-700 bg-gray-900 p-4"
+          className="max-h-[62dvh] shrink-0 overflow-y-auto overscroll-contain border-t border-gray-700 bg-gray-900 px-3 py-2 sm:px-4 sm:py-3"
           data-cao-ui-bundle="CAO.UI.WORKFLOW.INPUT.P1"
           data-testid="workflow-composer-surface"
           onDragOver={event => {
@@ -477,22 +529,22 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
           }}
           onDrop={onComposerDrop}
         >
-          <div className="mb-2 flex items-center justify-between gap-3">
+          <div className="mb-1 flex items-center justify-between gap-2">
             <label htmlFor={`workflow-composer-${terminalId}`} className="text-sm font-medium text-gray-100">
               {t('terminal.composer')}
             </label>
             <div className="flex items-center gap-1">
-              <button type="button" aria-label={t('terminal.openInbox')} onClick={() => setInboxOpen(true)} className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" title={t('terminal.openInbox')}>
+              <button type="button" aria-label={t('terminal.openInbox')} onClick={() => setInboxOpen(true)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" title={t('terminal.openInbox')}>
                 <Mail size={14} /><span className="hidden sm:inline">{t('home.inbox')}</span>
               </button>
-              <button type="button" aria-label={t('terminal.openOutput')} onClick={() => setOutputOpen(true)} className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" title={t('terminal.openOutput')}>
+              <button type="button" aria-label={t('terminal.openOutput')} onClick={() => setOutputOpen(true)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white" title={t('terminal.openOutput')}>
                 <FileText size={14} /><span className="hidden sm:inline">{t('home.output')}</span>
               </button>
               <button
                 type="button"
                 aria-label={t('terminal.raw')}
                 onClick={openRawTerminal}
-                className="flex min-h-9 items-center gap-1 rounded px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white"
+                className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white"
               >
                 <span className="hidden sm:inline">{t('terminal.raw')}</span><ChevronDown size={14} />
               </button>
@@ -510,7 +562,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
             onPaste={onComposerPaste}
             disabled={sending}
             placeholder={t('terminal.composerPlaceholder')}
-            className="min-h-32 w-full resize-y rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 font-mono text-sm text-gray-100 outline-none placeholder:text-gray-600 focus:border-emerald-500"
+            className="block min-h-[clamp(5rem,14dvh,9rem)] w-full resize-y rounded-xl border border-gray-700 bg-gray-950 px-3 py-2 text-base leading-relaxed text-gray-100 outline-none placeholder:text-gray-400 focus:border-emerald-400 sm:text-sm"
           />
           {isComposerDraggingFile && (
             <div className="mt-2 rounded border border-dashed border-emerald-400 bg-emerald-950/60 px-3 py-2 text-sm text-emerald-200">
@@ -518,7 +570,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
             </div>
           )}
           {attachments.length > 0 && (
-            <ul aria-label={t('terminal.attachments')} className="mt-2 space-y-1">
+            <ul aria-label={t('terminal.attachments')} className="mt-2 max-h-36 space-y-1 overflow-y-auto">
               {attachments.map(attachment => (
                 <li key={attachment.id} className="flex items-center justify-between gap-3 rounded bg-gray-800 px-2 py-1 text-xs text-gray-300">
                   <span className="truncate" title={attachment.path}>{attachment.name}</span>
@@ -529,7 +581,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
                       if (!sending) setAttachments(current => current.filter(item => item.id !== attachment.id))
                     }}
                     disabled={sending}
-                    className="text-gray-500 hover:text-red-300"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-300 hover:text-red-300"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -537,7 +589,7 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
               ))}
             </ul>
           )}
-          <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="mt-2 flex items-center justify-between gap-2">
             <div>
               <input
                 ref={fileInputRef}
@@ -550,18 +602,18 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={sending}
-                className="flex items-center gap-1.5 text-xs text-gray-300 hover:text-white disabled:opacity-50"
+                className="flex min-h-11 items-center gap-1.5 rounded-lg text-sm text-gray-300 hover:text-white disabled:opacity-50"
               >
                 <Paperclip size={14} /> {uploading ? t('terminal.attaching') : t('terminal.attachFile')}
               </button>
             </div>
             <div className="flex items-center gap-3">
-              <span className="hidden text-xs text-gray-500 sm:inline">{t('terminal.keyboardHint')}</span>
+              <span className="hidden text-xs text-gray-400 md:inline">{t('terminal.keyboardHint')}</span>
               <button
                 type="button"
                 onClick={() => void submitWorkflowInput()}
                 disabled={sending || uploading || !draft.trim()}
-                className="flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-400 px-3 py-2 text-sm font-semibold text-gray-950 hover:bg-emerald-300 disabled:opacity-50 sm:px-4"
               >
                 <Send size={14} /> {sending ? t('common.sending') : t('terminal.sendTask')}
               </button>
@@ -569,12 +621,16 @@ export function TerminalView({ terminalId, provider, agentProfile, onClose }: Te
           </div>
         </div>
       ) : (
-        <div className="shrink-0 border-t border-gray-700 bg-gray-900 px-4 py-2">
-          <button type="button" onClick={() => setRawTerminalOpen(false)} className="text-xs text-gray-400 hover:text-white">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-gray-700 bg-gray-900 px-3 py-1 sm:px-4">
+          <span className="text-xs text-gray-300">{t('terminal.rawHint')}</span>
+          <button type="button" onClick={() => setRawTerminalOpen(false)} className="min-h-11 text-sm font-semibold text-emerald-300 hover:text-emerald-200">
             {t('terminal.returnComposer')}
           </button>
         </div>
       )}
+      <ConfirmModal open={discard} title={t('terminal.discardTitle')} message={t('terminal.discardHint')}
+        confirmLabel={t('terminal.discard')} cancelLabel={t('terminal.keepEditing')}
+        onConfirm={onClose} onCancel={() => setDiscard(false)} />
       {inboxOpen && <InboxPanel terminalId={terminalId} onClose={() => setInboxOpen(false)} />}
       {outputOpen && <OutputViewer terminalId={terminalId} onClose={() => setOutputOpen(false)} />}
     </div>

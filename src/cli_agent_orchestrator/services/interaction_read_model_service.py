@@ -9,9 +9,12 @@ message, recovery takeover, or runtime authority.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import sqlite3
 from datetime import datetime
-from typing import Any, Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, Literal, Optional
+from unicodedata import normalize
 
 from sqlalchemy import text
 
@@ -20,6 +23,30 @@ from cli_agent_orchestrator.clients import database
 DEFAULT_CURRENT_PAGE_SIZE = 25
 DEFAULT_HISTORY_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 50
+MAX_QUERY_LENGTH = 200
+InteractionType = Literal[
+    "workflow_turn", "workflow", "effect", "delegation", "inbox", "recovery", "runtime_authority"
+]
+
+# Only reference the requested sources in the final UNION so a filtered
+# history page can skip unrelated work (in particular effect ranking).
+_ITEM_SOURCES: dict[InteractionType, tuple[str, ...]] = {
+    "workflow_turn": ("workflow_turn_item_rows",),
+    "workflow": ("workflow_shell_item_rows",),
+    "effect": (
+        "unresolved_authority_item_rows",
+        "retired_effect_item_rows",
+        "known_wait_effect_item_rows",
+    ),
+    "runtime_authority": (
+        "provider_authority_item_rows",
+        "writer_authority_item_rows",
+        "runtime_item_rows",
+    ),
+    "delegation": ("assignment_item_rows",),
+    "inbox": ("inbox_item_rows",),
+    "recovery": ("recovery_item_rows",),
+}
 
 
 class SessionInteractionsDeleted(ValueError):
@@ -31,27 +58,42 @@ def _validate_limit(limit: int) -> None:
         raise ValueError(f"limit must be between 1 and {MAX_PAGE_SIZE}")
 
 
-def _stable_session_id_sql(alias: str = "t") -> str:
-    return f"COALESCE({alias}.session_id, 'legacy:' || {alias}.tmux_session)"
+def _fold(value: str) -> str:
+    return normalize("NFC", value).casefold()
+
+
+def _history_contains(needle: str, *fields: Optional[str]) -> bool:
+    """SQLite's built-in lower/LIKE only fold ASCII. Search each displayed field literally."""
+    return any(field and needle in _fold(field) for field in fields)
 
 
 def _scope_sql(
     session_ids: Iterable[str], terminal_id: Optional[str] = None
-) -> tuple[str, Dict[str, Any]]:
+) -> tuple[str, str, Dict[str, Any]]:
     normalized = list(dict.fromkeys(str(value) for value in session_ids if value))
     if not normalized:
-        return " AND 1 = 0", {}
+        return "0", "0", {}
     parameters: Dict[str, Any] = {}
     placeholders = []
     for index, value in enumerate(normalized):
         key = f"interaction_session_{index}"
         parameters[key] = value
         placeholders.append(f":{key}")
-    clause = f" AND {_stable_session_id_sql()} IN ({', '.join(placeholders)})"
-    if terminal_id:
-        parameters["interaction_terminal_id"] = terminal_id
-        clause += " AND t.terminal_id = :interaction_terminal_id"
-    return clause, parameters
+    values = ", ".join(placeholders)
+    has_legacy = any(value.startswith("legacy:") for value in normalized)
+
+    def clause(id_column: str, name_column: str) -> str:
+        # Scope both sides of UNION ALL before SQLite materializes lifetimes.
+        result = f"(t.session_id IN ({values})"
+        if has_legacy:
+            result += f" OR (t.session_id IS NULL AND 'legacy:' || t.{name_column} IN ({values}))"
+        result += ")"
+        if terminal_id:
+            parameters["interaction_terminal_id"] = terminal_id
+            result += f" AND t.{id_column} = :interaction_terminal_id"
+        return result
+
+    return clause("id", "tmux_session"), clause("terminal_id", "session_name"), parameters
 
 
 def _projection_cte(
@@ -59,10 +101,11 @@ def _projection_cte(
     terminal_id: Optional[str] = None,
     *,
     current_only: bool = False,
+    counts_only: bool = False,
     history_candidate_filter: Optional[str] = None,
+    interaction_type: Optional[InteractionType] = None,
 ) -> tuple[str, Dict[str, Any]]:
-    normalized_session_ids = list(dict.fromkeys(str(value) for value in session_ids if value))
-    scope, parameters = _scope_sql(normalized_session_ids, terminal_id)
+    live_scope, retired_scope, parameters = _scope_sql(session_ids, terminal_id)
     audit_retirement_scope = (
         " AND 1 = 0" if current_only else " AND audit.session_id = :interaction_session_0"
     )
@@ -78,7 +121,8 @@ def _projection_cte(
 
     def item_source(name: str) -> str:
         if current_only:
-            return f"SELECT * FROM {name} WHERE is_current = 1"
+            columns = "session_id, is_current" if counts_only else "*"
+            return f"SELECT {columns} FROM {name} WHERE is_current = 1"
         if history_candidate_filter is not None:
             return (
                 f"SELECT * FROM (SELECT * FROM {name} "
@@ -90,21 +134,20 @@ def _projection_cte(
     # Keep every UNION arm explicit.  Besides making the product DTO stable,
     # this prevents a raw-table/event contract from leaking into React.
     return (
-        """
-WITH terminal_lifetimes AS MATERIALIZED (
+        f"""
+WITH terminal_lifetimes AS (
     SELECT t.id AS terminal_id,
            t.session_id, t.tmux_session,
            t.runtime_lifecycle, t.runtime_operation_kind,
            t.writer_authority_generation, t.last_active
     FROM terminals t
+    WHERE {live_scope}
     UNION ALL
-    SELECT receipt.terminal_id,
-           receipt.session_id, receipt.session_name,
-           'exited', NULL, NULL, receipt.deleted_at
-    FROM terminal_deletion_receipts receipt
-    WHERE NOT EXISTS (
+    SELECT t.terminal_id, t.session_id, t.session_name, 'exited', NULL, NULL, t.deleted_at
+    FROM terminal_deletion_receipts t
+    WHERE {retired_scope} AND NOT EXISTS (
         SELECT 1 FROM terminals current_terminal
-        WHERE current_terminal.id = receipt.terminal_id
+        WHERE current_terminal.id = t.terminal_id
     )
 ), interaction_terminals AS MATERIALIZED (
     SELECT t.terminal_id,
@@ -120,9 +163,6 @@ WITH terminal_lifetimes AS MATERIALIZED (
         SELECT 1 FROM session_deletion_operations operation
         WHERE operation.session_id = COALESCE(t.session_id, 'legacy:' || t.tmux_session)
       )
-"""
-        + scope
-        + """
 ), workflow_execution_authority AS MATERIALIZED (
     SELECT w.id AS workflow_id,
            CASE WHEN
@@ -136,7 +176,7 @@ WITH terminal_lifetimes AS MATERIALIZED (
     SELECT (SELECT COUNT(*) FROM provider_execution_leases) AS active_count,
            COALESCE((SELECT max_provider_executions FROM capacity_settings WHERE id = 1),
                     2147483647) AS execution_limit
-), resolved_assignment_effects AS MATERIALIZED (
+), resolved_assignment_effects AS NOT MATERIALIZED (
     SELECT assignment.request_workflow_effect_id AS effect_id,
            CASE
              WHEN assignment.review_superseded_at IS NOT NULL THEN 'superseded'
@@ -146,9 +186,11 @@ WITH terminal_lifetimes AS MATERIALIZED (
              ELSE 'delivered'
            END AS final_disposition
     FROM child_assignments assignment
-    JOIN delegation_results result ON result.child_assignment_id = assignment.id
     WHERE assignment.request_workflow_effect_id IS NOT NULL
-      AND result.status = 'complete'
+      AND EXISTS (
+        SELECT 1 FROM delegation_results result
+        WHERE result.child_assignment_id = assignment.id AND result.status = 'complete'
+      )
       AND (
         assignment.status IN ('result_delivered', 'result_acknowledged',
                               'handoff_result_delivered',
@@ -172,11 +214,11 @@ WITH terminal_lifetimes AS MATERIALIZED (
                     THEN 1 ELSE 0 END)
              OVER (PARTITION BY effect.workflow_id, effect.workflow_turn_id)
              AS unresolved_effect_count
-    FROM workflow_effects effect
+    FROM interaction_terminals et
+    CROSS JOIN workflows ew ON ew.root_terminal_id = et.terminal_id
+    CROSS JOIN workflow_effects effect ON effect.workflow_id = ew.id
     LEFT JOIN workflow_effect_resolutions resolution
       ON resolution.workflow_effect_id = effect.id
-    JOIN workflows ew ON ew.id = effect.workflow_id
-    JOIN interaction_terminals et ON et.terminal_id = ew.root_terminal_id
     LEFT JOIN resolved_assignment_effects resolved_effect
       ON resolved_effect.effect_id = effect.id
     WHERE 1 = 1
@@ -195,6 +237,7 @@ WITH terminal_lifetimes AS MATERIALIZED (
            w.terminal_reason AS workflow_reason, terminals.session_id,
            workflow_authority.is_current AS workflow_execution_current,
            inbox.sender_id AS inbox_sender_id, inbox.kind AS inbox_kind,
+           origin.parent_terminal_id AS assigning_terminal_id,
            inbox.status AS inbox_status,
            CASE WHEN receipt.id IS NOT NULL THEN 1 ELSE 0 END AS receipt_exists,
            CASE WHEN wt.state IN ('queued', 'claimed')
@@ -214,6 +257,10 @@ WITH terminal_lifetimes AS MATERIALIZED (
       ON workflow_authority.workflow_id = w.id
     JOIN interaction_terminals terminals ON terminals.terminal_id = w.root_terminal_id
     LEFT JOIN inbox ON inbox.id = wt.inbox_message_id
+    LEFT JOIN child_assignments origin
+      ON origin.child_workflow_turn_id = wt.id
+     AND origin.child_workflow_id = wt.workflow_id
+     AND origin.child_terminal_id = w.root_terminal_id
     LEFT JOIN workflow_turn_receipts receipt
       ON receipt.workflow_turn_id = wt.id AND receipt.receiver_terminal_id = w.root_terminal_id
     LEFT JOIN provider_execution_leases lease ON lease.workflow_turn_id = wt.id
@@ -225,12 +272,15 @@ WITH terminal_lifetimes AS MATERIALIZED (
            facts.session_id, 'workflow_turn' AS interaction_type, facts.kind AS task_type,
            CASE
              WHEN facts.inbox_kind = 'delegation_result_notice' THEN 'child_result'
+             WHEN facts.inbox_sender_id = 'ui' THEN 'operator'
              WHEN facts.inbox_sender_id IS NOT NULL THEN 'inbox'
+             WHEN facts.assigning_terminal_id IS NOT NULL THEN 'agent'
              WHEN facts.kind = 'external_input' THEN 'operator'
              WHEN facts.kind LIKE '%reconnect%' OR facts.kind = 'execution_resume' THEN 'recovery'
              ELSE 'system'
            END AS source_kind,
-           COALESCE(facts.inbox_sender_id, facts.root_terminal_id) AS source_terminal_id,
+           COALESCE(facts.inbox_sender_id, facts.assigning_terminal_id, facts.root_terminal_id)
+             AS source_terminal_id,
            facts.root_terminal_id AS target_terminal_id,
            SUBSTR(COALESCE(facts.payload, ''), 1, 1200) AS input_preview,
            facts.created_at, facts.updated_at,
@@ -295,7 +345,8 @@ WITH terminal_lifetimes AS MATERIALIZED (
              WHEN facts.superseded_by_turn_id IS NOT NULL THEN 'superseded'
              WHEN facts.workflow_status = 'owner_gate'
               AND facts.workflow_execution_current = 0 THEN 'superseded'
-             WHEN facts.workflow_status = 'cancelled' THEN 'cancelled'
+             WHEN facts.workflow_status = 'cancelled' OR facts.state = 'cancelled'
+               THEN 'cancelled'
              WHEN facts.workflow_status = 'terminal' THEN 'completed'
              WHEN facts.state = 'sent' AND facts.receipt_exists = 1
               AND facts.inbox_status IS NOT 'pending'
@@ -585,9 +636,9 @@ WITH terminal_lifetimes AS MATERIALIZED (
     WHERE terminals.runtime_lifecycle = 'exited'
 ), assignment_sessions AS (
     SELECT DISTINCT ca.id AS assignment_id, terminals.session_id
-    FROM child_assignments ca
-    JOIN interaction_terminals terminals
-      ON terminals.terminal_id IN (ca.parent_terminal_id, ca.child_terminal_id)
+    FROM interaction_terminals terminals
+    CROSS JOIN child_assignments ca
+      ON ca.parent_terminal_id = terminals.terminal_id OR ca.child_terminal_id = terminals.terminal_id
 ), assignment_item_rows AS NOT MATERIALIZED (
     SELECT 'assignment:' || printf('%020d', ca.id) AS interaction_id,
            scoped.session_id, 'delegation' AS interaction_type,
@@ -596,7 +647,9 @@ WITH terminal_lifetimes AS MATERIALIZED (
            'agent' AS source_kind, ca.parent_terminal_id AS source_terminal_id,
            ca.child_terminal_id AS target_terminal_id,
            SUBSTR(COALESCE(child_turn.payload, ''), 1, 1200) AS input_preview,
-           ca.created_at, ca.updated_at,
+           ca.created_at,
+           MAX(COALESCE(ca.updated_at, ca.created_at), COALESCE(attempt.updated_at, ''),
+               COALESCE(result.updated_at, '')) AS updated_at,
            CASE WHEN ca.review_superseded_at IS NULL AND (
              ca.status IN (
                'awaiting_result', 'result_queued', 'result_delivered', 'result_failed',
@@ -636,10 +689,10 @@ WITH terminal_lifetimes AS MATERIALIZED (
            NULL AS effect_resolution_outcome, NULL AS effect_resolution_reason_code,
            0 AS workflow_turn_count, 0 AS superseded_turn_count, ca.id AS assignment_id,
            result.id AS result_id, result.status AS result_status,
-           CASE WHEN result.document_json IS NOT NULL AND json_valid(result.document_json)
+           CASE WHEN result.content_purged_at IS NULL AND json_valid(result.document_json)
                 THEN SUBSTR(json_extract(result.document_json, '$.summary'), 1, 500)
                 ELSE NULL END AS result_summary,
-           CASE WHEN result.document_json IS NOT NULL AND result.content_purged_at IS NULL
+           CASE WHEN result.content_purged_at IS NULL AND json_valid(result.document_json)
                 THEN 1 ELSE 0 END AS result_available,
            ca.status AS delivery_status,
            CASE WHEN ca.review_superseded_at IS NOT NULL THEN 0
@@ -667,9 +720,8 @@ WITH terminal_lifetimes AS MATERIALIZED (
     LEFT JOIN workflow_turns child_turn ON child_turn.id = ca.child_workflow_turn_id
 ), inbox_sessions AS (
     SELECT DISTINCT inbox.id AS inbox_id, terminals.session_id
-    FROM inbox
-    JOIN interaction_terminals terminals
-      ON terminals.terminal_id IN (inbox.sender_id, inbox.receiver_id)
+    FROM interaction_terminals terminals
+    CROSS JOIN inbox ON inbox.sender_id = terminals.terminal_id OR inbox.receiver_id = terminals.terminal_id
     WHERE NOT EXISTS (
         SELECT 1 FROM delegation_results result WHERE result.id = inbox.result_id
       )
@@ -715,9 +767,9 @@ WITH terminal_lifetimes AS MATERIALIZED (
     FROM inbox_sessions scoped JOIN inbox ON inbox.id = scoped.inbox_id
 ), recovery_sessions AS (
     SELECT DISTINCT recovery.id AS recovery_id, terminals.session_id
-    FROM recovery_takeovers recovery
-    JOIN interaction_terminals terminals
-      ON terminals.terminal_id IN (recovery.old_terminal_id, recovery.new_terminal_id)
+    FROM interaction_terminals terminals
+    CROSS JOIN recovery_takeovers recovery
+      ON recovery.old_terminal_id = terminals.terminal_id OR recovery.new_terminal_id = terminals.terminal_id
 ), recovery_item_rows AS NOT MATERIALIZED (
     SELECT 'recovery:' || recovery.id || ':' || scoped.session_id AS interaction_id,
            scoped.session_id, 'recovery' AS interaction_type,
@@ -775,19 +827,10 @@ WITH terminal_lifetimes AS MATERIALIZED (
     """
         + "\n    UNION ALL ".join(
             item_source(name)
-            for name in (
-                "workflow_turn_item_rows",
-                "workflow_shell_item_rows",
-                "unresolved_authority_item_rows",
-                "retired_effect_item_rows",
-                *(("known_wait_effect_item_rows",) if not current_only else ()),
-                "provider_authority_item_rows",
-                "writer_authority_item_rows",
-                "assignment_item_rows",
-                "inbox_item_rows",
-                "recovery_item_rows",
-                "runtime_item_rows",
-            )
+            for kind, sources in _ITEM_SOURCES.items()
+            if interaction_type is None or kind == interaction_type
+            for name in sources
+            if not (current_only and name == "known_wait_effect_item_rows")
         )
         + """
 )
@@ -797,28 +840,34 @@ WITH terminal_lifetimes AS MATERIALIZED (
 
 
 def _encode_cursor(payload: Dict[str, str]) -> str:
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
 def _decode_cursor(
-    cursor: str, *, mode: str, session_id: str, terminal_id: Optional[str]
+    cursor: str, *, scope: str, legacy_view: Optional[Dict[str, str]]
 ) -> Dict[str, str]:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        payload = json.loads(
+            base64.b64decode(padded, altchars=b"-_", validate=True).decode("utf-8")
+        )
+    except (ValueError, RecursionError) as exc:
         raise ValueError("cursor is invalid") from exc
-    expected = {"v": "1", "mode": mode, "session_id": session_id, "terminal_id": terminal_id or ""}
-    if not isinstance(payload, dict) or any(
-        payload.get(key) != value for key, value in expected.items()
-    ):
+    if not isinstance(payload, dict):
+        raise ValueError("cursor is invalid")
+    expected = {"v": "2", "scope": scope}
+    if payload.get("v") == "1" and legacy_view is not None:
+        expected = {"v": "1", **legacy_view}
+    if any(payload.get(key) != value for key, value in expected.items()):
         raise ValueError("cursor does not match this interaction view")
-    if not isinstance(payload.get("snapshot"), str) or not isinstance(payload.get("created"), str):
+    if not all(
+        isinstance(payload.get(key), str) and payload[key] for key in ("snapshot", "created", "id")
+    ):
         raise ValueError("cursor is invalid")
-    if not isinstance(payload.get("id"), str):
-        raise ValueError("cursor is invalid")
-    return {str(key): str(value) for key, value in payload.items()}
+    return {key: payload[key] for key in ("snapshot", "created", "id")}
 
 
 def _iso(value: Any) -> Optional[str]:
@@ -830,6 +879,7 @@ def _iso(value: Any) -> Optional[str]:
 
 
 def _interaction_dto(row: Dict[str, Any]) -> Dict[str, Any]:
+    current = bool(row.get("is_current"))
     result_id = row.get("result_id")
     delivery_status = row.get("delivery_status")
     final_disposition = row.get("final_disposition")
@@ -845,11 +895,11 @@ def _interaction_dto(row: Dict[str, Any]) -> Dict[str, Any]:
         "input_preview": row.get("input_preview") or None,
         "created_at": _iso(row.get("created_at")),
         "updated_at": _iso(row.get("updated_at")),
-        "current": bool(row.get("is_current")),
+        "current": current,
         "queue": {
             "state": row.get("queue_state"),
-            "wait_reason": row.get("wait_reason"),
-            "admission_pending": bool(row.get("admission_pending")),
+            "wait_reason": row.get("wait_reason") if current else None,
+            "admission_pending": current and bool(row.get("admission_pending")),
         },
         "workflow": {
             "id": row.get("workflow_id"),
@@ -875,7 +925,7 @@ def _interaction_dto(row: Dict[str, Any]) -> Dict[str, Any]:
         },
         "delivery": {
             "status": delivery_status,
-            "pending": bool(row.get("delivery_pending")),
+            "pending": current and bool(row.get("delivery_pending")),
             "acknowledged": bool(
                 delivery_status and str(delivery_status).endswith("result_acknowledged")
             ),
@@ -906,17 +956,25 @@ def list_interactions(
     terminal_id: Optional[str] = None,
     limit: Optional[int] = None,
     cursor: Optional[str] = None,
+    query: str = "",
+    interaction_type: Optional[InteractionType] = None,
 ) -> Dict[str, Any]:
     """Return one cursor page from the durable interaction projection."""
     if mode not in {"current", "history"}:
         raise ValueError("mode must be current or history")
     if not session_id:
         raise ValueError("session_id is required")
-    resolved_limit = limit or (
-        DEFAULT_CURRENT_PAGE_SIZE if mode == "current" else DEFAULT_HISTORY_PAGE_SIZE
-    )
+    if len(query) > MAX_QUERY_LENGTH:
+        raise ValueError(f"query must be at most {MAX_QUERY_LENGTH} characters")
+    if interaction_type is not None and interaction_type not in _ITEM_SOURCES:
+        raise ValueError("interaction_type is invalid")
+    query = _fold(query.strip())
+    filtered = bool(query or interaction_type)
+    if filtered and mode != "history":
+        raise ValueError("search is only available in history")
+    default_limit = DEFAULT_CURRENT_PAGE_SIZE if mode == "current" else DEFAULT_HISTORY_PAGE_SIZE
+    resolved_limit = default_limit if limit is None else limit
     _validate_limit(resolved_limit)
-    database._ensure_terminal_ui_projection_schema()
     # SQLAlchemy's SQLite DateTime adapter persists the canonical value with a
     # space separator.  Keep the comparison value in that same representation:
     # an ISO ``T`` sorts after every time on the same date and would otherwise
@@ -927,8 +985,14 @@ def list_interactions(
     cursor_parameters: Dict[str, Any] = {}
     direction = "ASC" if mode == "current" else "DESC"
     comparison = ">" if mode == "current" else "<"
+    view = {"mode": mode, "session_id": session_id, "terminal_id": terminal_id or ""}
+    # Bind cursors to the view without embedding private query text or
+    # unbounded escaped Unicode. Scope matching is not access control.
+    scope = hashlib.sha256(
+        json.dumps([view, query, interaction_type], sort_keys=True).encode()
+    ).hexdigest()
     if cursor:
-        decoded = _decode_cursor(cursor, mode=mode, session_id=session_id, terminal_id=terminal_id)
+        decoded = _decode_cursor(cursor, scope=scope, legacy_view=None if filtered else view)
         snapshot = decoded["snapshot"]
         cursor_parameters.update({"cursor_created": decoded["created"], "cursor_id": decoded["id"]})
         after = (
@@ -941,11 +1005,20 @@ def list_interactions(
             " AND created_at <= :snapshot "
             "AND COALESCE(updated_at, created_at) <= :snapshot" + after
         )
+        if query:
+            # Apply search before each source's LIMIT. A sparse match can lie
+            # many pages behind the newest item of that type.
+            history_candidate_filter += (
+                " AND threadcells_history_contains(:query, input_preview, result_summary,"
+                " task_type, source_terminal_id, target_terminal_id)"
+            )
+            cursor_parameters["query"] = query
     cte, parameters = _projection_cte(
         [session_id],
         terminal_id,
         current_only=mode == "current",
         history_candidate_filter=history_candidate_filter,
+        interaction_type=interaction_type,
     )
     parameters.update(cursor_parameters)
     parameters.update(
@@ -975,26 +1048,31 @@ def list_interactions(
     ) THEN 1 ELSE 0 END AS hard_deleted
 )
 """
-    if mode == "current":
-        sql = cte + base_page + deletion_meta + f""", meta AS (
-    SELECT COUNT(*) AS total_count FROM base_page
-)
-SELECT page.*, meta.total_count, deletion_meta.hard_deleted
-FROM meta CROSS JOIN deletion_meta LEFT JOIN page ON 1 = 1
-ORDER BY page.created_at {direction}, page.interaction_id {direction}
-"""
-    else:
-        # A full History COUNT would defeat cursor pagination by scanning all
-        # retained interactions on every page.  History therefore exposes
-        # has-more through the limit+1 cursor and deliberately leaves total
-        # unknown. Current Queue retains its exact total because that value is
-        # the canonical session indicator.
-        sql = cte + base_page + deletion_meta + f"""
-SELECT page.*, NULL AS total_count, deletion_meta.hard_deleted
+    # Only Current Queue needs an exact count. Join the bounded page to its
+    # attempt details in the same SQLite snapshot as delivery and queue state.
+    total_sql = "(SELECT COUNT(*) FROM base_page)" if mode == "current" else "NULL"
+    sql = cte + base_page + deletion_meta + f"""
+SELECT page.*, {total_sql} AS total_count, deletion_meta.hard_deleted,
+       attempt.state AS attempt_state, attempt.reason_code AS attempt_reason_code,
+       attempt.delivery_attempt_count AS attempt_delivery_count,
+       attempt.recovery_attempt_count AS attempt_recovery_count,
+       attempt.recovery_next_retry_at AS attempt_next_retry_at,
+       attempt.recovery_deadline_at AS attempt_deadline_at,
+       attempt.prompt_delivery_acknowledged_at IS NOT NULL AS attempt_delivery_acknowledged,
+       attempt.provider_admitted_at IS NOT NULL AS attempt_provider_admitted
 FROM deletion_meta LEFT JOIN page ON 1 = 1
+LEFT JOIN managed_attempt_lifecycle attempt ON attempt.assignment_id = page.assignment_id
 ORDER BY page.created_at {direction}, page.interaction_id {direction}
 """
+    database._ensure_terminal_ui_projection_schema()
     with database.SessionLocal() as db:
+        if query:
+            connection = db.connection().connection.driver_connection
+            if not isinstance(connection, sqlite3.Connection):
+                raise RuntimeError("History search requires a SQLite connection")
+            connection.create_function(
+                "threadcells_history_contains", 6, _history_contains, deterministic=True
+            )
         rows = db.execute(text(sql), parameters).mappings().all()
     if rows and int(rows[0]["hard_deleted"] or 0):
         raise SessionInteractionsDeleted("SESSION_DELETED")
@@ -1002,46 +1080,14 @@ ORDER BY page.created_at {direction}, page.interaction_id {direction}
     fetched_rows = [dict(row) for row in rows if row["interaction_id"] is not None]
     has_more = len(fetched_rows) > resolved_limit
     page_rows = fetched_rows[:resolved_limit]
-    assignment_ids = [
-        int(row["assignment_id"]) for row in page_rows if row.get("assignment_id") is not None
-    ]
-    if assignment_ids:
-        with database.SessionLocal() as db:
-            attempts = (
-                db.query(database.ManagedAttemptLifecycleModel)
-                .filter(database.ManagedAttemptLifecycleModel.assignment_id.in_(assignment_ids))
-                .all()
-            )
-        attempts_by_id = {int(attempt.assignment_id): attempt for attempt in attempts}
-        for row in page_rows:
-            assignment_id = row.get("assignment_id")
-            attempt = attempts_by_id.get(int(assignment_id)) if assignment_id is not None else None
-            if attempt is None:
-                continue
-            row.update(
-                {
-                    "attempt_state": attempt.state,
-                    "attempt_reason_code": attempt.reason_code,
-                    "attempt_delivery_count": attempt.delivery_attempt_count,
-                    "attempt_recovery_count": attempt.recovery_attempt_count,
-                    "attempt_next_retry_at": attempt.recovery_next_retry_at,
-                    "attempt_deadline_at": attempt.recovery_deadline_at,
-                    "attempt_delivery_acknowledged": (
-                        attempt.prompt_delivery_acknowledged_at is not None
-                    ),
-                    "attempt_provider_admitted": attempt.provider_admitted_at is not None,
-                }
-            )
     items = [_interaction_dto(row) for row in page_rows]
     next_cursor = None
     if has_more:
         last = page_rows[-1]
         next_cursor = _encode_cursor(
             {
-                "v": "1",
-                "mode": mode,
-                "session_id": session_id,
-                "terminal_id": terminal_id or "",
+                "v": "2",
+                "scope": scope,
                 "snapshot": snapshot,
                 "created": str(last["created_at"]),
                 "id": str(last["interaction_id"]),
@@ -1064,7 +1110,7 @@ def list_session_current_queue_counts(session_ids: Iterable[str]) -> Dict[str, i
     if len(normalized) > 100:
         raise ValueError("at most 100 session IDs may be counted")
     database._ensure_terminal_ui_projection_schema()
-    cte, parameters = _projection_cte(normalized, current_only=True)
+    cte, parameters = _projection_cte(normalized, current_only=True, counts_only=True)
     sql = cte + """
 SELECT session_id, COUNT(*) AS current_queue_count
 FROM interaction_items WHERE is_current = 1 GROUP BY session_id

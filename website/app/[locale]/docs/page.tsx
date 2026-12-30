@@ -1,8 +1,8 @@
+import { publicMetadata } from '@/lib/metadata'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { DocsIndex } from '@/components/DocsIndex'
-import { canonicalUrl } from '@/lib/site'
-import { docsPath, isLocale, localeCopy, locales, translatedLocales } from '@/lib/locales'
+import { isLocale, localeCopy, translatedLocales } from '@/lib/locales'
 
 export const dynamicParams = false
 
@@ -14,13 +14,10 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { locale } = await params
   if (!isLocale(locale) || locale === 'en') return {}
   const copy = localeCopy[locale]
-  const canonical = canonicalUrl(docsPath(locale))
-  return {
+  return publicMetadata(locale, '/docs', {
     title: `ThreadCells — ${copy.docs}`,
     description: copy.docsUi.indexDescription,
-    alternates: { canonical: canonical || undefined, languages: Object.fromEntries(locales.map(next => [localeCopy[next].htmlLang, canonicalUrl(docsPath(next)) || docsPath(next)])) },
-    openGraph: { title: `ThreadCells — ${copy.docs}`, description: copy.docsUi.indexDescription, ...(canonical ? { url: canonical } : {}) },
-  }
+  })
 }
 
 export default async function LocalizedDocsIndex({ params }: { params: Promise<{ locale: string }> }) {

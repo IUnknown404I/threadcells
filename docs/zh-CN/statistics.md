@@ -1,13 +1,13 @@
 ---
 slug: statistics
 source: docs/STATISTICS.md
-source_sha256: sha256:4b8facbc779d119e0db62e2c3664eb538ad9fc4f6b0f841ef45f3576f62a17c6
+source_sha256: sha256:3c55b7faa58e5294ccd87517d4d089b452d048e5914b6e987b2199d66e8f22e1
 ---
 # 统计和提供商用量
 
 Statistics 汇总受支持的提供商 CLI 实际发出的用量数据。它帮助回答哪些会话、配置文件、项目和提供商消耗了模型 token；它不是计费账本，也不会虚构缺失值。
 
-![ThreadCells 实时统计页面，按运维身份汇总提供商报告的用量](/media/screenshots/threadcells-statistics.webp)
+![按终端和会话分组的用量示例](/media/screenshots/threadcells-statistics.webp)
 
 ## 数字的含义
 

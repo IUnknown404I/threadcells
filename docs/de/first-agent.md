@@ -1,81 +1,58 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:d677c6eeb4bf6847ed8361d5073920ff9682b13de198f994ac8c9fb0625672bb
+source_sha256: sha256:3d1afa010d5f605055ec618882889b3a803fe875c672d637d53234c821fcd602
 ---
-
 # Dein erstes Projekt und dein erster Agent
 
-Dieses Tutorial startet einen bewusst kleinen Agenten und zeigt, wo du dessen Terminal und Ergebnis findest. Führe zuerst den [Schnellstart](../QUICK_SETUP.md) aus und lasse den ThreadCells-Server laufen.
+Lass einen Agenten eine Beispiel-README bearbeiten und prüfe die Änderung. Lass den Server nach der [Schnelleinrichtung](../QUICK_SETUP.md) laufen. Installiere die [Anbieter-CLI](PROVIDERS.md) unter dem Benutzerkonto, das ThreadCells ausführt, und melde dich an.
 
-## 1. Sicheres Repository vorbereiten
+## 1. Test-Repository anlegen
 
-Nutze für den ersten Lauf ein entbehrliches oder sauberes Git-Repository. ThreadCells identifiziert ein Projekt über sein Repository und kann daneben verwaltete Worktrees anlegen.
-
-```bash
-mkdir -p /tmp/threadcells-first-project
-cd /tmp/threadcells-first-project
-git init
-printf '# First project\n' > README.md
-git add README.md
-git commit -m 'Create first project'
-```
-
-Erwartetes Ergebnis: `git status --short` gibt nichts aus. Ein sauberer Start macht die Änderungen des Agenten leicht prüfbar.
-
-## 2. ThreadCells öffnen
-
-Öffne `http://127.0.0.1:9889` auf dem Rechner, auf dem ThreadCells läuft. Wenn der Host remote ist, richte zuerst den in [Remotezugriff](REMOTE_ACCESS.md) beschriebenen SSH-Tunnel ein.
-
-Öffne **Spawn Agent**, wähle das Repository als Projekt und einen installierten Provider. Ein als **CLI not installed** markierter Provider kann nicht starten; siehe [Provider](PROVIDERS.md), wenn dein erwarteter Provider nicht verfügbar ist.
-
-Wähle für diese erste Aufgabe ein allgemeines Worker-Profil. Gib einen begrenzten Prompt ein, etwa:
-
-```text
-Add a short Usage section to README.md. Do not change any other file.
-Run git diff --check and report the changed file.
-```
-
-Starte den Agenten.
-
-## 3. Terminal beobachten
-
-Der neue Agent erscheint unter **Agents**. Sein Terminal ist eine echte tmux-Sitzung, daher bleibt die native Ausgabe des Providers sichtbar und wiederverbindbar. ThreadCells zeichnet Projekt, Profil, Provider und Sitzungsidentität zu diesem Terminal auf.
-
-Erwartetes Ergebnis: Der Status wechselt von starting zu running, Provider-Ausgabe erscheint und die Kapazität zeigt eine aktive Provider-Ausführung, während das Modell einen Turn erzeugt.
-
-Wenn der Agent nie startet, prüfe die Verfügbarkeitsbezeichnung des Providers und die Kapazitätskarten. [Troubleshooting](TROUBLESHOOTING.md) enthält symptomorientierte Prüfungen.
-
-## 4. Arbeit prüfen
-
-Wenn der Agent endet, prüfe sein dauerhaftes Ergebnis und den Repository-Diff. Ein Terminal, das eine finale Provider-Nachricht erreicht, ist ein Nachweis, aber keine Erlaubnis zum Mergen, Veröffentlichen oder Bereitstellen.
+Führe diese Befehle in einem zweiten Terminal auf dem Server aus. Bewahre den absoluten Pfad aus der letzten Zeile auf. Name und E-Mail-Adresse gelten nur für diesen Beispiel-Commit.
 
 ```bash
-cd /tmp/threadcells-first-project
-git status --short
-git diff -- README.md
+(
+  set -e
+  project=$(mktemp -d "$HOME/threadcells-first.XXXXXXXX")
+  git init -q "$project"
+  printf '# First project\n' > "$project/README.md"
+  git -C "$project" add README.md
+  git -C "$project" -c user.name=Demo -c user.email=demo@example.invalid commit -qm 'First project'
+  printf '%s\n' "$project"
+)
 ```
 
-Der mit einem Projekt verbundene Agent arbeitet im von ThreadCells angezeigten verwalteten Worktree-Pfad und nicht im registrierten Quellstamm. Nutze diesen Pfad zur Prüfung. Der Worktree hält nebenläufige Schreiber getrennt, bis ihre Commits bewusst zusammengeführt werden.
+## 2. Projekt registrieren und Sitzung starten
 
-## 5. Supervision ausprobieren
+Öffne `http://127.0.0.1:9889`. Richte bei einem entfernten Server zuerst den [SSH-Tunnel](REMOTE_ACCESS.md) ein.
 
-Sobald ein einzelner Worker sinnvoll erscheint, starte ein Supervisor-Profil für eine weitere kleine Aufgabe. Bitte es, eine Implementierungsaufgabe und ein unabhängiges Review zuzuweisen. Die Beziehung sollte so aussehen:
+1. Wähle unter **Settings → General → Projects** die Option **Register New Project**. Gib einen Namen ein und füge den Pfad aus Schritt 1 ein. Lass die Option zum Anlegen des Verzeichnisses deaktiviert. Klicke auf **Register project**, prüfe den Pfad und bestätige ihn.
+2. Wähle **Home → Create Session**. Wähle einen verfügbaren Anbieter und ein passendes [Profil](PROFILES.md). Nutze beispielsweise `developer_terra_medium`, wenn dein Codex-Konto Zugriff auf das zugehörige Modell hat.
+3. Wähle unter **Project** das Testprojekt und prüfe den Pfad. Klicke einmal auf **Create Session**, um das Terminal zu starten. Die Aufgabe sendest du im nächsten Schritt.
+
+## 3. Aufgabe senden
+
+Klappe die neue Sitzung unter **Agents → Sessions** auf. Suche auf der Agentenkarte den Eintrag **Isolated managed workspace** und merke dir den Pfad für die Prüfung. Wähle **Open Workflow Composer**, füge den folgenden Auftrag ein und klicke auf **Send task**.
 
 ```text
-Owner
-  └── Supervisor
-        ├── Developer
-        └── Reviewer
-              ↓
-        Durable results return to the supervisor
+Add a two-line Usage section to README.md. Change only that file.
+Leave the change uncommitted. Do not push or deploy.
+Run git diff --check and report the working directory and result.
 ```
 
-Der Supervisor bleibt dafür verantwortlich, diese Ergebnisse einzuarbeiten und den Workflow der obersten Ebene abzuschließen. Das Ende eines Workers schließt nicht die Mission des Supervisors.
+Verfolge die Antwort im Terminal. Falls der Agent nicht startet, prüfe **Settings → Providers** und die [verfügbare Kapazität](RESOURCE_MODEL.md). Bleibt die Aufgabe in der Warteschlange, hilft die [Fehlerbehebung](TROUBLESHOOTING.md).
 
-## Nächste Schritte
+## 4. Ergebnis prüfen
 
-- Lerne die in der UI verwendeten Bezeichnungen: [Kernkonzepte](CONCEPTS.md).
-- Verstehe Profile, bevor du eigene erstellst: [Profile](PROFILES.md).
-- Erfahre, wie Delegation das Ende eines Terminals überdauert: [Workflows und dauerhafte Ergebnisse](WORKFLOWS_AND_RESULTS.md).
-- Dimensioniere den Rechner konservativ: [Kapazitäts- und Ressourcenmodell](RESOURCE_MODEL.md).
+Öffne auf der Agentenkarte **History** und wechsle zum Reiter **History**. Unter **Show details** findest du die Aufgabe und ein eventuell gespeichertes Ergebnis. Vergleiche den Bericht mit den Dateien, bevor du die Sitzung löschst.
+
+Ersetze den Beispielpfad durch den Pfad zum Worktree des Agenten aus Schritt 3. Führe die Befehle auf dem Server aus. Im ursprünglichen Repository aus Schritt 1 sind möglicherweise keine Änderungen zu sehen.
+
+```bash
+workspace="/replace/with/the/agent/worktree"
+git -C "$workspace" status --short
+git -C "$workspace" diff HEAD -- README.md
+```
+
+Nur `README.md` sollte geändert sein. Prüfe die Unterschiede, bevor du die Änderung übernimmst. Versuche als Nächstes, [eine Aufgabe zu delegieren](WORKFLOWS_AND_RESULTS.md), und vergleiche die [verwalteten Worktrees](PROJECTS_AND_WORKTREES.md).

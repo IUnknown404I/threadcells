@@ -119,7 +119,7 @@ describe('Home render stability', () => {
 
     render(<DashboardHome onNavigate={() => {}} />)
 
-    expect(await screen.findByText('No matching sessions.')).toBeInTheDocument()
+    expect(await screen.findByText('Start your first session')).toBeInTheDocument()
     expect(listAgents).not.toHaveBeenCalled()
   })
 

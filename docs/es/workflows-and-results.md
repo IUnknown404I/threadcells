@@ -1,14 +1,14 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:cca4aa78d9406e06aecd234b9a46197381b3792de57a47da035ca0ca075922ae
+source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
 ---
 
 # Flujos de trabajo y resultados duraderos
 
 Un flujo de trabajo representa trabajo que debe permanecer coherente a través de varios turnos de modelo, terminales o agentes delegados. Impide que el mensaje final de un proveedor se confunda con la finalización de la misión más amplia.
 
-![Sesión activa expandida de ThreadCells que muestra participantes en proceso y reemplazados durante la recuperación](/media/screenshots/threadcells-session-workflow.webp)
+![Un coordinador, un desarrollador y un revisor comprueban un formulario de pago de ejemplo](/media/screenshots/threadcells-session-workflow.webp)
 
 ## Trabajo de nivel superior y delegado
 

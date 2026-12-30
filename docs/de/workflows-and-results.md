@@ -1,14 +1,14 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:cca4aa78d9406e06aecd234b9a46197381b3792de57a47da035ca0ca075922ae
+source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
 ---
 
 # Workflows und dauerhafte Ergebnisse
 
 Ein Workflow steht für Arbeit, die über mehrere Modellzüge, Terminals oder delegierte Agenten hinweg kohärent bleiben muss. Er verhindert, dass die Abschlussmeldung eines Anbieters mit der Erledigung der größeren Mission verwechselt wird.
 
-![Erweiterte Live-ThreadCells-Sitzung mit einem laufenden und einem bei der Wiederherstellung ersetzten Workflow-Teilnehmer](/media/screenshots/threadcells-session-workflow.webp)
+![Koordination, Entwicklung und Prüfung eines Beispielformulars für Zahlungen](/media/screenshots/threadcells-session-workflow.webp)
 
 ## Top-Level- und delegierte Arbeit
 

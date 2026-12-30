@@ -13,7 +13,7 @@ const docsBundle = JSON.parse(await readFile(path.join(distRoot, 'docs-bundle.js
 const contentTypes = new Map([
   ['.css', 'text/css'], ['.html', 'text/html'], ['.ico', 'image/x-icon'],
   ['.js', 'text/javascript'], ['.json', 'application/json'],
-  ['.png', 'image/png'], ['.webp', 'image/webp'],
+  ['.png', 'image/png'], ['.webp', 'image/webp'], ['.woff2', 'font/woff2'],
   ['.webmanifest', 'application/manifest+json'],
 ])
 let probeCount = 0
@@ -26,6 +26,7 @@ function sendJson(response, value) {
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
+  if (url.pathname === '/ui/overview') return sendJson(response, { sessions: 0, agents: 0, active: 0, waiting: 0, owner_gate: 0, completed: 0, cancelled: 0 })
   if (url.pathname === '/sessions') return sendJson(response, [])
   if (url.pathname === '/settings/branding') return sendJson(response, { title: 'ThreadCells', subtitle: 'Multi-agent control plane', logoUrl: '/threadcells-symbol.png', customLogo: false })
   if (url.pathname === '/api/pwa-probe' || url.pathname === '/operator/session') return sendJson(response, { sequence: ++probeCount })
@@ -64,7 +65,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const address = server.address()
 assert(address && typeof address !== 'string')
 const origin = `http://127.0.0.1:${address.port}`
-const viewports = [{ width: 1440, height: 900 }, { width: 834, height: 1112 }, { width: 390, height: 844 }]
+const viewports = [{ width: 1440, height: 900 }, { width: 834, height: 1112 }, { width: 390, height: 844 }, { width: 320, height: 640 }]
 let browser
 try {
   browser = await chromium.launch({ headless: true })
@@ -124,21 +125,47 @@ try {
   assert(cachedRequests.length > 0, 'fingerprinted static assets should be cached after a controlled reload')
   assert(cachedRequests.every(value => value.startsWith('/assets/')), JSON.stringify(cachedRequests))
 
-  for (const document of docsBundle.documents) {
+  for (const document of docsBundle.locales.en) {
     await page.goto(`${origin}/docs/${document.slug}`)
     await page.locator('article h1').first().waitFor()
     assert.equal(await page.getByText('Document not found', { exact: true }).count(), 0, `route /docs/${document.slug}`)
+    const broken = await page.locator('aside a[href^="#"]').evaluateAll(links => links
+      .filter(link => !document.getElementById(decodeURIComponent(link.hash.slice(1))))
+      .map(link => link.textContent))
+    assert.deepEqual(broken, [], `on-page links must point at headings in ${document.slug}`)
   }
+
+  await page.goto(`${origin}/docs/web-ui#send-a-message`)
+  await page.locator('article #send-a-message').waitFor()
+  await page.waitForFunction(() => window.scrollY > 0)
+  assert.equal(await page.getByRole('complementary', { name: 'Browse docs' }).count(), 1)
+  assert.equal(await page.getByRole('complementary', { name: 'On this page' }).count(), 1)
+  await page.getByTestId('primary-navigation-rail').getByRole('link', { name: 'Docs' }).click()
+  await page.locator('article h1').filter({ hasText: 'Start here: What is ThreadCells?' }).waitFor()
+  assert.equal(page.url(), `${origin}/docs`)
+  await page.goBack()
+  await page.locator('article #send-a-message').waitFor()
+  assert.equal(page.url(), `${origin}/docs/web-ui#send-a-message`)
 
   for (const viewport of viewports) {
     await page.setViewportSize(viewport)
     await page.goto(`${origin}/docs/web-ui`)
     await page.locator('article').waitFor()
-    const releaseImage = page.getByAltText('Live ThreadCells Home with dense session, agent, and workflow summaries')
+    const releaseImage = page.getByAltText('Home with example sessions and activity filters')
+    await releaseImage.evaluate(image => image.decode())
     assert.equal(await releaseImage.evaluate(image => image.complete && image.naturalWidth === 1440), true, `Docs release image at ${viewport.width}px`)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert(overflow <= 0, `Docs overflow at ${viewport.width}px: ${overflow}`)
     await page.screenshot({ path: path.join(screenshotDir, `docs-${viewport.width}.png`), fullPage: true })
+    if (viewport.width === 320) {
+      const popup = page.waitForEvent('popup')
+      await releaseImage.click()
+      const zoomed = await popup
+      await zoomed.waitForLoadState()
+      assert.equal(new URL(zoomed.url()).pathname, '/media/screenshots/threadcells-home.webp')
+      assert.equal(await zoomed.locator('img').evaluate(image => image.naturalWidth), 1440)
+      await zoomed.close()
+    }
   }
   assert.deepEqual(pageErrors, [])
   await desktop.close()
@@ -147,10 +174,37 @@ try {
   const mobilePage = await mobile.newPage()
   await mobilePage.goto(`${origin}/docs/first-agent`)
   await mobilePage.getByRole('heading', { name: 'Your first project and agent' }).waitFor()
-  assert.equal(await mobilePage.getByRole('button', { name: 'Browse docs' }).count(), 1)
+  const browse = mobilePage.getByRole('button', { name: 'Browse docs' })
+  assert.equal(await browse.count(), 1)
+  await mobilePage.setViewportSize(viewports[3])
+  const language = mobilePage.locator('.app-language-menu summary')
+  await language.tap()
+  await mobilePage.getByRole('menuitem', { name: 'Русский' }).waitFor()
+  await mobilePage.keyboard.press('Escape')
+  assert.equal(await mobilePage.locator('.app-language-menu').evaluate(element => element.open), false)
+  await language.tap()
+  await mobilePage.locator('article h1').tap()
+  assert.equal(await mobilePage.locator('.app-language-menu').evaluate(element => element.open), false)
+  await browse.tap()
+  const search = mobilePage.getByLabel('Search documentation')
+  await search.fill('unmatched-search-for-test')
+  await mobilePage.getByText('No guides match this search.').waitFor()
+  await mobilePage.getByRole('button', { name: 'Clear search' }).tap()
+  await search.fill('  security MODEL  ')
+  await search.press('Enter')
+  await mobilePage.locator('article h1').filter({ hasText: 'Security model' }).waitFor()
+  assert.equal(await browse.getAttribute('aria-expanded'), 'false')
+  await mobilePage.goBack()
+  await mobilePage.locator('article h1').filter({ hasText: 'Your first project and agent' }).waitFor()
+  await mobilePage.goForward()
+  await mobilePage.locator('article h1').filter({ hasText: 'Security model' }).waitFor()
+  await language.tap()
+  await mobilePage.getByRole('menuitem', { name: 'Русский' }).tap()
+  await mobilePage.locator('article h1').filter({ hasText: 'Модель безопасности' }).waitFor()
+  assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0)
   await mobile.close()
 
-  console.log(JSON.stringify({ screenshotDir, screenshots: viewports.map(({ width }) => path.join(screenshotDir, `docs-${width}.png`)), docRoutes: docsBundle.documents.length, cachedRequests, installabilityErrors: installability.installabilityErrors, assertions: ['all allowlisted Docs routes', 'manifest and 192/512/maskable icons', 'production service worker', 'dynamic requests network-only', 'fingerprinted assets only', 'Apple metadata', 'desktop and mobile Docs'] }))
+  console.log(JSON.stringify({ screenshotDir, screenshots: viewports.map(({ width }) => path.join(screenshotDir, `docs-${width}.png`)), docRoutes: docsBundle.locales.en.length, cachedRequests, installabilityErrors: installability.installabilityErrors, assertions: ['all allowlisted Docs routes', 'manifest and 192/512/maskable icons', 'production service worker', 'dynamic requests network-only', 'fingerprinted assets only', 'Apple metadata', 'desktop and mobile Docs'] }))
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

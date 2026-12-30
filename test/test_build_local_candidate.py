@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import io
+import os
 import stat
 import tarfile
 import warnings
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -85,9 +87,13 @@ def test_safe_extract_applies_data_filter_metadata_policy(tmp_path: Path):
         # A fully trusted default preserves 0o666; the explicit data filter must
         # remove group and other write permissions.
         archive.extraction_filter = tarfile.fully_trusted_filter
-        safe_extract(archive, tmp_path)
+        with patch.object(archive, "extractall", wraps=archive.extractall) as extract:
+            safe_extract(archive, tmp_path)
+        extract.assert_called_once_with(tmp_path, filter="data")
 
-    assert stat.S_IMODE((tmp_path / "mode.txt").stat().st_mode) == 0o644
+    # Windows exposes only the read-only bit, not POSIX group/other permissions.
+    if os.name == "posix":
+        assert stat.S_IMODE((tmp_path / "mode.txt").stat().st_mode) == 0o644
 
 
 def test_safe_extract_supports_python_without_extraction_filters(
@@ -103,11 +109,28 @@ def test_safe_extract_supports_python_without_extraction_filters(
             self.extracted_to = destination
 
     archive = LegacyArchive()
-    monkeypatch.delattr(tarfile, "data_filter")
+    monkeypatch.delattr(tarfile, "data_filter", raising=False)
 
     safe_extract(archive, tmp_path)  # type: ignore[arg-type]
 
     assert archive.extracted_to == tmp_path
+
+
+@pytest.mark.parametrize("kind", [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.FIFOTYPE])
+def test_legacy_extraction_only_allows_regular_files_and_directories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: bytes
+) -> None:
+    monkeypatch.delattr(tarfile, "data_filter", raising=False)
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        member = tarfile.TarInfo("unsupported")
+        member.type = kind
+        archive.addfile(member)
+    buffer.seek(0)
+    with tarfile.open(fileobj=buffer) as archive:
+        with pytest.raises(ValueError, match="unsupported archive member"):
+            safe_extract(archive, tmp_path)
+    assert not list(tmp_path.iterdir())
 
 
 def test_safe_extract_rejects_parent_traversal(tmp_path: Path):

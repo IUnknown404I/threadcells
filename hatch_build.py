@@ -25,9 +25,12 @@ class CustomBuildHook(BuildHookInterface):
             raise RuntimeError("npm is required to build the ThreadCells web UI for a wheel")
 
         web = root / "web"
-        install = [npm, "ci"]
-        if os.environ.get("THREADCELLS_SOURCE_REVISION"):
-            install.extend(("--offline", "--ignore-scripts"))
+        install = [npm, "ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]
+        if (
+            os.environ.get("THREADCELLS_SOURCE_REVISION")
+            and os.environ.get("THREADCELLS_FETCH_BUILD_DEPS") != "1"
+        ):
+            install.append("--offline")
         subprocess.run(install, cwd=web, check=True)
         subprocess.run([npm, "run", "build"], cwd=web, check=True)
 

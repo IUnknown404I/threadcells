@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StatusBadge, lifecycleBadgeStatus } from '../components/StatusBadge'
 import { SessionStatusSummary } from '../components/SessionStatusSummary'
 import { ErrorBoundary } from '../components/ErrorBoundary'
@@ -8,7 +8,7 @@ import { resultLifecycleLabel, reviewAuthorityKey, OwnerMessageBody } from '../c
 import { InboxPanel } from '../components/InboxPanel'
 import { OutputViewer } from '../components/OutputViewer'
 import { WorkflowRecoveryNotice } from '../components/WorkflowRecoveryNotice'
-import { api } from '../api'
+import { api, CaoApiError } from '../api'
 import { APP_LOCALE_STORAGE_KEY, I18nProvider } from '../i18n'
 
 describe('WorkflowRecoveryNotice', () => {
@@ -506,6 +506,29 @@ describe('OutputViewer fullscreen', () => {
     expect(loader.closest('[role="dialog"]')).toHaveAccessibleName('Terminal output')
   })
 
+  it('shows a retry, reports clipboard failures and omits missing byte ranges', async () => {
+    vi.mocked(api.getTerminalOutput)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ output: 'available again', mode: 'full' })
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    })
+    try {
+      render(<OutputViewer terminalId="test" onClose={() => {}} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+      await screen.findByText('available again')
+      fireEvent.click(screen.getByRole('button', { name: 'Full Output' }))
+      await screen.findByText('available again')
+      expect(screen.queryByTestId('terminal-output-range')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Copy loaded text' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('copy it manually')
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
   it('expands without refetching and Escape exits fullscreen before closing', async () => {
     const onClose = vi.fn()
     render(<OutputViewer terminalId="terminal-with-a-long-id" onClose={onClose} />)
@@ -625,9 +648,17 @@ describe('OutputViewer fullscreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Full Output' }))
     await screen.findByText('page-0')
 
+    const surface = screen.getByTestId('terminal-output-surface')
+    Object.defineProperty(surface, 'scrollHeight', { configurable: true, value: 1600 })
+    Object.defineProperty(surface, 'clientHeight', { configurable: true, value: 200 })
     for (let page = 1; page <= 8; page += 1) {
+      surface.scrollTop = 560
+      fireEvent.scroll(surface)
       fireEvent.click(screen.getByRole('button', { name: 'Load older output' }))
       await screen.findByText(`page-${page}`, { exact: false })
+      // Page nine displaces the latest chunk. The old anchor can no longer
+      // be inferred from the unchanged total height.
+      expect(surface.scrollTop).toBe(page === 8 ? 0 : 560)
     }
 
     expect(screen.getByTestId('terminal-output-surface')).not.toHaveTextContent('page-0')
@@ -791,6 +822,13 @@ describe('InboxPanel composer and fullscreen', () => {
     expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Keep writing' })).toHaveFocus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(draft).toHaveValue('first line\nsecond line')
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -803,6 +841,51 @@ describe('InboxPanel composer and fullscreen', () => {
     fireEvent.keyDown(draft, { key: 'Enter', ctrlKey: true })
 
     await waitFor(() => expect(send).toHaveBeenCalledWith('terminal-1', 'ui', 'first line\nsecond line — ✓'))
+  })
+
+  it('preserves edits during a pending send and clears the draft when changing recipients', async () => {
+    let complete!: (value: { success: boolean }) => void
+    const send = vi.spyOn(api, 'sendInboxMessage').mockReturnValue(new Promise(resolve => { complete = resolve }))
+    const view = render(<InboxPanel terminalId="first" onClose={() => {}} />)
+    const draft = await screen.findByRole('textbox', { name: 'Inbox draft' })
+    fireEvent.change(draft, { target: { value: 'First task' } })
+    fireEvent.keyDown(draft, { key: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(draft, { key: 'Enter', ctrlKey: true })
+    expect(send).toHaveBeenCalledTimes(1)
+    fireEvent.change(draft, { target: { value: 'Second task' } })
+    complete({ success: true })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
+    expect(draft).toHaveValue('Second task')
+    view.rerender(<InboxPanel terminalId="second" onClose={() => {}} />)
+    expect(screen.getByRole('textbox', { name: 'Inbox draft' })).toHaveValue('')
+  })
+
+  it('clears cached messages when the recipient becomes unavailable', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(api.getInboxMessages).mockResolvedValueOnce([{
+        id: '42', sender_id: 'ui', receiver_id: 'peer', status: 'pending', message: 'Review the import', created_at: null,
+      }]).mockRejectedValueOnce(new CaoApiError('Gone', 'Terminal deleted', 410))
+      render(<InboxPanel terminalId="peer" onClose={() => {}} />)
+      await act(async () => {})
+      expect(screen.getByText('Review the import')).toBeVisible()
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      expect(screen.queryByText('Review the import')).toBeNull()
+      expect(screen.getByRole('alert')).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps messages readable when loading linked results fails', async () => {
+    vi.mocked(api.listDelegationResults).mockRejectedValue(new Error('offline'))
+    vi.mocked(api.getInboxMessages).mockResolvedValue([{
+      id: '42', sender_id: 'ui', receiver_id: 'peer', status: 'pending', message: 'Review the import', created_at: null,
+    }])
+    render(<InboxPanel terminalId="peer" onClose={() => {}} />)
+    await screen.findByText('Review the import')
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load task results')
+    expect(screen.getByText('You')).toBeInTheDocument()
   })
 
   it('distinguishes a reconciled valid result from a superseded callback transport', async () => {

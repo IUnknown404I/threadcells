@@ -178,9 +178,47 @@ try {
   await page.goto(origin)
   await page.getByRole('link', { name: 'Agents' }).click()
   await page.getByText('e2e-terminal-paste', { exact: true }).click()
-  await page.getByTestId(`agent-detail-card-${terminalId}`).getByRole('button', { name: 'Terminal' }).click()
+  await page.getByTestId(`agent-detail-card-${terminalId}`).getByRole('button', { name: 'Open live terminal', exact: true }).click()
   const composer = page.getByRole('textbox', { name: 'Workflow Composer' })
   await composer.waitFor({ state: 'visible' })
+
+  // Simulate a dropped socket without closing the task draft. Exercise
+  // small screens before switching back to a normal terminal geometry.
+  await composer.fill('keep this draft')
+  await composer.press('Escape')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  assert.equal(await composer.inputValue(), 'keep this draft')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  terminalSocket.close()
+  await page.getByRole('button', { name: 'Reconnect' }).click()
+  await page.getByText('Connected', { exact: true }).waitFor()
+  assert.equal(await composer.inputValue(), 'keep this draft')
+  for (const [width, height] of [[320, 568], [390, 844], [568, 320]]) {
+    await page.setViewportSize({ width, height })
+    const checkWidth = async locator => assert(await locator.evaluate(el => el.scrollWidth - el.clientWidth <= 1), `overflow at ${width}px`)
+    await checkWidth(page.getByTestId('workflow-composer-surface'))
+    await checkWidth(page.getByRole('dialog', { name: `Terminal ${terminalId}` }))
+    const close = await page.getByRole('button', { name: 'Close terminal', exact: true }).boundingBox()
+    assert(close?.width >= 44 && close.x + close.width <= width, 'terminal close button remains accessible')
+    if (process.env.THREADCELLS_TERMINAL_EVIDENCE_DIR) {
+      await page.screenshot({ path: `${process.env.THREADCELLS_TERMINAL_EVIDENCE_DIR}/composer-${width}.png` })
+    }
+    await page.getByRole('button', { name: 'Open Output' }).click()
+    await page.getByTestId('terminal-output-surface').waitFor()
+    const output = page.getByRole('dialog', { name: 'Terminal output' })
+    await checkWidth(output)
+    await output.getByRole('button', { name: 'Full Output' }).click()
+    await page.getByTestId('terminal-output-surface').waitFor()
+    await checkWidth(output)
+    if (process.env.THREADCELLS_TERMINAL_EVIDENCE_DIR) {
+      await page.screenshot({ path: `${process.env.THREADCELLS_TERMINAL_EVIDENCE_DIR}/output-${width}.png` })
+    }
+    await page.keyboard.press('Escape')
+    await output.waitFor({ state: 'detached' })
+    assert.equal(await composer.inputValue(), 'keep this draft')
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await composer.clear()
 
   // Terminal Output keeps the normal readable cap, then lets both output
   // modes consume the full responsive container in fullscreen. Long commands,
@@ -341,14 +379,12 @@ try {
   try {
     await page.evaluate(async () => {
       if (!('ClipboardItem' in window)) throw new Error('ClipboardItem unavailable')
-      const bytes = Uint8Array.from(
-        atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9J1v0AAAAASUVORK5CYII='),
-        byte => byte.charCodeAt(0),
-      )
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })])
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 2
+      canvas.getContext('2d').fillRect(0, 0, 2, 2)
+      const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
     })
-    await page.keyboard.press('Control+V')
-    await page.waitForFunction(() => window.__terminalPasteE2EFrames?.some(frame => frame.includes('attachment-3.png')))
   } catch (error) {
     imageClipboard = 'synthetic-fallback'
     const synthetic = await textarea.evaluate(element => {
@@ -362,6 +398,11 @@ try {
     assert.equal(synthetic.defaultPrevented, true)
     await page.waitForFunction(() => window.__terminalPasteE2EFrames?.some(frame => frame.includes('attachment-3.png')))
     console.log(`imageClipboard=${imageClipboard}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  if (imageClipboard === 'native') {
+    await page.keyboard.press('Control+V')
+    await page.waitForFunction(() => window.__terminalPasteE2EFrames?.some(frame => frame.includes('attachment-3.png')))
   }
 
   const surface = page.getByRole('application', { name: `Terminal ${terminalId}` })

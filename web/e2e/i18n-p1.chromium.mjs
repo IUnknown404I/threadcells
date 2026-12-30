@@ -58,7 +58,7 @@ const vite = await createViteServer({
   plugins: [(await import('@vitejs/plugin-react')).default()],
   define: {
     __THREADCELLS_REVISION__: JSON.stringify('i18n-p1-browser-evidence'),
-    __THREADCELLS_VERSION__: JSON.stringify('0.6.0-alpha'),
+    __THREADCELLS_VERSION__: JSON.stringify('0.7.0-alpha'),
   },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },
@@ -108,7 +108,7 @@ const labels = {
     deleteDisabled: 'Gracefully exit this terminal before deleting it',
   },
   ru: {
-    lang: 'Язык', home: 'Главная', agents: 'Агенты', settings: 'Настройки', docs: 'Документация', sessions: 'Сессии',
+    lang: 'Язык', home: 'Главная', agents: 'Агенты', settings: 'Настройки', docs: 'Справка', sessions: 'Сессии',
     create: 'Создать сессию и запустить агента', sessionName: 'Название сессии', cancel: 'Отмена', inbox: 'Почта',
     inboxAction: 'Открыть Почту',
     inboxTitle: 'Почта агента', housekeeping: 'Обслуживание', full: 'Удалить все системные файлы — полная очистка',
@@ -144,8 +144,8 @@ async function assertSurfaceSet(page, locale, viewport) {
   const homeCard = page.getByTestId(`agent-detail-card-${agent.id}`)
   const homeExit = homeCard.getByTitle(copy.graceful)
   const homeDelete = homeCard.getByTitle(copy.deleteDisabled)
-  assert((await homeExit.getAttribute('class')).includes('bg-amber-600'), `Home graceful exit warning tone in ${locale}`)
-  assert((await homeDelete.getAttribute('class')).includes('bg-red-600'), `Home delete danger tone in ${locale}`)
+  assert((await homeExit.getAttribute('class')).includes('text-amber-300'), `Home graceful exit warning tone in ${locale}`)
+  assert((await homeDelete.getAttribute('class')).includes('text-red-300'), `Home delete danger tone in ${locale}`)
   assert.equal(await homeExit.isEnabled(), true)
   assert.equal(await homeDelete.isDisabled(), true)
   assert.notEqual(await homeExit.evaluate(node => getComputedStyle(node).backgroundColor), await homeDelete.evaluate(node => getComputedStyle(node).backgroundColor), `disabled danger state stays distinguishable in ${locale}`)
@@ -172,16 +172,11 @@ async function assertSurfaceSet(page, locale, viewport) {
   assert.equal(actionLayout.buttonCount, 6, `six stable main actions in ${locale}`)
   assert.equal(actionLayout.ariaLabels.every(Boolean), true, `every icon or text action keeps an accessible name in ${locale}`)
   assert.deepEqual(actionLayout.visibleText.slice(-3), ['', '', ''], `colored actions remain icon-only in ${locale}`)
-  if (actionLayout.cardWidth >= 480) {
-    assert.deepEqual(actionLayout.visibleText.slice(0, 3), locale === 'ru'
-      ? ['История', 'Почта', 'Вывод']
-      : ['History', 'Inbox', 'Output'], `desktop secondary labels remain complete in ${locale}`)
-    assert.deepEqual(actionLayout.labelsVisible, [true, true, true], `desktop secondary labels remain visible in ${locale}`)
-    assert.deepEqual(actionLayout.labelsClipped, [false, false, false], `desktop secondary labels remain unclipped in ${locale}`)
-  } else {
-    assert.deepEqual(actionLayout.visibleText.slice(0, 3), ['', '', ''], `narrow secondary labels compact together in ${locale}`)
-    assert.deepEqual(actionLayout.labelsVisible, [false, false, false], `narrow secondary labels hide together in ${locale}`)
-  }
+  assert.deepEqual(actionLayout.visibleText.slice(0, 3), locale === 'ru'
+    ? ['История', 'Почта', 'Вывод']
+    : ['History', 'Inbox', 'Output'], `secondary labels remain complete in ${locale}`)
+  assert.deepEqual(actionLayout.labelsVisible, [true, true, true], `secondary labels remain visible in ${locale}`)
+  assert.deepEqual(actionLayout.labelsClipped, [false, false, false], `secondary labels remain unclipped in ${locale}`)
   await page.getByRole('button', { name: copy.inboxAction, exact: true }).click()
   await page.getByRole('heading', { name: copy.inboxTitle, exact: true }).waitFor()
   const inboxPayload = page.getByText(rawMessage, { exact: true })
@@ -224,7 +219,7 @@ try {
     await assertSurfaceSet(page, 'en', viewport)
 
     await page.goto(origin)
-    await page.locator(`summary[aria-label="${labels.en.lang}"]`).click()
+    await page.locator(`summary[aria-label="${labels.en.lang} EN"]`).click()
     await page.getByRole('menuitem', { name: labels.ru.targetLocale, exact: true }).click()
     await page.waitForFunction(() => document.documentElement.lang === 'ru')
     await assertSurfaceSet(page, 'ru', viewport)
@@ -233,7 +228,7 @@ try {
     await page.getByRole('heading', { name: labels.ru.docsTitle, exact: true }).waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
     assert.equal(await page.evaluate(() => localStorage.getItem('threadcells.app.locale')), 'ru')
-    await page.locator(`summary[aria-label="${labels.ru.lang}"]`).click()
+    await page.locator(`summary[aria-label="${labels.ru.lang} RU"]`).click()
     await page.getByRole('menuitem', { name: labels.en.targetLocale, exact: true }).click()
     await page.getByRole('heading', { name: labels.en.docsTitle, exact: true }).waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), 'en')

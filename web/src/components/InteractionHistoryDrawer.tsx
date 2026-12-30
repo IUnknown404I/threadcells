@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowRight, ChevronDown, ChevronUp, CircleCheck, History as HistoryIcon, ListTodo, Loader2, RefreshCw, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronUp, CircleCheck, Copy, History as HistoryIcon, Search, ListTodo, Loader2, RefreshCw, X } from 'lucide-react'
 import { api, type DelegationResult, type InteractionItem, type InteractionMode } from '../api'
 import { useI18n, type TranslationKey } from '../i18n'
+import { useDebouncedSearch } from '../uiReadModels'
+import { useInteractionFeed } from './useInteractionFeed'
+import { useDialogFocus } from './useDialogFocus'
 import { sessionDisplayName } from '../sessionDisplayName'
 import { formatAbsoluteTimestamp, useTimeZone } from '../timeZone'
 
@@ -64,6 +67,7 @@ const DISPOSITION_KEYS: Record<string, TranslationKey> = {
 }
 
 const STATE_KEYS: Record<string, TranslationKey> = {
+  awaiting: 'inbox.waitingResult',
   queued: 'interactions.state.queued',
   claimed: 'interactions.state.claimed',
   sent: 'interactions.state.sent',
@@ -168,6 +172,8 @@ function InteractionCard({
 }) {
   const { locale, t } = useI18n()
   const { timeZone } = useTimeZone()
+  const [copyState, setCopyState] = useState<'ready' | 'copied' | 'failed'>('ready')
+  const complete = item.result.available && item.result.status === 'complete'
   const state = item.current
     ? translatedValue(item.queue.state, STATE_KEYS, t)
     : translatedValue(item.final_disposition, DISPOSITION_KEYS, t)
@@ -190,32 +196,40 @@ function InteractionCard({
   const resultState = translatedValue(item.result.status, STATE_KEYS, t) || item.result.status
   const deliveryState = translatedValue(item.delivery.status, STATE_KEYS, t) || item.delivery.status
 
-  return <article data-testid={`interaction-${item.id}`} className={`rounded-xl border p-3 sm:p-4 ${itemTone(item)}`}>
-    <div className="flex items-start justify-between gap-3">
+  return <article data-testid={`interaction-${item.id}`} className={`rounded-2xl border p-4 [overflow-wrap:anywhere] sm:p-5 ${itemTone(item)}`}>
+    <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-gray-100">{t(TYPE_KEYS[item.interaction_type])}</span>
-          <span className="max-w-full truncate text-[11px] text-gray-400">{translatedValue(item.task_type, TASK_KEYS, t)}</span>
+          <span className="text-sm font-bold text-gray-100">{t(TYPE_KEYS[item.interaction_type])}</span>
+          <span className="max-w-full text-xs text-gray-400">{item.task_type === 'external_input' && item.source.kind === 'agent' ? t('interactions.type.delegation') : translatedValue(item.task_type, TASK_KEYS, t)}</span>
         </div>
         <p className="mt-1 text-[11px] text-gray-500">{formatAbsoluteTimestamp(item.created_at, locale, timeZone)}</p>
       </div>
-      {state && <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ${statusTone(item)}`}>{state}</span>}
+      {state && <span className={`max-w-full rounded-full px-2.5 py-1 text-xs font-medium ${statusTone(item)}`}>{state}</span>}
     </div>
 
-    <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-      <div className="min-w-0"><span className="text-gray-500">{t('common.source')}</span><p className="mt-0.5 truncate text-gray-200" title={item.source.terminal_id || undefined}>{source}{item.source.terminal_id ? ` · ${item.source.terminal_id}` : ''}</p></div>
+    {item.input_preview && <p className={`mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-100 ${expanded ? '' : 'line-clamp-2'}`}>{item.input_preview}</p>}
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-gray-300">
+        <span className="sr-only">{t('common.source')}</span>
+        <span>{source}{item.source.terminal_id && item.source.terminal_id !== 'ui' ? ` · ${item.source.terminal_id}` : ''}</span>
+        {item.source.target_terminal_id && <>
+          <ArrowRight size={14} aria-hidden="true" className="text-emerald-400"/>
+          <span className="sr-only">{t('interactions.to')}</span>
+          <span>{item.source.target_terminal_id}</span>
+        </>}
+      </div>
       {wait && <div className="min-w-0"><span className="text-gray-500">{t('interactions.waitingFor')}</span><p className="mt-0.5 text-amber-200">{wait}</p></div>}
       {item.queue.admission_pending && <div><span className="text-gray-500">{t('interactions.admission')}</span><p className="mt-0.5 text-sky-200">{t('interactions.pending')}</p></div>}
       {item.delivery.pending && <div><span className="text-gray-500">{t('interactions.delivery')}</span><p className="mt-0.5 text-sky-200">{deliveryState || t('interactions.pending')}</p></div>}
     </div>
-    {item.result.id ? <p className="mt-3 flex items-start gap-1.5 text-xs text-emerald-200"><CircleCheck size={13} className="mt-0.5 shrink-0"/><span><span className="text-gray-500">{t('interactions.canonicalResult')} · </span>{item.result.summary || resultState || t('interactions.resultProduced')}</span></p> : !item.current && <p className="mt-3 text-xs text-gray-500">{t('interactions.noCanonicalResult')}</p>}
+    {item.result.id ? <p className={`mt-3 flex items-start gap-1.5 text-sm ${complete ? 'text-emerald-200' : 'text-gray-300'}`}>{complete && <CircleCheck size={15} className="mt-0.5 shrink-0"/>}<span><span className="text-gray-500">{t('interactions.canonicalResult')} · </span>{item.result.summary || resultState || t('common.unknown')}</span></p> : !item.current && <p className="mt-3 text-xs text-gray-500">{t('interactions.noCanonicalResult')}</p>}
 
-    {hasDetails && <button type="button" onClick={onToggle} aria-expanded={expanded} className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg text-xs text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
+    {hasDetails && <button type="button" onClick={onToggle} aria-expanded={expanded} className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-xs text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
       {expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}{t(expanded ? 'interactions.hideDetails' : 'interactions.showDetails')}
     </button>}
 
     {expanded && <div className="mt-3 space-y-3 border-t border-gray-700/50 pt-3 text-xs">
-      {item.input_preview && <div><p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{t('interactions.input')}</p><p className="whitespace-pre-wrap break-words text-gray-300">{item.input_preview}</p></div>}
       {(item.workflow.id || item.workflow.status) && <div>
         <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{t('interactions.workflow')}</p>
         <div className="flex flex-wrap items-center gap-1.5 text-gray-300">
@@ -239,10 +253,17 @@ function InteractionCard({
       <div>
         <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{t('interactions.canonicalResult')}</p>
         {item.result.id ? <>
-          <p className="flex items-center gap-1.5 text-gray-200"><CircleCheck size={13} className="text-emerald-400"/>{resultState || t('interactions.resultProduced')}{item.delivery.acknowledged ? ` · ${t('interactions.disposition.acknowledged')}` : deliveryState ? ` · ${deliveryState}` : ''}</p>
+          <p className="flex items-center gap-1.5 text-gray-200">{complete && <CircleCheck size={13} className="text-emerald-400"/>}{resultState || t('common.unknown')}{item.delivery.acknowledged ? ` · ${t('interactions.disposition.acknowledged')}` : deliveryState ? ` · ${deliveryState}` : ''}</p>
           {resultLoading && <p className="mt-2 inline-flex items-center gap-1.5 text-gray-400"><Loader2 size={13} className="animate-spin"/>{t('interactions.loadingResult')}</p>}
           {resultError && <p role="alert" className="mt-2 text-red-300">{t('interactions.resultLoadFailed')}</p>}
-          {result && <div className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-gray-950/70 p-3 text-gray-300">{result.document?.body_markdown || t('interactions.noResultBody')}</div>}
+          {result && <div className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-gray-950/70 p-4 text-sm leading-relaxed text-gray-200">{result.document?.body_markdown || t('interactions.noResultBody')}</div>}
+          {result?.document?.body_markdown && <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-emerald-300" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(result.document!.body_markdown!)
+              setCopyState('copied')
+            } catch { setCopyState('failed') }
+          }}><Copy size={14}/>{t(copyState === 'copied' ? 'common.copied' : 'interactions.copyBody')}</button>}
+          {copyState === 'failed' && <p role="alert" className="text-amber-200">{t('interactions.copyFailed')}</p>}
         </> : <p className="text-gray-500">{t('interactions.noCanonicalResult')}</p>}
       </div>
       <details className="text-[10px] text-gray-500"><summary className="cursor-pointer select-none">{t('interactions.diagnostics')}</summary><p className="mt-1 break-all font-mono">{item.diagnostics.interaction_id}{item.diagnostics.durable_id ? ` · ${item.diagnostics.durable_id}` : ''}{item.workflow.id ? ` · workflow ${item.workflow.id}` : ''}{item.workflow.turn_id ? ` · turn ${item.workflow.turn_id}` : ''}</p></details>
@@ -253,157 +274,153 @@ function InteractionCard({
 export function InteractionHistoryDrawer({ sessionId, sessionName, terminalId, initialMode = 'current', onClose }: InteractionHistoryDrawerProps) {
   const { t } = useI18n()
   const [mode, setMode] = useState<InteractionMode>(initialMode)
-  const [currentItems, setCurrentItems] = useState<InteractionItem[]>([])
-  const [currentTotal, setCurrentTotal] = useState(0)
-  const [currentCursor, setCurrentCursor] = useState<string | null>(null)
-  const [historyItems, setHistoryItems] = useState<InteractionItem[]>([])
-  const [historyTotal, setHistoryTotal] = useState<number | null>(null)
-  const [historyCursor, setHistoryCursor] = useState<string | null>(null)
-  const [historyLoaded, setHistoryLoaded] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [historyOpened, setHistoryOpened] = useState(initialMode === 'history')
+  const [search, setSearch] = useState('')
+  const [interactionType, setInteractionType] = useState<InteractionItem['interaction_type']>()
+  const query = useDebouncedSearch(search)
+  const queue = useInteractionFeed({ sessionId, terminalId, mode: 'current', enabled: true })
+  const history = useInteractionFeed({ sessionId, terminalId, mode: 'history', enabled: historyOpened && !queue.unavailable, query, interactionType })
+  const feed = mode === 'current' || queue.unavailable ? queue : history
+  const currentTotal = queue.page?.total ?? queue.page?.items.length ?? 0
+  const items = feed.page?.items ?? []
+  const cursor = feed.page?.next_cursor
+  const filtering = mode === 'history' && Boolean(query || interactionType)
+  const searching = mode === 'history' && search.trim() !== query
+  const panelRef = useRef<HTMLDivElement>(null)
+  const currentTab = useRef<HTMLButtonElement>(null)
+  const historyTab = useRef<HTMLButtonElement>(null)
+  const selectMode = (next: InteractionMode) => {
+    if (next === 'history') setHistoryOpened(true)
+    setMode(next)
+  }
+  useEffect(() => {
+    if (panelRef.current) panelRef.current.scrollTop = 0
+  }, [mode, query, interactionType])
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [resultCache, setResultCache] = useState<Record<string, DelegationResult>>({})
   const [resultLoading, setResultLoading] = useState<Record<string, boolean>>({})
   const [resultErrors, setResultErrors] = useState<Record<string, boolean>>({})
   const drawerRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
-  const currentInFlightRef = useRef(false)
-  const currentExtendedRef = useRef(false)
-  const currentControllerRef = useRef<AbortController | null>(null)
-  const historyControllerRef = useRef<AbortController | null>(null)
-
-  const loadCurrent = useCallback(async (cursor?: string, initial = false) => {
-    if (currentInFlightRef.current) return
-    currentInFlightRef.current = true
-    const append = Boolean(cursor)
-    const controller = new AbortController()
-    currentControllerRef.current = controller
-    if (append) setLoadingMore(true)
-    else if (initial) setLoading(true)
-    try {
-      const page = await api.listInteractions({ sessionId, terminalId, mode: 'current', limit: 20, cursor }, controller.signal)
-      setCurrentItems(previous => append ? [...previous, ...page.items.filter(item => !previous.some(known => known.id === item.id))] : page.items)
-      setCurrentTotal(page.total ?? page.items.length)
-      setCurrentCursor(page.next_cursor)
-      if (append) currentExtendedRef.current = true
-      setError(null)
-    } catch (reason) {
-      if ((reason as { name?: string })?.name !== 'AbortError') setError(reason instanceof Error ? reason.message : t('interactions.loadFailed'))
-    } finally {
-      if (currentControllerRef.current === controller) currentControllerRef.current = null
-      currentInFlightRef.current = false
-      if (initial) setLoading(false)
-      if (append) setLoadingMore(false)
-    }
-  }, [sessionId, terminalId, t])
-
-  const loadHistory = useCallback(async (cursor?: string) => {
-    const append = Boolean(cursor)
-    if (append) setLoadingMore(true)
-    else setLoading(true)
-    const controller = new AbortController()
-    historyControllerRef.current = controller
-    try {
-      const page = await api.listInteractions({ sessionId, terminalId, mode: 'history', limit: 20, cursor }, controller.signal)
-      setHistoryItems(previous => append ? [...previous, ...page.items.filter(item => !previous.some(known => known.id === item.id))] : page.items)
-      setHistoryTotal(page.total)
-      setHistoryCursor(page.next_cursor)
-      setHistoryLoaded(true)
-      setError(null)
-    } catch (reason) {
-      if ((reason as { name?: string })?.name !== 'AbortError') setError(reason instanceof Error ? reason.message : t('interactions.loadFailed'))
-    } finally {
-      if (historyControllerRef.current === controller) historyControllerRef.current = null
-      setLoading(false)
-      setLoadingMore(false)
-    }
-  }, [sessionId, terminalId, t])
+  const resultGeneration = useRef(0)
+  useEffect(() => {
+    // The two tabs share a scope. A deleted session or expired access invalidates both.
+    if (!queue.unavailable && !history.unavailable) return
+    if (history.unavailable) queue.invalidate()
+    resultGeneration.current++
+    setExpanded({})
+    setResultCache({})
+    setResultErrors({})
+    setResultLoading({})
+  }, [queue.unavailable, history.unavailable, queue.invalidate])
+  useDialogFocus(drawerRef, closeRef, true, onClose)
 
   useEffect(() => {
-    void loadCurrent(undefined, true)
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && !currentExtendedRef.current) void loadCurrent()
-    }, 5_000)
-    return () => { window.clearInterval(timer); currentControllerRef.current?.abort() }
-  }, [loadCurrent])
-
-  useEffect(() => {
-    if (mode === 'history' && !historyLoaded) void loadHistory()
-  }, [historyLoaded, loadHistory, mode])
-
-  useEffect(() => () => historyControllerRef.current?.abort(), [])
-
-  useLayoutEffect(() => {
-    previousFocusRef.current = document.activeElement as HTMLElement | null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    closeRef.current?.focus()
-    return () => {
-      document.body.style.overflow = previousOverflow
-      previousFocusRef.current?.focus?.()
-    }
-  }, [])
-
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
-      if (event.key !== 'Tab' || !drawerRef.current) return
-      const focusable = [...drawerRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-      if (!focusable.length) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
-    }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [onClose])
+    const unavailable = new Set(items.filter(item => !item.result.available).map(item => item.result.id))
+    if (!unavailable.size) return
+    setResultCache(previous => {
+      if (!Object.keys(previous).some(id => unavailable.has(id))) return previous
+      return Object.fromEntries(Object.entries(previous).filter(([id]) => !unavailable.has(id)))
+    })
+  }, [feed.page])
 
   const toggleItem = async (item: InteractionItem) => {
     const next = !expanded[item.id]
     setExpanded(current => ({ ...current, [item.id]: next }))
     const resultId = item.result.id
     if (!next || !resultId || !item.result.available || resultCache[resultId] || resultLoading[resultId]) return
+    const generation = resultGeneration.current
+    setResultErrors(current => ({ ...current, [resultId]: false }))
     setResultLoading(current => ({ ...current, [resultId]: true }))
     try {
       const result = await api.getDelegationResult(resultId)
-      setResultCache(current => ({ ...current, [resultId]: result }))
+      if (generation === resultGeneration.current) setResultCache(current => ({ ...current, [resultId]: result }))
     } catch {
-      setResultErrors(current => ({ ...current, [resultId]: true }))
+      if (generation === resultGeneration.current) setResultErrors(current => ({ ...current, [resultId]: true }))
     } finally {
-      setResultLoading(current => ({ ...current, [resultId]: false }))
+      if (generation === resultGeneration.current) setResultLoading(current => ({ ...current, [resultId]: false }))
     }
   }
-
-  const items = mode === 'current' ? currentItems : historyItems
-  const total = mode === 'current' ? currentTotal : historyTotal
 
   return <div className="fixed inset-0 z-[70]">
     <button type="button" tabIndex={-1} aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm"/>
     <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="interaction-drawer-title" className="absolute inset-0 flex min-h-0 flex-col overflow-hidden bg-gray-950 shadow-2xl sm:left-auto sm:w-[min(42rem,100vw)] sm:border-l sm:border-gray-700/60">
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-700/50 px-4 py-4 sm:px-5">
         <div className="min-w-0">
-          <h2 id="interaction-drawer-title" className="flex items-center gap-2 text-sm font-semibold text-white"><HistoryIcon size={17} className="text-emerald-400"/>{t('interactions.title')}</h2>
+          <h2 id="interaction-drawer-title" className="flex items-center gap-2 text-lg font-bold text-white"><HistoryIcon size={17} className="text-emerald-400"/>{t('interactions.title')}</h2>
           <p className="mt-1 truncate text-xs text-gray-400">{sessionDisplayName(sessionName)}{terminalId ? ` · ${terminalId}` : ''}</p>
         </div>
         <button ref={closeRef} type="button" onClick={onClose} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400" aria-label={t('common.close')}><X size={18}/></button>
       </header>
 
-      <div role="tablist" aria-label={t('interactions.modes')} className="flex shrink-0 gap-1 border-b border-gray-700/40 px-4 pt-3 sm:px-5">
-        <button type="button" role="tab" aria-selected={mode === 'current'} aria-controls="interaction-current-panel" onClick={() => setMode('current')} className={`min-h-11 border-b-2 px-3 text-xs font-medium ${mode === 'current' ? 'border-emerald-400 text-emerald-300' : 'border-transparent text-gray-400 hover:text-white'}`}><span className="inline-flex items-center gap-1.5"><ListTodo size={14}/>{t('interactions.currentQueue')}{currentTotal > 0 ? ` · ${currentTotal}` : ''}</span></button>
-        <button type="button" role="tab" aria-selected={mode === 'history'} aria-controls="interaction-history-panel" onClick={() => setMode('history')} className={`min-h-11 border-b-2 px-3 text-xs font-medium ${mode === 'history' ? 'border-emerald-400 text-emerald-300' : 'border-transparent text-gray-400 hover:text-white'}`}><span className="inline-flex items-center gap-1.5"><HistoryIcon size={14}/>{t('interactions.history')}</span></button>
-        <button type="button" onClick={() => { if (mode === 'current') { currentExtendedRef.current = false; void loadCurrent(undefined, true) } else void loadHistory() }} className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white" aria-label={t('common.refresh')}><RefreshCw size={14}/></button>
+      <div className="flex shrink-0 gap-1 border-b border-gray-700/40 px-3 sm:px-5">
+        <div role="tablist" aria-label={t('interactions.modes')} className="flex min-w-0 gap-2"
+          onKeyDown={event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+            event.preventDefault()
+            const next = event.key === 'Home' ? 'current' : event.key === 'End' ? 'history' : mode === 'current' ? 'history' : 'current'
+            selectMode(next)
+            const target = next === 'current' ? currentTab : historyTab
+            target.current?.focus()
+          }}>
+          {(['current', 'history'] as const).map(key => (
+            <button key={key} ref={key === 'current' ? currentTab : historyTab} type="button" role="tab"
+              aria-selected={mode === key} tabIndex={mode === key ? 0 : -1} id={`interaction-${key}-tab`}
+              aria-controls="interaction-panel" onClick={() => selectMode(key)}
+              className={`inline-flex min-h-12 items-center gap-1.5 border-b-2 px-1 text-sm font-semibold sm:px-3 ${mode === key ? 'border-emerald-400 text-emerald-300' : 'border-transparent text-gray-400 hover:text-white'}`}>
+              {key === 'current' ? <><ListTodo size={16}/>{t('interactions.currentQueue')}{currentTotal > 0 ? ` · ${currentTotal}` : ''}</> : <><HistoryIcon size={16}/>{t('interactions.history')}</>}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => void feed.load()} disabled={feed.loading || searching}
+          className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white disabled:opacity-50" aria-label={t('common.refresh')}><RefreshCw size={16}/></button>
       </div>
-
-      <div id={mode === 'current' ? 'interaction-current-panel' : 'interaction-history-panel'} role="tabpanel" className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5" aria-live="polite">
-        <div className="mb-3 flex items-center justify-between gap-3"><p className="text-xs text-gray-400">{mode === 'current' ? t('interactions.currentHelp') : t('interactions.historyHelp')}</p>{total !== null && total > 0 && <span className="shrink-0 text-[10px] text-gray-500">{t('interactions.items', { count: total })}</span>}</div>
-        {error && <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg border border-red-800/50 bg-red-950/20 p-3 text-xs text-red-300"><AlertTriangle size={14} className="mt-0.5 shrink-0"/><span>{error}</span></div>}
-        {loading && items.length === 0 ? <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-gray-400"><Loader2 size={18} className="animate-spin"/>{t('common.loading')}</div> : items.length === 0 ? <div className="flex min-h-48 flex-col items-center justify-center text-center"><CircleCheck size={28} className="mb-3 text-emerald-500/70"/><p className="text-sm text-gray-300">{t(mode === 'current' ? 'interactions.currentEmpty' : 'interactions.historyEmpty')}</p></div> : <div className="space-y-3">{items.map(item => <InteractionCard key={item.id} item={item} expanded={Boolean(expanded[item.id])} result={item.result.id ? resultCache[item.result.id] : undefined} resultLoading={Boolean(item.result.id && resultLoading[item.result.id])} resultError={Boolean(item.result.id && resultErrors[item.result.id])} onToggle={() => void toggleItem(item)}/>)}</div>}
-        {mode === 'current' && currentCursor && <div className="flex justify-center pt-4"><button type="button" disabled={loadingMore} onClick={() => void loadCurrent(currentCursor)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-4 text-xs text-gray-300 hover:border-emerald-700 disabled:opacity-50">{loadingMore && <Loader2 size={13} className="animate-spin"/>}{t('interactions.loadMoreCurrent')}</button></div>}
-        {mode === 'history' && historyCursor && <div className="flex justify-center pt-4"><button type="button" disabled={loadingMore} onClick={() => void loadHistory(historyCursor)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-4 text-xs text-gray-300 hover:border-emerald-700 disabled:opacity-50">{loadingMore && <Loader2 size={13} className="animate-spin"/>}{t('interactions.loadMore')}</button></div>}
+      <div ref={panelRef} id="interaction-panel" role="tabpanel" aria-labelledby={`interaction-${mode}-tab`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-5 sm:px-5">
+        {mode === 'history' && <div className="history-search sticky top-0 z-10 flex flex-col gap-2 bg-gray-950 py-3 sm:flex-row">
+          <label className="relative min-w-0 flex-1">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"/>
+            <input type="search" aria-label={t('interactions.search')} maxLength={200} autoComplete="off"
+              onKeyDown={event => {
+                if (event.key === 'Escape' && search && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  setSearch('')
+                }
+              }}
+              value={search} onChange={event => setSearch(event.target.value)}
+              placeholder={t('interactions.searchHint')} className="h-11 w-full rounded-xl border border-gray-700 bg-gray-900 pl-10 pr-3 text-sm"/>
+          </label>
+          <select aria-label={t('interactions.filter')} className="h-11 rounded-xl border border-gray-700 bg-gray-900 px-3 text-sm sm:max-w-[42%]"
+            value={interactionType || ''} onChange={event => setInteractionType(event.target.value as typeof interactionType || undefined)}>
+            <option value="">{t('interactions.all')}</option>
+            {Object.entries(TYPE_KEYS).filter(([key]) => key !== 'runtime_authority').map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
+          </select>
+        </div>}
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="mt-2 text-sm text-gray-400">{t(mode === 'current' ? 'interactions.currentHelp' : 'interactions.historyHelp')}</p>
+          {filtering && <button type="button" onClick={() => { setSearch(''); setInteractionType(undefined) }}
+            className="min-h-11 shrink-0 text-xs font-semibold text-emerald-300">{t('interactions.reset')}</button>}
+        </div>
+        {feed.error && <div role="alert" className="mb-3 flex items-center gap-2 rounded-xl border border-red-800/50 p-3 text-sm text-red-300">
+          <AlertTriangle size={16}/>{t('interactions.loadFailed')}
+          <button className="ml-auto min-h-11 font-semibold" onClick={() => void feed.load()}>{t('common.retry')}</button>
+        </div>}
+        {searching || (feed.loading && !items.length)
+          ? <div role="status" className="flex min-h-40 items-center justify-center gap-2 text-sm text-gray-400"><Loader2 size={18} className="animate-spin"/>{t('common.loading')}</div>
+          : items.length === 0 ? !feed.error && <div role="status" className="flex min-h-40 flex-col items-center justify-center text-sm text-gray-300">
+            {filtering ? <Search size={24} className="mb-3"/> : <CircleCheck size={28} className="mb-3 text-emerald-400"/>}
+            {t(filtering ? 'interactions.matchesEmpty' : mode === 'current' ? 'interactions.currentEmpty' : 'interactions.historyEmpty')}
+          </div> : <div className="space-y-3">
+            {items.map(item => <InteractionCard key={item.id} item={item} expanded={Boolean(expanded[item.id])}
+              result={item.result.available && item.result.id ? resultCache[item.result.id] : undefined}
+              resultLoading={Boolean(item.result.id && resultLoading[item.result.id])}
+              resultError={Boolean(item.result.id && resultErrors[item.result.id])}
+              onToggle={() => void toggleItem(item)}/>)}
+          </div>}
+        {cursor && !searching && <div className="flex justify-center pt-4">
+          <button type="button" disabled={feed.loading} onClick={() => void feed.load(cursor)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-700 px-4 text-sm text-gray-300 hover:border-emerald-400 disabled:opacity-50">
+            {feed.loading && <Loader2 size={14} className="animate-spin"/>}{t(mode === 'current' ? 'interactions.loadMoreCurrent' : 'interactions.loadMore')}
+          </button>
+        </div>}
       </div>
     </div>
   </div>

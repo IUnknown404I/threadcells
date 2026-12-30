@@ -81,6 +81,7 @@ let browser
 try {
   browser = await chromium.launch({ headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(9000)
   const browserErrors = []
   page.on('pageerror', error => browserErrors.push(`page error: ${error.message}`))
   page.on('requestfailed', request => {
@@ -106,7 +107,7 @@ try {
     widths.push({ width, surface: 'Home', overflow: await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) })
     await page.getByRole('link', { name: 'Agents' }).click()
     await restoreAgentDetail()
-    await terminalDetail.getByRole('button', { name: 'Inbox', exact: true }).waitFor()
+    await terminalDetail.getByRole('button', { name: 'View inbox', exact: true }).waitFor()
     widths.push({ width, surface: 'Agents', overflow: await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) })
     await page.getByRole('link', { name: 'Settings' }).click()
     await page.getByRole('heading', { name: 'Runtime Branding' }).waitFor()
@@ -123,7 +124,7 @@ try {
   await page.setViewportSize({ width: 834, height: 900 })
   await page.getByRole('link', { name: 'Agents' }).click()
   await restoreAgentDetail()
-  await terminalDetail.getByRole('button', { name: 'Inbox', exact: true }).click()
+  await terminalDetail.getByRole('button', { name: 'View inbox', exact: true }).click()
   const list = page.getByTestId('inbox-message-list')
   await list.waitFor()
   await page.waitForTimeout(150)

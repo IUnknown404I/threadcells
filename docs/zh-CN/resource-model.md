@@ -1,13 +1,13 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:50fdcf87c80a11bbd1e8d9c210e584f2640a388c71882bd4b2bf06af0b27f725
+source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
 ---
 # 容量和资源模型
 
 ThreadCells 分别处理各种容量，因为编码代理工作会在不同时间对主机的不同部分施加压力。模型回合消耗提供商容量；分配的编码上下文可以在模型空闲时保持活动；模型输出停止后，构建仍可能使机器饱和。
 
-![显示独立常驻、提供商、工作和重型限制的实时编排容量](/media/screenshots/threadcells-capacity.webp)
+![示例工作区的容量限制](/media/screenshots/threadcells-capacity.webp)
 
 将所有数值一起提高通常不会更快。它可能造成模型配额争用、内存压力、磁盘抖动，以及多个昂贵构建争夺同一 CPU。
 

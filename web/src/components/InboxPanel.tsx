@@ -1,7 +1,9 @@
 import { useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
-import { api, DelegationResult, InboxMessage } from '../api'
+import { api, DelegationResult, InboxMessage, isScopeUnavailable } from '../api'
 import { useStore } from '../store'
-import { X, Send, Mail, Loader2, Maximize2, Minimize2 } from 'lucide-react'
+import { ArrowDown, Copy, X, Send, Mail, Loader2, Maximize2, Minimize2 } from 'lucide-react'
+import { ConfirmModal } from './ConfirmModal'
+import { useDialogFocus } from './useDialogFocus'
 import { ModalLoadingBody } from './ModalLoadingBody'
 import { useI18n, type AppLocale, type TranslationKey } from '../i18n'
 
@@ -94,11 +96,22 @@ export function reviewAuthorityKey(result: DelegationResult): TranslationKey | n
   return 'inbox.reviewUnbound'
 }
 
-export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanelProps) {
+export function InboxPanel(props: InboxPanelProps) {
+  // Drafts and outstanding responses belong only to this recipient.
+  return <Conversation key={props.terminalId} {...props}/>
+}
+
+function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps) {
   const { locale, t } = useI18n()
   const showSnackbar = useStore(state => state.showSnackbar)
   const [messages, setMessages] = useState<InboxMessage[]>([])
   const [resultHistory, setResultHistory] = useState<DelegationResult[]>([])
+  const [messagesFailed, setMessagesFailed] = useState(false)
+  const [resultsFailed, setResultsFailed] = useState(false)
+  const [hasNewMessages, setHasNewMessages] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const sendingRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [draft, setDraft] = useState('')
@@ -108,7 +121,6 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
   const [resultCache, setResultCache] = useState<Record<string, DelegationResult>>({})
   const [resultLoading, setResultLoading] = useState<Record<string, boolean>>({})
   const [resultErrors, setResultErrors] = useState<Record<string, boolean>>({})
-  const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const messagesRef = useRef<HTMLDivElement>(null)
   const scrollPositionRef = useRef<number | null>(null)
@@ -120,6 +132,18 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
   const initialScrollRef = useRef(true)
   const messageIdsRef = useRef('')
 
+  const [discarding, setDiscarding] = useState(false)
+  const dismiss = () => {
+    if (sendingRef.current) return
+    if (draft.trim()) setDiscarding(true)
+    else onClose()
+  }
+  const [touch] = useState(() => window.matchMedia?.('(pointer: coarse)')?.matches)
+  useDialogFocus(dialogRef, readOnly || touch ? closeRef : inputRef, true, () => {
+    if (fullscreen) toggleFullscreen()
+    else dismiss()
+  })
+
   const fetchMessages = useCallback(async (supersede = false) => {
     if (fetchInFlightRef.current !== null && !supersede) return
     if (supersede) fetchControllerRef.current?.abort()
@@ -129,20 +153,33 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
     fetchInFlightRef.current = generation
     try {
       const status = filter === 'all' ? undefined : filter
-      const [data, history] = await Promise.all([
+      const [messagesResponse, resultsResponse] = await Promise.allSettled([
         api.getInboxMessages(terminalId, 50, status, controller.signal),
         api.listDelegationResults({ terminalId }, controller.signal),
       ])
-      if (generation !== fetchGenerationRef.current) return
-      const ids = data.map(message => message.id).join(',')
-      const newMessages = ids !== messageIdsRef.current
-      messageIdsRef.current = ids
-      setMessages(previous => JSON.stringify(previous) === JSON.stringify(data) ? previous : data)
-      setResultHistory(history)
-      if (newMessages && pinnedToBottomRef.current) scrollToLatestRef.current = true
-    } catch (reason) {
-      if ((reason as { name?: string })?.name === 'AbortError') return
-      // silently fail — will retry
+      if (generation !== fetchGenerationRef.current || controller.signal.aborted) return
+      if ([messagesResponse, resultsResponse].some(response =>
+        response.status === 'rejected' && isScopeUnavailable(response.reason))) {
+        setMessages([])
+        setResultHistory([])
+        setResultCache({})
+        setExpandedResults({})
+        setHasNewMessages(false)
+        setMessagesFailed(true)
+        return
+      }
+      setResultsFailed(resultsResponse.status === 'rejected')
+      if (resultsResponse.status === 'fulfilled') setResultHistory(resultsResponse.value)
+      setMessagesFailed(messagesResponse.status === 'rejected')
+      if (messagesResponse.status === 'fulfilled') {
+        const data = messagesResponse.value
+        const ids = data.map(message => message.id).join(',')
+        const newMessages = ids !== messageIdsRef.current
+        messageIdsRef.current = ids
+        setMessages(previous => JSON.stringify(previous) === JSON.stringify(data) ? previous : data)
+        if (newMessages && pinnedToBottomRef.current) scrollToLatestRef.current = true
+        else if (newMessages && data.length) setHasNewMessages(true)
+      }
     } finally {
       if (generation === fetchGenerationRef.current) {
         fetchInFlightRef.current = null
@@ -163,6 +200,9 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
     fetchControllerRef.current = null
     fetchInFlightRef.current = null
     setLoading(true)
+    setMessagesFailed(false)
+    setResultsFailed(false)
+    setHasNewMessages(false)
     setMessages([])
     setResultHistory([])
     setResultCache({})
@@ -184,28 +224,17 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
     }
   }, [fetchMessages])
 
-  useEffect(() => { if (initialScrollRef.current && !loading) { initialScrollRef.current = false; messagesEndRef.current?.scrollIntoView?.() } }, [loading])
+  useLayoutEffect(() => {
+    if (!initialScrollRef.current || loading || !messagesRef.current) return
+    initialScrollRef.current = false
+    messagesRef.current.scrollTop = messagesRef.current.scrollHeight
+  }, [loading])
 
   useLayoutEffect(() => {
     if (!scrollToLatestRef.current || !messagesRef.current) return
     messagesRef.current.scrollTop = messagesRef.current.scrollHeight
     scrollToLatestRef.current = false
   }, [messages])
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      if (fullscreen) toggleFullscreen()
-      else onClose()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [fullscreen, onClose])
-
-  useEffect(() => {
-    if (!readOnly) inputRef.current?.focus()
-  }, [readOnly])
 
   useLayoutEffect(() => {
     if (scrollPositionRef.current !== null && messagesRef.current) {
@@ -215,22 +244,39 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
   }, [fullscreen])
 
   const handleSend = async () => {
-    if (readOnly) return
-    const text = draft.trim()
-    if (!text || sending) return
+    if (readOnly || sendingRef.current || !draft.trim()) return
+    sendingRef.current = true
     setSending(true)
     try {
-      await api.sendInboxMessage(terminalId, 'ui', text)
-      setDraft('')
-      await fetchMessages(true)
-    } catch (error: any) {
-      showSnackbar({ type: 'error', message: error.message || t('inbox.sendFailed') })
+      const sent = await api.sendInboxMessage(terminalId, 'ui', draft.trim())
+      if (!sent.success) throw new Error(t('inbox.sendFailed'))
+      if (!dialogRef.current) return
+      setDraft(current => current === draft ? '' : current)
+      showSnackbar({ type: 'success', message: t('inbox.sent') })
+      pinnedToBottomRef.current = true
+      setHasNewMessages(false)
+      if (filter !== 'all') setFilter('all')
+      else void fetchMessages(true)
+    } catch (error) {
+      showSnackbar({ type: 'error', message: error instanceof Error ? error.message : t('inbox.sendFailed') })
+    } finally {
+      setSending(false)
+      sendingRef.current = false
     }
-    setSending(false)
+  }
+
+  const copyResult = async (id: string) => {
+    try {
+      const result = await api.getDelegationResult(id)
+      await navigator.clipboard.writeText(JSON.stringify(result, null, 2))
+      showSnackbar({ type: 'success', message: t('common.copied') })
+    } catch {
+      showSnackbar({ type: 'error', message: t('interactions.copyFailed') })
+    }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    if (!e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault()
       handleSend()
     }
@@ -241,6 +287,7 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
     if (expandedResults[id]) { setExpandedResults(current => ({ ...current, [id]: false })); return }
     setExpandedResults(current => ({ ...current, [id]: true }))
     if (resultCache[id] || resultLoading[id]) return
+    setResultErrors(current => ({ ...current, [id]: false }))
     setResultLoading(current => ({ ...current, [id]: true }))
     try {
       const result = await api.getDelegationResult(id)
@@ -253,19 +300,19 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
   return (
     <div className={`fixed inset-0 z-[60] flex items-center justify-center ${fullscreen ? 'p-0' : 'p-3 sm:p-4'}`}>
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={dismiss} />
 
       {/* Modal */}
-      <div role="dialog" aria-modal="true" aria-label={t('inbox.dialog')} className={`bg-gray-900 border border-gray-700/50 shadow-2xl w-full min-h-0 overflow-hidden flex flex-col ${fullscreen ? 'fixed inset-0 h-[100dvh] w-screen max-w-none rounded-none border-0' : 'relative h-[calc(100dvh-1.5rem)] sm:h-[80dvh] max-w-[800px] rounded-xl sm:rounded-2xl'}`}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('inbox.dialog')} className={`inbox-panel bg-gray-900 border border-gray-700/50 shadow-2xl w-full min-h-0 overflow-hidden flex flex-col ${fullscreen ? 'fixed inset-0 h-[100dvh] w-screen max-w-none rounded-none border-0' : 'relative h-[calc(100dvh-1.5rem)] sm:h-[80dvh] max-w-[800px] rounded-xl sm:rounded-2xl'}`}>
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-700/50 shrink-0">
+        <div className="inbox-heading flex items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-700/50 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-emerald-900/50 flex items-center justify-center">
               <Mail size={16} className="text-emerald-400" />
             </div>
-            <div>
-              <h3 className="text-sm font-semibold text-white">{t('inbox.title')}</h3>
-              <p className="text-[11px] text-gray-500 truncate">{t('inbox.description')} <span className="font-mono">({terminalId})</span></p>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-white">{t('inbox.title')}</h2>
+              <p className="truncate text-xs text-gray-400" title={terminalId}>{terminalId}</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -273,7 +320,7 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
               {fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
             </button>
             <button
-              onClick={onClose}
+              ref={closeRef} disabled={sending} onClick={dismiss} aria-label={t('common.close')}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-500 hover:text-white transition-colors rounded-lg hover:bg-gray-800"
               title={t('common.close')}
             >
@@ -283,11 +330,15 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
         </div>
 
         {/* Filter Tabs */}
-        <div className="px-4 sm:px-5 py-3 border-b border-gray-700/30 shrink-0 overflow-x-auto">
-          <div className="flex gap-2">
+        <div className="inbox-filters px-4 sm:px-5 py-2 border-b border-gray-700/30 shrink-0">
+          <select aria-label={t('inbox.statusFilter')} className="h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 text-sm sm:hidden"
+            value={filter} disabled={sending} onChange={event => setFilter(event.target.value as StatusFilter)}>
+            {STATUS_FILTERS.map(f => <option key={f.key} value={f.key}>{t(f.labelKey)}</option>)}
+          </select>
+          <div className="hidden flex-wrap gap-2 sm:flex">
             {STATUS_FILTERS.map(f => (
               <button
-                key={f.key}
+                key={f.key} disabled={sending} aria-pressed={filter === f.key}
                 onClick={() => setFilter(f.key)}
                 className={`shrink-0 min-h-10 px-3 py-1.5 text-xs font-medium rounded-full whitespace-nowrap transition-colors ${
                   filter === f.key
@@ -301,18 +352,22 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
           </div>
         </div>
 
+        {(messagesFailed || resultsFailed) && <div role="alert" className="flex items-center gap-3 bg-amber-950/30 px-4 text-xs text-amber-200">
+          <span>{t(messagesFailed ? 'inbox.refreshFailed' : 'inbox.resultsFailed')}</span>
+          <button className="ml-auto min-h-11 font-semibold" onClick={() => void fetchMessages(true)}>{t('common.retry')}</button>
+        </div>}
         {resultHistory.length > 0 && (
-          <div className="px-5 py-2 border-b border-gray-700/30 shrink-0">
+          <div className="inbox-results px-5 py-2 border-b border-gray-700/30 shrink-0">
             <p className="text-[10px] uppercase tracking-wide text-gray-500 mb-1">{t('inbox.resultHistory')}</p>
             <div className="flex gap-2 overflow-x-auto">
               {resultHistory.slice(0, 6).map(result => (
                 <button
                   key={result.id}
-                  onClick={() => api.getDelegationResult(result.id).then(value => navigator.clipboard?.writeText(JSON.stringify(value, null, 2)))}
-                  className="shrink-0 rounded border border-sky-800/60 bg-sky-950/20 px-2 py-1 text-[10px] text-sky-300 hover:text-sky-100"
+                  onClick={() => void copyResult(result.id)}
+                  className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border border-sky-800/60 bg-sky-950/20 px-2 py-1 text-xs text-sky-300 hover:text-sky-100"
                   title={t('inbox.copyResult')}
                 >
-                  {t(resultLifecycleKey(result.status, result.delivery_status))} · {result.id.slice(0, 8)}
+                  <Copy size={13}/>{t(resultLifecycleKey(result.status, result.delivery_status))} · {result.id.slice(0, 8)}
                   {reviewAuthorityKey(result) && <> · {t(reviewAuthorityKey(result)!)}{result.review?.revision ? ` ${result.review.revision.slice(0, 8)}` : ''}</>}
                 </button>
               ))}
@@ -321,10 +376,10 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
         )}
 
         {/* Messages */}
-        <div ref={messagesRef} data-testid="inbox-message-list" onScroll={() => { const node = messagesRef.current; if (node) pinnedToBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24 }} className={`flex-1 overflow-y-auto px-4 sm:px-5 py-4 min-h-[200px] ${loading && messages.length === 0 ? 'flex' : 'space-y-3'}`}>
+        <div ref={messagesRef} data-testid="inbox-message-list" role="region" tabIndex={0} aria-label={t('inbox.title')} onScroll={() => { const node = messagesRef.current; if (node) pinnedToBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24; if (pinnedToBottomRef.current) setHasNewMessages(false) }} className={`flex-1 overflow-y-auto px-4 sm:px-5 py-4 min-h-0 overscroll-contain ${loading && messages.length === 0 ? 'flex' : 'space-y-3'}`}>
           {loading && messages.length === 0 ? (
             <ModalLoadingBody label={t('inbox.loading')} />
-          ) : messages.length === 0 ? (
+          ) : messagesFailed && !messages.length ? null : messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-gray-500">
               <Mail size={32} className="mb-3 opacity-40" />
               <p className="text-sm">{t('inbox.empty')}</p>
@@ -332,7 +387,7 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
             </div>
           ) : (
             messages.map(msg => {
-              const incoming = isReceiver(msg)
+              const incoming = msg.sender_id !== 'ui' && isReceiver(msg)
               return (
                 <div
                   key={msg.id}
@@ -345,9 +400,9 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
                         : 'bg-emerald-900/30 border border-emerald-700/30'
                     }`}
                   >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[10px] font-mono text-gray-500">
-                        {incoming ? msg.sender_id.slice(0, 8) : msg.receiver_id.slice(0, 8)}
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className="max-w-full break-all font-mono text-xs text-gray-400">
+                        {msg.sender_id === 'ui' ? t('inbox.you') : incoming ? msg.sender_id : msg.receiver_id}
                       </span>
                       <MessageStatusBadge status={msg.status} />
                       {msg.result_id && <span className="text-[10px] text-sky-400">{t('inbox.result')}</span>}
@@ -377,24 +432,29 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
                       </div>
                     )}
                     {msg.created_at && (
-                      <p className="text-[10px] text-gray-600 mt-1">{formatRelativeTime(msg.created_at, locale)}</p>
+                      <p className="text-xs text-gray-400 mt-1">{formatRelativeTime(msg.created_at, locale)}</p>
                     )}
                   </div>
                 </div>
               )
             })
           )}
-          <div ref={messagesEndRef} />
         </div>
 
+        {hasNewMessages && <button className="inline-flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-emerald-300" onClick={() => {
+          if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight
+          setHasNewMessages(false)
+          pinnedToBottomRef.current = true
+        }}><ArrowDown size={15}/>{t('inbox.newMessages')}</button>}
         {/* Send Form */}
-        <div className="px-4 sm:px-5 py-4 border-t border-gray-700/50 shrink-0">
+        <div className="inbox-composer px-4 sm:px-5 py-2 sm:py-4 border-t border-gray-700/50 shrink-0">
           {readOnly ? (
             <p className="rounded-lg border border-gray-700 bg-gray-800/60 p-3 text-xs text-gray-300">
               {t('agents.workspaceRetiredHelp')}
             </p>
           ) : (
           <div className="flex flex-col gap-2">
+            <p className="text-xs text-gray-400">{t('inbox.to')} <strong className="break-all text-gray-100">{terminalId}</strong></p>
             <textarea
               ref={inputRef}
               aria-label={t('inbox.draft')}
@@ -402,10 +462,10 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
               onChange={e => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={t('inbox.placeholder')}
-              className="min-h-20 w-full resize-y bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none placeholder-gray-600"
+              className="min-h-12 max-h-[25dvh] w-full resize-y sm:min-h-20 bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none placeholder-gray-600"
             />
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-gray-500">{t('inbox.keyboardHint')}</span>
+            <div className="flex items-center justify-end gap-3 sm:justify-between">
+              <span className="hidden text-xs text-gray-400 sm:inline">{t('inbox.keyboardHint')}</span>
               <button
                 onClick={handleSend}
                 disabled={!draft.trim() || sending}
@@ -419,6 +479,9 @@ export function InboxPanel({ terminalId, onClose, readOnly = false }: InboxPanel
           )}
         </div>
       </div>
+      <ConfirmModal open={discarding} title={t('inbox.discardTitle')} message={t('inbox.discardHelp')}
+        confirmLabel={t('inbox.discard')} cancelLabel={t('inbox.keepWriting')}
+        onCancel={() => setDiscarding(false)} onConfirm={onClose} />
     </div>
   )
 }

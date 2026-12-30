@@ -1,83 +1,43 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:94a15d270b4399f5b225b42d9d6a53a90f5f6154ee7a7064d7b0868cf4918813
+source_sha256: sha256:a2268fd6a06529d2c90103ddb4c7cc668b44f484aa3bd6b956fed06788976770
 ---
-# ThreadCells クイックセットアップ
+# ThreadCells クイックスタート
 
-これは、ソースチェックアウトからローカル ThreadCells サーバーまでの最短のサポート対象パスです。不変のローカル候補をビルドして内容を検証し、現在のリポジトリ配下にインストールして、ループバック上だけで待ち受けます。
+信頼できる Ubuntu または Debian サーバーで一般ユーザーのアカウントを使います。Python 3.11 以降、Git、tmux、[uv](https://docs.astral.sh/uv/getting-started/installation/)、[npm を含む Node.js 24](https://nodejs.org/en/download) をインストールしてください。プロバイダーへのログイン前にコンソールを確認できます。
 
-前提条件、失敗の説明、サービスインストールについては、完全な[インストールガイド](docs/INSTALLATION.md)を使ってください。
-
-## 1. ホストを確認する
-
-ThreadCells は現在、Python 3.11 以降、Git、tmux、Web ビルド用の Node.js/npm、少なくとも一つのサポート対象プロバイダー CLI を備えた Ubuntu/Debian Linux を対象としています。Codex が主にテストされているプロバイダーです。
-
-リポジトリのルートから実行します。
+## リポジトリを複製して起動する
 
 ```bash
-python3 --version
-git --version
-tmux -V
-node --version
-npm --version
+git clone https://github.com/IUnknown404I/threadcells.git
+cd threadcells
+python3 scripts/quickstart.py --check
+python3 scripts/quickstart.py
 ```
 
-## 2. 候補をビルドして検証する
+チェックは不足しているツールとポートの使用状況を確認するだけで、インストールは行いません。最後のコマンドで依存関係を取得し、現在のコミットから UI と Python パッケージをビルドします。ファイルを検証して `.threadcells` にインストールした後、サーバーがフォアグラウンドで起動します。システムサービスやファイアウォールの設定は変わりません。
+
+起動前に、同じデータディレクトリを使う別の ThreadCells サーバーを停止してください。 インストールだけで終了する場合は `--install-only`、別のローカルポートを使う場合は `--port 19889` を追加します。手動ビルドと問題の解決方法については[インストール手順](docs/INSTALLATION.md)を参照してください。
+
+## コンソールを開く
+
+サーバー上で `http://127.0.0.1:9889` を開きます。ノートパソコンから利用する場合は `user@server` を実際の SSH 接続先に置き換えてください。次のトンネルを開いたまま、ブラウザーで同じアドレスにアクセスします。
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
-python3 scripts/verify_local_candidate.py --candidate "$candidate"
+ssh -N -L 127.0.0.1:9889:127.0.0.1:9889 user@server
 ```
 
-期待される結果: 候補マニフェスト、ファイル、チェックサム、パッケージ済み Web UI の検証が成功します。候補は自己完結したリリース形状のディレクトリです。不変に保つことで、実行中のビルドを識別でき、ロールバックも現実的になります。
-
-## 3. プレビューしてからインストールする
+別のターミナルでサーバーを確認します。正常なら HTTP 200 が返ります。
 
 ```bash
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells"
+curl -fsS http://127.0.0.1:9889/health
 ```
 
-期待される結果: dry run は何も変更せずに対象を説明し、その後のインストールで Python 環境と ThreadCells コマンドを含む `.threadcells` が作成されます。
+コンソール全体を保護するログイン画面はありません。待ち受け先はループバックに限定してください。他の接続方法については[リモートアクセス](docs/REMOTE_ACCESS.md)を参照してください。
 
-## 4. 診断を実行する
+## エージェントを起動して作業を再開する
 
-```bash
-"$PWD/.threadcells/venv/bin/threadcells" doctor
-```
+同じユーザーアカウントで[プロバイダー CLI](docs/PROVIDERS.md) をインストールしてログインします。[最初のエージェント](docs/FIRST_AGENT.md)の手順を終えたら、[サンプルプロジェクト](examples/threadcells-starter/README.md)で委任を試してください。
 
-エージェントを起動する前に、失敗した必須チェックを解決してください。任意のプロバイダーが未導入のままでもかまいません。UI には **CLI not installed** と表示されます。
-
-## 5. サーバーを起動する
-
-```bash
-"$PWD/.threadcells/venv/bin/threadcells-server" --host 127.0.0.1 --port 9889
-```
-
-`http://127.0.0.1:9889` を開きます。
-
-期待される結果: Home が読み込まれ、Settings → About に実行中ビルドの識別情報が表示され、このドキュメントは Docs で利用できます。
-
-最初の実行では、ホストとポートを必ずループバック専用にしてください。別のコンピューターから使う場合も、リスナーを `0.0.0.0` に変更せず、[リモートアクセス](docs/REMOTE_ACCESS.md)を使います。
-
-運用モデルは意図的に短くしています。セッションを作成し、エージェントまたはスーパーバイザーを選び、仕事を渡し、ワークフローを監視し、明示的なオーナー判断または最終レビューでのみ介入します。プロバイダーの完了だけではオープンなワークフローは閉じません。
-
-## 6. 実用的な作業を始める
-
-[最初のプロジェクトとエージェント](docs/FIRST_AGENT.md)に従ってください。付属の[安全なスターター例](examples/threadcells-starter/README.md)も、公開やサービス変更を行わない、範囲が限定されたスーパーバイザー／開発者／レビュアー演習です。
-
-## 停止と再開
-
-フォアグラウンドのサーバーは `Ctrl-C` で停止します。エージェント端末は tmux ベースのためブラウザー接続より長く残る場合がありますが、サーバーが中断してもワークフローが完了したと考えてはいけません。同じインストール済み `threadcells-server` を再起動し、Agents を開いて現在の状態と永続的な結果を確認します。
-
-## 次に読むもの
-
-- [基本概念](docs/CONCEPTS.md)
-- [Providers](docs/PROVIDERS.md) と [Profiles](docs/PROFILES.md)
-- [容量とリソースモデル](docs/RESOURCE_MODEL.md)
-- [Housekeeping](docs/HOUSEKEEPING.md)
-- [Telegram 通知](docs/TELEGRAM_NOTIFICATIONS.md)
-- [バックアップと復元](docs/BACKUP_AND_RESTORE.md)
-- [セキュリティモデル](docs/SECURITY_MODEL.md)
+`Ctrl-C` でサーバーを停止します。`python3 scripts/quickstart.py` を再実行すると、インストール済みのバージョンが起動します。「エージェント」で tmux 内の稼働中のターミナルを確認してください。データベースと履歴は既定でリポジトリの外に保存されます。[アップグレード](docs/UPGRADING.md)の前にバックアップを取ってください。

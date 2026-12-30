@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { startStaticServer } from './static-server.mjs'
 
 const basePath = process.env.BASE_PATH ?? process.env.NEXT_PUBLIC_BASE_PATH ?? ''
-const evidenceDir = process.env.WEBSITE_LOCALE_EVIDENCE_DIR || '/tmp/threadcells-locale-evidence'
+const evidenceDir = process.env.WEBSITE_LOCALE_EVIDENCE_DIR || path.join(tmpdir(), 'threadcells-locale-evidence')
 const locales = [
   { locale: 'en', prefix: '', lang: 'en' },
   { locale: 'ru', prefix: '/ru', lang: 'ru' },
@@ -45,9 +46,10 @@ let browser
 async function assertLocalizedPage(page, route, lang, label) {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  const response = await page.goto(`${server.origin}${route}`, { waitUntil: 'networkidle' })
+  const response = await page.goto(`${server.origin}${route}`)
   assert(response?.ok(), `${label} returned ${response?.status()}`)
   await page.waitForFunction(expected => document.documentElement.dataset.threadcellsDocumentLanguage === expected, lang)
+  await page.evaluate(() => document.fonts.ready)
   assert.equal(await page.locator('html').getAttribute('lang'), lang, `${label} html lang`)
   assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, `${label} has one h1`)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, `${label} has no horizontal overflow`)
@@ -70,8 +72,10 @@ try {
         assert.equal(await page.locator('.language-menu [aria-current="page"]').getAttribute('hreflang'), lang, `${locale} landing selector state`)
         const footerLogo = page.locator('.footer-brand img')
         assert((await footerLogo.getAttribute('src'))?.endsWith('/threadcells-logo-horizontal-true-black.webp'), `${locale} footer uses true-black asset`)
-        assert.equal(await footerLogo.evaluate(image => image.complete && image.naturalWidth > 0), true, `${locale} footer logo loads`)
         await page.screenshot({ path: path.join(evidenceDir, `${locale}-landing-${viewport.name}.png`), animations: 'disabled' })
+        await footerLogo.scrollIntoViewIfNeeded()
+        await footerLogo.evaluate(image => image.decode())
+        assert.equal(await footerLogo.evaluate(image => image.complete && image.naturalWidth > 0), true, `${locale} footer logo loads`)
         routes += 1
 
         for (const slug of ['installation', 'housekeeping']) {

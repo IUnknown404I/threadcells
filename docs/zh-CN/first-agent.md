@@ -1,80 +1,58 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:d677c6eeb4bf6847ed8361d5073920ff9682b13de198f994ac8c9fb0625672bb
+source_sha256: sha256:3d1afa010d5f605055ec618882889b3a803fe875c672d637d53234c821fcd602
 ---
-# 你的第一个项目和智能体
+# 第一个项目和智能体
 
-本教程启动一个刻意保持小规模的智能体，并说明在哪里找到它的终端和结果。请先完成[快速设置](../QUICK_SETUP.md)，并让 ThreadCells 服务器保持运行。
+先让一个智能体修改示例 README，再亲自检查改动。完成[快速设置](../QUICK_SETUP.md)后，让服务器保持运行。使用运行 ThreadCells 的同一账户安装并登录[提供商 CLI](PROVIDERS.md)。
 
-## 1. 准备安全的仓库
+## 1. 创建练习仓库
 
-首次运行时使用可丢弃或干净的 Git 仓库。ThreadCells 以仓库识别项目，并可在其旁创建管理的 worktree。
-
-```bash
-mkdir -p /tmp/threadcells-first-project
-cd /tmp/threadcells-first-project
-git init
-printf '# First project\n' > README.md
-git add README.md
-git commit -m 'Create first project'
-```
-
-预期结果：`git status --short` 不输出任何内容。从干净状态开始，可更容易检查智能体的变更。
-
-## 2. 打开 ThreadCells
-
-在运行 ThreadCells 的机器上打开 `http://127.0.0.1:9889`。若主机是远程的，请先建立[远程访问](REMOTE_ACCESS.md)所述的 SSH 隧道。
-
-打开 **Spawn Agent**，选择仓库作为项目，并选择一个已安装的提供商。标为 **CLI not installed** 的提供商无法启动；如果预期的提供商不可用，请参阅[提供商](PROVIDERS.md)。
-
-为这个第一个任务选择通用工作者配置文件。输入如下有界提示：
-
-```text
-Add a short Usage section to README.md. Do not change any other file.
-Run git diff --check and report the changed file.
-```
-
-启动智能体。
-
-## 3. 观察终端
-
-新智能体会出现在 **Agents** 下。它的终端是真实的 tmux 会话，因此提供商原生输出保持可见且可重新连接。ThreadCells 围绕该终端记录项目、配置文件、提供商和会话标识。
-
-预期结果：状态从 starting 变为 running，出现提供商输出，并且在模型生成一轮输出时，容量会反映一个活跃的提供商执行。
-
-若智能体始终无法启动，请检查提供商可用性标签和容量卡片。[故障排除](TROUBLESHOOTING.md)提供按症状分类的检查。
-
-## 4. 检查工作
-
-智能体结束后，检查它的持久化结果和仓库 diff。终端到达最终提供商消息是证据，但不是合并、发布或部署的许可。
+在服务器上另开一个终端，执行以下命令。记下最后一行输出的绝对路径。这里的作者姓名和邮箱只用于这次示例提交。
 
 ```bash
-cd /tmp/threadcells-first-project
-git status --short
-git diff -- README.md
+(
+  set -e
+  project=$(mktemp -d "$HOME/threadcells-first.XXXXXXXX")
+  git init -q "$project"
+  printf '# First project\n' > "$project/README.md"
+  git -C "$project" add README.md
+  git -C "$project" -c user.name=Demo -c user.email=demo@example.invalid commit -qm 'First project'
+  printf '%s\n' "$project"
+)
 ```
 
-与项目关联的智能体在 ThreadCells 显示的管理 worktree 路径中工作，而不是在已注册的源代码根目录中工作。请使用该路径进行检查。worktree 会将并发写入者隔离开，直到有意协调其提交。
+## 2. 注册项目并启动会话
 
-## 5. 尝试监督
+打开 `http://127.0.0.1:9889`。如果使用远程服务器，请先建立 [SSH 隧道](REMOTE_ACCESS.md)。
 
-理解单个工作者后，在另一个小任务上启动主管配置文件。要求它委派一个实现任务和一个独立审查。关系应如下所示：
+1. 在 **Settings → General → Projects** 中选择 **Register New Project**。输入名称，粘贴第 1 步的路径，不要勾选创建目录的选项。点击 **Register project**，核对路径并确认。
+2. 选择 **Home → Create Session**。选择可用的提供商和兼容的[配置](PROFILES.md)。例如，如果你的 Codex 账户能访问对应的模型，可以选 `developer_terra_medium`。
+3. 在 **Project** 中选择练习项目并核对路径。点击一次 **Create Session** 启动终端。下一步再发送任务。
+
+## 3. 发送任务
+
+在 **Agents → Sessions** 中展开新会话。在智能体卡片上找到 **Isolated managed workspace**，记下路径以便稍后检查。点击 **Open Workflow Composer**，粘贴下面的请求，然后点击 **Send task**。
 
 ```text
-Owner
-  └── Supervisor
-        ├── Developer
-        └── Reviewer
-              ↓
-        Durable results return to the supervisor
+Add a two-line Usage section to README.md. Change only that file.
+Leave the change uncommitted. Do not push or deploy.
+Run git diff --check and report the working directory and result.
 ```
 
-主管智能体仍负责整合这些结果并完成顶层工作流。一个工作者完成并不会关闭主管智能体的任务。
+在终端中查看回复。如果智能体无法启动，请检查 **Settings → Providers** 和[可用容量](RESOURCE_MODEL.md)。如果任务一直在排队，请查看[故障排除](TROUBLESHOOTING.md)。
 
-## 后续步骤
+## 4. 核对结果
 
-- 学习 UI 中使用的名称：[核心概念](CONCEPTS.md)。
-- 创建自定义配置文件前先了解配置文件：[配置文件](PROFILES.md)。
-- 了解委派如何在终端完成后继续存在：[工作流与持久化结果](WORKFLOWS_AND_RESULTS.md)。
-- 保守地规划机器容量：[容量与资源模型](RESOURCE_MODEL.md)。
+点击智能体卡片上的 **History**，再切换到 **History** 标签页。点击 **Show details** 查看任务和已保存的结果（如有）。删除会话前，请将报告与实际文件进行比对。
+
+将示例路径替换为第 3 步中智能体的工作树路径，在服务器上执行以下命令。第 1 步中创建的原始仓库可能仍然没有改动。
+
+```bash
+workspace="/replace/with/the/agent/worktree"
+git -C "$workspace" status --short
+git -C "$workspace" diff HEAD -- README.md
+```
+
+应该只有 `README.md` 发生变化。先查看差异，再决定是否保留。接下来可以尝试[委派任务](WORKFLOWS_AND_RESULTS.md)，对比各个[托管工作树](PROJECTS_AND_WORKTREES.md)。

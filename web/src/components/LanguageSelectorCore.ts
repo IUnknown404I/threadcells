@@ -47,12 +47,15 @@ export function renderLanguageSelector<Locale extends string, Element>(
     event.preventDefault()
     onSelect(next)
     const details = event.currentTarget.closest('details')
-    if (details) details.open = false
+    if (details) {
+      details.open = false
+      details.querySelector('summary')?.focus({ preventScroll: true })
+    }
   }
   return element(
     'details',
     { className },
-    element('summary', { 'aria-label': label }, current.short),
+    element('summary', { 'aria-label': `${label} ${current.short}`, 'aria-haspopup': 'menu' }, current.short),
     element(
       'div',
       { role: 'menu', 'aria-label': label },
@@ -63,6 +66,7 @@ export function renderLanguageSelector<Locale extends string, Element>(
           role: 'menuitem',
           href: hrefFor?.(option.code) || '#',
           hrefLang: option.htmlLang,
+          lang: option.htmlLang,
           'aria-current': option.code === locale ? 'page' : undefined,
           onClick: (event: SelectorClickEvent) => choose(event, option.code),
         },

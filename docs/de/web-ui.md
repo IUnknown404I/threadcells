@@ -1,97 +1,51 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:44f2268614b3be15c7e01062819795ffcd7f44e5793dbd28a4739f4c876c17da
+source_sha256: sha256:000a60d735e512a1615b79a9565f3547c098d5f7ee70894045dbccbefc3a11a7
 ---
+# Die Weboberfläche nutzen
 
-# Die Web UI verwenden
+Unter **Home** sehen Sie, wo eine Entscheidung ansteht. Über **Agents** geben Sie Anweisungen. In **History** können Sie den Ablauf nachvollziehen. Die Screenshots zeigen Beispieldaten.
 
-Die Web UI ist die Live-Ansicht für Betreiber von ThreadCells. Sie ist für einen Loopback-Listener ausgelegt und funktioniert gewöhnlich im Browser oder als installierte grundlegende PWA. Die Installation fügt weder Offline-Betriebsverhalten noch eine neue Authentifizierungsgrenze hinzu.
+![Startseite mit Beispielsitzungen und Aktivitätsfiltern](/media/screenshots/threadcells-home.webp)
 
-![Live-ThreadCells-Home mit dichten Zusammenfassungen von Sitzungen, Agenten und Workflows](/media/screenshots/threadcells-home.webp)
+## Eine Sitzung finden oder starten
 
-## Hauptbereiche
+1. Suchen Sie unter **Home** nach einem Sitzungsnamen oder wählen Sie **Create Session**. Legen Sie Projekt, Anbieter und Agentenprofil fest. Prüfen Sie, ob die CLI des Anbieters einsatzbereit ist.
+2. Die Sitzungskarte zeigt die Anzahl je Status. Klappen Sie sie auf, um unter **First** und **Last** den ersten und den letzten hinzugefügten Agenten zu sehen. Die Liste folgt der Erstellungsreihenfolge. Unter **Agents → Sessions** fügt **Add Agent** der ausgewählten aktiven Sitzung ein Terminal hinzu. Gleichnamige Sitzungen haben getrennte Verläufe.
+3. Geben Sie dem Agenten unter **Terminal → Workflow Composer** eine Aufgabe. Über **Needs attention** unter **Home** finden Sie Workflows, die auf Ihre Entscheidung warten. Lesen Sie den Grund auf der Agentenkarte und wählen Sie **Continue workflow**.
+4. Unter **Agents → Statuses** sehen Sie die Aktivität des Anbieters und den Zustand des Workflows getrennt. Auch ein Agent mit dem Status **Ready** kann einen offenen Workflow haben. Über **Profiles** finden Sie Agenten mit einer bestimmten Rolle.
 
-- **Home** fasst dauerhafte Sitzungs- und Agentenhistorie, aktuelle Aktivität, Eigentümeraufmerksamkeit und First/Last/Total-Statuszählungen zusammen, ohne jedes Terminal zu laden.
-- **Agents** bietet die Ansichten Sessions, Statuses und Profiles für Terminals, Profil-/Provider-Identität, Ausführungszustand, Workflow-Zustand und dauerhafte Ergebnisse.
-- **Flows** erstellt, aktiviert, deaktiviert, untersucht und startet wiederkehrende Agentenzeitpläne manuell. Die entstehenden Agenten und ihr Workflow-Lebenszyklus erscheinen unter Agents.
-- **Statistics** zeigt vom Provider gemeldete Nutzung ohne erfundene Metriken.
-- **Settings** enthält General, Orchestration Capacity, Profiles, Providers, Housekeeping, installationsweite Telegram-Benachrichtigungen und About.
-- **Docs** stellt die mit dem laufenden Build paketierte, öffentliche zugelassene Dokumentation bereit.
-- **Spawn Agent** startet eine neue Sitzung aus Projekt, Provider und Profil.
-- **Add Agent** startet ein weiteres Terminal in der exakt gewählten Sitzungslaufzeit; es tritt nicht einer anderen historischen Sitzung bei, die zufällig denselben Namen hat.
+![Aufgeklappte Beispielsitzung mit drei Agenten](/media/screenshots/threadcells-agents.webp)
 
-Direkte URLs werden unterstützt. Der Browserverlauf sollte die gewählte Settings- und Docs-Seite beibehalten.
+## Eine Nachricht senden
 
-Unter Settings → General kann jeder Browser absolute Server-Zeitstempel in seiner erkannten Zeitzone oder in einer manuell gewählten IANA-Zone anzeigen. Die Einstellung bleibt im Browser-Speicher und ist keine Servereinstellung. Nur Zeitstempel mit explizitem UTC- oder numerischem Offset werden umgerechnet. Dauern, reine Kalenderdaten und mehrdeutige Zeitstempel bleiben unverändert.
+Öffnen Sie **Inbox** auf der Karte des Empfängers. Prüfen Sie die Terminal-ID über dem Entwurf. **Enter** fügt eine Zeile ein. Mit **Send** oder **Ctrl/Cmd+Enter** senden Sie die Nachricht. Solange der Agent beschäftigt ist, kann der Status **Pending** bleiben. **Delivered** bestätigt die Zustellung an das Terminal. Ob der Agent fertig ist, sehen Sie an der Aufgabe.
 
-## Ein normaler Betriebsablauf
+Die Inbox zeigt die letzten 50 Nachrichten mit dem gewählten Status in zeitlicher Reihenfolge. Wenn Sie zum Lesen nach oben scrollen, führt **Jump to latest** zu den neuen Nachrichten. Ältere Aufgaben finden Sie unter **History**.
 
-1. Prüfe Home auf aktuelle Sitzungs-/Workflow-Aktivität und Settings auf Host-Gesundheit, Plattenauslastung und verfügbare Kapazität.
-2. Nutze Spawn Agent und bestätige, dass der gewählte Provider bereit ist.
-3. Beobachte die neue Sitzung unter Agents.
-4. Nutze Flows für wiederkehrende Zeitpläne. Folge den Agenten, die sie starten, unter Agents.
-5. Lies dauerhafte Ergebnisse und arbeite sie ein, bevor du Children stilllegst.
-6. Nutze Statistics, um die vom Provider gemeldete Nutzung zu verstehen.
+## Eine Aufgabe oder ein Ergebnis finden
 
-Statusbezeichnungen stammen aus dauerhafter Control-Plane-Wahrheit. **Processing** bedeutet, dass ein Turn aktiv ist; **Ready** bedeutet, dass die Provider-Laufzeit lebt und wirklich untätig ist. Warteschlangenbezeichnungen unterscheiden erschöpfte Provider-Kapazität, Child-Retirement-Sperren und allgemeine Workflow-Fortsetzung. Ein Owner-gated-Badge bleibt kategorisch, während das erweiterte Owner-Decision-Panel den konkreten dauerhaften Grund zeigt.
+Öffnen Sie **History** an einer Sitzung, um alle Agenten der Sitzung zu sehen, oder direkt an einem Agenten für dessen Terminal. **Current Queue** zeigt laufende Aufgaben, ausstehende Zustellungen und Gründe für Wartezeiten. Unter **History** stehen die jüngsten Ereignisse oben.
 
-Aktive und historische Sitzungen bleiben getrennte dauerhafte Laufzeiten. Das Löschen einer historischen Sitzung entfernt nur diese exakte berechtigte Laufzeit. Auch das Löschen eines beendeten Terminals prüft seine exakte Laufzeitidentität, Schreib-Lease, Workflow-/Ergebnisschutz und Sitzungsbeziehung vor der Bereinigung; mehrdeutiger oder aktiver Zustand bleibt geschützt. Aufbewahrte Bereinigungsressourcen erzeugen keine falsche Ausführungssperre: Die exakte Laufzeit kann tombstoned werden, während die geschützte Dateisystemautorität für eine spätere Stilllegung verfügbar bleibt; dieselbe Löschung zu wiederholen ist sicher.
+![Suche nach delegierten Aufgaben in einer Beispielsitzung](/media/screenshots/threadcells-history.webp)
 
-Agenten innerhalb einer Sitzung verwenden stets ihre dauerhafte Erstellungsreihenfolge. Home und Agents bewahren diese Reihenfolge in List und Grid sowie über Aufklappen, Polling, Wiederverbinden, Neustart und Lebenszyklusänderungen hinweg. Status, ID, Provider, Profil, Aktivität und Aktualisierungszeit sind keine Sortierschlüssel für die Darstellung; ein neuer Agent wird an die Sitzung angehängt.
+- Geben Sie bis zu 200 Zeichen ein. Die Suche ignoriert Groß- und Kleinschreibung. Sie erfasst Aufgabenvorschauen (bis zu 1.200 Zeichen), Ergebniszusammenfassungen (bis zu 500), Aufgabentypen und Terminal-IDs. Vollständige Berichte und Terminalprotokolle bleiben außen vor.
+- Mit **Delegated task** verfolgen Sie eine Übergabe. **Load more history** setzt dieselbe Suche fort. Aktualisieren Sie die Ansicht für spätere Änderungen. **Clear filters** zeigt wieder den gesamten Verlauf der Sitzung oder des Terminals.
+- **Show details** zeigt den Workflow, Zustellversuche und das gespeicherte Ergebnis. **Copy result text** kopiert den Bericht, falls vorhanden. In der Inbox kopiert die entsprechende Aktion das Ergebnis als strukturiertes JSON.
 
-![Live-Ansicht des Agents-Status mit aus der öffentlichen Aufnahme entfernten lokalen Worktree-Pfaden](/media/screenshots/threadcells-agents.webp)
+Bei **Assign** kann der übergeordnete Agent weiterarbeiten. Bei **Handoff** wartet er auf das Ergebnis des beauftragten Agenten. **Acknowledged** bedeutet, dass der übergeordnete Agent die Übernahme des Ergebnisses bestätigt hat. Lesen und Kopieren ändern diesen Status nicht. Siehe [Workflows und Ergebnisse](WORKFLOWS_AND_RESULTS.md).
 
-## Geschützte Einstellungen
+Unter **Output** sehen Sie den gespeicherten Terminaltext. Nach einer Bereinigung kann das Protokoll fehlen, obwohl die Sitzung noch aufgeführt ist. Prüfen Sie vor dem Löschen den Sitzungsnamen, den Status, ausstehende Aufgaben und die Angaben im Bestätigungsdialog.
 
-Sensible Mutationen teilen ein Steuerelement **Unlock operator changes**. Fehlende, ungültige, gesperrte, entsperrte und abgelaufene Zustände sind getrennt. Die exakte Mindestlänge des Secrets beträgt fünf Zeichen und die standardmäßige authentifizierte Sitzung dauert fünf Minuten.
+## Weitere Bereiche
 
-Die UI sendet das Secret nur zum Entsperren, löscht es sofort und legt es niemals im Browser-Persistenzspeicher ab oder exportiert es. Kapazität, privilegierte Profil-/Provider-Änderungen, Telegram-Konfiguration/-Tests, Housekeeping-Ausführung, Full-Cleanup-Ausführung und anwendbare Eigentümerstarts bleiben ohne Serversitzung gesperrt.
+- Unter **Flows** planen Sie wiederkehrende Aufgaben. Verfolgen Sie die einzelnen Läufe unter **Agents**. [Statistics](STATISTICS.md) zeigt den Verbrauch, sofern der Anbieter ihn meldet.
+- **Docs** durchsucht die Anleitungen dieser Version. Unter **Settings → General** wählen Sie die Zeitzone für Zeitstempel mit UTC-Versatz. Die Einstellung gilt für den aktuellen Browser.
+- Unter **Settings** verwalten Sie Anbieter, Profile, Kapazitäten und [Telegram-Benachrichtigungen](TELEGRAM_NOTIFICATIONS.md). Die [Autorisierung für Betreiber](OPERATOR_AUTHORIZATION.md) schützt sensible Änderungen. Prüfen Sie die Vorschau unter Housekeeping. Full Cleanup kann frühere Versionen für ein Rollback entfernen.
 
-Settings → Housekeeping endet mit dem Gefahrenbereich **Delete all system files — Full Cleanup**. Seine schreibgeschützte Vorschau zeigt Schätzungen des freigebbaren Speichers nach Klasse, Schutzgründe, Ruhezustand, Releases/Worktrees und die Warnung, dass nur das aktive Release erhalten bleibt. Nach dem Entsperren ist das bestehende Bestätigungsmodal zwingend. Die Ausführung ist deaktiviert, solange ein Agent oder eine dateisystemverändernde Ausführung aktiv ist; der Server prüft diese Bedingung erneut, bevor er löscht. Das Ergebnis meldet geplante/tatsächliche Freigabe, übersprungene Elemente, Plattenzustand, aktives Release und Rollback-Verfügbarkeit.
+## Auf dem Smartphone und mit der Tastatur
 
-Folge [Betreiberautorisierung](OPERATOR_AUTHORIZATION.md), um den Verifier sicher bereitzustellen.
+Auf schmalen Displays verteilen sich die sechs Bereiche auf zwei Zeilen. Agentenkarten stehen untereinander. Im Verlauf wechseln Sie mit den Pfeiltasten die Registerkarte und schließen das Fenster mit **Esc**. Am Computer öffnen **Alt+1** bis **Alt+6** die Bereiche in der Reihenfolge der Navigation.
 
-## Provider- und Profilauswahl
-
-Provider-Bezeichnungen unterscheiden **Built-in adapter** von **CLI ready**, **CLI not installed**, **Authentication required**, **Installed but unhealthy** oder **Readiness unverified**. Spawn deaktiviert nur nachweislich nicht verfügbare Provider und verwendet denselben Server-Preflight wie Settings.
-
-Profile priorisieren die durchsuchbare Entdeckung eingebauter/eigener Profile und aufgelöste Vorschauen. Der Rohimport/-export von Artefakten befindet sich bewusst unter Advanced. Die Auswahl des außergewöhnlichen Owner-XHigh-Profils zeigt eine Autoritätswarnung und erfordert seinen separaten Grant-Pfad.
-
-## Telegram-Benachrichtigungen
-
-Settings → Telegram konfiguriert ein installationsweites Ziel unabhängig von Projekten. Das Bot-Token ist in der UI nur schreibbar; Verbindungs- und Testnachrichten-Aktionen erfolgen explizit, und die separate bestätigte Löschaktion deaktiviert die Zustellung und entfernt das Zugangsmittel. Aktivierte Zustellung umfasst nur Abschlüsse der obersten Ebene, Owner-attention-Gates und unerwartete Fehler von Terminals der obersten Ebene, mit dauerhafter Duplikatunterdrückung und Fail-open-Zustellung. Siehe [Telegram-Benachrichtigungen](TELEGRAM_NOTIFICATIONS.md).
-
-## Statistics
-
-Statistics umfasst aktive, abgeschlossene und aufbewahrte nicht gelöschte Sitzungen, sobald dauerhafte Provider-Telemetrie verfügbar ist. Gecachte Eingabe und Reasoning-Ausgabe bleiben getrennt; nicht verfügbare Felder zeigen **Not reported**. Siehe [Statistics und Provider-Nutzung](STATISTICS.md).
-
-## Docs-Reader
-
-Die Docs-Navigation ist entlang der Lernreise gruppiert, durchsuchbar und auf breiten Bildschirmen von einer Gliederung auf der Seite begleitet. Vorherige/Nächste-Links folgen der Reihenfolge des veröffentlichten Manifests. Der Reader zeigt nur paketiertes zugelassenes Markdown; er besitzt keinen beliebigen Dateisystem-Browser oder Bearbeitungsendpunkt.
-
-## Full Output
-
-Full Output rendert aufbewahrten Provider-Text zur menschlichen Prüfung, nachdem ANSI/VT-Steuersequenzen und Terminal-Cursor-Manipulation entfernt wurden. Die Sanitization verhindert, dass Präsentationssteuerungen die sichtbare Historie überschreiben; sie interpretiert, führt aus oder zertifiziert den Provider-Text nicht. Wenn Full Cleanup das alte Log eines beendeten Agenten sicher entfernt, aber seine Metadaten aufbewahrt hat, meldet die Ansicht, dass die dauerhafte Ausgabe nicht verfügbar ist, statt einen Fehler oder erfundene Inhalte anzuzeigen.
-
-## Als App installieren
-
-Unterstützte Chromium-Browser können ThreadCells über die Installationsaktion des Browsers installieren. Das Manifest verwendet ThreadCells-Branding und öffnet im Standalone-Anzeigemodus. iOS kann **Add to Home Screen** verwenden.
-
-Wenn der Betreiberzugriff durch Browser-Zugangsdaten geschützt ist, nutzen Manifest und verwandte Same-Origin-Anfragen dieselbe Zugangskontrolle. Cross-Origin-Zugriff bleibt auf ausdrücklich vertrauenswürdige Origins begrenzt; PWA-Metadaten umgehen weder Betreiber- noch Remotezugriffskontrollen.
-
-Der konservative Service Worker cached nur unveränderliche statische Assets mit Fingerprint. Er cached niemals HTML-Navigation, APIs, Betreiberautorisierung, Agenten, Sitzungen, Workflows, Ergebnisse, Statistics, Terminals, WebSockets oder Mutationen. Ist der Server nicht verfügbar, meldet die installierte App den tatsächlichen Netzwerkfehler, statt einen veralteten operativen Zustand darzustellen.
-
-Ein neuer unveränderlicher Build ersetzt alte Assets mit Fingerprint über den normalen Browser-Service-Worker-Aktualisierungslebenszyklus. ThreadCells hält den Betreiber nicht in einer veralteten Offline-Shell fest.
-
-## Responsives Layout und Tastaturbedienung
-
-Primäre Navigation, Docs, Settings, Tabellen und Terminal-Steuerungen unterstützen Smartphone-, Tablet- und Desktop-Breiten. Breite operative Tabellen scrollen auf schmalen Bildschirmen horizontal, statt Werte in unlesbare Größe zu schrumpfen.
-
-Auf Smartphones verwendet jeder Home-Sitzungskopf eine eigene Namenszeile und eine separate Metadaten-/Aktionszeile. Agentenkarten verwenden immer die kanonische einspaltige Liste; der List/Grid-Selektor ist ausgeblendet. Tablet- und Desktop-Layouts bewahren ihre List/Grid-Auswahl.
-
-Nutze die normale Tab/Shift-Tab-Navigation und sichtbare Fokusindikatoren. Codeblöcke in Docs scrollen horizontal und bieten eine Kopier-Steuerung. Das Terminal-Tastaturverhalten bleibt Provider-nativ; Touch-Scrolling sollte keine Terminaleingabe einfügen.
-
-## Zugriffsgrenze
-
-Die gewöhnliche UI und Docs bieten keinen allgemeinen Benutzer-Login. Halte ThreadCells auf Loopback. Nutze einen SSH-Tunnel oder einen authentifizierten Caddy/Authelia-Proxy aus [Remotezugriff](REMOTE_ACCESS.md); veröffentliche Port 9889 niemals direkt.
+Auch die installierte Web-App braucht eine Serververbindung. Die Konsole hat keine allgemeine Anmeldeseite. Binden Sie den Server an die Loopback-Schnittstelle und folgen Sie für andere Geräte der Anleitung zum [Fernzugriff](REMOTE_ACCESS.md).

@@ -3,11 +3,10 @@ import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import lighthouse from 'lighthouse'
-import { launch } from 'chrome-launcher'
+import { launch } from 'puppeteer-core'
 import { startStaticServer } from './static-server.mjs'
 
-const basePath = process.env.BASE_PATH || ''
-const server = await startStaticServer({ basePath })
+const basePath = process.env.BASE_PATH ?? process.env.NEXT_PUBLIC_BASE_PATH ?? ''
 const playwrightExecutable = chromium.executablePath()
 const headlessExecutable = playwrightExecutable.replace(
   /\/chromium-(\d+)\/chrome-linux64\/chrome$/,
@@ -15,10 +14,16 @@ const headlessExecutable = playwrightExecutable.replace(
 )
 const chromePath = existsSync(playwrightExecutable) ? playwrightExecutable : headlessExecutable
 assert(existsSync(chromePath), `No Playwright Chromium executable found at ${playwrightExecutable} or ${headlessExecutable}`)
-let chrome
+const server = await startStaticServer({ basePath })
+let browser
 try {
-  chrome = await launch({ chromePath, chromeFlags: ['--headless', '--no-sandbox', '--disable-gpu'] })
-  const result = await lighthouse(server.origin, { port: chrome.port, output: 'json', logLevel: 'error', onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'] })
+  // Give Lighthouse a dedicated page and close its profile gracefully on Windows.
+  browser = await launch({ executablePath: chromePath, headless: true, args: ['--no-sandbox', '--disable-gpu'] })
+  const result = await lighthouse(server.origin, {
+    output: 'json',
+    logLevel: 'error',
+    onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'],
+  }, undefined, await browser.newPage())
   assert(result?.lhr, 'Lighthouse returned no report')
   const scores = Object.fromEntries(Object.entries(result.lhr.categories).map(([key, value]) => [key, value.score]))
   await writeFile('lighthouse-report.json', JSON.stringify(result.lhr, null, 2))
@@ -28,6 +33,9 @@ try {
   assert((scores.seo ?? 0) >= 0.95, `SEO score ${scores.seo}`)
   console.log(JSON.stringify({ url: server.origin, basePath, scores }))
 } finally {
-  await chrome?.kill()
-  await server.close()
+  try {
+    await browser?.close()
+  } finally {
+    await server.close()
+  }
 }

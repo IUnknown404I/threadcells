@@ -1,20 +1,23 @@
 ---
 slug: deployment
 source: docs/DEPLOYMENT.md
-source_sha256: sha256:5014731f3742531f40330851806ea3d079db5566849287a46a42caddb925e6ac
+source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a75e8e9a
 ---
 # ローカルデプロイメント
 
 ThreadCells のデプロイメントは、検証済みの不変候補をローカルランタイムへ昇格します。公開、Git のプッシュ／タグ、パッケージリリース、公開ネットワーク露出を意味するものではありません。
+
+新しいサーバーでは[クイックスタート](../QUICK_SETUP.md)から始めます。以降の手順には構成済みのサービスアカウント、基本ランタイム、ポリシー、systemd ユニットと、ホスト所有者の承認が必要です。
 
 ## 候補の規律
 
 一つの正確でクリーンなソースコミットからビルドし、ステージング前に候補を検証します。
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
+python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 
 候補には、同じリビジョン由来の Python コード、パッケージ化された Web アセット、許可リスト済み Docs バンドル、ビルド ID、チェックサム、リリースメタデータが含まれている必要があります。

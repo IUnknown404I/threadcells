@@ -1,80 +1,58 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:d677c6eeb4bf6847ed8361d5073920ff9682b13de198f994ac8c9fb0625672bb
+source_sha256: sha256:3d1afa010d5f605055ec618882889b3a803fe875c672d637d53234c821fcd602
 ---
 # 最初のプロジェクトとエージェント
 
-このチュートリアルでは、意図的に小さなエージェントを一つ起動し、その端末と結果を見つける場所を示します。先に[クイックセットアップ](../QUICK_SETUP.md)を完了し、ThreadCells サーバーを実行したままにしてください。
+エージェントにサンプルの README を編集してもらい、変更を自分で確認します。[クイックスタート](../QUICK_SETUP.md)の後もサーバーは起動したままにしてください。ThreadCells を実行するユーザーで[プロバイダー CLI](PROVIDERS.md) をインストールし、ログインします。
 
-## 1. 安全なリポジトリを準備する
+## 1. 練習用リポジトリを作る
 
-最初の実行には、使い捨てまたはクリーンな Git リポジトリを使います。ThreadCells はリポジトリでプロジェクトを識別し、その隣に管理済み worktree を作成できます。
-
-```bash
-mkdir -p /tmp/threadcells-first-project
-cd /tmp/threadcells-first-project
-git init
-printf '# First project\n' > README.md
-git add README.md
-git commit -m 'Create first project'
-```
-
-期待される結果: `git status --short` は何も出力しません。クリーンな状態から始めると、エージェントの変更を簡単に確認できます。
-
-## 2. ThreadCells を開く
-
-ThreadCells を実行しているマシンで `http://127.0.0.1:9889` を開きます。ホストがリモートの場合は、先に[リモートアクセス](REMOTE_ACCESS.md)で説明する SSH トンネルを確立してください。
-
-**Spawn Agent** を開き、リポジトリをプロジェクトとして選択し、インストール済みのプロバイダーを選びます。**CLI not installed** と表示されたプロバイダーは起動できません。想定するプロバイダーが利用できない場合は、[Providers](PROVIDERS.md)を参照してください。
-
-この最初のタスクには汎用ワーカープロファイルを選びます。次のような範囲を限定したプロンプトを入力します。
-
-```text
-Add a short Usage section to README.md. Do not change any other file.
-Run git diff --check and report the changed file.
-```
-
-エージェントを起動します。
-
-## 3. 端末を監視する
-
-新しいエージェントは **Agents** の下に表示されます。その端末は実際の tmux セッションなので、プロバイダーのネイティブ出力は表示されたまま再接続できます。ThreadCells は、その端末に関するプロジェクト、プロファイル、プロバイダー、セッションの識別情報を記録します。
-
-期待される結果: 状態が starting から running に変わり、プロバイダー出力が表示され、モデルがターンを生成している間は 1 件のアクティブなプロバイダー実行が容量に反映されます。
-
-エージェントがまったく開始しない場合は、プロバイダーの利用可否ラベルと容量カードを確認してください。[Troubleshooting](TROUBLESHOOTING.md)には症状別のチェックがあります。
-
-## 4. 作業を確認する
-
-エージェントが終了したら、永続的な結果とリポジトリの diff を確認します。端末がプロバイダーの最終メッセージに達したことは証跡ですが、マージ、公開、デプロイの許可ではありません。
+サーバーで別のターミナルを開き、次のコマンドを実行します。最後の行に表示される絶対パスを控えてください。作成者名とメールアドレスはこのサンプルのコミットだけに使います。
 
 ```bash
-cd /tmp/threadcells-first-project
-git status --short
-git diff -- README.md
+(
+  set -e
+  project=$(mktemp -d "$HOME/threadcells-first.XXXXXXXX")
+  git init -q "$project"
+  printf '# First project\n' > "$project/README.md"
+  git -C "$project" add README.md
+  git -C "$project" -c user.name=Demo -c user.email=demo@example.invalid commit -qm 'First project'
+  printf '%s\n' "$project"
+)
 ```
 
-プロジェクトに関連付けられたエージェントは、登録済みのソースルートではなく、ThreadCells が示す管理済み worktree パスで作業します。確認にはそのパスを使ってください。worktree は、コミットが意図的に調整されるまで同時書き込み者を分離します。
+## 2. プロジェクトを登録してセッションを開始する
 
-## 5. 監督を試す
+`http://127.0.0.1:9889` を開きます。リモートサーバーの場合は先に [SSH トンネル](REMOTE_ACCESS.md)を確立します。
 
-一人のワーカーの仕組みを理解したら、別の小さなタスクでスーパーバイザープロファイルを起動します。一つの実装タスクと一つの独立レビューを割り当てるよう依頼してください。関係は次のようになります。
+1. **Settings → General → Projects** で **Register New Project** を選択します。名前を入力し、手順 1 のパスを貼り付け、ディレクトリ作成のチェック欄は空のままにします。**Register project** を押し、パスを確認して登録します。
+2. **Home → Create Session** を選びます。利用できるプロバイダーと対応する[プロファイル](PROFILES.md)を選択します。例えば、使用するモデルが Codex アカウントで利用できる場合は `developer_terra_medium` を選べます。
+3. **Project** で練習用のプロジェクトを選び、パスを確認します。**Create Session** を一度押すとターミナルが起動します。タスクは次の手順で送ります。
+
+## 3. タスクを送る
+
+**Agents → Sessions** で新しいセッションを展開します。エージェントのカードにある **Isolated managed workspace** のパスを確認用に控えます。**Open Workflow Composer** を押し、以下の依頼文を貼り付けて **Send task** を押します。
 
 ```text
-Owner
-  └── Supervisor
-        ├── Developer
-        └── Reviewer
-              ↓
-        Durable results return to the supervisor
+Add a two-line Usage section to README.md. Change only that file.
+Leave the change uncommitted. Do not push or deploy.
+Run git diff --check and report the working directory and result.
 ```
 
-スーパーバイザーは、これらの結果を取り込み、最上位ワークフローを完了する責任を持ち続けます。ワーカーの終了はスーパーバイザーのミッションを閉じません。
+ターミナルで回答を確認します。起動できない場合は **Settings → Providers** と[利用可能な容量](RESOURCE_MODEL.md)を確認してください。タスクが待機したままなら[トラブルシューティング](TROUBLESHOOTING.md)を参照してください。
 
-## 次の手順
+## 4. 結果を確かめる
 
-- UI で使われる名称を学ぶ: [基本概念](CONCEPTS.md)。
-- カスタムプロファイルを作成する前にプロファイルを理解する: [Profiles](PROFILES.md)。
-- 委任が端末の完了をまたいで存続する仕組みを学ぶ: [ワークフローと永続的な結果](WORKFLOWS_AND_RESULTS.md)。
-- マシンの規模は保守的に見積もる: [容量とリソースモデル](RESOURCE_MODEL.md)。
+エージェントのカードから **History** を開き、**History** タブに切り替えます。**Show details** でタスクと、保存されていればその結果を確認します。セッションを削除する前に報告と実際のファイルを照合してください。
+
+例のパスを手順 3 で控えたエージェントの作業ツリーのパスに置き換え、サーバーで次のコマンドを実行します。手順 1 の元のリポジトリには変更が表示されないことがあります。
+
+```bash
+workspace="/replace/with/the/agent/worktree"
+git -C "$workspace" status --short
+git -C "$workspace" diff HEAD -- README.md
+```
+
+変更されたファイルが `README.md` だけであることを確かめます。差分を見てから変更を取り込むか決めてください。次は[タスクの委任](WORKFLOWS_AND_RESULTS.md)を試し、[管理対象の作業ツリー](PROJECTS_AND_WORKTREES.md)を比較してみましょう。

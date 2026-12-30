@@ -56,7 +56,7 @@ function BoundaryStatus({
   return (
     <div
       data-testid={`session-status-${kind}-${sessionId}`}
-      className="inline-flex min-w-0 flex-wrap items-center gap-1.5"
+      className="session-boundary inline-flex min-w-0 flex-wrap items-center gap-1.5"
     >
       <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">{t(kind === 'first' ? 'common.first' : 'common.last')}</span>
       {agent ? (
@@ -82,7 +82,7 @@ export function SessionStatusSummary({ session, trailing }: { session: SessionSu
       data-testid={`session-status-groups-${session.id}`}
       className="flex min-w-0 flex-1 flex-col gap-1.5"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="session-boundaries flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <BoundaryStatus kind="first" agent={session.first_agent} sessionId={session.id} />
         <BoundaryStatus kind="last" agent={session.last_agent} sessionId={session.id} />
         {(session.workspace_state === 'retired' || session.workspace_state === 'retiring') && (

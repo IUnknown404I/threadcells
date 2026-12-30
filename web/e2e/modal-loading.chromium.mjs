@@ -100,7 +100,7 @@ try {
     assert.deepEqual(outputAfter, outputBefore, `Terminal Output dialog jumped after load at ${width}px`)
     await outputDialog.getByTitle('Close').click()
 
-    await card.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await card.getByRole('button', { name: 'Message via Inbox', exact: true }).click()
     const inboxDialog = page.getByRole('dialog', { name: 'Agent inbox' })
     const inboxBefore = await rect(inboxDialog)
     const inboxGeometry = await assertCentered(inboxDialog.getByRole('status'), width, 'Inbox')

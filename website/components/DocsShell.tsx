@@ -10,7 +10,10 @@ export function DocsShell({ document, documents }: { document: PublicDoc; docume
   const index = documents.findIndex(item => item.slug === document.slug)
   const previous = index > 0 ? documents[index - 1] : null
   const next = index < documents.length - 1 ? documents[index + 1] : null
-  const navigation: DocsNavigationItem[] = documents.map(({ slug, title, group }) => ({ slug, title, group }))
+  const navigation: DocsNavigationItem[] = documents.map(({ slug, title, group, description }) => ({ slug, title, group, description }))
+  const outline = (
+    <ol>{document.headings.map(heading => <li key={heading.anchor} className={`toc-level-${heading.level}`}><a href={`#${heading.anchor}`}>{heading.text}</a></li>)}</ol>
+  )
 
   return (
     <>
@@ -19,12 +22,18 @@ export function DocsShell({ document, documents }: { document: PublicDoc; docume
         <DocsNavigation documents={navigation} locale={document.locale} activeSlug={document.slug} idPrefix="mobile" />
       </details>
       <div className="docs-layout">
-        <aside className="docs-sidebar"><DocsNavigation documents={navigation} locale={document.locale} activeSlug={document.slug} idPrefix="desktop" /></aside>
+        <aside className="docs-sidebar" aria-label={copy.navLabel}><DocsNavigation documents={navigation} locale={document.locale} activeSlug={document.slug} idPrefix="desktop" /></aside>
         <article className="docs-article">
           <div className="docs-breadcrumb"><a href={assetPath(docsPath(document.locale))}>{localeCopy[document.locale].docs}</a><span>/</span><span>{document.group}</span></div>
           <div className="docs-language-switch" aria-label={localeCopy[document.locale].language}>
             {locales.map(locale => <a key={locale} href={assetPath(docsPath(locale, document.slug))} hrefLang={localeCopy[locale].htmlLang} aria-current={locale === document.locale ? 'page' : undefined}>{localeCopy[locale].short}</a>)}
           </div>
+          {document.headings.length > 0 && (
+            <details className="docs-mobile-outline">
+              <summary>{copy.onThisPage}</summary>
+              {outline}
+            </details>
+          )}
           <DocsArticle markdown={document.markdown} locale={document.locale} />
           <nav className="docs-pagination" aria-label={copy.paginationLabel}>
             {previous ? <a href={assetPath(docsPath(document.locale, previous.slug))}><span>{copy.previous}</span><strong>{previous.title}</strong></a> : <span />}
@@ -34,7 +43,7 @@ export function DocsShell({ document, documents }: { document: PublicDoc; docume
         </article>
         <aside className="docs-toc" aria-label={copy.onThisPage}>
           <strong>{copy.onThisPage}</strong>
-          <ol>{document.headings.map(heading => <li key={heading.anchor} className={`toc-level-${heading.level}`}><a href={`#${heading.anchor}`}>{heading.text}</a></li>)}</ol>
+          {outline}
         </aside>
       </div>
     </>

@@ -8,6 +8,10 @@ const Svg = ({ size = 18, className, children }: IconProps & { children: React.R
 
 export const ArrowUpRight = (props: IconProps) => <Svg {...props}><path d="M7 17 17 7M7 7h10v10" /></Svg>
 export const ArrowRight = (props: IconProps) => <Svg {...props}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>
+export const Play = (props: IconProps) => <Svg {...props}><path d="m6 4 13 8-13 8Z" /></Svg>
+export const Menu = (props: IconProps) => <Svg {...props}><path d="M3 6h18M3 12h18M3 18h18" /></Svg>
+export const Monitor = (props: IconProps) => <Svg {...props}><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8" /></Svg>
+export const Phone = (props: IconProps) => <Svg {...props}><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2" /></Svg>
 export const Check = (props: IconProps) => <Svg {...props}><path d="m5 12 4 4L19 6" /></Svg>
 export const Lock = (props: IconProps) => <Svg {...props}><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></Svg>
 export const Terminal = (props: IconProps) => <Svg {...props}><path d="m4 6 5 5-5 5M11 18h9"/></Svg>

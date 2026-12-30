@@ -1,9 +1,9 @@
+import { publicMetadata } from '@/lib/metadata'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { DocsShell } from '@/components/DocsShell'
-import { canonicalUrl } from '@/lib/site'
 import { getDoc, getDocs } from '@/lib/docs'
-import { docsPath, isLocale, localeCopy, locales, translatedLocales } from '@/lib/locales'
+import { isLocale, localeCopy, translatedLocales } from '@/lib/locales'
 
 export const dynamicParams = false
 
@@ -17,13 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const document = getDoc(slug, locale)
   if (!document) return {}
   const title = `${document.title} — ThreadCells ${localeCopy[locale].docs}`
-  const canonical = canonicalUrl(docsPath(locale, slug))
-  return {
-    title,
-    description: document.description,
-    alternates: { canonical: canonical || undefined, languages: Object.fromEntries(locales.map(next => [localeCopy[next].htmlLang, canonicalUrl(docsPath(next, slug)) || docsPath(next, slug)])) },
-    ...(canonical ? { openGraph: { title, description: document.description, url: canonical } } : {}),
-  }
+  return publicMetadata(locale, `/docs/${slug}`, { title, description: document.description })
 }
 
 export default async function LocalizedDocPage({ params }: { params: Promise<{ locale: string; slug: string }> }) {

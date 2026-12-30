@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DocsPanel } from '../components/DocsPanel'
 import { I18nProvider, useI18n } from '../i18n'
 
@@ -10,6 +10,86 @@ const bundle = { product: 'ThreadCells', version: '0.1.0a1', commit: 'abcdef0123
 bundle.documents[0].markdown += '\n\n![Live ThreadCells Home](/media/screenshots/threadcells-home.webp)'
 
 describe('DocsPanel', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('recovers from HTTP and malformed bundle failures instead of leaving the loading state visible', async () => {
+    history.replaceState({}, '', '/docs/getting-started')
+    const load = vi.fn()
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ locales: { en: [{}] } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => bundle })
+    vi.stubGlobal('fetch', load)
+    render(<DocsPanel />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('heading', { name: 'Quick setup' })).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(load).toHaveBeenCalledTimes(3)
+  })
+
+  it('copies angle brackets unchanged and reports blocked clipboard access', async () => {
+    history.replaceState({}, '', '/docs/getting-started')
+    const text = 'threadcells run <profile>\ncat < input > output'
+    const markdown = '# Quick setup\n\n```bash\n' + text + '\n```'
+    const value = { ...bundle, documents: [{ ...bundle.documents[0], markdown }] }
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('blocked')).mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => value }))
+    render(<DocsPanel />)
+    const button = await screen.findByRole('button', { name: 'Copy code' })
+    expect(document.querySelector('pre code')?.textContent).toBe(text)
+    fireEvent.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not copy')
+    fireEvent.click(button)
+    expect(await screen.findByText('Copied!')).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(writeText).toHaveBeenLastCalledWith(text)
+  })
+
+  it('keeps wrapped list text in the same item and lets keyboard users scroll tables', async () => {
+    history.replaceState({}, '', '/docs/resource-model')
+    const markdown = '# Resources\n- **CRITICAL:** includes the\n  `DISK_CRITICAL` reason.\n| Status | Detail |\n| --- | --- |\n| RED | Full |\n## More'
+    const value = { ...bundle, documents: [{ ...bundle.documents[0], slug: 'resource-model', markdown }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => value }))
+    render(<DocsPanel />)
+    expect(await screen.findByRole('listitem')).toHaveTextContent('CRITICAL: includes the DISK_CRITICAL reason.')
+    expect(screen.getByRole('table').parentElement).toHaveAttribute('tabindex', '0')
+    expect(screen.getByRole('heading', { name: 'More' })).toBeVisible()
+  })
+
+  it('uses a single keyboard-searchable navigation, reports no matches and follows browser history', async () => {
+    history.replaceState({}, '', '/docs/getting-started')
+    vi.stubGlobal('scrollTo', vi.fn())
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => bundle }))
+    render(<DocsPanel />)
+    const menu = await screen.findByRole('button', { name: 'Browse docs' })
+    fireEvent.click(menu)
+    const search = screen.getByLabelText('Search documentation')
+    expect(search).toHaveFocus()
+    fireEvent.change(search, { target: { value: 'unmatched' } })
+    expect(screen.getByRole('status')).toHaveTextContent('No guides match')
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(search).toHaveValue('')
+    fireEvent.change(search, { target: { value: '  SECURITY  ' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(location.pathname).toBe('/docs/security-model')
+    expect(screen.getByRole('heading', { name: 'Security model' })).toBeVisible()
+    fireEvent.click(menu)
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(search).toHaveFocus()
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(menu).toHaveFocus()
+    history.back()
+    await screen.findByRole('heading', { name: 'Quick setup' })
+    history.forward()
+    await screen.findByRole('heading', { name: 'Security model' })
+  })
+
   it('renders only a packaged document, searches it, and deep-links without raw HTML', async () => {
     history.replaceState({}, '', '/docs/getting-started')
     vi.stubGlobal('scrollTo', vi.fn())
@@ -18,6 +98,9 @@ describe('DocsPanel', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Quick setup' })).toBeInTheDocument())
     expect(screen.getByText('threadcells --help')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Live ThreadCells Home' })).toHaveAttribute('src', '/media/screenshots/threadcells-home.webp')
+    const zoom = screen.getByRole('link', { name: 'Open “Live ThreadCells Home” at full size in a new tab' })
+    expect(zoom).toHaveAttribute('href', '/media/screenshots/threadcells-home.webp')
+    expect(zoom).toHaveAttribute('target', '_blank')
     expect(document.querySelector('script')).toBeNull()
     fireEvent.change(screen.getByLabelText('Search documentation'), { target: { value: 'security' } })
     expect(screen.getByRole('button', { name: 'Security model' })).toBeInTheDocument()
@@ -33,7 +116,7 @@ describe('DocsPanel', () => {
     const localizedBundle = {
       schema: 2,
       product: 'ThreadCells',
-      version: '0.6.0a0',
+      version: '0.7.0a0',
       commit: 'abcdef0123456789',
       locales: {
         en: [{ slug: 'getting-started', group: 'Getting started', order: 1, title: 'Quick setup', markdown: '# Quick setup\n\nEnglish body.', headings: [] }],

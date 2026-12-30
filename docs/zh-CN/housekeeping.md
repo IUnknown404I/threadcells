@@ -1,13 +1,13 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:48e0a1d83b0677dafa4e242714cae1a45cd17580827e361d8dfa25b4034356ee
+source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
 ---
 # Housekeeping
 
 只有当 ThreadCells 能证明运行时工件符合条件时，Housekeeping 才会回收它们。它有意采取保守策略：未知、不可读、活动、被引用或已变更的资源会受到保护，而不会被猜测为可安全删除。
 
-![显示磁盘健康、受保护备份、计划和清理策略的实时 ThreadCells Housekeeping](/media/screenshots/threadcells-housekeeping.webp)
+![示例工作区的清理设置和受保护文件](/media/screenshots/threadcells-housekeeping.webp)
 
 ## 可清理的内容
 

@@ -125,6 +125,8 @@ def verify_brand_assets(candidate: Path) -> list[str]:
 
 def verify(candidate: Path) -> list[str]:
     errors: list[str] = []
+    if any(path.is_symlink() for path in candidate.rglob("*")):
+        return ["candidate must not contain symbolic links"]
     checksum_file = candidate / "SHA256SUMS"
     manifest_file = candidate / "candidate-manifest.json"
     required = [
@@ -262,6 +264,20 @@ def verify(candidate: Path) -> list[str]:
     else:
         with ZipFile(wheels[0]) as wheel:
             names = set(wheel.namelist())
+            ui = "cli_agent_orchestrator/web_ui"
+            index = f"{ui}/index.html"
+            docs = f"{ui}/docs-bundle.json"
+            if index not in names:
+                errors.append("wheel is missing the web UI")
+            else:
+                assets = re.findall(r'(?:src|href)="(/assets/[^"]+)"', wheel.read(index).decode())
+                if not assets or any(f"{ui}{path}" not in names for path in assets):
+                    errors.append("wheel is missing web UI assets")
+            if (
+                docs not in names
+                or wheel.read(docs) != (candidate / "web/public/docs-bundle.json").read_bytes()
+            ):
+                errors.append("wheel documentation differs from the verified candidate")
             for name in SCHEMA_NAMES:
                 relative = f"cli_agent_orchestrator/public_schemas/v1/{name}.schema.json"
                 if relative not in names:

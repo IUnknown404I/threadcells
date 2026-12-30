@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:b5a71302856cafdf29417b1dd5edebb5c56d800ecb1347e7d0b25aca2e515d57
+source_sha256: sha256:4600096557c876a78b7438a528c03a667b14ce9a3652ed894300ff4021b35cc3
 ---
 
 # Instalación
@@ -19,9 +19,9 @@ Instala o verifica:
 - Python 3.11 o posterior y compatibilidad con `venv`;
 - Git;
 - tmux;
-- Node.js y npm para compilar la Web UI empaquetada;
+- [Node.js 24 con npm](https://nodejs.org/en/download) y [uv](https://docs.astral.sh/uv/getting-started/installation/) con soporte para `uv venv --relocatable`.
 - utilidades POSIX comunes utilizadas por los scripts de versión y servicio;
-- una CLI de proveedor compatible, instalada y autenticada para la cuenta que ejecutará ThreadCells.
+- La CLI del proveedor solo es necesaria para iniciar agentes. Inicia sesión con la cuenta que ejecutará ThreadCells.
 
 Comprueba los comandos importantes:
 
@@ -29,6 +29,7 @@ Comprueba los comandos importantes:
 python3 --version
 git --version
 tmux -V
+uv --version
 node --version
 npm --version
 ```
@@ -61,11 +62,12 @@ Esta disciplina es más deliberada que ejecutar directamente desde un checkout q
 
 ## Compila el candidato
 
-Desde la raíz del repositorio:
+Ejecuta estos comandos en un repositorio sin cambios locales. `--fetch` permite que npm y uv descarguen las dependencias de compilación. Omítelo para compilar sin conexión si ambas cachés están listas. La instalación aún puede descargar los paquetes de Python fijados para la ejecución.
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-candidate="$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
 python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 
@@ -76,7 +78,7 @@ Resultado esperado: el verificador acepta el manifiesto, las sumas de comprobaci
 Elige un prefijo absoluto que la cuenta de runtime pueda ejecutar. El prefijo local al repositorio de abajo resulta cómodo para evaluación:
 
 ```bash
-"$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run
+"$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells" --dry-run
 "$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$PWD/.threadcells"
 ```
 
@@ -87,26 +89,27 @@ La ejecución en seco va intencionadamente primero. Revisa su origen y destino y
 ```bash
 "$PWD/.threadcells/venv/bin/threadcells" info
 "$PWD/.threadcells/venv/bin/threadcells" doctor
-"$PWD/.threadcells/venv/bin/threadcells" providers list
 ```
 
-`doctor` es de solo lectura. Resuelve las utilidades del sistema requeridas que falten. La salida del proveedor debe distinguir un adaptador conocido de una CLI instalada y utilizable.
+`doctor` comprueba las herramientas locales y también avisa si falta Codex. Aun así puedes abrir la consola. Ejecuta `providers list` después de arrancar el servidor.
 
 ## Inicia localmente
 
 ```bash
-"$PWD/.threadcells/venv/bin/threadcells-server" --host 127.0.0.1 --port 9889
+export PATH="$PWD/.threadcells/venv/bin:$PATH"
+threadcells-server --host 127.0.0.1 --port 9889
 ```
 
 En otra shell:
 
 ```bash
 curl -fsS http://127.0.0.1:9889/health
+"$PWD/.threadcells/venv/bin/threadcells" providers list
 ```
 
 Abre `http://127.0.0.1:9889`. Comprueba Settings → About y confirma que su versión y revisión coinciden con el candidato que verificaste.
 
-Para una instalación persistente, usa el mecanismo canónico de servicio/despliegue del repositorio descrito en [Despliegue](DEPLOYMENT.md). No improvises una dirección pública de escucha.
+Para una instalación manual, deja el proceso en primer plano. [Despliegue](DEPLOYMENT.md) explica cómo cambiar de versión en un servidor ya configurado. El inicio rápido no instala servicios del sistema.
 
 ## Fallos iniciales
 

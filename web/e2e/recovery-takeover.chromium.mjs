@@ -57,7 +57,7 @@ const vite = await createViteServer({
   root: webRoot,
   configFile: false,
   plugins: [(await import('@vitejs/plugin-react')).default()],
-  define: { __THREADCELLS_REVISION__: JSON.stringify('recovery-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.6.0-alpha') },
+  define: { __THREADCELLS_REVISION__: JSON.stringify('recovery-evidence'), __THREADCELLS_VERSION__: JSON.stringify('0.7.0-alpha') },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },
 })
@@ -73,6 +73,8 @@ const requestJson = async request => {
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
+  if (request.method === 'GET' && url.pathname === '/settings/agent-dirs') return json(response, { agent_dirs: {}, extra_dirs: [] })
+  if (request.method === 'GET' && url.pathname === '/settings/branding') return json(response, { title: 'ThreadCells', subtitle: 'Demo', logoUrl: '/threadcells-symbol.png', customLogo: false })
   if (request.method === 'GET' && url.pathname === '/ui/sessions') return json(response, { items: [sessionSummary], total: 1, limit: 10, offset: 0, next_offset: null })
   if (request.method === 'GET' && url.pathname === '/ui/agents') return json(response, { items: [agentSummary], total: 1, limit: 40, offset: 0, next_offset: null, facets: { activities: ['idle'], workflow_states: ['recoverable'], profiles: [terminal.agent_profile] } })
   if (request.method === 'GET' && url.pathname === '/sessions') return json(response, [session])
@@ -100,6 +102,10 @@ const server = http.createServer(async (request, response) => {
   if (request.method === 'GET' && url.pathname === '/agents/profiles') return json(response, [{ name: terminal.agent_profile, description: 'Exceptional owner executor', source: 'built-in', owner_authorization_required: true }])
   if (request.method === 'GET' && url.pathname === '/projects') return json(response, [])
   if (request.method === 'GET' && url.pathname === '/ui/overview') return json(response, { sessions: 1, agents: 1, active: 1, waiting: 1, owner_gate: 0, cancelled: 0, completed: 0 })
+  if (request.method === 'GET' && url.pathname === '/operator/session') {
+    const authenticated = Boolean(request.headers.cookie?.includes('threadcells_operator_session=opaque-session'))
+    return json(response, { configured: true, authenticated, expires_in_seconds: authenticated ? 300 : 0, session_ttl_seconds: 300 })
+  }
   if (request.method === 'POST' && url.pathname === '/operator/session') {
     const body = await requestJson(request)
     if (body?.secret !== operatorSecret) return json(response, { detail: { reason_code: 'OPERATOR_AUTHENTICATION_FAILED' } }, 401)
@@ -129,12 +135,21 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 960 } })
     await page.goto(origin)
     await page.getByRole('link', { name: 'Agents' }).click()
-    await page.getByRole('button', { name: 'Expand recovery-old' }).click()
+    await page.getByRole('button', { name: 'Expand recovery-old', exact: true }).click()
     await page.getByTitle('Recover supervisor authority').click()
     const dialog = page.getByRole('dialog', { name: 'Recover supervisor authority' })
     await dialog.waitFor()
+    const inspect = dialog.getByRole('button', { name: 'Inspect recovery' })
+    await inspect.waitFor()
+    assert(await inspect.isDisabled(), 'recovery must stay locked without an owner session')
+    await dialog.getByRole('link', { name: 'Settings' }).click()
     await page.getByLabel('Operator secret').fill(operatorSecret)
-    await page.getByRole('button', { name: 'Authenticate & inspect' }).click()
+    await page.getByRole('button', { name: 'Unlock operator changes' }).click()
+    await page.getByText(/Unlocked for this browser/).first().waitFor()
+    await page.getByRole('link', { name: 'Agents', exact: true }).click()
+    await page.getByRole('button', { name: 'Expand recovery-old', exact: true }).click()
+    await page.getByTitle('Recover supervisor authority').click()
+    await inspect.click()
     await page.getByText('Dirty — uncommitted state will be preserved').waitFor()
 
     const geometry = await dialog.evaluate(element => ({

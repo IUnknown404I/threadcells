@@ -1,8 +1,10 @@
 """Tests for flow management API endpoints."""
 
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import patch
 
+import frontmatter
 import pytest
 
 from cli_agent_orchestrator.api.main import app
@@ -122,78 +124,69 @@ class TestGetFlow:
 class TestCreateFlow:
     """Tests for POST /flows endpoint."""
 
-    def test_create_flow_returns_201(self, client, sample_flow):
-        """POST /flows creates a flow and returns 201."""
-        with (
-            patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc,
-            patch("cli_agent_orchestrator.api.main.CAO_HOME_DIR") as mock_home,
+    @pytest.fixture(autouse=True)
+    def flow_root(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("cli_agent_orchestrator.api.main.CAO_HOME_DIR", tmp_path)
+        return tmp_path / "flows"
+
+    @pytest.fixture
+    def payload(self):
+        return {
+            "name": "daily-review",
+            "schedule": "0 9 * * mon-fri",
+            "agent_profile": "developer",
+            "provider": "codex",
+            "prompt_template": "Read the change.",
+        }
+
+    def test_create_flow_returns_201(self, client, payload, sample_flow, flow_root):
+        with patch(
+            "cli_agent_orchestrator.api.main.flow_service.add_flow", return_value=sample_flow
+        ) as add:
+            response = client.post("/flows", json=payload)
+        assert response.status_code == 201
+        assert response.json()["name"] == sample_flow.name
+        add.assert_called_once_with(str(flow_root / "daily-review.flow.md"), project_context=None)
+
+    def test_create_flow_server_error(self, client, payload, flow_root):
+        with patch(
+            "cli_agent_orchestrator.api.main.flow_service.add_flow", side_effect=RuntimeError("DB")
         ):
-            mock_home.__truediv__ = lambda self, x: mock_home
-            mock_home.mkdir = lambda **kwargs: None
-            mock_home.__truediv__ = lambda self, x: type(
-                "FakePath",
-                (),
-                {
-                    "mkdir": lambda self, **kw: None,
-                    "__truediv__": lambda self, x: type(
-                        "FakeFile",
-                        (),
-                        {"write_text": lambda self, t, **kw: None},
-                    )(),
-                },
-            )()
+            response = client.post("/flows", json=payload)
+        assert response.status_code == 500
+        assert not list(flow_root.iterdir())
 
-            mock_svc.add_flow.return_value = sample_flow
+    def test_registration_survives_duplicate_and_preserves_removed_sources(
+        self, client, payload, flow_root
+    ):
+        payload["name"] = "demo: weekly #1"
+        payload["agent_profile"] = "yes"
+        payload["schedule"] = "0 9 * * mon"
+        first = client.post("/flows", json=payload)
+        assert first.status_code == 201, first.text
+        definition = Path(first.json()["file_path"])
+        original = definition.read_bytes()
+        try:
+            metadata = frontmatter.loads(definition.read_text(encoding="utf-8")).metadata
+            assert metadata["name"] == payload["name"]
+            assert metadata["agent_profile"] == "yes"
+            assert datetime.fromisoformat(first.json()["next_run"]).weekday() == 0
+            payload["prompt_template"] = "A different task"
+            assert client.post("/flows", json=payload).status_code == 409
+            assert definition.read_bytes() == original
+            assert list(flow_root.iterdir()) == [definition]
+            assert client.delete("/flows/demo%3A%20weekly%20%231").status_code == 200
+            second = client.post("/flows", json=payload)
+            assert second.status_code == 201, second.text
+            assert Path(second.json()["file_path"]) != definition
+            assert definition.read_bytes() == original
+        finally:
+            client.delete("/flows/demo%3A%20weekly%20%231")
 
-            response = client.post(
-                "/flows",
-                json={
-                    "name": "test-flow",
-                    "schedule": "0 * * * *",
-                    "agent_profile": "developer",
-                    "provider": "kiro_cli",
-                    "prompt_template": "Do some work.",
-                },
-            )
-
-            assert response.status_code == 201
-            data = response.json()
-            assert data["name"] == "test-flow"
-
-    def test_create_flow_server_error(self, client):
-        """POST /flows returns 500 on internal error."""
-        with patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc:
-            mock_svc.add_flow.side_effect = Exception("DB error")
-
-            # The endpoint writes a file first, so patch CAO_HOME_DIR too
-            with patch("cli_agent_orchestrator.api.main.CAO_HOME_DIR") as mock_home:
-                mock_home.__truediv__ = lambda self, x: mock_home
-                mock_home.mkdir = lambda **kwargs: None
-                mock_home.__truediv__ = lambda self, x: type(
-                    "FakePath",
-                    (),
-                    {
-                        "mkdir": lambda self, **kw: None,
-                        "__truediv__": lambda self, x: type(
-                            "FakeFile",
-                            (),
-                            {"write_text": lambda self, t, **kw: None},
-                        )(),
-                    },
-                )()
-
-                response = client.post(
-                    "/flows",
-                    json={
-                        "name": "fail-flow",
-                        "schedule": "0 * * * *",
-                        "agent_profile": "developer",
-                        "provider": "kiro_cli",
-                        "prompt_template": "Do work.",
-                    },
-                )
-
-                assert response.status_code == 500
+    @pytest.mark.parametrize("name", ["", ".", "   ", "a\nb", "é" * 124])
+    def test_create_flow_invalid_name(self, client, payload, name):
+        response = client.post("/flows", json={**payload, "name": name})
+        assert response.status_code == 422
 
     def test_create_flow_path_traversal_rejected(self, client):
         """POST /flows rejects names with path traversal characters."""
@@ -210,40 +203,11 @@ class TestCreateFlow:
             )
             assert response.status_code == 422, f"Expected 422 for name={bad_name!r}"
 
-    def test_create_flow_value_error(self, client):
-        """POST /flows returns 404 when add_flow raises ValueError."""
-        with (
-            patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc,
-            patch("cli_agent_orchestrator.api.main.CAO_HOME_DIR") as mock_home,
-        ):
-            mock_home.__truediv__ = lambda self, x: type(
-                "FakePath",
-                (),
-                {
-                    "mkdir": lambda self, **kw: None,
-                    "__truediv__": lambda self, x: type(
-                        "FakeFile",
-                        (),
-                        {"write_text": lambda self, t, **kw: None},
-                    )(),
-                },
-            )()
-
-            mock_svc.add_flow.side_effect = ValueError("Invalid flow file")
-
-            response = client.post(
-                "/flows",
-                json={
-                    "name": "bad-flow",
-                    "schedule": "0 * * * *",
-                    "agent_profile": "developer",
-                    "provider": "kiro_cli",
-                    "prompt_template": "Do work.",
-                },
-            )
-
-            assert response.status_code == 404
-            assert "Invalid flow file" in response.json()["detail"]
+    def test_invalid_schedule_leaves_no_definition(self, client, payload, flow_root):
+        response = client.post("/flows", json={**payload, "schedule": "invalid"})
+        assert response.status_code == 422
+        assert "Invalid cron expression" in response.json()["detail"]
+        assert not list(flow_root.iterdir())
 
 
 class TestDeleteFlow:

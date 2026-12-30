@@ -1,12 +1,63 @@
-import { useState, useEffect } from 'react'
+import { type ReactNode, useState, useEffect, useRef } from 'react'
 import { api, AgentDirsSettings, OrchestrationCapacity, AgentProfileInfo, Project, RuntimeBranding } from '../api'
 import { useStore } from '../store'
 import { Activity, Clock3, FolderOpen, Save, Plus, X, RefreshCw, CheckCircle, Maximize2, Minimize2, Upload, RotateCcw, Pencil, Star, Trash2 } from 'lucide-react'
+import { useDialogFocus } from './useDialogFocus'
 import { ConfirmModal } from './ConfirmModal'
 import { OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
 import { useI18n, type TranslationKey } from '../i18n'
 import { resourceStateTranslationKey } from './StatusBadge'
 import { AUTO_TIME_ZONE, formatAbsoluteTimestamp, isValidTimeZone, useTimeZone } from '../timeZone'
+
+type SettingsDialogProps = {
+  title: string
+  closeLabel?: string
+  onClose: () => void
+  busy?: boolean
+  children: ReactNode
+  actions?: ReactNode
+  allowFullscreen?: boolean
+}
+
+export function SettingsDialog({ title, onClose, closeLabel, busy, children, actions, allowFullscreen }: SettingsDialogProps) {
+  const { t } = useI18n()
+  const dialog = useRef<HTMLDivElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  useDialogFocus(dialog, close, true, busy ? undefined : onClose)
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-3"
+      onClick={event => { if (!busy && event.target === event.currentTarget) onClose() }}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-label={title}
+        className={`flex min-w-0 flex-col overflow-hidden bg-gray-900 shadow-2xl ${fullscreen
+          ? 'fixed inset-0 h-dvh'
+          : 'max-h-[calc(100dvh-1.5rem)] w-full max-w-xl rounded-2xl border border-gray-700'}`}>
+        <div className="flex shrink-0 items-center gap-1 border-b border-gray-700/60 px-3 py-1 sm:px-5 sm:py-2">
+          <h2 className="mr-auto min-w-0 font-semibold leading-5 text-white">{title}</h2>
+          {allowFullscreen && <button type="button" aria-label={t(fullscreen ? 'common.exitFullscreen' : 'common.fullscreen')}
+            onClick={() => setFullscreen(value => !value)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-gray-800">
+            {fullscreen ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}
+          </button>}
+          <button type="button" ref={close} aria-label={closeLabel || t('common.close')} disabled={busy} onClick={onClose}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-gray-800 disabled:opacity-50"><X size={19} /></button>
+        </div>
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-wrap:anywhere] sm:p-5">
+          {children}
+        </div>
+        {actions && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-gray-700/60 p-2 sm:px-5">
+          <button type="button" disabled={busy} className="min-h-11 rounded-lg px-3 text-sm text-gray-300 hover:bg-gray-800" onClick={onClose}>{t('common.cancel')}</button>
+          {actions}
+        </div>}
+      </div>
+    </div>
+  )
+}
+
+const fieldClass = 'mt-1 min-h-11 w-full min-w-0 rounded-lg border border-gray-600 bg-gray-950 px-3 text-base text-gray-100 focus:border-emerald-400'
+const actionClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-1 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-gray-700 disabled:text-gray-300'
+
+const minimumCapacity = (key: string) => key === 'max_resident_supervisors' ? 2 : 1
+const withinLimit = (key: string, value: string) => /^\d+$/.test(value) && Number(value) >= minimumCapacity(key) && Number(value) <= 50
 
 const CAPACITY_FIELD_KEYS: Record<string, TranslationKey> = {
   max_resident_supervisors: 'settings.capacity.maxResident',
@@ -39,7 +90,7 @@ export function TimeZoneSettingsCard() {
     <div className="flex items-start gap-3">
       <Clock3 size={17} className="mt-0.5 shrink-0 text-emerald-400" aria-hidden="true" />
       <div className="min-w-0">
-        <h3 id="time-zone-heading" className="text-sm font-semibold uppercase tracking-wide text-gray-300">{t('settings.timeZone.title')}</h3>
+        <h2 id="time-zone-heading" className="text-base font-semibold text-gray-100">{t('settings.timeZone.title')}</h2>
         <p className="mt-1 text-xs leading-5 text-gray-400">{t('settings.timeZone.help')}</p>
       </div>
     </div>
@@ -51,7 +102,7 @@ export function TimeZoneSettingsCard() {
         </select>
       </label>
       <label className="min-w-0 text-xs text-gray-400">{t('settings.timeZone.zone')}
-        <input aria-label={t('settings.timeZone.zone')} aria-describedby="time-zone-validation" disabled={mode === 'auto'} value={draft} onChange={event => { setDraft(event.target.value); setSaved(false) }} placeholder={t('settings.timeZone.placeholder')} autoComplete="off" spellCheck={false} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-gray-700 bg-gray-950 px-3 font-mono text-sm text-gray-200 focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-900 disabled:text-gray-500" />
+        <input aria-label={t('settings.timeZone.zone')} aria-invalid={mode === 'manual' && !manualValid} aria-describedby={mode === 'manual' && !manualValid ? 'time-zone-validation' : undefined} disabled={mode === 'auto'} value={draft} onChange={event => { setDraft(event.target.value); setSaved(false) }} placeholder={t('settings.timeZone.placeholder')} autoComplete="off" spellCheck={false} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-gray-700 bg-gray-950 px-3 font-mono text-sm text-gray-200 focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-900 disabled:text-gray-500" />
       </label>
     </div>
     <p className="mt-2 text-xs text-gray-400">{t('settings.timeZone.browser', { zone: browserZone })}</p>
@@ -70,6 +121,7 @@ export function TimeZoneSettingsCard() {
 export function SettingsPanel() {
   const { t } = useI18n()
   const operatorAccess = useOperatorAccess()
+  const [loadFailed, setLoadFailed] = useState(false)
   const [settings, setSettings] = useState<AgentDirsSettings | null>(null)
   const [dirs, setDirs] = useState<string[]>([])
   const [newDir, setNewDir] = useState('')
@@ -78,12 +130,21 @@ export function SettingsPanel() {
   const [profileCount, setProfileCount] = useState<number | null>(null)
   const [profiles, setProfiles] = useState<AgentProfileInfo[]>([])
   const [profilesOpen, setProfilesOpen] = useState(false)
-  const [profilesFullscreen, setProfilesFullscreen] = useState(false)
+  const [profilesFailed, setProfilesFailed] = useState(false)
+  const [profileFilter, setProfileFilter] = useState('')
+  const filteredProfiles = profiles.filter(profile =>
+    `${profile.name} ${profile.description || ''}`.toLowerCase().includes(profileFilter.trim().toLowerCase()))
+  const [capacityError, setCapacityError] = useState('')
+  const capacityRequest = useRef(0)
+  const applyCapacity = useRef<HTMLButtonElement>(null)
   const [capacity, setCapacity] = useState<OrchestrationCapacity | null>(null)
   const [capacityOpen, setCapacityOpen] = useState(false)
-  const [capacityDraft, setCapacityDraft] = useState({ max_resident_supervisors: 5, max_provider_executions: 3, max_work_contexts: 2, max_heavy_execution_slots: 1 })
+  const [capacityDraft, setCapacityDraft] = useState({ max_resident_supervisors: '', max_provider_executions: '', max_work_contexts: '', max_heavy_execution_slots: '' })
+  const validCapacity = Object.entries(capacityDraft).every(([key, value]) => withinLimit(key, value))
   const [capacityBusy, setCapacityBusy] = useState(false)
   const [projects, setProjects] = useState<Project[]>([])
+  const [projectState, setProjectState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const projectRequest = useRef(0)
   const [createProjectOpen, setCreateProjectOpen] = useState(false)
   const [projectName, setProjectName] = useState('')
   const [projectPath, setProjectPath] = useState('')
@@ -96,16 +157,18 @@ export function SettingsPanel() {
   const [branding, setBranding] = useState<RuntimeBranding | null>(null)
   const [brandingTitle, setBrandingTitle] = useState('ThreadCells')
   const [brandingSubtitle, setBrandingSubtitle] = useState('Multi-agent control plane')
+  const [brandingFailed, setBrandingFailed] = useState(false)
   const [brandingBusy, setBrandingBusy] = useState(false)
   const { showSnackbar } = useStore()
 
   const load = async () => {
+    setLoadFailed(false)
     try {
       const s = await api.getAgentDirs()
       setSettings(s)
       setDirs(s.extra_dirs)
     } catch {
-      showSnackbar({ type: 'error', message: t('settings.loadFailed') })
+      setLoadFailed(true)
     }
   }
 
@@ -114,51 +177,92 @@ export function SettingsPanel() {
       const profiles = await api.listProfiles()
       setProfileCount(profiles.length)
       setProfiles(profiles)
-    } catch {}
+      setProfilesFailed(false)
+    } catch {
+      setProfiles([])
+      setProfileCount(null)
+      setProfilesFailed(true)
+    }
   }
 
   const refreshCapacity = async () => {
+    const id = ++capacityRequest.current
     try {
-      setCapacity(await api.getOrchestrationCapacity())
+      const snapshot = await api.getOrchestrationCapacity()
+      if (id === capacityRequest.current) setCapacity(snapshot)
     } catch {
-      setCapacity(null)
+      if (id === capacityRequest.current) setCapacity(null)
     }
   }
 
   const openCapacity = () => {
-    if (capacity) setCapacityDraft({
-      max_resident_supervisors: capacity.resident_supervisors.limit,
-      max_provider_executions: capacity.provider_executions.limit,
-      max_work_contexts: capacity.work_contexts.limit,
-      max_heavy_execution_slots: capacity.heavy_executions.limit,
+    if (!capacity) return
+    setCapacityError('')
+    setCapacityDraft({
+      max_resident_supervisors: String(capacity.resident_supervisors.limit),
+      max_provider_executions: String(capacity.provider_executions.limit),
+      max_work_contexts: String(capacity.work_contexts.limit),
+      max_heavy_execution_slots: String(capacity.heavy_executions.limit),
     })
     setCapacityOpen(true)
   }
 
   const saveCapacity = async () => {
-    if (!operatorAccess.status?.authenticated) return
+    if (!capacity || !validCapacity || !operatorAccess.status?.authenticated || capacityBusy) return
     setCapacityBusy(true)
+    setCapacityError('')
     try {
-      setCapacity(await api.updateOrchestrationCapacity(capacityDraft))
+      const updated = await api.updateOrchestrationCapacity({
+        max_resident_supervisors: Number(capacityDraft.max_resident_supervisors),
+        max_provider_executions: Number(capacityDraft.max_provider_executions),
+        max_work_contexts: Number(capacityDraft.max_work_contexts),
+        max_heavy_execution_slots: Number(capacityDraft.max_heavy_execution_slots),
+      })
+      capacityRequest.current++
+      setCapacity(updated)
       setCapacityOpen(false)
       showSnackbar({ type: 'success', message: t('settings.capacity.updated') })
-    } catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.capacity.updateFailed') }); await operatorAccess.refresh() }
-    finally { setCapacityBusy(false) }
+    } catch {
+      setCapacityError(t('settings.capacity.updateFailed'))
+      await operatorAccess.refresh()
+    } finally { setCapacityBusy(false) }
   }
 
   const refreshProjects = async () => {
-    try { setProjects(await api.listProjects()) } catch { setProjects([]) }
+    const request = ++projectRequest.current
+    setProjectState('loading')
+    try {
+      const next = await api.listProjects()
+      if (request !== projectRequest.current) return
+      setProjects(next)
+      setProjectState('ready')
+    } catch {
+      if (request === projectRequest.current) setProjectState('error')
+    }
   }
   const refreshBranding = async () => {
-    try { const value = await api.getBranding(); setBranding(value); setBrandingTitle(value.title); setBrandingSubtitle(value.subtitle) } catch { setBranding(null) }
+    setBrandingFailed(false)
+    try {
+      const value = await api.getBranding()
+      setBranding(value)
+      setBrandingTitle(value.title)
+      setBrandingSubtitle(value.subtitle)
+    } catch {
+      setBranding(null)
+      setBrandingFailed(true)
+    }
   }
 
-  useEffect(() => {
+  const loadSettings = () => {
     load()
     refreshProfiles()
     refreshCapacity()
     refreshProjects()
     refreshBranding()
+  }
+
+  useEffect(() => {
+    loadSettings()
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refreshCapacity()
     }, 10000)
@@ -185,19 +289,21 @@ export function SettingsPanel() {
 
   const addDir = () => {
     const trimmed = newDir.trim()
-    if (trimmed && !dirs.includes(trimmed)) {
+    if (!saving && trimmed && !dirs.includes(trimmed)) {
+      setSaved(false)
       setDirs([...dirs, trimmed])
       setNewDir('')
     }
   }
 
   const removeDir = (idx: number) => {
+    setSaved(false)
     setDirs(dirs.filter((_, i) => i !== idx))
   }
 
   const requestProjectCreate = () => {
     const name = projectName.trim(); const path = projectPath.trim()
-    if (!name || !path) return
+    if (!name || !path || projectBusy) return
     setPendingProject({ name, path, description: projectDescription.trim(), createDirectory: createProjectDirectory })
     setCreateProjectOpen(false)
   }
@@ -206,7 +312,8 @@ export function SettingsPanel() {
     if (!pendingProject) return
     setProjectBusy(true)
     try {
-      await api.createProject({ ...pendingProject, isDefault: projects.length === 0 })
+      // Only the database can tell which registration is first under concurrent requests.
+      await api.createProject({ ...pendingProject, isDefault: false })
       setProjectName(''); setProjectPath(''); setProjectDescription(''); setCreateProjectDirectory(false); setPendingProject(null)
       await refreshProjects()
       showSnackbar({ type: 'success', message: t('settings.projects.registeredNotice') })
@@ -228,10 +335,10 @@ export function SettingsPanel() {
   }
 
   const saveProjectEdit = async () => {
-    if (!editingProject) return
+    if (!editingProject?.name.trim() || !editingProject.path.trim() || projectBusy) return
     setProjectBusy(true)
     try {
-      await api.updateProject(editingProject.projectId, { name: editingProject.name, path: editingProject.path, description: editingProject.description || null })
+      await api.updateProject(editingProject.projectId, { name: editingProject.name.trim(), path: editingProject.path.trim(), description: editingProject.description || null })
       setEditingProject(null); await refreshProjects(); showSnackbar({ type: 'success', message: t('settings.projects.updated') })
     } catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.updateFailed') }) }
     finally { setProjectBusy(false) }
@@ -257,12 +364,9 @@ export function SettingsPanel() {
     finally { setBrandingBusy(false) }
   }
 
-  if (!settings) {
-    return <div className="text-gray-400 text-sm py-8 text-center">{t('settings.loading')}</div>
-  }
-
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
+      <h1 className="sr-only">{t('settings.section.general')}</h1>
       <TimeZoneSettingsCard />
       <OperatorAccessCard access={operatorAccess} />
       {/* Effective policy and live operational utilization are read-only. */}
@@ -270,9 +374,9 @@ export function SettingsPanel() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <Activity size={16} className="text-emerald-400" />
-            <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wide">
+            <h2 className="text-base font-semibold text-gray-100">
               {t('settings.capacity.title')}
-            </h3>
+            </h2>
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{capacity && (
             <span
@@ -287,7 +391,7 @@ export function SettingsPanel() {
             >
               {t(resourceStateTranslationKey(capacity.resource_state))}
             </span>
-          )}<button type="button" onClick={openCapacity} className="min-h-11 rounded-lg border border-gray-700 px-3 text-xs text-gray-300 hover:border-emerald-600 hover:text-emerald-300">{t('settings.capacity.configure')}</button></div>
+          )}<button type="button" disabled={!capacity} onClick={openCapacity} className="disabled:opacity-50 min-h-11 rounded-lg border border-gray-700 px-3 text-xs text-gray-300 hover:border-emerald-600 hover:text-emerald-300">{t('settings.capacity.configure')}</button></div>
         </div>
         <p className="text-xs text-gray-400 mb-4">
           {t('settings.capacity.help')}
@@ -299,7 +403,7 @@ export function SettingsPanel() {
                 aria-label={t('settings.capacity.reasonAria', { state: t(resourceStateTranslationKey(capacity.resource_state)) })}
                 className={`rounded-lg border px-3 py-3 ${capacity.resource_state === 'RED' ? 'border-red-700/50 bg-red-950/20' : 'border-amber-700/50 bg-amber-950/20'}`}
               >
-                <h4 className={`text-xs font-semibold ${capacity.resource_state === 'RED' ? 'text-red-200' : 'text-amber-200'}`}>{t('settings.capacity.drivers')}</h4>
+                <h3 className={`text-xs font-semibold ${capacity.resource_state === 'RED' ? 'text-red-200' : 'text-amber-200'}`}>{t('settings.capacity.drivers')}</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-gray-300">
                   {capacity.reasons.map(reason => <li key={reason} title={reason}>{capacityReasonLabel(reason, t)}</li>)}
                 </ul>
@@ -318,36 +422,56 @@ export function SettingsPanel() {
                 )}
               </dl>
               <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
-                <CapacityItem label={t('settings.capacity.cpu')} value={`${capacity.cpu_load.one_minute.toFixed(2)} / ${capacity.cpu_load.cpu_count} CPUs`} detail={t('settings.capacity.loadAverage')} />
-                <ProfileCard count={profileCount} onClick={() => setProfilesOpen(true)} />
+                <CapacityItem standalone label={t('settings.capacity.cpu')} value={`${capacity.cpu_load.one_minute.toFixed(2)} / ${capacity.cpu_load.cpu_count} CPUs`} detail={t('settings.capacity.loadAverage')} />
+                <ProfileCard count={profileCount} onClick={() => { setProfileFilter(''); setProfilesOpen(true) }} />
               </div>
             </div>
           </div>
         ) : (
-          <p className="text-sm text-gray-400 py-3">{t('settings.capacity.unavailable')}</p>
+          <div className="space-y-2">
+            <p className="text-sm text-gray-400">{t('settings.capacity.unavailable')}</p>
+            <button type="button" className="min-h-11 text-sm text-emerald-300 underline" onClick={refreshCapacity}>{t('settings.capacity.retry')}</button>
+            <ProfileCard count={profileCount} onClick={() => { setProfileFilter(''); setProfilesOpen(true) }} />
+          </div>
         )}
       </div>
 
       <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-5">
-        <div className="flex items-center justify-between gap-3 mb-2"><h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wide">{t('settings.projects.title')}</h3><span className="text-xs text-gray-400">{t('settings.projects.registered', { count: projects.length })}</span></div>
+        <div className="flex items-center justify-between gap-3 mb-2"><h2 className="text-base font-semibold text-gray-100">{t('settings.projects.title')}</h2>{projectState === 'ready' && <span className="text-xs text-gray-400">{t('settings.projects.registered', { count: projects.length })}</span>}</div>
         <p className="text-xs text-gray-400 mb-4">{t('settings.projects.help')}</p>
-        {projects.length === 0 ? <div role="alert" className="mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 px-3 py-3 text-sm text-amber-200">{t('settings.projects.none')}</div> : <div className="space-y-2 mb-4">{projects.map(project => <div key={project.projectId} className="flex flex-col gap-2 rounded-lg border border-gray-700/40 bg-gray-900/50 px-3 py-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><div className="text-sm text-gray-200">{project.name} {project.isDefault && <span className="ml-1 text-xs text-emerald-400">{t('settings.projects.default')}</span>}</div><div className="truncate font-mono text-xs text-gray-400" title={project.path}>{project.path}</div>{project.description && <div className="text-xs text-gray-400 mt-1">{project.description}</div>}</div><div className="flex gap-1"><button type="button" aria-label={t('settings.projects.editNamed', { name: project.name })} title={t('settings.projects.edit')} onClick={() => setEditingProject({ ...project })} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"><Pencil size={16} aria-hidden="true" /></button><button type="button" aria-label={t('settings.projects.setDefaultNamed', { name: project.name })} title={project.isDefault ? t('settings.projects.defaultProject') : t('settings.projects.setDefault')} onClick={() => makeDefault(project)} disabled={project.isDefault} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-amber-300 transition-colors hover:bg-gray-700 disabled:cursor-default disabled:opacity-35"><Star size={16} aria-hidden="true" fill={project.isDefault ? 'currentColor' : 'none'} /></button><button type="button" aria-label={t('settings.projects.removeNamed', { name: project.name })} title={t('settings.projects.remove')} onClick={() => setPendingProjectDelete(project)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-300 transition-colors hover:bg-red-950/30 hover:text-red-200"><Trash2 size={16} aria-hidden="true" /></button></div></div>)}</div>}
-        <button type="button" onClick={() => setCreateProjectOpen(true)} className="min-h-11 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"><Plus size={14} /> {t('settings.projects.registerNew')}</button>
+        {projectState === 'error' ? (
+          <div role="alert" className="mb-4 flex items-center gap-3 text-sm text-amber-200">
+            {t('settings.projects.loadFailed')}
+            <button onClick={refreshProjects} className="ml-auto min-h-11 px-2 font-semibold underline">{t('common.retry')}</button>
+          </div>
+        ) : projectState === 'loading' ? (
+          <p role="status" className="mb-4 text-sm text-gray-400">{t('agents.loadingProjects')}</p>
+        ) : projects.length === 0 ? <div role="alert" className="mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 px-3 py-3 text-sm text-amber-200">{t('settings.projects.none')}</div> : <div className="space-y-2 mb-4">{projects.map(project => <div key={project.projectId} className="flex flex-col gap-2 rounded-lg border border-gray-700/40 bg-gray-900/50 px-3 py-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><div className="text-sm text-gray-200">{project.name} {project.isDefault && <span className="ml-1 text-xs text-emerald-400">{t('settings.projects.default')}</span>}</div><div className="break-all font-mono text-xs text-gray-400" title={project.path}>{project.path}</div>{project.description && <div className="text-xs text-gray-400 mt-1">{project.description}</div>}</div><div className="flex gap-1"><button type="button" aria-label={t('settings.projects.editNamed', { name: project.name })} title={t('settings.projects.edit')} onClick={() => setEditingProject({ ...project })} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"><Pencil size={16} aria-hidden="true" /></button><button type="button" aria-label={t('settings.projects.setDefaultNamed', { name: project.name })} title={project.isDefault ? t('settings.projects.defaultProject') : t('settings.projects.setDefault')} onClick={() => makeDefault(project)} disabled={project.isDefault} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-amber-300 transition-colors hover:bg-gray-700 disabled:cursor-default disabled:opacity-35"><Star size={16} aria-hidden="true" fill={project.isDefault ? 'currentColor' : 'none'} /></button><button type="button" aria-label={t('settings.projects.removeNamed', { name: project.name })} title={t('settings.projects.remove')} onClick={() => setPendingProjectDelete(project)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-300 transition-colors hover:bg-red-950/30 hover:text-red-200"><Trash2 size={16} aria-hidden="true" /></button></div></div>)}</div>}
+        <button type="button" disabled={projectState !== 'ready' || projectBusy} onClick={() => setCreateProjectOpen(true)} className="min-h-11 disabled:opacity-50 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"><Plus size={14} /> {t('settings.projects.registerNew')}</button>
       </div>
 
       <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-5">
-        <div className="flex items-center justify-between gap-3 mb-2"><h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wide">{t('settings.branding.title')}</h3>{branding && <img src={branding.logoUrl} alt={t('settings.branding.logoPreview')} className="h-9 w-9 rounded-lg object-cover" />}</div>
+        <div className="flex items-center justify-between gap-3 mb-2"><h2 className="text-base font-semibold text-gray-100">{t('settings.branding.title')}</h2>{branding && <img src={branding.logoUrl} alt={t('settings.branding.logoPreview')} className="h-9 w-9 rounded-lg object-cover" />}</div>
         <p className="text-xs text-gray-400 mb-4">{t('settings.branding.help')}</p>
-        <div className="grid gap-2 sm:grid-cols-2"><input aria-label={t('settings.branding.runtimeTitle')} value={brandingTitle} onChange={e => setBrandingTitle(e.target.value)} className="bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5" /><input aria-label={t('settings.branding.runtimeSubtitle')} value={brandingSubtitle} onChange={e => setBrandingSubtitle(e.target.value)} className="bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5" /></div>
-        <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" onClick={saveBranding} disabled={brandingBusy} className="min-h-11 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white disabled:opacity-40"><Save size={15} aria-hidden="true" /> {t('settings.branding.save')}</button><label className="min-h-11 cursor-pointer rounded-lg bg-gray-700 px-4 inline-flex items-center gap-2 text-sm text-gray-100"><Upload size={15} aria-hidden="true" /><span>{t('settings.branding.upload')}</span><input aria-label={t('settings.branding.uploadAria')} type="file" accept="image/png,image/webp" className="sr-only" onChange={e => uploadLogo(e.target.files?.[0])} /></label><button type="button" onClick={resetLogo} disabled={!branding?.customLogo || brandingBusy} className="min-h-11 inline-flex items-center gap-2 rounded-lg px-3 text-sm text-gray-300 hover:bg-gray-700 disabled:opacity-40"><RotateCcw size={15} aria-hidden="true" /> {t('settings.branding.reset')}</button></div>
+        {brandingFailed && <p role="alert" className="text-sm text-amber-200">{t('settings.branding.unavailable')} <button type="button" onClick={refreshBranding} className="min-h-11 text-emerald-300 underline">{t('settings.branding.retry')}</button></p>}
+        {branding && <fieldset disabled={brandingBusy} className="min-w-0">
+        <div className="grid gap-3 text-sm text-gray-300 sm:grid-cols-2"><label>{t('settings.branding.runtimeTitle')}<input aria-label={t('settings.branding.runtimeTitle')} value={brandingTitle} onChange={e => setBrandingTitle(e.target.value)} className={fieldClass} /></label><label>{t('settings.branding.runtimeSubtitle')}<input aria-label={t('settings.branding.runtimeSubtitle')} value={brandingSubtitle} onChange={e => setBrandingSubtitle(e.target.value)} className={fieldClass} /></label></div>
+        <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" onClick={saveBranding} disabled={brandingBusy || !brandingTitle.trim()} className="min-h-11 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white disabled:opacity-40"><Save size={15} aria-hidden="true" /> {t('settings.branding.save')}</button><label className="focus-within:ring-2 focus-within:ring-emerald-300 min-h-11 cursor-pointer rounded-lg bg-gray-700 px-4 inline-flex items-center gap-2 text-sm text-gray-100"><Upload size={15} aria-hidden="true" /><span>{t('settings.branding.upload')}</span><input aria-label={t('settings.branding.uploadAria')} type="file" accept="image/png,image/webp" className="sr-only" onChange={event => { void uploadLogo(event.target.files?.[0]); event.target.value = '' }} /></label><button type="button" onClick={resetLogo} disabled={!branding?.customLogo || brandingBusy} className="min-h-11 inline-flex items-center gap-2 rounded-lg px-3 text-sm text-gray-300 hover:bg-gray-700 disabled:opacity-40"><RotateCcw size={15} aria-hidden="true" /> {t('settings.branding.reset')}</button></div>
+        </fieldset>}
       </div>
 
-      {/* Agent Profile Directories */}
+      {/* An unavailable profile directory should not block the other sections. */}
+      {!settings ? loadFailed ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-800/60 px-4 py-2 text-sm text-amber-200">
+          {t('settings.loadFailed')}
+          <button type="button" onClick={load} className="ml-auto min-h-11 px-2 font-semibold underline">{t('common.retry')}</button>
+        </div>
+      ) : <div role="status" className="text-gray-400 text-sm py-8 text-center">{t('settings.loading')}</div> : <>
       <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-4">
-          <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wide">
+          <h2 className="text-base font-semibold text-gray-100">
             {t('settings.profiles.directories')}
-          </h3>
+          </h2>
           {profileCount !== null && (
             <span className="text-xs text-gray-400">{t('settings.profiles.discovered', { count: profileCount })}</span>
           )}
@@ -365,7 +489,7 @@ export function SettingsPanel() {
             {Object.entries(settings.agent_dirs).map(([provider, dir]) => (
               <div key={provider} className="flex min-w-0 items-center gap-2 rounded-lg border border-gray-700/30 bg-gray-900/50 px-3 py-2.5">
                 <FolderOpen size={14} className="shrink-0 text-gray-400" />
-                <span className="min-w-0 flex-1 truncate font-mono text-sm text-gray-300" title={dir}>{dir}</span>
+                <span className="min-w-0 flex-1 break-all font-mono text-sm text-gray-300" title={dir}>{dir}</span>
                 <span className="shrink-0 text-xs text-gray-400">{provider} · {t('settings.profiles.readOnly')}</span>
               </div>
             ))}
@@ -378,8 +502,9 @@ export function SettingsPanel() {
             {dirs.map((dir, i) => (
               <div key={dir} className="flex items-center gap-2 bg-gray-900/50 border border-gray-700/30 rounded-lg px-3 py-2.5 min-w-0">
                 <FolderOpen size={14} className="text-emerald-500 shrink-0" />
-                <span className="text-sm text-gray-300 font-mono flex-1 truncate" title={dir}>{dir}</span>
+                <span className="text-sm text-gray-300 font-mono flex-1 break-all" title={dir}>{dir}</span>
                 <button
+                  disabled={saving}
                   onClick={() => removeDir(i)}
                   className="min-w-11 min-h-11 -my-2 inline-flex items-center justify-center text-gray-400 hover:text-red-400 transition-colors shrink-0 rounded-lg hover:bg-gray-800"
                   title={t('settings.profiles.removeDirectory', { path: dir })}
@@ -400,23 +525,28 @@ export function SettingsPanel() {
           </div>
         )}
 
+        <label htmlFor="extra-profile-directory" className="mb-1 block text-sm text-gray-300">{t('settings.profiles.pathLabel')}</label>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             type="text"
+            id="extra-profile-directory"
+            disabled={saving}
             value={newDir}
             onChange={e => setNewDir(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && addDir()}
             placeholder={t('settings.profiles.pathPlaceholder')}
-            className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none"
+            className="min-h-11 min-w-0 flex-1 bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none"
           />
           <button
             onClick={addDir}
-            disabled={!newDir.trim()}
+            disabled={saving || !newDir.trim() || dirs.includes(newDir.trim())}
             className="min-h-11 justify-center flex items-center gap-1.5 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-white text-sm px-4 py-2.5 rounded-lg transition-colors"
           >
             <Plus size={14} /> {t('common.add')}
           </button>
         </div>
+        {newDir.trim() && dirs.includes(newDir.trim()) && <p role="status" className="mt-1 text-sm text-amber-200">{t('settings.profiles.duplicate')}</p>}
+        {profilesFailed && <p role="alert" className="mt-2 text-sm text-amber-200">{t('settings.profiles.unavailable')}</p>}
         <p className="mt-2 text-xs text-gray-400">{t('settings.profiles.removalHelp')}</p>
       </div>
 
@@ -437,15 +567,84 @@ export function SettingsPanel() {
           <RefreshCw size={14} /> {t('settings.profiles.refresh')}
         </button>
       </div>
-      {capacityOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center p-3"><div className="absolute inset-0 bg-black/60" onClick={() => setCapacityOpen(false)}/><div role="dialog" aria-modal="true" aria-labelledby="capacity-configure-title" className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-xl border border-gray-700 bg-gray-900 p-5 shadow-2xl"><div className="flex items-start justify-between"><div><h3 id="capacity-configure-title" className="font-semibold text-white">{t('settings.capacity.configureTitle')}</h3><p className="mt-1 text-xs text-gray-400">{t('settings.capacity.configureHelp')}</p></div><button aria-label={t('settings.capacity.close')} onClick={() => setCapacityOpen(false)} className="min-h-11 min-w-11 text-gray-400"><X/></button></div><div className="mt-4 grid gap-3 sm:grid-cols-2">{Object.entries(capacityDraft).map(([key, value]) => <label key={key} className="text-xs text-gray-400">{t(CAPACITY_FIELD_KEYS[key])}<input aria-label={key} type="number" min={key === 'max_resident_supervisors' ? 2 : 1} max={50} value={value} onChange={event => setCapacityDraft(current => ({ ...current, [key]: Number(event.target.value) }))} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 text-sm"/></label>)}</div><div className={`mt-4 rounded-lg border px-3 py-2 text-xs ${operatorAccess.status?.authenticated ? 'border-emerald-700/40 bg-emerald-950/20 text-emerald-200' : 'border-amber-700/40 bg-amber-950/20 text-amber-200'}`}>{t(operatorAccess.status?.authenticated ? 'settings.capacity.unlocked' : 'settings.capacity.unlockHelp')}</div><div className="mt-5 flex justify-end gap-2"><button className="min-h-11 rounded-lg px-4 text-sm text-gray-300" onClick={() => setCapacityOpen(false)}>{t('common.cancel')}</button><button disabled={!operatorAccess.status?.authenticated || capacityBusy} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm text-white disabled:opacity-40" onClick={saveCapacity}>{capacityBusy ? t('common.saving') : t('settings.capacity.apply')}</button></div></div></div>}
-      {profilesOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center p-3"><div className="absolute inset-0 bg-black/60" onClick={() => setProfilesOpen(false)} /><div role="dialog" aria-modal="true" aria-label={t('settings.profiles.title')} className={`relative flex max-h-[90dvh] w-full flex-col overflow-hidden bg-gray-900 shadow-2xl ${profilesFullscreen ? 'fixed inset-0 max-w-none rounded-none' : 'max-w-2xl rounded-xl border border-gray-700/50'}`}><div className="flex items-center justify-between border-b border-gray-700/50 px-4 py-3"><h3 className="font-semibold text-white">{t('settings.profiles.title')} ({profiles.length})</h3><div className="flex gap-1"><button aria-label={profilesFullscreen ? t('common.exitFullscreen') : t('common.fullscreen')} onClick={() => setProfilesFullscreen(v => !v)} className="min-h-11 min-w-11 text-gray-400">{profilesFullscreen ? <Minimize2 /> : <Maximize2 />}</button><button aria-label={t('common.close')} onClick={() => setProfilesOpen(false)} className="min-h-11 min-w-11 text-gray-400"><X /></button></div></div><div className="flex-1 overflow-auto p-4 space-y-2">{profiles.map(profile => <div key={`${profile.source}-${profile.name}`} className="rounded-lg border border-gray-700/40 bg-gray-800/60 p-3"><div className="font-mono text-sm text-emerald-300">{profile.name}</div><p className="mt-1 text-xs text-gray-400">{profile.description || t('common.noDescription')}</p></div>)}</div></div></div>}
-      <ConfirmModal open={!!pendingProject} title={t('settings.projects.registerTitle')} message={t(pendingProject?.createDirectory ? 'settings.projects.createDirectoryMessage' : 'settings.projects.existingDirectoryMessage')} details={pendingProject ? [{ label: t('common.name'), value: pendingProject.name }, { label: t('common.path'), value: pendingProject.path }] : []} confirmLabel={t('settings.projects.registerTitle')} variant="warning" loading={projectBusy} onConfirm={confirmProjectCreate} onCancel={() => setPendingProject(null)} />
+      </>}
+      {capacityOpen && <SettingsDialog title={t('settings.capacity.configureTitle')} closeLabel={t('settings.capacity.close')}
+        busy={capacityBusy || operatorAccess.busy} onClose={() => setCapacityOpen(false)}
+        actions={<button type="button" ref={applyCapacity} className={actionClass} onClick={saveCapacity}
+          disabled={!capacity || !operatorAccess.status?.authenticated || operatorAccess.busy || capacityBusy || !validCapacity}>
+          {capacityBusy ? t('common.saving') : t('settings.capacity.apply')}
+        </button>}>
+        <p className="text-sm text-gray-300">{t('settings.capacity.configureHelp')}</p>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          {Object.entries(capacityDraft).map(([key, value]) =>
+            <label key={key} className="min-w-0 text-sm text-gray-300">{t(CAPACITY_FIELD_KEYS[key])}
+              <input type="number" inputMode="numeric" min={minimumCapacity(key)} max={50} step={1} required disabled={capacityBusy}
+                aria-invalid={!withinLimit(key, value)} aria-describedby={!validCapacity ? 'capacity-limit-help' : undefined}
+                value={value} onChange={event => setCapacityDraft(current => ({ ...current, [key]: event.target.value }))}
+                className={fieldClass} />
+            </label>)}
+        </div>
+        {!validCapacity && <p role="alert" className="text-sm text-amber-200" id="capacity-limit-help">{t('settings.capacity.invalid')}</p>}
+        {!capacity && <p role="alert" className="text-sm text-amber-200">{t('settings.capacity.unavailable')}</p>}
+        {capacityError && <p role="alert" className="text-sm text-red-300">{capacityError}</p>}
+        {operatorAccess.status?.authenticated
+          ? <p className="text-sm text-emerald-200">{t('settings.capacity.unlocked')}</p>
+          : <OperatorAccessCard access={operatorAccess} compact onUnlocked={() => {
+              const button = applyCapacity.current
+              if (!button) return
+              if (!button.disabled) return button.focus()
+              const dialog = button.closest('[role="dialog"]')
+              const invalid = dialog?.querySelector<HTMLElement>('[aria-invalid="true"]')
+              const target = invalid ?? dialog?.querySelector('button')
+              target?.focus()
+            }} />}
+      </SettingsDialog>}
+      {profilesOpen && <SettingsDialog title={t('settings.profiles.title')} allowFullscreen onClose={() => setProfilesOpen(false)}>
+        <label className="block text-sm text-gray-300">{t('registry.search')}
+          <input type="search" className={fieldClass} value={profileFilter} onChange={event => setProfileFilter(event.target.value)} />
+        </label>
+        {profilesFailed ? <p role="alert" className="text-sm text-amber-200">{t('settings.profiles.unavailable')}</p>
+          : !profiles.length ? <p role="status" className="text-sm text-gray-300">{t('settings.profiles.empty')}</p>
+          : !filteredProfiles.length ? <p role="status" className="text-sm text-gray-300">{t('registry.noMatches')}</p>
+          : <p role="status" className="text-xs text-gray-400">{t('registry.count', { visible: filteredProfiles.length, total: profiles.length })}</p>}
+        {filteredProfiles.map(profile => <div key={`${profile.source}-${profile.name}`} className="rounded-xl border border-gray-700/60 bg-gray-800 p-3">
+          <p className="font-mono text-sm font-semibold text-emerald-200">{profile.name}</p>
+          <p className="mt-1 text-sm leading-5 text-gray-300">{profile.description || t('common.noDescription')}</p>
+        </div>)}
+      </SettingsDialog>}
+      <ConfirmModal open={!!pendingProject} title={t('settings.projects.registerTitle')} message={t(pendingProject?.createDirectory ? 'settings.projects.createDirectoryMessage' : 'settings.projects.existingDirectoryMessage')} details={pendingProject ? [{ label: t('common.name'), value: pendingProject.name }, { label: t('common.path'), value: pendingProject.path }] : []} confirmLabel={t('settings.projects.registerTitle')} variant="warning" loading={projectBusy} onConfirm={confirmProjectCreate} onCancel={() => { setPendingProject(null); setCreateProjectOpen(true) }} />
       <ConfirmModal open={!!pendingProjectDelete} title={t('settings.projects.remove')} message={t('settings.projects.removeMessage')} details={pendingProjectDelete ? [{ label: t('common.project'), value: pendingProjectDelete.name }, { label: t('common.path'), value: pendingProjectDelete.path }] : []} confirmLabel={t('settings.projects.remove')} variant="danger" loading={projectBusy} onConfirm={confirmProjectDelete} onCancel={() => setPendingProjectDelete(null)} />
-      {createProjectOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"><div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setCreateProjectOpen(false)} /><div role="dialog" aria-modal="true" aria-labelledby="register-project-title" className="relative w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl border border-gray-700/50 bg-gray-900 shadow-2xl"><div className="flex items-start justify-between gap-3 border-b border-gray-700/50 p-4 sm:p-5"><div><h3 id="register-project-title" className="text-base font-semibold text-white">{t('settings.projects.registerNew')}</h3><p className="mt-1 text-sm text-gray-400">{t('settings.projects.registerDescription')}</p></div><button type="button" aria-label={t('settings.projects.closeRegister')} onClick={() => setCreateProjectOpen(false)} className="min-h-11 min-w-11 shrink-0 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white"><X size={16} /></button></div><div className="space-y-4 p-4 sm:p-5"><label className="block text-xs text-gray-400">{t('common.name')}<input aria-label={t('settings.projects.newName')} value={projectName} onChange={e => setProjectName(e.target.value)} placeholder={t('settings.projects.namePlaceholder')} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2.5 text-sm text-gray-200 focus:border-emerald-500 focus:outline-none" /></label><label className="block text-xs text-gray-400">{t('common.path')}<input aria-label={t('settings.projects.newPath')} value={projectPath} onChange={e => setProjectPath(e.target.value)} placeholder={t('settings.projects.pathPlaceholder')} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2.5 font-mono text-sm text-gray-200 focus:border-emerald-500 focus:outline-none" /></label><label className="block text-xs text-gray-400">{t('common.description')} <span className="text-gray-400">({t('common.optional')})</span><textarea aria-label={t('settings.projects.newDescription')} value={projectDescription} onChange={e => setProjectDescription(e.target.value)} placeholder={t('settings.projects.descriptionPlaceholder')} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2.5 text-sm text-gray-200 focus:border-emerald-500 focus:outline-none" /></label><p className="-mt-2 text-xs text-gray-400">{t('settings.projects.guidanceHelp')}</p><label className="flex items-center gap-2 text-xs text-gray-400"><input type="checkbox" checked={createProjectDirectory} onChange={e => setCreateProjectDirectory(e.target.checked)} /> {t('settings.projects.createDirectory')}</label></div><div className="flex flex-col-reverse gap-3 border-t border-gray-700/50 bg-gray-800/30 p-4 sm:flex-row sm:items-center sm:justify-end sm:p-5"><button type="button" onClick={() => setCreateProjectOpen(false)} className="min-h-11 rounded-lg bg-gray-800 px-4 text-sm font-medium text-gray-300 hover:bg-gray-700">{t('common.cancel')}</button><button type="button" onClick={requestProjectCreate} disabled={!projectName.trim() || !projectPath.trim()} className="min-h-11 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-40"><Plus size={14} /> {t('settings.projects.registerTitle')}</button></div></div></div>}
-      <ConfirmModal open={!!editingProject} title={t('settings.projects.edit')} message={t('settings.projects.editMessage')} confirmLabel={t('settings.projects.save')} variant="warning" loading={projectBusy} onConfirm={saveProjectEdit} onCancel={() => setEditingProject(null)}>
-        <label className="block text-xs text-gray-400">{t('common.name')}<input aria-label={t('settings.projects.nameAria')} value={editingProject?.name || ''} onChange={e => setEditingProject(current => current ? { ...current, name: e.target.value } : current)} className="mt-1 w-full bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2" /></label>
-        <label className="block text-xs text-gray-400">{t('common.path')}<input aria-label={t('settings.projects.pathAria')} value={editingProject?.path || ''} onChange={e => setEditingProject(current => current ? { ...current, path: e.target.value } : current)} className="mt-1 w-full bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 font-mono" /></label>
-        <label className="block text-xs text-gray-400">{t('common.description')}<textarea aria-label={t('settings.projects.descriptionAria')} value={editingProject?.description || ''} onChange={e => setEditingProject(current => current ? { ...current, description: e.target.value || null } : current)} className="mt-1 w-full bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2" /></label>
+      {createProjectOpen && <SettingsDialog title={t('settings.projects.registerNew')} closeLabel={t('settings.projects.closeRegister')}
+        onClose={() => setCreateProjectOpen(false)}
+        actions={<button type="submit" form="register-project-form" disabled={!projectName.trim() || !projectPath.trim()} className={actionClass}>
+          <Plus size={16} aria-hidden="true" />{t('settings.projects.registerTitle')}
+        </button>}>
+        <p className="text-sm leading-5 text-gray-300">{t('settings.projects.registerDescription')}</p>
+        <form id="register-project-form" className="space-y-3 text-sm text-gray-300" onSubmit={event => { event.preventDefault(); requestProjectCreate() }}>
+          <label className="block">{t('common.name')}
+            <input aria-label={t('settings.projects.newName')} value={projectName} required onChange={e => setProjectName(e.target.value)}
+              placeholder={t('settings.projects.namePlaceholder')} className={fieldClass} />
+          </label>
+          <label className="block">{t('common.path')}
+            <input aria-label={t('settings.projects.newPath')} value={projectPath} required onChange={e => setProjectPath(e.target.value)}
+              spellCheck={false} autoCapitalize="none" placeholder={t('settings.projects.pathPlaceholder')} className={fieldClass} />
+          </label>
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" checked={createProjectDirectory} onChange={e => setCreateProjectDirectory(e.target.checked)} className="size-5 shrink-0 accent-emerald-400" />
+            {t('settings.projects.createDirectory')}
+          </label>
+          <label className="block">{t('common.description')} <span className="text-gray-400">({t('common.optional')})</span>
+            <textarea aria-label={t('settings.projects.newDescription')} aria-describedby="project-guidance"
+              value={projectDescription} onChange={e => setProjectDescription(e.target.value)} className={fieldClass + ' min-h-20 py-2'} />
+          </label>
+          <p id="project-guidance" className="text-xs leading-5 text-gray-400">{t('settings.projects.guidanceHelp')}</p>
+        </form>
+      </SettingsDialog>}
+      <ConfirmModal open={!!editingProject} title={t('settings.projects.edit')} message={t('settings.projects.editMessage')} confirmLabel={t('settings.projects.save')} variant="warning" loading={projectBusy} confirmDisabled={!editingProject?.name.trim() || !editingProject.path.trim()} onConfirm={saveProjectEdit} onCancel={() => setEditingProject(null)}>
+        <label className="block text-xs text-gray-400">{t('common.name')}<input aria-label={t('settings.projects.nameAria')} value={editingProject?.name || ''} onChange={e => setEditingProject(current => current ? { ...current, name: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
+        <label className="block text-xs text-gray-400">{t('common.path')}<input aria-label={t('settings.projects.pathAria')} value={editingProject?.path || ''} onChange={e => setEditingProject(current => current ? { ...current, path: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' font-mono'} /></label>
+        <label className="block text-xs text-gray-400">{t('common.description')}<textarea aria-label={t('settings.projects.descriptionAria')} value={editingProject?.description || ''} onChange={e => setEditingProject(current => current ? { ...current, description: e.target.value || null } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
+        {editingProject && (!editingProject.name.trim() || !editingProject.path.trim()) && <p role="alert" className="text-sm text-amber-200">{t('settings.projects.required')}</p>}
         <p className="text-xs text-gray-400">{t('settings.projects.guidanceHelp')}</p>
       </ConfirmModal>
     </div>
@@ -466,13 +665,14 @@ function capacityReasonLabel(reason: string, t: (key: TranslationKey) => string)
   return CAPACITY_REASON_LABELS[reason] ? t(CAPACITY_REASON_LABELS[reason]) : reason
 }
 
-function CapacityItem({ label, value, detail }: { label: string; value: string; detail: string }) {
+function CapacityItem({ label, value, detail, standalone }: { label: string; value: string; detail: string; standalone?: boolean }) {
+  const Element = standalone ? 'dl' : 'div'
   return (
-    <div className="bg-gray-900/50 border border-gray-700/30 rounded-lg px-3 py-3">
+    <Element className="bg-gray-900/50 border border-gray-700/30 rounded-lg px-3 py-3">
       <dt className="text-xs text-gray-400">{label}</dt>
       <dd className="text-sm text-gray-200 font-medium mt-1">{value}</dd>
       <dd className="text-xs text-gray-400 mt-0.5">{detail}</dd>
-    </div>
+    </Element>
   )
 }
 

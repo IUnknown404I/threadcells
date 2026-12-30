@@ -6,39 +6,49 @@
 
 **Run coding agents as a system, not a pile of terminals.**
 
-ThreadCells coordinates native CLI coding agents, keeps open workflows moving across model turns, and takes care of the orchestration environment underneath them. It watches host pressure, safely reclaims disposable ThreadCells runtime debris, and preserves active work and durable history on your own Linux host.
+Run your coding agents on one Linux host. Keep the terminal, assignments and review results together for each project. When an agent needs a decision, open its session to read the question and reply.
 
 **[Website](https://iunknown404i.github.io/threadcells/)** ·
 **[Documentation](https://iunknown404i.github.io/threadcells/docs/)** ·
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[Quick Setup](QUICK_SETUP.md)**
 
-![ThreadCells Home showing a dense live release system with real sessions, agents, workflow states, and aggregate status](launch-media/output/screenshots/threadcells-home.png)
+![Sessions and work needing a decision](launch-media/output/screenshots/threadcells-home.png)
 
-*The real release system at operational scale. Local paths, destinations, credentials, and private messages are excluded from public captures.*
+The videos use the actual console with sample data. [Find a review in History](launch-media/output/demo/threadcells-demo.mp4) · [Message an agent from your phone](launch-media/output/demo/threadcells-inbox.mp4)
 
-## In 30 seconds
+## Start the console
 
-Create a session → choose an agent or supervisor → give it the job → watch the workflow → step in only when ThreadCells asks for an owner decision.
+On Ubuntu or Debian, install Git, Python 3.11+, uv, Node.js 24 with npm and tmux. From a clean clone, run these commands as a regular user.
 
-A supervisor can delegate to workers and reviewers, collect results through the Inbox, and continue the same logical mission across normal asynchronous and model-turn boundaries. You do not have to copy messages between terminals or treat a provider's final response as mission completion.
+```bash
+python3 scripts/quickstart.py --check
+python3 scripts/quickstart.py
+```
+
+Open `http://127.0.0.1:9889`. For a remote server, follow the SSH instructions in [Quick Setup](QUICK_SETUP.md).
+
+<details>
+<summary>Find a review in History · Message an agent from your phone</summary>
+
+![Find a review in History](launch-media/output/demo/threadcells-history.gif)
+
+![Message an agent from your phone](launch-media/output/demo/threadcells-inbox.gif)
+
+</details>
 
 ## Why ThreadCells
 
-- Agents coordinate under durable supervisor workflows instead of relying on manual copy-and-paste.
-- Native CLI agents remain in inspectable tmux terminals, with managed worktrees and explicit writer authority.
-- Host pressure and independent capacity limits stay visible while protected-set-aware Housekeeping cleans eligible logs, caches, releases, and closed runtime debris.
-- Active work, live state, recovery releases, backups, and durable session, workflow, Inbox, and result history are protected from routine cleanup.
-- Durable results and explicit owner gates preserve operational truth across restarts and terminal retirement.
-- Optional installation-global Telegram alerts surface top-level completion, failure, and owner attention without project-specific wiring.
-
-ThreadCells actively keeps its own agent environment healthy; it cannot guarantee that the physical host, provider, or network will never fail. Unknown or ambiguous state is protected rather than guessed safe to delete.
+- Give a supervisor one job. It can assign parts to workers and ask a reviewer to check their changes.
+- Open a native tmux terminal to follow progress. Use Inbox to check delivery and History to find the saved review by task or terminal ID.
+- Set separate limits for provider runs, work contexts and heavy jobs. Preview what Housekeeping can remove before running it.
+- Turn on Telegram notifications for top-level completion, failures and decisions that need your attention.
 
 | Durable multi-agent workflow | Protected Housekeeping |
 | --- | --- |
-| ![Expanded live ThreadCells session with processing and recovery-replaced agents](launch-media/output/screenshots/threadcells-session-workflow.png) | ![ThreadCells Housekeeping showing disk health, protected backups, schedules, and cleanup policy](launch-media/output/screenshots/threadcells-housekeeping.png) |
+| ![A supervisor, developer and reviewer working on a sample checkout form](launch-media/output/screenshots/threadcells-session-workflow.png) | ![Cleanup settings and protected files in a sample workspace](launch-media/output/screenshots/threadcells-housekeeping.png) |
 
-Telegram notifications provide one low-noise, installation-global route for top-level completion, failure, and owner attention. Sensitive destination and credential fields are intentionally redacted in [the public Telegram capture](launch-media/output/screenshots/threadcells-telegram.png).
+[Telegram before a bot or destination has been configured](launch-media/output/screenshots/threadcells-telegram.png)
 
 Start with [What is ThreadCells?](docs/OVERVIEW.md), [Quick Setup](QUICK_SETUP.md), and [Your first project and agent](docs/FIRST_AGENT.md). The complete public guide covers [Installation](docs/INSTALLATION.md), [Core concepts](docs/CONCEPTS.md), [Telegram notifications](docs/TELEGRAM_NOTIFICATIONS.md), [Remote access](docs/REMOTE_ACCESS.md), [Security](SECURITY.md), and [Operations](docs/OPERATIONS.md). The in-product reader at `/docs` serves the same packaged allowlisted documentation corpus.
 
@@ -59,13 +69,13 @@ flowchart LR
 
 ## Safety and preview status
 
-The `0.6.0-alpha` technical preview supports a single Ubuntu/Debian Linux host, loopback-first access, and a Codex-first setup. Native agents can execute powerful commands; worktrees are not a security sandbox. See [limitations](docs/LIMITATIONS.md) before evaluation.
+The `0.7.0-alpha` technical preview supports a single Ubuntu/Debian Linux host, loopback-first access, and a Codex-first setup. Native agents can execute powerful commands; worktrees are not a security sandbox. See [limitations](docs/LIMITATIONS.md) before evaluation.
 
 The public `ghcr.io/iunknown404i/threadcells-release-bundle` OCI package carries verified release archives and evidence. It is a distribution artifact, not a Docker image or a supported container deployment mode; see the [release process](docs/RELEASE_PROCESS.md).
 
 ## FAQ
 
-**Does ThreadCells publish or expose anything during setup?** No. The supported setup builds a local candidate, verifies it, and starts only a loopback listener when you run the server command.
+**Does ThreadCells publish or expose anything during setup?** Quickstart downloads dependencies on the first run. It builds and verifies the selected commit, then starts a loopback listener. It does not publish the project.
 
 **Does `threadcells doctor` change my machine?** No. It only reports whether the supported local prerequisites are present.
 

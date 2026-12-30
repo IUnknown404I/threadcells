@@ -1,34 +1,26 @@
-import type { CSSProperties } from 'react'
+import { ArrowRight } from '@/components/Icons'
 import { ZoomableImage } from '@/components/ZoomableImage'
+import { landing } from '@/lib/landing'
 import { assetPath } from '@/lib/site'
 import type { Locale } from '@/lib/locales'
 
 type ProductShotProps = {
   src: string
   alt: string
-  label: string
-  detail: string
-  className?: string
+  name: string
+  href?: string
   eager?: boolean
-  width?: number
-  height?: number
-  stateLabel?: string
-  locale?: Locale
+  locale: Locale
 }
 
-export function ProductShot({ src, alt, label, detail, className = '', eager = false, width = 1440, height = 960, stateLabel = 'LIVE RELEASE SYSTEM', locale = 'en' }: ProductShotProps) {
-  const resolvedSrc = assetPath(src)
+export function ProductShot({ src, alt, name, href, eager = false, locale }: ProductShotProps) {
   return (
-    <figure className={`product-shot ${className}`}>
-      <div className="shot-chrome" aria-hidden="true">
-        <span className="window-dots"><i /><i /><i /></span>
-        <span>127.0.0.1 / THREADCELLS</span>
-        <span>{stateLabel}</span>
-      </div>
-      <div className="shot-media" style={{ '--shot-aspect': `${width} / ${height}` } as CSSProperties}>
-        <ZoomableImage src={resolvedSrc} alt={alt} eager={eager} width={width} height={height} locale={locale} />
-      </div>
-      <figcaption><strong>{label}</strong><span>{detail}</span></figcaption>
+    <figure className="product-shot">
+      <ZoomableImage src={assetPath(src)} alt={alt} eager={eager} width={1440} height={960} locale={locale} />
+      <figcaption>
+        {href ? <a href={href}>{name} <ArrowRight size={16} /></a> : <strong>{name}</strong>}
+        <span>{landing[locale].sample}</span>
+      </figcaption>
     </figure>
   )
 }

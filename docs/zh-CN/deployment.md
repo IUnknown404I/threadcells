@@ -1,20 +1,23 @@
 ---
 slug: deployment
 source: docs/DEPLOYMENT.md
-source_sha256: sha256:5014731f3742531f40330851806ea3d079db5566849287a46a42caddb925e6ac
+source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a75e8e9a
 ---
 # 本地部署
 
 ThreadCells 部署会将已验证的不可变候选版本提升到本地运行时。它不意味着发布、Git 推送/打标签、包发布或公开网络暴露。
+
+新服务器请先阅读[快速启动](../QUICK_SETUP.md)。后续步骤要求主机已有服务账户、基础运行环境、策略和 systemd 单元，并已获得主机所有者的批准。
 
 ## 候选版本纪律
 
 从一个精确、干净的源提交构建，然后在暂存前验证候选版本：
 
 ```bash
-python3 scripts/build_local_candidate.py --output "$PWD/threadcells-candidate"
-python3 scripts/verify_local_candidate.py \
-  --candidate "$PWD/threadcells-candidate/threadcells-0.6.0a0-local"
+output="$PWD/threadcells-candidate/$(git rev-parse HEAD)"
+python3 scripts/build_local_candidate.py --fetch --output "$output"
+candidate=$(find "$output" -maxdepth 1 -type d -name 'threadcells-*-local' -print -quit)
+python3 scripts/verify_local_candidate.py --candidate "$candidate"
 ```
 
 候选版本应包含来自同一修订版本的 Python 代码、打包 Web 资源、allowlist 中的 Docs bundle、构建身份、校验和和发布元数据。

@@ -14,9 +14,11 @@ type ProductShotProps = {
 }
 
 export function ProductShot({ src, alt, name, href, eager = false, locale }: ProductShotProps) {
+  const preview = process.env.NODE_ENV === 'production' && src === '/media/screenshots/threadcells-home.webp'
+    ? assetPath('/threadcells-home-small.webp') : undefined
   return (
     <figure className="product-shot">
-      <ZoomableImage src={assetPath(src)} alt={alt} eager={eager} width={1440} height={960} locale={locale} />
+      <ZoomableImage src={assetPath(src)} preview={preview} alt={alt} eager={eager} width={1440} height={960} locale={locale} />
       <figcaption>
         {href ? <a href={href}>{name} <ArrowRight size={16} /></a> : <strong>{name}</strong>}
         <span>{landing[locale].sample}</span>

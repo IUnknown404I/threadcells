@@ -7,6 +7,7 @@ import { localeCopy, type Locale } from '@/lib/locales'
 
 type ZoomableImageProps = {
   src: string
+  preview?: string
   alt: string
   width: number
   height: number
@@ -15,7 +16,7 @@ type ZoomableImageProps = {
   locale: Locale
 }
 
-export function ZoomableImage({ src, alt, width, height, eager = false, className = '', locale }: ZoomableImageProps) {
+export function ZoomableImage({ src, preview, alt, width, height, eager = false, className = '', locale }: ZoomableImageProps) {
   const copy = localeCopy[locale].screenshot
   const [open, setOpen] = useState(false)
   const [actualSize, setActualSize] = useState(false)
@@ -46,7 +47,12 @@ export function ZoomableImage({ src, alt, width, height, eager = false, classNam
         aria-label={`${copy.expand} ${alt}`}
         aria-haspopup="dialog"
       >
-        <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} width={width} height={height} />
+        <img
+          src={src}
+          srcSet={preview ? `${preview} 768w, ${src} ${width}w` : undefined}
+          sizes={preview ? `(max-width: 560px) calc(100vw - 36px), ${width}px` : undefined}
+          alt={alt} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} width={width} height={height}
+        />
         <span className="screenshot-expand"><ZoomIn size={16} /> {copy.expandButton}</span>
       </button>
       {open && createPortal(

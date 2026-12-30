@@ -221,7 +221,7 @@ try {
   await b.getByRole('button', { name: `Свернуть ${displayName(sessions[1])}` }).click()
   assert.equal(await bDetail.count(), 0, 'clicking selected B must collapse it')
   assert.equal(await page.getByTestId(/agent-session-detail-/).count(), 0, 'no detached bottom detail may remain after collapse')
-  console.log(JSON.stringify({ evidenceDir, widths: [1440, 1200, 834, 390, 320], assertions: ['mixed Ready, exited, owner_gate, and recovery states', 'six main actions without an empty Recovery slot', 'container-width compact mode including 834px grid cards', 'stable one-row right-aligned action strip', 'complete unclipped desktop labels', 'even compact gaps', '44px touch targets', 'Recovery outside the main strip', 'colored actions icon-only', 'no horizontal overflow'] }))
+  console.log(JSON.stringify({ evidenceDir, widths: [1440, 1200, 834, 390, 320], assertions: ['mixed Ready, exited, owner_gate, and recovery states', 'six main actions without an empty Recovery slot', 'container-width compact mode including 834px grid cards', 'right-aligned actions wrap below 344px of available space', 'complete unclipped labels at every width', 'even compact gaps', '44px touch targets', 'Recovery outside the main strip', 'colored actions icon-only', 'no horizontal overflow'] }))
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

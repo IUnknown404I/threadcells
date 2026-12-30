@@ -77,7 +77,8 @@ try {
     await language.evaluate(node => node.blur())
 
     const productImage = page.locator('img[alt^="ThreadCells Home showing"]')
-    assert.equal(await productImage.evaluate(image => image.complete && image.naturalWidth === 1440), true, `${viewport.name} current product image loads at its native capture width`)
+    const previewName = viewport.width <= 560 ? '/threadcells-home-small.webp' : '/media/screenshots/threadcells-home.webp'
+    assert(await productImage.evaluate((image, suffix) => image.complete && image.naturalWidth > 0 && image.currentSrc.endsWith(suffix), previewName), `${viewport.name} loads the expected preview`)
     assert.equal(await page.getByRole('link', { name: 'Quick setup', exact: true }).getAttribute('href'), `${basePath}/docs/getting-started`)
     assert.equal(await page.getByRole('link', { name: 'Watch demo' }).getAttribute('href'), '#demo')
     assert.equal(await page.locator('.product-shot').count(), 8)
@@ -149,6 +150,8 @@ try {
     await screenshotTrigger.click()
     const dialog = page.getByRole('dialog', { name: /Expanded screenshot: ThreadCells Home showing/ })
     await dialog.waitFor({ state: 'visible' })
+    await dialog.locator('img').evaluate(image => image.decode())
+    assert.equal(await dialog.locator('img').evaluate(image => image.naturalWidth), 1440, 'lightbox retains the native capture')
     assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden', `${viewport.name} lightbox locks background scrolling`)
     if (viewport.width < 1440) {
       await dialog.getByRole('button', { name: '100%' }).click()

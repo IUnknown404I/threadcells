@@ -155,17 +155,29 @@ def verify_logs(home):
 
 
 def verify_exit(request, agent_id, worker, sock, env):
-    check(request(f"/terminals/{worker}")["lifecycle"] == "exited", "Reviewer did not retire")
     inventory = ["tmux", "-S", sock, "list-panes", "-a", "-F", "#{pane_id}"]
-    check(subprocess.check_output(inventory, env=env).strip(), "Supervisor pane was missing")
+    # Acknowledgement unlocks retirement by the workflow daemon. One tick
+    # and the provider's exit confirmation can both outlive the Inbox reply.
+    deadline = time.monotonic() + 10
+    while True:
+        state = request(f"/terminals/{worker}")
+        panes = subprocess.check_output(inventory, env=env, timeout=3).splitlines()
+        if state["lifecycle"] == "exited" and len(panes) == 1:
+            break
+        if time.monotonic() >= deadline:
+            raise TimeoutError(
+                f"Reviewer did not retire (lifecycle={state['lifecycle']}, "
+                f"status={state['status']}, tmux panes={len(panes)})"
+            )
+        time.sleep(0.25)
     outcome = request(f"/terminals/{agent_id}/exit", {})
     check(outcome["success"] and outcome["command_delivered"], "Exit command was not delivered")
     check(outcome["lifecycle"] == "exited", "Provider did not exit")
     check(request(f"/terminals/{agent_id}")["lifecycle"] == "exited", "Exit was not persisted")
     # The isolated tmux server belongs to this exercise alone. Once the
     # reviewer and supervisor retire, no interactive shell should remain.
-    panes = subprocess.run(inventory, capture_output=True, env=env)
-    check(not panes.stdout.strip(), "A tmux pane was left behind after exit")
+    remaining = subprocess.run(inventory, capture_output=True, env=env, timeout=3)
+    check(not remaining.stdout.strip(), "A tmux pane was left behind after exit")
 
 
 def verify_terminal(port, agent):

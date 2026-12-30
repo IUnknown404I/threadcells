@@ -322,12 +322,16 @@ describe('InteractionHistoryDrawer', () => {
     })
     let done = false
     vi.spyOn(api, 'listInteractions').mockImplementation(async params => {
-      if (params.mode === 'history') return page([interaction({ id: 'event:2', current: false, input_preview: 'Saved note' })])
+      if (params.mode === 'history') return params.cursor
+        ? page([interaction({ id: 'event:1', current: false, input_preview: 'Earlier message' })])
+        : page([interaction({ id: 'event:2', current: false, input_preview: 'Saved note' })], 'history-cursor')
       if (done) return page([])
       return params.cursor ? page([pending]) : page([interaction()], 'cursor')
     })
     render(<InteractionHistoryDrawer initialMode="history" sessionId="one" sessionName="one" onClose={() => {}} />)
     await screen.findByText('Saved note')
+    fireEvent.click(screen.getByRole('button', { name: 'Load more history' }))
+    await screen.findByText('Earlier message')
     screen.getByRole('tabpanel').scrollTop = 124
     fireEvent.click(screen.getByRole('tab', { name: /Current Queue/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Load more current work' }))
@@ -336,6 +340,8 @@ describe('InteractionHistoryDrawer', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'History' }))
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Current Queue' })).toBeVisible())
     expect(screen.queryByRole('button', { name: /Open the result awaiting confirmation/ })).toBeNull()
+    expect(screen.getByText('Saved note')).toBeVisible()
+    expect(screen.getByText('Earlier message')).toBeVisible()
     expect(screen.getByRole('tabpanel').scrollTop).toBe(124)
   })
 

@@ -8,6 +8,8 @@ import struct
 import zlib
 from pathlib import Path
 
+from typing_extensions import TypedDict
+
 from cli_agent_orchestrator.clients.database import (
     RuntimeBrandingModel,
     SessionLocal,
@@ -22,6 +24,13 @@ MAX_LOGO_BYTES = 2 * 1024 * 1024
 LOGO_DIR = DB_DIR / "runtime-branding"
 MAX_LOGO_DIMENSION = 16_384
 MAX_DECODED_LOGO_BYTES = 32 * 1024 * 1024
+
+
+class BrandingPayload(TypedDict):
+    title: str
+    subtitle: str
+    logoUrl: str
+    customLogo: bool
 
 
 def _row() -> RuntimeBrandingModel:
@@ -42,7 +51,7 @@ def _row() -> RuntimeBrandingModel:
         return row
 
 
-def _payload(row: RuntimeBrandingModel) -> dict[str, str | None]:
+def _payload(row: RuntimeBrandingModel) -> BrandingPayload:
     logo_url = (
         f"/settings/branding/logo?v={row.logo_hash}" if row.logo_hash else "/threadcells-symbol.png"
     )
@@ -54,13 +63,11 @@ def _payload(row: RuntimeBrandingModel) -> dict[str, str | None]:
     }
 
 
-def get_branding() -> dict[str, str | None]:
+def get_branding() -> BrandingPayload:
     return _payload(_row())
 
 
-def update_branding(
-    *, title: str | None = None, subtitle: str | None = None
-) -> dict[str, str | None]:
+def update_branding(*, title: str | None = None, subtitle: str | None = None) -> BrandingPayload:
     _ensure_runtime_branding_schema()
     with SessionLocal() as db:
         row = db.get(RuntimeBrandingModel, 1) or RuntimeBrandingModel(
@@ -301,7 +308,7 @@ def _image_type(data: bytes) -> tuple[str, str]:
     raise ValueError("Logo must be a valid PNG or WebP image")
 
 
-def upload_logo(data: bytes, claimed_content_type: str | None = None) -> dict[str, str | None]:
+def upload_logo(data: bytes, claimed_content_type: str | None = None) -> BrandingPayload:
     if not data or len(data) > MAX_LOGO_BYTES:
         raise ValueError(f"Logo must be between 1 byte and {MAX_LOGO_BYTES} bytes")
     extension, content_type = _image_type(data)
@@ -334,7 +341,7 @@ def upload_logo(data: bytes, claimed_content_type: str | None = None) -> dict[st
     return _payload(row)
 
 
-def reset_logo() -> dict[str, str | None]:
+def reset_logo() -> BrandingPayload:
     _ensure_runtime_branding_schema()
     with SessionLocal() as db:
         row = db.get(RuntimeBrandingModel, 1)

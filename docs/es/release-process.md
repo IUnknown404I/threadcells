@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:94e2111e40b5d9a5fe29571af6adba03ef88decf06f66b66a16b3563c3d43237
+source_sha256: sha256:199fea204e697d9a613f5e01950f32f4348b2ded5745850f5b69d7b4ce370c25
 ---
 # Proceso de lanzamiento
 
@@ -22,15 +22,20 @@ La evidencia del lanzamiento prueba qué se probó y empaquetó; por sí sola no
 
 ## Distribución OCI del lanzamiento
 
-Los lanzamientos alpha publicados y aprobados también cuentan con un artefacto público de distribución OCI en `ghcr.io/iunknown404i/threadcells-release-bundle`. Contiene el archivo de lanzamiento verificado, el wheel de Python, inventarios de sumas de comprobación, el manifiesto del candidato, el SBOM y los metadatos del paquete de lanzamiento para una etiqueta de lanzamiento y una revisión de código fuente exactas.
+Los lanzamientos alfa y beta publicados y aprobados también cuentan con un artefacto público de distribución OCI en `ghcr.io/iunknown404i/threadcells-release-bundle`. Contiene el archivo de lanzamiento verificado, el wheel de Python, inventarios de sumas de comprobación, el manifiesto del candidato, el SBOM y los metadatos del paquete de lanzamiento para una etiqueta de lanzamiento y una revisión de código fuente exactas.
 
 Este paquete es un conjunto de distribución, no una imagen Docker ni un entorno de despliegue en contenedor compatible. Tras verificar sus sumas de comprobación, use el proceso normal de instalación y despliegue de candidatos; no intente ejecutar el artefacto OCI como un servicio ThreadCells.
 
-`.github/workflows/publish-release-bundle.yml` publica tras un GitHub Release aprobado o mediante un envío explícito de backfill. Acepta etiquetas anotadas `v0.X.Y-alpha` con un prerelease existente que no sea borrador, conserva compatibilidad con las etiquetas históricas e inmutables `v0.X.Y-alpha.N`, reconstruye y verifica el código fuente exacto etiquetado, rechaza reemplazar una etiqueta de versión que no coincida y actualiza únicamente `latest-alpha`. ThreadCells no publica una etiqueta `latest` sin calificador durante la vista previa técnica.
+`.github/workflows/publish-release-bundle.yml` se ejecuta después de publicar o de forma manual. Verifica la etiqueta anotada y el commit de la versión preliminar de GitHub y vuelve a compilar el paquete. Cada canal tiene su propio alias.
+
+- `v1.X.Y-beta` → `latest-beta`
+- `v0.X.Y-alpha`, `v0.X.Y-alpha.N` → `latest-alpha`
+
+La restauración manual solo publica el paquete de la versión elegida. Ambos alias permanecen sin cambios. La etiqueta `latest` se reserva para versiones estables.
 
 ## Convención de la línea de versiones
 
-ThreadCells sigue el orden normal de prerelease de SemVer. Durante la vista previa alpha, cada nueva publicación avanza la versión semántica normal y mantiene `alpha` como etapa de prerelease. El empaquetado de Python normaliza un alpha sin sufijo, como `v0.3.3-alpha`, a `0.3.3a0`.
+Los paquetes de Python usan `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3.3a0`.
 
 - `v0.1.0-alpha.1` fue el primer lanzamiento alpha público.
 - `v0.1.0-alpha.2` es una vista previa técnica publicada e inmutable.
@@ -39,6 +44,6 @@ ThreadCells sigue el orden normal de prerelease de SemVer. Durante la vista prev
 - `v0.3.0-alpha.2` corrige la entrega de Workflow Composer y hace definitivo el cierre del terminal para la autoridad de flujo ejecutable.
 - `v0.3.3-alpha` añade localización en inglés y ruso a la interfaz autenticada y un único corpus canónico de Docs por idioma para la aplicación y el sitio público.
 - `v0.4.0-alpha` alinea el estado duradero de workflows, recuperación, eliminación y Housekeeping con la interfaz autenticada, los Docs públicos y los medios del lanzamiento.
-- Una publicación alpha posterior incrementa deliberadamente la versión semántica y mantiene la etapa `alpha` sin sufijo numérico.
+- `v1.0.0-beta` requiere que `mypy` verifique todo el directorio `src` en el trabajo Code Quality.
 
 Nunca mueva una etiqueta existente. Los cambios de gobierno del repositorio por sí solos no desencadenan un aumento de versión ni un lanzamiento. Actualice todas las superficies canónicas que contienen versiones de forma conjunta solo cuando el siguiente contorno de implementación significativo esté listo para publicarse.

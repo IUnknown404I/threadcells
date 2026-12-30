@@ -6,7 +6,7 @@ from pathlib import Path
 
 import click
 import frontmatter
-import requests  # type: ignore[import-untyped]
+import requests
 
 from cli_agent_orchestrator.constants import (
     AGENT_CONTEXT_DIR,
@@ -109,7 +109,7 @@ def _parse_env_assignment(env_assignment: str) -> tuple[str, str]:
         "Repeatable: --env KEY=VALUE. Example: --env API_TOKEN=my-secret-token."
     ),
 )
-def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
+def install(agent_source: str, provider: str, env_vars: tuple[str, ...]) -> None:
     """
     Install an agent from local store, built-in store, URL, or file path.
 
@@ -150,13 +150,12 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
         # Determine source file for the agent profile
         local_profile = LOCAL_AGENT_STORE_DIR / f"{agent_name}.md"
         if local_profile.exists():
-            source_file = local_profile
+            raw_content = local_profile.read_text(encoding="utf-8")
         else:
             agent_store = resources.files("cli_agent_orchestrator.agent_store")
-            source_file = agent_store / f"{agent_name}.md"
+            raw_content = (agent_store / f"{agent_name}.md").read_text(encoding="utf-8")
 
         # Read source once; resolve for in-memory profile, keep raw for context file
-        raw_content = source_file.read_text()
         resolved_content = resolve_env_vars(raw_content)
         profile = parse_agent_profile_text(resolved_content, agent_name)
 
@@ -190,7 +189,7 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
         agent_file = None
         if provider == ProviderType.Q_CLI.value:
             Q_AGENTS_DIR.mkdir(parents=True, exist_ok=True)
-            agent_config = QAgentConfig(
+            q_config = QAgentConfig(
                 name=profile.name,
                 description=profile.description,
                 tools=profile.tools if profile.tools is not None else ["*"],
@@ -206,7 +205,7 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
             safe_filename = profile.name.replace("/", "__")
             agent_file = Q_AGENTS_DIR / f"{safe_filename}.json"
             agent_file.write_text(
-                agent_config.model_dump_json(indent=2, exclude_none=True), encoding="utf-8"
+                q_config.model_dump_json(indent=2, exclude_none=True), encoding="utf-8"
             )
 
         elif provider == ProviderType.KIRO_CLI.value:
@@ -220,7 +219,7 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
             raw_prompt = (
                 profile.prompt.strip() if profile.prompt and profile.prompt.strip() else None
             )
-            agent_config = KiroAgentConfig(
+            kiro_config = KiroAgentConfig(
                 name=profile.name,
                 description=profile.description,
                 tools=profile.tools if profile.tools is not None else ["*"],
@@ -236,7 +235,7 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
             safe_filename = profile.name.replace("/", "__")
             agent_file = KIRO_AGENTS_DIR / f"{safe_filename}.json"
             agent_file.write_text(
-                agent_config.model_dump_json(indent=2, exclude_none=True), encoding="utf-8"
+                kiro_config.model_dump_json(indent=2, exclude_none=True), encoding="utf-8"
             )
 
         elif provider == ProviderType.COPILOT_CLI.value:
@@ -255,15 +254,15 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
 
             safe_filename = profile.name.replace("/", "__")
             agent_file = COPILOT_AGENTS_DIR / f"{safe_filename}.agent.md"
-            agent_config = CopilotAgentConfig(
+            copilot_config = CopilotAgentConfig(
                 name=profile.name,
                 description=profile.description,
                 prompt=prompt,
             )
             agent_post = frontmatter.Post(
                 prompt.rstrip(),
-                name=agent_config.name,
-                description=agent_config.description,
+                name=copilot_config.name,
+                description=copilot_config.description,
             )
             agent_file.write_text(frontmatter.dumps(agent_post), encoding="utf-8")
 
@@ -275,7 +274,7 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
             # compose_agent_prompt is NOT called here so the skill catalog stays out
             # of the system prompt.
             body = profile.system_prompt or profile.prompt or ""
-            agent_config = OpenCodeAgentConfig(
+            opencode_config = OpenCodeAgentConfig(
                 description=profile.description,
                 mode="all",
                 permission=cao_tools_to_opencode_permission(allowed_tools),
@@ -284,7 +283,7 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]):
             agent_file = OPENCODE_AGENTS_DIR / f"{agent_id}.md"
             agent_post = frontmatter.Post(
                 body.rstrip() if body else "",
-                **agent_config.model_dump(exclude_none=True),
+                **opencode_config.model_dump(exclude_none=True),
             )
             agent_file.write_text(frontmatter.dumps(agent_post), encoding="utf-8")
 

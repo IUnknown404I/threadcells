@@ -3450,6 +3450,22 @@ class TestCodexProviderMisc:
 class TestCodexProviderTrustPrompt:
     """Tests for Codex workspace trust prompt handling."""
 
+    @pytest.mark.parametrize("missing", ["session", "window", "pane"])
+    @patch("cli_agent_orchestrator.providers.codex.tmux_client")
+    def test_missing_workspace_target_aborts_startup(self, mock_tmux, missing):
+        mock_tmux.get_history.return_value = "Do you trust the contents of this directory?"
+        sessions = mock_tmux.server.sessions
+        if missing == "session":
+            sessions.get.return_value = None
+        elif missing == "window":
+            sessions.get.return_value.windows.get.return_value = None
+        else:
+            sessions.get.return_value.windows.get.return_value.active_pane = None
+        provider = CodexProvider("test1234", "test-session", "window-0")
+        with pytest.raises(CodexStartupError, match="pane unavailable"):
+            provider._handle_trust_prompt(timeout=2.0)
+        mock_tmux.send_keys.assert_not_called()
+
     @patch("cli_agent_orchestrator.providers.codex.tmux_client")
     def test_handle_trust_prompt_detected_and_accepted(self, mock_tmux):
         """Test that trust prompt is detected and auto-accepted."""

@@ -9,10 +9,11 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 import libtmux
 from libtmux._internal.query_list import ObjectDoesNotExist
+from libtmux.common import tmux_cmd
 
 from cli_agent_orchestrator.constants import TMUX_HISTORY_LINES
 from cli_agent_orchestrator.utils.mcp_runtime import MCP_RUNTIME_ENV
@@ -45,14 +46,38 @@ class TmuxCommandTimeout(RuntimeError):
     """A local tmux control client exceeded its bounded response window."""
 
 
-@dataclass(frozen=True)
-class _TmuxCommandResult:
-    """Small libtmux-compatible result for one bounded client command."""
+class _BoundedTmuxCommand(tmux_cmd):
+    """Run the libtmux command once, preserving its process and output contract."""
 
-    cmd: list[str]
-    returncode: int
-    stdout: list[str]
-    stderr: list[str]
+    def __init__(self, command: list[str], *, has_session: bool) -> None:
+        # tmux_cmd.__init__ starts its own unbounded subprocess. Supply the
+        # same attributes here while retaining control of the client deadline.
+        self.cmd = command
+        with subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="backslashreplace",
+        ) as process:
+            self.process = process
+            try:
+                stdout, stderr = process.communicate(timeout=TMUX_COMMAND_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                # TimeoutExpired includes the command, which may carry a
+                # terminal-scoped capability. Keep it out of tracebacks.
+                raise TmuxCommandTimeout(
+                    f"tmux control command exceeded {TMUX_COMMAND_TIMEOUT_SECONDS:g} seconds"
+                ) from None
+            except BaseException:
+                process.kill()
+                raise
+        self.returncode = process.returncode
+        self.stdout = stdout.splitlines()
+        self.stderr = [line for line in stderr.splitlines() if line]
+        if has_session and self.stderr and not self.stdout:
+            self.stdout = [self.stderr[0]]
 
 
 class _BoundedTmuxServer(libtmux.Server):
@@ -65,7 +90,7 @@ class _BoundedTmuxServer(libtmux.Server):
     commands without changing libtmux's higher-level object model.
     """
 
-    def cmd(self, cmd: str, *args: Any, target: str | int | None = None) -> _TmuxCommandResult:
+    def cmd(self, cmd: str, *args: object, target: str | int | None = None) -> tmux_cmd:
         executable = shutil.which("tmux")
         if executable is None:
             raise RuntimeError("tmux executable is unavailable")
@@ -86,31 +111,25 @@ class _BoundedTmuxServer(libtmux.Server):
         if target is not None:
             command.extend(["-t", str(target)])
         command.extend(str(argument) for argument in args)
-        try:
-            completed = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                errors="backslashreplace",
-                timeout=TMUX_COMMAND_TIMEOUT_SECONDS,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            # Do not include the command: transient new-session arguments can
-            # contain a terminal-scoped capability.
-            raise TmuxCommandTimeout(
-                f"tmux control command exceeded {TMUX_COMMAND_TIMEOUT_SECONDS:g} seconds"
-            ) from exc
-        stdout = completed.stdout.splitlines()
-        stderr = [line for line in completed.stderr.splitlines() if line]
-        if cmd == "has-session" and stderr and not stdout:
-            stdout = [stderr[0]]
-        return _TmuxCommandResult(
-            cmd=command,
-            returncode=completed.returncode,
-            stdout=stdout,
-            stderr=stderr,
-        )
+        return _BoundedTmuxCommand(command, has_session=cmd == "has-session")
+
+
+def get_active_pane(
+    server: libtmux.Server, session_name: str, window_name: str
+) -> libtmux.Pane | None:
+    """Look up a pane without falling back to a different session or window."""
+    session = server.sessions.get(session_name=session_name, default=None)
+    if session is None:
+        return None
+    window = session.windows.get(window_name=window_name, default=None)
+    return window.active_pane if window is not None else None
+
+
+def _window_index(window: libtmux.Window) -> int:
+    index = window.index
+    if index is None:
+        raise ValueError("Cannot determine the initial tmux window without its index")
+    return int(index)
 
 
 @dataclass(frozen=True)
@@ -1103,15 +1122,10 @@ class TmuxClient:
     def get_pane_current_command(self, session_name: str, window_name: str) -> Optional[str]:
         """Return the foreground pane command, preserving uncertainty as ``None``."""
         try:
-            session = self.server.sessions.get(session_name=session_name)
-            if not session:
+            pane = get_active_pane(self.server, session_name, window_name)
+            if pane is None:
                 return None
-            window = session.windows.get(window_name=window_name)
-            if not window or not window.active_pane:
-                return None
-            result = window.active_pane.cmd(
-                "display-message", "-p", "#{pane_dead} #{pane_current_command}"
-            )
+            result = pane.cmd("display-message", "-p", "#{pane_dead} #{pane_current_command}")
             if not result.stdout:
                 return None
             parts = result.stdout[0].strip().split(maxsplit=1)
@@ -1161,16 +1175,8 @@ class TmuxClient:
     def get_pane_working_directory(self, session_name: str, window_name: str) -> Optional[str]:
         """Get the current working directory of a pane."""
         try:
-            session = self.server.sessions.get(session_name=session_name)
-            if not session:
-                return None
-
-            window = session.windows.get(window_name=window_name)
-            if not window:
-                return None
-
-            pane = window.active_pane
-            if pane:
+            pane = get_active_pane(self.server, session_name, window_name)
+            if pane is not None:
                 # Get pane_current_path from tmux
                 result = pane.cmd("display-message", "-p", "#{pane_current_path}")
                 if result.stdout:
@@ -1184,9 +1190,12 @@ class TmuxClient:
         """Get the root directory from the session's initial tmux window."""
         try:
             session = self.server.sessions.get(session_name=session_name)
-            if not session or not session.windows:
+            if not session:
                 return None
-            root_window = min(session.windows, key=lambda window: int(window.index))
+            windows = session.windows
+            if not windows:
+                return None
+            root_window = min(windows, key=_window_index)
             if not root_window.name:
                 return None
             return self.get_pane_working_directory(session_name, root_window.name)

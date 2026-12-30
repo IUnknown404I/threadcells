@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:94e2111e40b5d9a5fe29571af6adba03ef88decf06f66b66a16b3563c3d43237
+source_sha256: sha256:199fea204e697d9a613f5e01950f32f4348b2ded5745850f5b69d7b4ce370c25
 ---
 # リリースプロセス
 
@@ -22,15 +22,20 @@ source_sha256: sha256:94e2111e40b5d9a5fe29571af6adba03ef88decf06f66b66a16b3563c3
 
 ## OCI リリース配布
 
-承認済みの公開 alpha リリースには、`ghcr.io/iunknown404i/threadcells-release-bundle` に公開 OCI 配布アーティファクトもあります。これには、検証済みリリースアーカイブ、Python wheel、チェックサム一覧、候補マニフェスト、SBOM、および正確な一つのリリースタグとソースリビジョンのためのリリースバンドルメタデータが含まれます。
+承認済みの公開アルファ版とベータ版には、`ghcr.io/iunknown404i/threadcells-release-bundle` に公開 OCI 配布アーティファクトもあります。これには、検証済みリリースアーカイブ、Python wheel、チェックサム一覧、候補マニフェスト、SBOM、および正確な一つのリリースタグとソースリビジョンのためのリリースバンドルメタデータが含まれます。
 
 このパッケージは配布バンドルであり、Docker イメージでもサポート対象のコンテナデプロイ環境でもありません。チェックサムを検証した後は、通常の候補インストールおよびデプロイ手順を使用してください。OCI アーティファクトを ThreadCells サービスとして実行しようとしないでください。
 
-`.github/workflows/publish-release-bundle.yml` は、承認された GitHub Release 時または明示的なバックフィル dispatch により公開します。既存のドラフトではない prerelease を持つ注釈付き `v0.X.Y-alpha` タグを受け入れ、不変の履歴タグ `v0.X.Y-alpha.N` との互換性を維持し、タグ付けされた正確なソースを再ビルドして検証し、不一致のバージョンタグの置換を拒否し、更新するのは `latest-alpha` のみです。ThreadCells は技術プレビュー中に無修飾の `latest` タグを公開しません。
+`.github/workflows/publish-release-bundle.yml` は公開後または手動で実行します。注釈付きタグと GitHub プレリリースのコミットを照合し、配布パッケージを再構築します。チャネルごとに別のエイリアスを使います。
+
+- `v1.X.Y-beta` → `latest-beta`
+- `v0.X.Y-alpha`, `v0.X.Y-alpha.N` → `latest-alpha`
+
+手動で再公開する場合は、指定したバージョンの配布パッケージだけを復元します。どちらのエイリアスも変更しません。`latest` タグは安定版専用です。
 
 ## バージョンラインの規約
 
-ThreadCells は通常の SemVer prerelease 順序に従います。alpha プレビュー中は、新しい公開ごとに通常のセマンティックバージョンを進め、`alpha` を prerelease 段階として維持します。Python パッケージングでは、`v0.3.3-alpha` のようなサフィックスなしの alpha を `0.3.3a0` に正規化します。
+Python パッケージのバージョン対応表 `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3.3a0`.
 
 - `v0.1.0-alpha.1` は最初の公開 alpha でした。
 - `v0.1.0-alpha.2` は不変の公開済み技術プレビューです。
@@ -39,6 +44,6 @@ ThreadCells は通常の SemVer prerelease 順序に従います。alpha プレ�
 - `v0.3.0-alpha.2` では Workflow Composer の配信を修正し、終了したターミナルが実行可能なワークフロー権限を再取得できないようにします。
 - `v0.3.3-alpha` では認証済み UI に英語とロシア語のローカライズを追加し、アプリと公開サイトがロケール別の単一の正規 Docs コーパスを共有します。
 - `v0.4.0-alpha` では、ワークフロー、リカバリー、削除、Housekeeping の永続状態を、認証済み UI、公開 Docs、リリースメディアと一致させます。
-- 後続の alpha 公開ではセマンティックバージョンを意図的に増やし、数値サフィックスなしの `alpha` 段階を維持します。
+- `v1.0.0-beta` では Code Quality ジョブで `src` 全体の `mypy` チェックに合格する必要があります。
 
 既存のタグを移動してはいけません。リポジトリガバナンスの変更だけではバージョン更新やリリースの契機になりません。次の意味のある実装輪郭が公開準備できたときに限り、すべての正規バージョン表記サーフェスをまとめて更新します。

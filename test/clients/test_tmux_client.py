@@ -1,9 +1,13 @@
 """Tests for TmuxClient methods (mocked libtmux — no real tmux required)."""
 
 import os
+import subprocess
+import traceback
+from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 import pytest
+from libtmux.common import tmux_cmd
 
 from cli_agent_orchestrator.clients.tmux import (
     TMUX_COMMAND_TIMEOUT_SECONDS,
@@ -29,16 +33,57 @@ def tmux():
 
 def test_tmux_server_control_commands_have_a_secret_safe_deadline():
     server = _BoundedTmuxServer(socket_name="bounded-test", config_file="/dev/null")
-    expired = __import__("subprocess").TimeoutExpired(["tmux"], 10)
+    process = MagicMock()
+    secret = "test-terminal-capability"
+    process.communicate.side_effect = subprocess.TimeoutExpired(["tmux", secret], 10)
     with (
         patch("cli_agent_orchestrator.clients.tmux.shutil.which", return_value="/usr/bin/tmux"),
-        patch("cli_agent_orchestrator.clients.tmux.subprocess.run", side_effect=expired) as run,
+        patch("cli_agent_orchestrator.clients.tmux.subprocess.Popen", return_value=process),
         pytest.raises(TmuxCommandTimeout, match="exceeded 10 seconds") as raised,
     ):
-        server.cmd("list-sessions")
+        process.__enter__.return_value = process
+        server.cmd("new-session", secret)
 
-    assert "list-sessions" not in str(raised.value)
-    assert run.call_args.kwargs["timeout"] == TMUX_COMMAND_TIMEOUT_SECONDS
+    process.communicate.assert_called_once_with(timeout=TMUX_COMMAND_TIMEOUT_SECONDS)
+    process.kill.assert_called_once_with()
+    process.__exit__.assert_called_once()
+    assert secret not in "".join(traceback.format_exception(raised.value))
+
+
+def test_tmux_server_returns_one_bounded_libtmux_command():
+    server = _BoundedTmuxServer(socket_name="bounded-test", config_file="/dev/null")
+    process = MagicMock(returncode=1)
+    process.__enter__.return_value = process
+    process.communicate.return_value = ("", "session not found\n\n")
+    with (
+        patch("cli_agent_orchestrator.clients.tmux.shutil.which", return_value="/usr/bin/tmux"),
+        patch(
+            "cli_agent_orchestrator.clients.tmux.subprocess.Popen", return_value=process
+        ) as popen,
+    ):
+        result = server.cmd("has-session", target=0)
+    popen.assert_called_once()
+    assert isinstance(result, tmux_cmd)
+    assert result.process is process
+    assert result.cmd == popen.call_args.args[0]
+    assert result.cmd[-3:] == ["has-session", "-t", "0"]
+    assert result.returncode == 1
+    assert result.stdout == result.stderr == ["session not found"]
+    process.communicate.assert_called_once_with(timeout=TMUX_COMMAND_TIMEOUT_SECONDS)
+    process.kill.assert_not_called()
+
+
+def test_session_root_uses_numeric_window_index_and_requires_complete_inventory(tmux):
+    session = tmux.server.sessions.get.return_value
+    session.windows = [
+        SimpleNamespace(index="10", name="later"),
+        SimpleNamespace(index="2", name="first"),
+    ]
+    with patch.object(tmux, "get_pane_working_directory", return_value="/project") as lookup:
+        assert tmux.get_session_root_working_directory("session") == "/project"
+        session.windows.append(SimpleNamespace(index=None, name="unknown"))
+        assert tmux.get_session_root_working_directory("session") is None
+    lookup.assert_called_once_with("session", "first")
 
 
 # ── _resolve_and_validate_working_directory ──────────────────────────

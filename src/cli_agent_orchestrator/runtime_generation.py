@@ -32,7 +32,8 @@ def _runtime_compatibility_identity() -> str:
 
     distributions: list[tuple[str, str]] = []
     for distribution in importlib.metadata.distributions():
-        name = distribution.metadata.get("Name")
+        metadata = distribution.metadata
+        name = metadata["Name"] if "Name" in metadata else None
         if name:
             distributions.append((name.casefold(), distribution.version or ""))
     for name, version in sorted(set(distributions)):

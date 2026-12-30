@@ -11,6 +11,7 @@ import shutil
 from pathlib import Path
 
 TAG_PATTERN = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha$")
+BETA_TAG_PATTERN = re.compile(r"^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta$")
 LEGACY_TAG_PATTERN = re.compile(r"^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha\.([1-9][0-9]*)$")
 PACKAGE = "ghcr.io/iunknown404i/threadcells-release-bundle"
 REPOSITORY = "https://github.com/IUnknown404I/threadcells"
@@ -45,6 +46,10 @@ def checksum_inventory(path: Path) -> dict[str, str]:
 
 
 def expected_python_version(release_tag: str) -> str:
+    beta_match = BETA_TAG_PATTERN.fullmatch(release_tag)
+    if beta_match:
+        minor, patch = beta_match.groups()
+        return f"1.{minor}.{patch}b0"
     match = TAG_PATTERN.fullmatch(release_tag)
     if match:
         minor, patch = match.groups()
@@ -53,7 +58,7 @@ def expected_python_version(release_tag: str) -> str:
     if legacy_match:
         minor, patch, alpha = legacy_match.groups()
         return f"0.{minor}.{patch}a{alpha}"
-    raise ValueError("release tag must match v0.X.Y-alpha")
+    raise ValueError("release tag must match v0.X.Y-alpha, v0.X.Y-alpha.N or v1.X.Y-beta")
 
 
 def prepare(

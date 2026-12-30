@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from .models import (
+    CandidateAction,
+    CandidateKind,
     HousekeepingCandidate,
     HousekeepingMode,
     HousekeepingPlan,
@@ -48,7 +50,7 @@ def _candidate(
     path: Path,
     *,
     category: str,
-    action: str,
+    action: CandidateAction,
     retention_reason: str,
     protection: ProtectedSet,
     estimated_reclaim: int | None = None,
@@ -57,7 +59,7 @@ def _candidate(
     preserved_size: int | None = None,
 ) -> HousekeepingCandidate:
     protection_reason = forced_protection or protection.reason(path, category)
-    resolved_action = "preserve" if protection_reason else action
+    resolved_action: CandidateAction = "preserve" if protection_reason else action
     if resolved_action == "preserve":
         metadata = path.lstat()
         fingerprint = resource_fingerprint(
@@ -89,7 +91,7 @@ def _candidate(
             if resolved_action == "preserve"
             else size if estimated_reclaim is None else estimated_reclaim
         ),
-        action=resolved_action,  # type: ignore[arg-type]
+        action=resolved_action,
         retention_reason=retention_reason,
         protection_reason=protection_reason,
     )
@@ -98,16 +100,16 @@ def _candidate(
 def _resource_candidate(
     *,
     category: str,
-    resource_kind: str,
+    resource_kind: CandidateKind,
     identity: str,
     fingerprint_payload: Mapping[str, Any],
     size: int,
-    action: str,
+    action: CandidateAction,
     retention_reason: str,
     attributes: Mapping[str, str],
     protection_reason: str | None = None,
 ) -> HousekeepingCandidate:
-    resolved_action = "preserve" if protection_reason else action
+    resolved_action: CandidateAction = "preserve" if protection_reason else action
     return HousekeepingCandidate(
         category=category,
         path=identity,
@@ -117,10 +119,10 @@ def _resource_candidate(
         estimated_reclaim_bytes=(
             size if resolved_action in {"delete", "terminate", "prune", "retire"} else 0
         ),
-        action=resolved_action,  # type: ignore[arg-type]
+        action=resolved_action,
         retention_reason=retention_reason,
         protection_reason=protection_reason,
-        resource_kind=resource_kind,  # type: ignore[arg-type]
+        resource_kind=resource_kind,
         attributes=tuple(sorted(attributes.items())),
     )
 
@@ -638,7 +640,7 @@ def _plan_ephemeral_paths(
                 continue
             marker = _ephemeral_marker(path)
             reason = None
-            action = "preserve"
+            action: CandidateAction = "preserve"
             retention_reason = "marker_unknown"
             if marker is None:
                 reason = "EPHEMERAL_MARKER_UNKNOWN"
@@ -745,7 +747,7 @@ def _plan_browser_cache(
                 assert match is not None
                 reason = None
                 retention_reason = f"unreferenced_older_than_{retention}_minutes"
-                action = "delete"
+                action: CandidateAction = "delete"
                 if not certain:
                     reason = "BROWSER_MANIFEST_INVENTORY_UNKNOWN"
                     action = "preserve"
@@ -915,7 +917,7 @@ def _plan_reproducible_caches(
                     None,
                 )
                 reason: str | None = None
-                action = "delete"
+                action: CandidateAction = "delete"
                 retention_reason = f"marked_older_than_{retention}_minutes"
                 if marker is None and owned_prefix is None:
                     reason = "REPRODUCIBLE_MARKER_UNKNOWN"
@@ -965,7 +967,7 @@ def _plan_reproducible_caches(
                         fingerprint=fingerprint,
                         bytes=size,
                         estimated_reclaim_bytes=size if action == "delete" else 0,
-                        action=action,  # type: ignore[arg-type]
+                        action=action,
                         retention_reason=retention_reason,
                         protection_reason=reason,
                         resource_kind="reproducible_cache",
@@ -1314,7 +1316,7 @@ def _plan_docker(
         return [], []
     result: list[HousekeepingCandidate] = []
     warnings: list[str] = []
-    catalogs = {
+    catalogs: dict[CandidateKind, list[str]] = {
         "docker_container": [
             docker,
             "ps",
@@ -1900,7 +1902,7 @@ def _plan_closed_terminal_runtimes(
             warnings.append(f"terminal_runtime_preserved:{terminal_id}:INVENTORY_UNCERTAIN")
             continue
         protection_reason = None
-        action = "terminate"
+        action: CandidateAction = "terminate"
         durable_identity = (
             terminal.get("runtime_pane_id"),
             terminal.get("runtime_pane_pid"),
@@ -2190,7 +2192,7 @@ def _plan_releases(
             )
             continue
         reason = "newest_retained_release" if index < retain_count else "within_retention_window"
-        action = "preserve"
+        action: CandidateAction = "preserve"
         if full_cleanup and protection.reason(path, "releases") is None:
             action = "delete"
             reason = "full_cleanup_non_active_release"

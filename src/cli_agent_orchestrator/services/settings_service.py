@@ -3,7 +3,6 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
 
 from cli_agent_orchestrator.constants import CAO_HOME_DIR
 
@@ -21,58 +20,70 @@ _DEFAULTS = {
 }
 
 
-def _load() -> Dict[str, Any]:
+def _load() -> dict[str, object]:
     """Load settings from disk."""
     if SETTINGS_FILE.exists():
         try:
-            return json.loads(SETTINGS_FILE.read_text())
-        except Exception as e:
-            logger.warning(f"Failed to read settings: {e}")
+            data: object = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+            logger.warning("Ignoring settings because the JSON root is not an object")
+        except (OSError, ValueError, RecursionError) as exc:
+            logger.warning("Failed to read settings (%s)", type(exc).__name__)
     return {}
 
 
-def _save(data: Dict[str, Any]) -> None:
+def _save(data: dict[str, object]) -> None:
     """Save settings to disk."""
     CAO_HOME_DIR.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(data, indent=2))
+    SETTINGS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def get_agent_dirs() -> Dict[str, str]:
+def _saved_agent_dirs(settings: dict[str, object]) -> dict[str, str]:
+    saved = settings.get("agent_dirs")
+    if not isinstance(saved, dict):
+        return {}
+    return {
+        provider: path
+        for provider, path in saved.items()
+        if isinstance(provider, str) and isinstance(path, str)
+    }
+
+
+def get_agent_dirs() -> dict[str, str]:
     """Get configured agent directories per provider.
 
     Returns dict like:
       {"kiro_cli": "/home/user/.kiro/agents", "q_cli": "...", ...}
     """
-    settings = _load()
-    saved = settings.get("agent_dirs", {})
-    # Merge defaults with saved — saved overrides defaults
-    result = dict(_DEFAULTS)
-    result.update(saved)
-    return result
+    return {**_DEFAULTS, **_saved_agent_dirs(_load())}
 
 
-def set_agent_dirs(dirs: Dict[str, str]) -> Dict[str, str]:
+def set_agent_dirs(dirs: dict[str, str]) -> dict[str, str]:
     """Update agent directories. Only updates providers that are specified."""
     settings = _load()
-    current = settings.get("agent_dirs", {})
+    current = _saved_agent_dirs(settings)
     for provider, path in dirs.items():
         if provider in _DEFAULTS:
             current[provider] = path
     settings["agent_dirs"] = current
     _save(settings)
-    logger.info(f"Updated agent directories: {current}")
+    logger.info("Updated agent directories for %d providers", len(current))
     return get_agent_dirs()
 
 
-def get_extra_agent_dirs() -> List[str]:
+def get_extra_agent_dirs() -> list[str]:
     """Get extra agent scan directories (user-added custom paths)."""
-    settings = _load()
-    return settings.get("extra_agent_dirs", [])
+    saved = _load().get("extra_agent_dirs")
+    if not isinstance(saved, list):
+        return []
+    return [path for path in saved if isinstance(path, str) and path.strip()]
 
 
-def set_extra_agent_dirs(dirs: List[str]) -> List[str]:
+def set_extra_agent_dirs(dirs: list[str]) -> list[str]:
     """Set extra agent scan directories."""
     settings = _load()
-    settings["extra_agent_dirs"] = [d for d in dirs if d.strip()]
+    paths = [d for d in dirs if d.strip()]
+    settings["extra_agent_dirs"] = paths
     _save(settings)
-    return settings["extra_agent_dirs"]
+    return paths

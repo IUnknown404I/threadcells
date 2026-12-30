@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from .models import HousekeepingCandidate, resource_fingerprint
+from .models import CandidateAction, HousekeepingCandidate, resource_fingerprint
 from .protected_set import ProtectedSet
 
 
@@ -467,7 +467,7 @@ def _classify_registered_worktree(
         "durable_ref_targets": ref_targets,
         "size": size,
     }
-    action = "preserve" if reason else "retire"
+    action: CandidateAction = "preserve" if reason else "retire"
     return HousekeepingCandidate(
         category="worktrees",
         path=str(path),
@@ -475,7 +475,7 @@ def _classify_registered_worktree(
         fingerprint=resource_fingerprint(payload),
         bytes=size,
         estimated_reclaim_bytes=size if action == "retire" else 0,
-        action=action,  # type: ignore[arg-type]
+        action=action,
         retention_reason=retention_reason,
         protection_reason=reason,
         resource_kind="git_worktree",

@@ -144,11 +144,35 @@ def test_expected_python_version_rejects_invalid_alpha_tags(release_tag: str) ->
         expected_python_version(release_tag)
 
 
-def test_publication_workflow_admits_semantic_alpha_release_events() -> None:
+def test_release_workflow_separates_beta_and_alpha_channels() -> None:
     workflow = (
         Path(__file__).resolve().parents[1] / ".github/workflows/publish-release-bundle.yml"
     ).read_text(encoding="utf-8")
 
     assert "endsWith(github.event.release.tag_name, '-alpha')" in workflow
     assert "contains(github.event.release.tag_name, '-alpha.')" in workflow
-    assert "s/-alpha$/a0/" in workflow
+    assert "endsWith(github.event.release.tag_name, '-beta')" in workflow
+    assert "scripts.prepare_release_bundle import expected_python_version" in workflow
+    assert 'echo "channel=latest-beta"' in workflow
+    assert 'echo "channel=latest-alpha"' in workflow
+    assert 'oras tag "$PACKAGE@$digest" "$CHANNEL"' in workflow
+    publish = workflow.split("- name: Publish immutable OCI bundle", 1)[1]
+    assert "EVENT_NAME: ${{ github.event_name }}" in publish
+    assert 'if [[ "$EVENT_NAME" == "release" ]]; then' in publish
+
+
+def test_beta_bundle_uses_tagged_python_version(tmp_path: Path) -> None:
+    candidate, archive = write_candidate(tmp_path, version="1.0.0b0")
+    metadata = prepare(candidate, archive, "v1.0.0-beta", "a" * 40, tmp_path / "bundle")
+    assert metadata["version"] == "1.0.0b0"
+    assert metadata["release"]["tag"] == "v1.0.0-beta"
+    assert expected_python_version("v1.10.3-beta") == "1.10.3b0"
+
+
+@pytest.mark.parametrize(
+    "tag",
+    ["v0.8.0-beta", "v1.0.0-alpha", "v1.0.0", "v1.00.0-beta", "v1.0.0-beta.1", "v1.0.0-beta\n"],
+)
+def test_beta_release_rejects_unsupported_versions(tag: str) -> None:
+    with pytest.raises(ValueError, match="release tag"):
+        expected_python_version(tag)

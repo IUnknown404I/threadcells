@@ -1182,7 +1182,7 @@ def build_runtime_skill_prompt(
         )
     skill_prompt = "\n\n".join(part for part in prompt_parts if part)
     if not skill_prompt and provider not in RUNTIME_SKILL_PROMPT_PROVIDERS:
-        skill_prompt = None
+        return None
     return skill_prompt
 
 
@@ -1987,12 +1987,12 @@ def _create_terminal_after_admission(
         # the skill catalog here; Kiro (skill:// resources) and OpenCode
         # (OPENCODE_CONFIG_DIR/skills symlink) discover skills natively; Q and
         # Copilot get the catalog baked at install time.
-        def start_provider():
+        def start_provider(target_window: str) -> None:
             instance = provider_manager.create_provider(
                 provider,
                 terminal_id,
                 session_name,
-                window_name,
+                target_window,
                 agent_profile,
                 allowed_tools,
                 skill_prompt=skill_prompt,
@@ -2002,10 +2002,9 @@ def _create_terminal_after_admission(
                 structured_owner_authorized=structured_owner_authorized,
             )
             instance.initialize()
-            return instance
 
         try:
-            provider_instance = start_provider()
+            start_provider(window_name)
         except CodexStartupNoReadyError as first_error:
             if provider != ProviderType.CODEX.value:
                 raise
@@ -2053,7 +2052,7 @@ def _create_terminal_after_admission(
                 raise RuntimeError("Could not publish the retry pane launch identity")
             tmux_client.pipe_pane(session_name, window_name, str(log_path))
             try:
-                provider_instance = start_provider()
+                start_provider(window_name)
             except Exception as second_error:
                 raise RuntimeError(
                     "Codex startup retry failed; startup output retained at "
@@ -2225,6 +2224,7 @@ def create_terminal(
         if allowed_tools is None:
             allowed_tools = list(launch_resolution.profile.allowedTools or [])
     source_worktree = _canonical_worktree(working_directory)
+    project_id = project_context.get("id") if project_context is not None else None
     isolated_supervisor = bool(
         new_session and resolved_role == "supervisor" and project_context is not None
     )
@@ -2275,7 +2275,7 @@ def create_terminal(
     )
     if existing_context is not None:
         if (
-            existing_context.get("project_id") != project_context.get("id")
+            existing_context.get("project_id") != project_id
             or existing_context.get("canonical_source") != source_worktree
         ):
             from cli_agent_orchestrator.services.operations_service import AdmissionDenied
@@ -2307,7 +2307,7 @@ def create_terminal(
         "provider_config_revision_id": (
             launch_resolution.provider_config_revision_id if launch_resolution is not None else None
         ),
-        "project_id": project_context.get("id") if project_context else None,
+        "project_id": project_id,
         "launch_mode": "new_session" if new_session else "existing_session",
         "delegation_depth": 0,
     }
@@ -2342,7 +2342,7 @@ def create_terminal(
         canonical_worktree=source_worktree,
         write_enabled=write_enabled,
         context_role=resolved_role,
-        project_id=project_context.get("id") if project_context else None,
+        project_id=project_id,
     ):
         # Housekeeping holds this same lifecycle fence while retiring linked
         # worktrees. A caller may have resolved its directory before waiting
@@ -2362,7 +2362,7 @@ def create_terminal(
             concurrent_context = get_writable_work_context_by_request(work_context_request_id)
             if concurrent_context is not None:
                 if (
-                    concurrent_context.get("project_id") != project_context.get("id")
+                    concurrent_context.get("project_id") != project_id
                     or concurrent_context.get("canonical_source") != source_worktree
                 ):
                     from cli_agent_orchestrator.services.operations_service import AdmissionDenied

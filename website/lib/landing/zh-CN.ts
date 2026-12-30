@@ -71,7 +71,7 @@ const landing: LandingCopy = {
   compatibility: "查看提供商兼容性",
   trust: "了解信任边界",
   trustText: "此测试版面向单台主机上的一名可信操作员。Git 工作树可以分开文件，但不提供安全隔离。",
-  limitations: "阅读 alpha 版限制",
+  limitations: "阅读 beta 版限制",
   yourHost: "您的主机",
   yourTerminals: "您的终端",
   yourControl: "由您掌控",

@@ -7,7 +7,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Annotated, Any, Dict, Optional, Tuple, Union, cast
+from typing import Annotated, Any, Dict, Mapping, Optional, Tuple, TypedDict
 from urllib.parse import quote
 
 import mcp.types as mcp_types
@@ -229,6 +229,14 @@ async def _resume_provider_execution(
             await asyncio.sleep(0.1)
 
 
+def _response_object(response: requests.Response, label: str) -> dict[str, object]:
+    """Check the loopback response before interpreting any of its fields."""
+    payload: object = response.json()
+    if not isinstance(payload, dict) or not all(isinstance(key, str) for key in payload):
+        raise ValueError(f"{label} response was not an object")
+    return payload
+
+
 def _active_runtime_generation() -> Optional[str]:
     """Read the generation of the API process serving this sidecar.
 
@@ -239,7 +247,7 @@ def _active_runtime_generation() -> Optional[str]:
     try:
         response = requests.get(f"{API_BASE_URL}{_RUNTIME_GENERATION_PATH}", timeout=2)
         response.raise_for_status()
-        generation = response.json().get("generation")
+        generation = _response_object(response, "runtime").get("generation")
     except (requests.RequestException, ValueError, AttributeError):
         return None
     return generation if isinstance(generation, str) and generation else None
@@ -455,16 +463,16 @@ def _replayed_wait_slice_result(
     )
 
 
-def _delegation_effect_outcome(result: Any) -> str:
+def _delegation_effect_outcome(result: HandoffResult | dict[str, object]) -> str:
     """Classify delegation truth at the non-transactional launch boundary."""
     if isinstance(result, dict):
-        success = bool(result.get("success"))
+        success = result.get("success") is True
         terminal_id = result.get("terminal_id")
         reason_code = result.get("reason_code")
     else:
-        success = bool(getattr(result, "success", False))
-        terminal_id = getattr(result, "terminal_id", None)
-        reason_code = getattr(result, "reason_code", None)
+        success = result.success
+        terminal_id = result.terminal_id
+        reason_code = result.reason_code
     if success:
         return "completed"
     if terminal_id is not None and reason_code == "WAIT_SLICE_EXPIRED":
@@ -476,7 +484,11 @@ def _delegation_effect_outcome(result: Any) -> str:
         # Provider content recovery is a known retryable observation outcome,
         # not evidence that the child launch itself is indeterminate.
         return "wait_retryable"
-    if terminal_id is None and reason_code in _SAFE_PRE_EFFECT_ADMISSION_REASONS:
+    if (
+        terminal_id is None
+        and isinstance(reason_code, str)
+        and reason_code in _SAFE_PRE_EFFECT_ADMISSION_REASONS
+    ):
         # The API rejected admission before creating a child terminal. Keep the
         # attempt visible but safely reclaimable under this same logical turn.
         return "not_admitted"
@@ -742,7 +754,7 @@ Returns:
 
 
 def _resolve_child_allowed_tools(
-    parent_allowed_tools: Optional[list], child_profile_name: str
+    parent_allowed_tools: Optional[list[str]], child_profile_name: str
 ) -> Optional[str]:
     """Resolve allowed_tools for a child terminal via intersection.
 
@@ -812,16 +824,24 @@ def _create_terminal(
         # Get terminal metadata via API
         response = requests.get(f"{API_BASE_URL}/terminals/{current_terminal_id}")
         response.raise_for_status()
-        terminal_metadata = response.json()
+        terminal_metadata = _response_object(response, "parent terminal")
 
-        provider = terminal_metadata["provider"]
+        parent_provider = terminal_metadata.get("provider")
+        if not isinstance(parent_provider, str) or not parent_provider.strip():
+            raise ValueError("parent terminal response did not include a provider")
+        provider = parent_provider
         session_id = terminal_metadata.get("session_id")
-        if not isinstance(session_id, str) or not session_id:
+        if not isinstance(session_id, str) or not session_id.strip():
             raise TerminalAdmissionError(
                 "SESSION_IDENTITY_UNAVAILABLE",
                 "terminal admission denied: canonical parent session identity is unavailable",
             )
         parent_allowed_tools = terminal_metadata.get("allowed_tools")
+        if parent_allowed_tools is not None and (
+            not isinstance(parent_allowed_tools, list)
+            or not all(isinstance(tool, str) for tool in parent_allowed_tools)
+        ):
+            raise ValueError("parent terminal response included invalid allowed_tools")
 
         # If no working_directory specified, get conductor's current directory
         if working_directory is None:
@@ -830,17 +850,19 @@ def _create_terminal(
                     f"{API_BASE_URL}/terminals/{current_terminal_id}/working-directory"
                 )
                 if response.status_code == 200:
-                    working_directory = response.json().get("working_directory")
-                    logger.info(f"Inherited working directory from conductor: {working_directory}")
+                    directory = _response_object(response, "working directory").get(
+                        "working_directory"
+                    )
+                    if directory is not None and not isinstance(directory, str):
+                        raise ValueError("invalid working directory")
+                    working_directory = directory
                 else:
                     logger.warning(
                         f"Failed to get conductor's working directory (status {response.status_code}), "
                         "will use server default"
                     )
-            except Exception as e:
-                logger.warning(
-                    f"Error fetching conductor's working directory: {e}, will use server default"
-                )
+            except (requests.RequestException, ValueError):
+                logger.warning("Could not inherit working directory, will use server default")
 
         # Resolve child's allowed_tools via inheritance
         child_allowed_tools = _resolve_child_allowed_tools(parent_allowed_tools, agent_profile)
@@ -866,7 +888,6 @@ def _create_terminal(
         )
         if response.status_code >= 400:
             raise TerminalAdmissionError.from_response(response)
-        terminal = response.json()
     else:
         # Create new session with terminal
         session_name = generate_session_name()
@@ -880,9 +901,14 @@ def _create_terminal(
 
         response = requests.post(f"{API_BASE_URL}/sessions", params=params)
         response.raise_for_status()
-        terminal = response.json()
-
-    return terminal["id"], terminal.get("provider", provider)
+    terminal = _response_object(response, "created terminal")
+    terminal_id = terminal.get("id")
+    child_provider = terminal.get("provider", provider)
+    if not isinstance(terminal_id, str) or not terminal_id.strip():
+        raise ValueError("created terminal response did not include an id")
+    if not isinstance(child_provider, str) or not child_provider.strip():
+        raise ValueError("created terminal response included an invalid provider")
+    return terminal_id, child_provider
 
 
 class TerminalAdmissionError(RuntimeError):
@@ -895,7 +921,7 @@ class TerminalAdmissionError(RuntimeError):
     @classmethod
     def from_response(cls, response: requests.Response) -> "TerminalAdmissionError":
         try:
-            detail = response.json().get("detail")
+            detail = _response_object(response, "admission").get("detail")
         except ValueError:
             detail = None
         if isinstance(detail, dict) and isinstance(detail.get("reason_code"), str):
@@ -909,7 +935,7 @@ class TerminalAdmissionError(RuntimeError):
 
 def _send_direct_input(
     terminal_id: str, message: str, orchestration_type: OrchestrationType, binding: str
-) -> Dict[str, Any]:
+) -> dict[str, object]:
     """Send input directly to a terminal (bypasses inbox).
 
     Args:
@@ -930,8 +956,19 @@ def _send_direct_input(
         },
     )
     response.raise_for_status()
-    payload = response.json()
-    return payload if isinstance(payload, dict) else {"success": True}
+    payload = _response_object(response, "direct input")
+    # A successful HTTP exchange does not prove delivery. On an uncertain
+    # receipt the caller checks the exact durable binding before cancellation.
+    if (
+        payload.get("success") is not True
+        or payload.get("accepted", True) is not True
+        or not isinstance(payload.get("queued", False), bool)
+        or not isinstance(payload.get("status", ""), str)
+        or not isinstance(payload.get("reason_code"), (str, type(None)))
+        or not isinstance(payload.get("queue_reason"), (str, type(None)))
+    ):
+        raise ValueError("direct input was not confirmed")
+    return payload
 
 
 def _direct_handoff_payload(provider: str, message: str) -> str:
@@ -966,7 +1003,7 @@ def _direct_handoff_payload(provider: str, message: str) -> str:
 
 def _send_direct_input_handoff(
     terminal_id: str, provider: str, message: str, binding: str
-) -> Dict[str, Any]:
+) -> dict[str, object]:
     """Send handoff payload to an agent, prepending orchestrator instructions if needed."""
     return _send_direct_input(
         terminal_id,
@@ -989,7 +1026,7 @@ def _direct_assign_payload(message: str) -> str:
     return _with_no_tg_notify(message)
 
 
-def _send_direct_input_assign(terminal_id: str, message: str, binding: str) -> Dict[str, Any]:
+def _send_direct_input_assign(terminal_id: str, message: str, binding: str) -> dict[str, object]:
     """Send assign payload to a worker agent, appending callback instructions."""
     return _send_direct_input(
         terminal_id,
@@ -1014,7 +1051,7 @@ def _strip_edge_notify_directives(message: str) -> str:
     return "\n".join(lines[start:end])
 
 
-def _send_to_inbox(receiver_id: str, message: str) -> Dict[str, Any]:
+def _send_to_inbox(receiver_id: str, message: str) -> dict[str, object]:
     """Send message to another terminal's inbox (queued delivery when IDLE).
 
     Args:
@@ -1040,13 +1077,28 @@ def _send_to_inbox(receiver_id: str, message: str) -> Dict[str, Any]:
         },
     )
     response.raise_for_status()
-    return response.json()
+    payload = _response_object(response, "inbox")
+    success = payload.get("success")
+    if not isinstance(success, bool):
+        raise ValueError("inbox response did not include a delivery status")
+    if success and (
+        payload.get("accepted", True) is not True
+        or not isinstance(payload.get("duplicate", False), bool)
+        or ("message_id" in payload and type(payload["message_id"]) is not int)
+    ):
+        raise ValueError("inbox response did not confirm delivery status")
+    if (
+        payload.get("sender_id", sender_id) != sender_id
+        or payload.get("receiver_id", receiver_id) != receiver_id
+    ):
+        raise ValueError("inbox receipt did not match the requested conversation")
+    return payload
 
 
 def _extract_error_detail(response: requests.Response, fallback: str) -> str:
     """Extract a human-readable error detail from an API response."""
     try:
-        payload = response.json()
+        payload = _response_object(response, "error")
     except ValueError:
         return fallback
 
@@ -1056,12 +1108,15 @@ def _extract_error_detail(response: requests.Response, fallback: str) -> str:
     return fallback
 
 
-def _load_skill_impl(name: str) -> Union[str, Dict[str, Any]]:
+def _load_skill_impl(name: str) -> str | dict[str, object]:
     """Fetch a skill body from cao-server and return content or a structured error."""
     try:
         response = requests.get(f"{API_BASE_URL}/skills/{name}")
         response.raise_for_status()
-        return response.json()["content"]
+        content = _response_object(response, "skill").get("content")
+        if not isinstance(content, str):
+            raise ValueError("skill response did not include text content")
+        return content
     except requests.HTTPError as exc:
         detail = str(exc)
         if exc.response is not None:
@@ -1081,9 +1136,7 @@ def _read_terminal_state(terminal_id: str) -> tuple[str, str]:
     """Read authoritative provider status and lifecycle from the loopback API."""
     response = requests.get(f"{API_BASE_URL}/terminals/{terminal_id}")
     response.raise_for_status()
-    terminal = response.json()
-    if not isinstance(terminal, dict):
-        raise ValueError("terminal response was not an object")
+    terminal = _response_object(response, "terminal")
     terminal_status = terminal.get("status")
     if not isinstance(terminal_status, str):
         raise ValueError("terminal response did not include a status")
@@ -1098,12 +1151,13 @@ def _read_handoff_terminal(terminal_id: str) -> tuple[str, str]:
     return _read_terminal_state(terminal_id)
 
 
-def _read_handoff_output(terminal_id: str) -> object:
+def _read_handoff_output(terminal_id: str) -> Optional[str]:
     response = requests.get(
         f"{API_BASE_URL}/terminals/{terminal_id}/output", params={"mode": "last"}
     )
     response.raise_for_status()
-    return response.json().get("output")
+    output = _response_object(response, "handoff output").get("output")
+    return output if isinstance(output, str) else None
 
 
 def _handoff_output_problem(output: object) -> Optional[str]:
@@ -1132,7 +1186,7 @@ def _handoff_output_problem(output: object) -> Optional[str]:
     return None
 
 
-def _waiting_handoff_result(terminal_id: str, timeout: int, reason: str) -> HandoffResult:
+def _waiting_handoff_result(terminal_id: str, timeout: float, reason: str) -> HandoffResult:
     return HandoffResult(
         success=False,
         message=(
@@ -1243,7 +1297,7 @@ def _cleanup_claimed_handoff_result(
     parent_terminal_id: Optional[str],
     terminal_id: str,
     lifecycle: str,
-    timeout: int,
+    timeout: float,
 ) -> HandoffResult:
     """Exit, retire managed worktree authority, then deliver one direct claim."""
     runtime_fence = _handoff_runtime_fence_result(terminal_id)
@@ -1345,7 +1399,7 @@ def _cleanup_claimed_handoff_result(
     )
 
 
-async def _await_handoff_impl(terminal_id: str, timeout: int = 600) -> HandoffResult:
+async def _await_handoff_impl(terminal_id: str, timeout: float = 600) -> HandoffResult:
     """Await a live child by durable id without creating or messaging another worker."""
     deadline = time.monotonic() + timeout
     guard_reason = "completion was not observed"
@@ -1494,7 +1548,11 @@ async def _await_handoff_impl(terminal_id: str, timeout: int = 600) -> HandoffRe
                             if verified_status == TerminalStatus.COMPLETED.value:
                                 verified_output = _read_handoff_output(terminal_id)
                                 verified_problem = _handoff_output_problem(verified_output)
-                                if verified_problem is None and verified_output == output:
+                                if (
+                                    verified_problem is None
+                                    and isinstance(output, str)
+                                    and verified_output == output
+                                ):
                                     direct_claimed = (
                                         claim_handoff_child_result_direct(
                                             parent_terminal_id, terminal_id, output
@@ -1743,207 +1801,173 @@ async def _handoff_impl(
         )
 
 
-# Conditional tool registration based on environment variable
-if ENABLE_WORKING_DIRECTORY:
+class _HandoffReplacement(TypedDict, total=False):
+    replaces_assignment_id: int
 
-    @mcp.tool()
-    async def handoff(
-        logical_turn_id: int = Field(
-            description="Admitted durable workflow logical-turn that owns this handoff"
+
+_HandoffTimeout = Annotated[
+    int,
+    Field(
+        description="Maximum time to wait for the agent to complete the task (in seconds)",
+        ge=1,
+        le=3600,
+    ),
+]
+
+
+async def _handoff_with_directory(
+    logical_turn_id: int = Field(
+        description="Admitted durable workflow logical-turn that owns this handoff"
+    ),
+    agent_profile: str = Field(
+        description='The agent profile to hand off to (e.g., "developer", "analyst")'
+    ),
+    message: str = Field(description="The message/task to send to the target agent"),
+    timeout: _HandoffTimeout = 600,
+    working_directory: Annotated[
+        Optional[str],
+        Field(
+            description='Optional working directory where the agent should execute (e.g., "/path/to/workspace/src/Package")'
         ),
-        agent_profile: str = Field(
-            description='The agent profile to hand off to (e.g., "developer", "analyst")'
-        ),
-        message: str = Field(description="The message/task to send to the target agent"),
-        timeout: int = Field(
-            default=600,
-            description="Maximum time to wait for the agent to complete the task (in seconds)",
-            ge=1,
-            le=3600,
-        ),
-        working_directory: Optional[str] = Field(
-            default=None,
-            description='Optional working directory where the agent should execute (e.g., "/path/to/workspace/src/Package")',
-        ),
-        replaces_assignment_id: Optional[int] = Field(
-            default=None,
-            description=("Exact fenced assignment replaced by this one-time recovery handoff"),
-        ),
-    ) -> HandoffResult:
-        """Hand off a task to another agent via CAO terminal and wait for completion.
+    ] = None,
+    replaces_assignment_id: Optional[int] = Field(
+        default=None,
+        description=("Exact fenced assignment replaced by this one-time recovery handoff"),
+    ),
+) -> HandoffResult:
+    """Hand off a task to another agent via CAO terminal and wait for completion.
 
-        This tool allows handing off tasks to other agents by creating a new terminal
-        in the same session. It sends the message, waits for completion, and captures the output.
+    This tool allows handing off tasks to other agents by creating a new terminal
+    in the same session. It sends the message, waits for completion, and captures the output.
 
-        ## Usage
+    ## Usage
 
-        Use this tool to hand off tasks to another agent and wait for the results.
-        The tool will:
-        1. Create a new terminal with the specified agent profile and provider
-        2. Set the working directory for the terminal (defaults to supervisor's cwd)
-        3. Send the message to the terminal
-        4. Monitor until completion
-        5. Return the agent's response
-        6. Clean up the terminal with /exit
+    Use this tool to hand off tasks to another agent and wait for the results.
+    The tool will:
+    1. Create a new terminal with the specified agent profile and provider
+    2. Set the working directory for the terminal (defaults to supervisor's cwd)
+    3. Send the message to the terminal
+    4. Monitor until completion
+    5. Return the agent's response
+    6. Clean up the terminal with /exit
 
-        ## Working Directory
+    ## Working Directory
 
-        - By default, agents start in the supervisor's current working directory
-        - You can specify a custom directory via working_directory parameter
-        - Directory must exist and be accessible
+    - By default, agents start in the supervisor's current working directory
+    - You can specify a custom directory via working_directory parameter
+    - Directory must exist and be accessible
 
-        ## Requirements
+    ## Requirements
 
-        - Must be called from within a CAO terminal (CAO_TERMINAL_ID environment variable)
-        - Target session must exist and be accessible
-        - If working_directory is provided, it must exist and be accessible
+    - Must be called from within a CAO terminal (CAO_TERMINAL_ID environment variable)
+    - Target session must exist and be accessible
+    - If working_directory is provided, it must exist and be accessible
 
-        Args:
-            agent_profile: The agent profile for the new terminal
-            message: The task/message to send
-            timeout: Maximum wait time in seconds
-            working_directory: Optional directory path where agent should execute
+    Args:
+        agent_profile: The agent profile for the new terminal
+        message: The task/message to send
+        timeout: Maximum wait time in seconds
+        working_directory: Optional directory path where agent should execute
 
-        Returns:
-            HandoffResult with success status, message, and agent output
-        """
-        replaces_assignment_id = (
-            replaces_assignment_id
-            if isinstance(replaces_assignment_id, int)
-            and not isinstance(replaces_assignment_id, bool)
-            else None
+    Returns:
+        HandoffResult with success status, message, and agent output
+    """
+    replaces_assignment_id = (
+        replaces_assignment_id
+        if isinstance(replaces_assignment_id, int) and not isinstance(replaces_assignment_id, bool)
+        else None
+    )
+    effect_identity = (
+        (agent_profile, message)
+        if replaces_assignment_id is None
+        else (agent_profile, message, replaces_assignment_id)
+    )
+    effect = _claim_privileged_effect(logical_turn_id, "handoff", *effect_identity)
+    if effect is None:
+        rejection = _privileged_effect_rejection(logical_turn_id, "handoff", *effect_identity)
+        return HandoffResult(
+            success=False,
+            message=str(rejection["error"]),
+            output=None,
+            terminal_id=None,
+            reason_code=rejection["reason_code"],
+            workflow_state=rejection["workflow_state"],
+            state=HandoffState.FAILED,
         )
-        effect_identity = (
-            (agent_profile, message)
-            if replaces_assignment_id is None
-            else (agent_profile, message, replaces_assignment_id)
+    execution_terminal, execution_suspended = _suspend_provider_execution(logical_turn_id)
+    try:
+        replacement: _HandoffReplacement = {}
+        if replaces_assignment_id is not None:
+            replacement["replaces_assignment_id"] = replaces_assignment_id
+        result = await _handoff_impl(
+            agent_profile,
+            message,
+            timeout,
+            working_directory,
+            runtime_fence=False,
+            request_effect=effect,
+            request_workflow_turn_id=logical_turn_id,
+            **replacement,
         )
-        effect = _claim_privileged_effect(logical_turn_id, "handoff", *effect_identity)
-        if effect is None:
-            rejection = _privileged_effect_rejection(logical_turn_id, "handoff", *effect_identity)
-            return HandoffResult(
-                success=False,
-                message=str(rejection["error"]),
-                output=None,
-                terminal_id=None,
-                reason_code=rejection["reason_code"],
-                workflow_state=rejection["workflow_state"],
-                state=HandoffState.FAILED,
-            )
-        execution_terminal, execution_suspended = _suspend_provider_execution(logical_turn_id)
-        try:
-            handoff_kwargs: Dict[str, Any] = {
-                "runtime_fence": False,
-                "request_effect": effect,
-                "request_workflow_turn_id": logical_turn_id,
-            }
-            if replaces_assignment_id is not None:
-                handoff_kwargs["replaces_assignment_id"] = replaces_assignment_id
-            result = await _handoff_impl(
-                agent_profile, message, timeout, working_directory, **handoff_kwargs
-            )
-        except Exception:
-            _finish_privileged_effect(effect, "indeterminate")
-            raise
-        finally:
-            await _resume_provider_execution(
-                execution_terminal, logical_turn_id, execution_suspended
-            )
-        _finish_privileged_effect(effect, _delegation_effect_outcome(result))
-        return result
+    except Exception:
+        _finish_privileged_effect(effect, "indeterminate")
+        raise
+    finally:
+        await _resume_provider_execution(execution_terminal, logical_turn_id, execution_suspended)
+    _finish_privileged_effect(effect, _delegation_effect_outcome(result))
+    return result
 
-else:
 
-    @mcp.tool()
-    async def handoff(
-        logical_turn_id: int = Field(
-            description="Admitted durable workflow logical-turn that owns this handoff"
-        ),
-        agent_profile: str = Field(
-            description='The agent profile to hand off to (e.g., "developer", "analyst")'
-        ),
-        message: str = Field(description="The message/task to send to the target agent"),
-        timeout: int = Field(
-            default=600,
-            description="Maximum time to wait for the agent to complete the task (in seconds)",
-            ge=1,
-            le=3600,
-        ),
-        replaces_assignment_id: Optional[int] = Field(
-            default=None,
-            description=("Exact fenced assignment replaced by this one-time recovery handoff"),
-        ),
-    ) -> HandoffResult:
-        """Hand off a task to another agent via CAO terminal and wait for completion.
+async def _handoff_inherited_directory(
+    logical_turn_id: int = Field(
+        description="Admitted durable workflow logical-turn that owns this handoff"
+    ),
+    agent_profile: str = Field(
+        description='The agent profile to hand off to (e.g., "developer", "analyst")'
+    ),
+    message: str = Field(description="The message/task to send to the target agent"),
+    timeout: _HandoffTimeout = 600,
+    replaces_assignment_id: Optional[int] = Field(
+        default=None,
+        description=("Exact fenced assignment replaced by this one-time recovery handoff"),
+    ),
+) -> HandoffResult:
+    """Hand off a task to another agent via CAO terminal and wait for completion.
 
-        This tool allows handing off tasks to other agents by creating a new terminal
-        in the same session. It sends the message, waits for completion, and captures the output.
+    This tool allows handing off tasks to other agents by creating a new terminal
+    in the same session. It sends the message, waits for completion, and captures the output.
 
-        ## Usage
+    ## Usage
 
-        Use this tool to hand off tasks to another agent and wait for the results.
-        The tool will:
-        1. Create a new terminal with the specified agent profile and provider
-        2. Send the message to the terminal (starts in supervisor's current directory)
-        3. Monitor until completion
-        4. Return the agent's response
-        5. Clean up the terminal with /exit
+    Use this tool to hand off tasks to another agent and wait for the results.
+    The tool will:
+    1. Create a new terminal with the specified agent profile and provider
+    2. Send the message to the terminal (starts in supervisor's current directory)
+    3. Monitor until completion
+    4. Return the agent's response
+    5. Clean up the terminal with /exit
 
-        ## Requirements
+    ## Requirements
 
-        - Must be called from within a CAO terminal (CAO_TERMINAL_ID environment variable)
-        - Target session must exist and be accessible
+    - Must be called from within a CAO terminal (CAO_TERMINAL_ID environment variable)
+    - Target session must exist and be accessible
 
-        Args:
-            agent_profile: The agent profile for the new terminal
-            message: The task/message to send
-            timeout: Maximum wait time in seconds
+    Args:
+        agent_profile: The agent profile for the new terminal
+        message: The task/message to send
+        timeout: Maximum wait time in seconds
 
-        Returns:
-            HandoffResult with success status, message, and agent output
-        """
-        replaces_assignment_id = (
-            replaces_assignment_id
-            if isinstance(replaces_assignment_id, int)
-            and not isinstance(replaces_assignment_id, bool)
-            else None
-        )
-        effect_identity = (
-            (agent_profile, message)
-            if replaces_assignment_id is None
-            else (agent_profile, message, replaces_assignment_id)
-        )
-        effect = _claim_privileged_effect(logical_turn_id, "handoff", *effect_identity)
-        if effect is None:
-            rejection = _privileged_effect_rejection(logical_turn_id, "handoff", *effect_identity)
-            return HandoffResult(
-                success=False,
-                message=str(rejection["error"]),
-                output=None,
-                terminal_id=None,
-                reason_code=rejection["reason_code"],
-                workflow_state=rejection["workflow_state"],
-                state=HandoffState.FAILED,
-            )
-        execution_terminal, execution_suspended = _suspend_provider_execution(logical_turn_id)
-        try:
-            handoff_kwargs: Dict[str, Any] = {
-                "runtime_fence": False,
-                "request_effect": effect,
-                "request_workflow_turn_id": logical_turn_id,
-            }
-            if replaces_assignment_id is not None:
-                handoff_kwargs["replaces_assignment_id"] = replaces_assignment_id
-            result = await _handoff_impl(agent_profile, message, timeout, None, **handoff_kwargs)
-        except Exception:
-            _finish_privileged_effect(effect, "indeterminate")
-            raise
-        finally:
-            await _resume_provider_execution(
-                execution_terminal, logical_turn_id, execution_suspended
-            )
-        _finish_privileged_effect(effect, _delegation_effect_outcome(result))
-        return result
+    Returns:
+        HandoffResult with success status, message, and agent output
+    """
+    return await _handoff_with_directory(
+        logical_turn_id, agent_profile, message, timeout, None, replaces_assignment_id
+    )
+
+
+handoff = mcp.tool(name="handoff")(
+    _handoff_with_directory if ENABLE_WORKING_DIRECTORY else _handoff_inherited_directory
+)
 
 
 @mcp.tool()
@@ -2047,7 +2071,7 @@ async def submit_handoff_result_v1(
     document: HandoffResultDocumentV1 = Field(
         description="Strict V1 result document; no relation or result identifiers are caller supplied"
     ),
-) -> Dict[str, Any]:
+) -> dict[str, object]:
     """Finalize the admitted direct handoff with its authenticated V1 result.
 
     This local endpoint trusts the bearer capability injected by agentctl to
@@ -2068,12 +2092,19 @@ async def submit_handoff_result_v1(
     except requests.RequestException as exc:
         return {"accepted": False, "error": f"structured-result submission unavailable: {exc}"}
     if response.status_code >= 400:
-        try:
-            detail = response.json().get("detail", "structured-result submission rejected")
-        except ValueError:
-            detail = "structured-result submission rejected"
+        detail = _extract_error_detail(response, "structured-result submission rejected")
         return {"accepted": False, "error": detail}
-    return response.json()
+    try:
+        receipt = _response_object(response, "structured result")
+        accepted = receipt.get("accepted")
+        result_id = receipt.get("result_id")
+        if isinstance(accepted, bool) and (
+            not accepted or (isinstance(result_id, str) and result_id.strip())
+        ):
+            return receipt
+    except ValueError:
+        pass
+    return {"accepted": False, "error": "structured-result submission was not confirmed"}
 
 
 # Implementation function for assign
@@ -2086,15 +2117,14 @@ def _assign_impl(
     review_revision: Optional[str] = None,
     request_effect: Optional[Dict[str, Any]] = None,
     request_workflow_turn_id: Optional[int] = None,
-) -> Dict[str, Any]:
+) -> dict[str, object]:
     """Implementation of assign logic."""
     try:
-        reused_reviewer = isinstance(reviewer_terminal_id, str) and bool(
-            reviewer_terminal_id.strip()
-        )
+        reviewer_id = reviewer_terminal_id.strip() if isinstance(reviewer_terminal_id, str) else ""
+        reused_reviewer = bool(reviewer_id)
         review_authority: Optional[Dict[str, str]] = None
         if reused_reviewer:
-            terminal_id = cast(str, reviewer_terminal_id).strip()
+            terminal_id = reviewer_id
             metadata = get_terminal_metadata(terminal_id)
             actual_profile = metadata.get("agent_profile") if metadata is not None else None
             reviewer_profile = actual_profile == "reviewer" or str(actual_profile or "").startswith(
@@ -2357,136 +2387,113 @@ _assign_description = _build_assign_description(
 )
 _assign_message_field_desc = "Task scope and expected deliverable for the assigned worker."
 
-if ENABLE_WORKING_DIRECTORY:
 
-    @mcp.tool(description=_assign_description)
-    async def assign(
-        logical_turn_id: int = Field(
-            description="Admitted durable workflow logical-turn that owns this assignment"
-        ),
-        agent_profile: str = Field(
-            description='The agent profile for the worker agent (e.g., "developer", "analyst")'
-        ),
-        message: str = Field(description=_assign_message_field_desc),
-        working_directory: Optional[str] = Field(
-            default=None, description="Optional working directory where the agent should execute"
-        ),
-        reviewer_terminal_id: Optional[str] = Field(
-            default=None,
-            description="Existing assigned reviewer terminal to reuse for a bounded rereview",
-        ),
-        review_revision: Optional[str] = Field(
-            default=None,
-            description="Exact full Git commit ID for immutable review authority",
-        ),
-    ) -> Dict[str, Any]:
-        reviewer_terminal_id = (
-            reviewer_terminal_id if isinstance(reviewer_terminal_id, str) else None
+async def _assign_with_directory(
+    logical_turn_id: int = Field(
+        description="Admitted durable workflow logical-turn that owns this assignment"
+    ),
+    agent_profile: str = Field(
+        description='The agent profile for the worker agent (e.g., "developer", "analyst")'
+    ),
+    message: str = Field(description=_assign_message_field_desc),
+    working_directory: Annotated[
+        Optional[str],
+        Field(description="Optional working directory where the agent should execute"),
+    ] = None,
+    reviewer_terminal_id: Optional[str] = Field(
+        default=None,
+        description="Existing assigned reviewer terminal to reuse for a bounded rereview",
+    ),
+    review_revision: Optional[str] = Field(
+        default=None,
+        description="Exact full Git commit ID for immutable review authority",
+    ),
+) -> dict[str, object]:
+    reviewer_terminal_id = reviewer_terminal_id if isinstance(reviewer_terminal_id, str) else None
+    if isinstance(review_revision, str):
+        review_revision = review_revision.strip().lower()
+        if not _EXACT_REVIEW_REVISION_PATTERN.fullmatch(review_revision):
+            return {
+                "success": False,
+                "terminal_id": None,
+                "reason_code": "REVIEW_REVISION_INVALID",
+                "message": "review_revision must be an exact full Git commit ID",
+            }
+    else:
+        review_revision = None
+    effect_identity = (
+        (agent_profile, message)
+        if reviewer_terminal_id is None
+        else (agent_profile, reviewer_terminal_id, message)
+    )
+    if review_revision is not None:
+        effect_identity = (*effect_identity, review_revision)
+    effect = _claim_privileged_effect(logical_turn_id, "assign", *effect_identity)
+    if effect is None:
+        return _privileged_effect_rejection(logical_turn_id, "assign", *effect_identity)
+    try:
+        result = _assign_impl(
+            agent_profile,
+            message,
+            working_directory,
+            reviewer_terminal_id=reviewer_terminal_id,
+            review_revision=review_revision,
+            request_effect=effect,
+            request_workflow_turn_id=logical_turn_id,
         )
-        if isinstance(review_revision, str):
-            review_revision = review_revision.strip().lower()
-            if not _EXACT_REVIEW_REVISION_PATTERN.fullmatch(review_revision):
-                return {
-                    "success": False,
-                    "terminal_id": None,
-                    "reason_code": "REVIEW_REVISION_INVALID",
-                    "message": "review_revision must be an exact full Git commit ID",
-                }
-        else:
-            review_revision = None
-        effect_identity = (
-            (agent_profile, message)
-            if reviewer_terminal_id is None
-            else (agent_profile, reviewer_terminal_id, message)
-        )
-        if review_revision is not None:
-            effect_identity = (*effect_identity, review_revision)
-        effect = _claim_privileged_effect(logical_turn_id, "assign", *effect_identity)
-        if effect is None:
-            return _privileged_effect_rejection(logical_turn_id, "assign", *effect_identity)
-        try:
-            result = _assign_impl(
-                agent_profile,
-                message,
-                working_directory,
-                reviewer_terminal_id=reviewer_terminal_id,
-                review_revision=review_revision,
-                request_effect=effect,
-                request_workflow_turn_id=logical_turn_id,
-            )
-        except Exception:
-            _finish_privileged_effect(effect, "indeterminate")
-            raise
-        _finish_privileged_effect(effect, _delegation_effect_outcome(result))
-        return result
-
-else:
-
-    @mcp.tool(description=_assign_description)
-    async def assign(
-        logical_turn_id: int = Field(
-            description="Admitted durable workflow logical-turn that owns this assignment"
-        ),
-        agent_profile: str = Field(
-            description='The agent profile for the worker agent (e.g., "developer", "analyst")'
-        ),
-        message: str = Field(description=_assign_message_field_desc),
-        reviewer_terminal_id: Optional[str] = Field(
-            default=None,
-            description="Existing assigned reviewer terminal to reuse for a bounded rereview",
-        ),
-        review_revision: Optional[str] = Field(
-            default=None,
-            description="Exact full Git commit ID for immutable review authority",
-        ),
-    ) -> Dict[str, Any]:
-        reviewer_terminal_id = (
-            reviewer_terminal_id if isinstance(reviewer_terminal_id, str) else None
-        )
-        if isinstance(review_revision, str):
-            review_revision = review_revision.strip().lower()
-            if not _EXACT_REVIEW_REVISION_PATTERN.fullmatch(review_revision):
-                return {
-                    "success": False,
-                    "terminal_id": None,
-                    "reason_code": "REVIEW_REVISION_INVALID",
-                    "message": "review_revision must be an exact full Git commit ID",
-                }
-        else:
-            review_revision = None
-        effect_identity = (
-            (agent_profile, message)
-            if reviewer_terminal_id is None
-            else (agent_profile, reviewer_terminal_id, message)
-        )
-        if review_revision is not None:
-            effect_identity = (*effect_identity, review_revision)
-        effect = _claim_privileged_effect(logical_turn_id, "assign", *effect_identity)
-        if effect is None:
-            return _privileged_effect_rejection(logical_turn_id, "assign", *effect_identity)
-        try:
-            result = _assign_impl(
-                agent_profile,
-                message,
-                None,
-                reviewer_terminal_id=reviewer_terminal_id,
-                review_revision=review_revision,
-                request_effect=effect,
-                request_workflow_turn_id=logical_turn_id,
-            )
-        except Exception:
-            _finish_privileged_effect(effect, "indeterminate")
-            raise
-        _finish_privileged_effect(effect, _delegation_effect_outcome(result))
-        return result
+    except Exception:
+        _finish_privileged_effect(effect, "indeterminate")
+        raise
+    _finish_privileged_effect(effect, _delegation_effect_outcome(result))
+    return result
 
 
-def _assigned_send_receipt(continuation, sender_id, receiver_id):
-    scheduled_message = continuation["message"]
+async def _assign_inherited_directory(
+    logical_turn_id: int = Field(
+        description="Admitted durable workflow logical-turn that owns this assignment"
+    ),
+    agent_profile: str = Field(
+        description='The agent profile for the worker agent (e.g., "developer", "analyst")'
+    ),
+    message: str = Field(description=_assign_message_field_desc),
+    reviewer_terminal_id: Optional[str] = Field(
+        default=None,
+        description="Existing assigned reviewer terminal to reuse for a bounded rereview",
+    ),
+    review_revision: Optional[str] = Field(
+        default=None,
+        description="Exact full Git commit ID for immutable review authority",
+    ),
+) -> dict[str, object]:
+    return await _assign_with_directory(
+        logical_turn_id, agent_profile, message, None, reviewer_terminal_id, review_revision
+    )
+
+
+assign = mcp.tool(name="assign", description=_assign_description)(
+    _assign_with_directory if ENABLE_WORKING_DIRECTORY else _assign_inherited_directory
+)
+
+
+def _assigned_send_receipt(
+    continuation: Mapping[str, object], sender_id: str, receiver_id: str
+) -> dict[str, object]:
+    scheduled_message = continuation.get("message")
+    message_id: object = getattr(scheduled_message, "id", None)
+    if (
+        continuation.get("accepted") is not True
+        or "message" not in continuation
+        or not isinstance(continuation.get("duplicate"), bool)
+        or type(continuation.get("turn_id")) is not int
+        or type(continuation.get("assignment_id")) is not int
+        or not isinstance(continuation.get("result_id"), str)
+        or (scheduled_message is not None and type(message_id) is not int)
+    ):
+        return {"success": False, "error": "assigned continuation was not confirmed"}
     return {
         "success": True,
-        "duplicate": bool(continuation.get("duplicate")),
-        "message_id": (scheduled_message.id if scheduled_message is not None else None),
+        "duplicate": continuation["duplicate"],
+        "message_id": message_id,
         "sender_id": sender_id,
         "receiver_id": receiver_id,
         "logical_turn_id": continuation["turn_id"],
@@ -2509,15 +2516,14 @@ def _send_message_impl(
     )
 
     try:
+        sender_id = os.environ.get("CAO_TERMINAL_ID")
         # Auto-inject sender terminal ID suffix when enabled
         if ENABLE_SENDER_ID_INJECTION:
-            sender_id = os.environ.get("CAO_TERMINAL_ID", "unknown")
             message += (
-                f"\n\n[Message from terminal {sender_id}. "
+                f"\n\n[Message from terminal {sender_id or 'unknown'}. "
                 "Use send_message MCP tool for any follow-up work.]"
             )
 
-        sender_id = os.environ.get("CAO_TERMINAL_ID")
         if sender_id and effect is not None and logical_turn_id is not None:
             # Managed/assigned callbacks persist their Inbox turn locally.
             # Generic messages use the HTTP API below, whose persistence
@@ -3196,10 +3202,11 @@ async def fence_managed_attempt(
     return {"success": result.get("state") == "fenced", **result}
 
 
-@mcp.tool(description=LOAD_SKILL_TOOL_DESCRIPTION)
+# Keep Markdown as plain text and errors as unwrapped objects on the wire.
+@mcp.tool(description=LOAD_SKILL_TOOL_DESCRIPTION, output_schema=None)
 async def load_skill(
     name: str = Field(description="Name of the skill to retrieve"),
-) -> Any:
+) -> str | dict[str, object]:
     """Retrieve skill content from cao-server."""
     return _load_skill_impl(name)
 

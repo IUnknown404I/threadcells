@@ -1257,7 +1257,7 @@ def plan_full_cleanup(
     cfg = dict(config or load_operations_config())
     cfg["_retire_dirty_session_workspaces"] = retire_dirty_worktrees
     plan = plan_housekeeping(config=cfg, mode="full", now=now, proc_root=proc_root)
-    result = cast(dict[str, Any], plan.as_dict())
+    result = plan.as_dict()
     result["idle_gate"] = full_cleanup_idle_gate(cfg)
     result["release_state"] = _full_cleanup_release_state(plan)
     return result

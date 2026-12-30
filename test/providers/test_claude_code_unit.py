@@ -715,6 +715,15 @@ class TestClaudeCodeProviderStartupPrompts:
     """Tests for Claude Code startup prompt handling (trust + bypass)."""
 
     @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
+    def test_missing_workspace_pane_aborts_startup(self, mock_tmux):
+        mock_tmux.get_history.return_value = "Yes, I trust this folder"
+        mock_tmux.server.sessions.get.return_value.windows.get.return_value.active_pane = None
+        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
+        with pytest.raises(ProviderError, match="pane unavailable"):
+            provider._handle_startup_prompts(timeout=2.0)
+        mock_tmux.send_keys.assert_not_called()
+
+    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
     def test_handle_startup_prompts_detected_and_accepted(self, mock_tmux):
         """Test that trust prompt is detected and auto-accepted."""
         mock_tmux.get_history.return_value = (

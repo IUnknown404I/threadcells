@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:94e2111e40b5d9a5fe29571af6adba03ef88decf06f66b66a16b3563c3d43237
+source_sha256: sha256:199fea204e697d9a613f5e01950f32f4348b2ded5745850f5b69d7b4ce370c25
 ---
 # Release-Prozess
 
@@ -22,15 +22,20 @@ Release-Evidenz belegt, was getestet und paketiert wurde; sie genehmigt nicht se
 
 ## OCI-Release-Distribution
 
-Genehmigte veröffentlichte Alpha-Releases verfügen außerdem über ein öffentliches OCI-Distributionsartefakt unter `ghcr.io/iunknown404i/threadcells-release-bundle`. Es enthält das verifizierte Release-Archiv, das Python-Wheel, Prüfsummenverzeichnisse, das Kandidatenmanifest, die SBOM und die Metadaten des Release-Bundles für ein exaktes Release-Tag und eine exakte Quellrevision.
+Genehmigte veröffentlichte Alpha- und Beta-Releases verfügen außerdem über ein öffentliches OCI-Distributionsartefakt unter `ghcr.io/iunknown404i/threadcells-release-bundle`. Es enthält das verifizierte Release-Archiv, das Python-Wheel, Prüfsummenverzeichnisse, das Kandidatenmanifest, die SBOM und die Metadaten des Release-Bundles für ein exaktes Release-Tag und eine exakte Quellrevision.
 
 Dieses Paket ist ein Distributions-Bundle, kein Docker-Image und keine unterstützte Container-Deployment-Umgebung. Verwenden Sie nach der Prüfung seiner Prüfsummen den normalen Prozess für Kandidateninstallation und Deployment; versuchen Sie nicht, das OCI-Artefakt als ThreadCells-Dienst auszuführen.
 
-`.github/workflows/publish-release-bundle.yml` veröffentlicht bei einem genehmigten GitHub Release oder durch einen expliziten Backfill-Dispatch. Es akzeptiert annotierte `v0.X.Y-alpha`-Tags mit einem vorhandenen Nicht-Entwurfs-Prerelease, behält die Kompatibilität mit unveränderlichen historischen `v0.X.Y-alpha.N`-Tags bei, erstellt die exakte getaggte Quelle neu und prüft sie, verweigert das Ersetzen eines nicht passenden Versions-Tags und aktualisiert ausschließlich `latest-alpha`. ThreadCells veröffentlicht während der technischen Vorschau kein unqualifiziertes `latest`-Tag.
+`.github/workflows/publish-release-bundle.yml` läuft nach der Veröffentlichung oder manuell. Der Workflow prüft den annotierten Tag und den Quellcommit der GitHub-Vorabversion und baut das Paket erneut. Jeder Kanal hat einen eigenen Alias.
+
+- `v1.X.Y-beta` → `latest-beta`
+- `v0.X.Y-alpha`, `v0.X.Y-alpha.N` → `latest-alpha`
+
+Die manuelle Wiederherstellung veröffentlicht nur das Paket der gewählten Version. Beide Aliasse bleiben unverändert. Das Tag `latest` ist für stabile Versionen reserviert.
 
 ## Konvention für Versionslinien
 
-ThreadCells folgt der normalen SemVer-Prerelease-Reihenfolge. Während der Alpha-Vorschau erhöht jede neue Veröffentlichung die normale semantische Version und behält `alpha` als Prerelease-Stufe bei. Die Python-Paketierung normalisiert ein Alpha ohne Suffix wie `v0.3.3-alpha` zu `0.3.3a0`.
+Python-Pakete verwenden `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3.3a0`.
 
 - `v0.1.0-alpha.1` war das erste öffentliche Alpha-Release.
 - `v0.1.0-alpha.2` ist eine unveränderliche veröffentlichte technische Vorschau.
@@ -39,6 +44,6 @@ ThreadCells folgt der normalen SemVer-Prerelease-Reihenfolge. Während der Alpha
 - `v0.3.0-alpha.2` korrigiert die Workflow-Composer-Zustellung und macht den Terminal-Exit für ausführbare Workflow-Autorität endgültig.
 - `v0.3.3-alpha` ergänzt die authentifizierte Oberfläche um Englisch/Russisch und führt einen einzigen kanonischen, sprachgeordneten Docs-Bestand für App und öffentliche Website ein.
 - `v0.4.0-alpha` stimmt den dauerhaften Zustand von Workflow, Recovery, Löschung und Housekeeping mit authentifizierter Oberfläche, öffentlichen Docs und Release-Medien ab.
-- Eine spätere Alpha-Veröffentlichung erhöht die semantische Version bewusst und behält die Stufe `alpha` ohne numerisches Suffix bei.
+- `v1.0.0-beta` setzt eine erfolgreiche `mypy`-Prüfung des gesamten Ordners `src` im Job Code Quality voraus.
 
 Verschieben Sie niemals ein bestehendes Tag. Änderungen allein an der Repository-Governance lösen weder eine Versionsänderung noch ein Release aus. Aktualisieren Sie alle kanonischen versionstragenden Oberflächen gemeinsam erst dann, wenn der nächste wesentliche Implementierungs-Umriss für die Veröffentlichung bereit ist.

@@ -16,16 +16,16 @@ class TestServerConstants:
     def test_server_version_matches_release(self):
         from cli_agent_orchestrator.constants import SERVER_VERSION
 
-        assert SERVER_VERSION == "0.8.0-alpha"
+        assert SERVER_VERSION == "1.0.0-beta"
 
-    def test_package_metadata_matches_alpha_release(self):
+    def test_package_metadata_matches_beta_release(self):
         project = tomllib.loads(
             (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
         )["project"]
 
-        assert project["version"] == "0.8.0a0"
-        assert "Development Status :: 3 - Alpha" in project["classifiers"]
-        assert "Development Status :: 4 - Beta" not in project["classifiers"]
+        assert project["version"] == "1.0.0b0"
+        assert "Development Status :: 3 - Alpha" not in project["classifiers"]
+        assert "Development Status :: 4 - Beta" in project["classifiers"]
 
     def test_server_host_defaults_to_127_0_0_1(self):
         """Test that SERVER_HOST defaults to '127.0.0.1' (not 'localhost')."""

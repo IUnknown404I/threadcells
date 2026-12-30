@@ -130,3 +130,22 @@ class TestFormatToolSummary:
 
     def test_empty_list(self):
         assert format_tool_summary([]) == ""
+
+
+@pytest.mark.parametrize("roles", [None, ["custom"], {"custom": "*"}, {"custom": ["fs_read", 3]}])
+def test_malformed_custom_role_cannot_fall_back_to_unrestricted_tools(monkeypatch, roles):
+    from cli_agent_orchestrator.services import settings_service
+
+    monkeypatch.setattr(settings_service, "_load", lambda: {"roles": roles})
+    with pytest.raises(ValueError, match="Expected"):
+        resolve_allowed_tools(None, "custom")
+
+
+@pytest.mark.parametrize("tools", [[], ["fs_read", "fs_list"]])
+def test_custom_role_tool_list_is_copied(monkeypatch, tools):
+    from cli_agent_orchestrator.services import settings_service
+
+    monkeypatch.setattr(settings_service, "_load", lambda: {"roles": {"custom": tools}})
+    resolved = resolve_allowed_tools(None, "custom")
+    assert resolved == tools
+    assert resolved is not tools

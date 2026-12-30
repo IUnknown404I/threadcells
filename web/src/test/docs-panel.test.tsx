@@ -138,7 +138,7 @@ describe('DocsPanel', () => {
     const localizedBundle = {
       schema: 2,
       product: 'ThreadCells',
-      version: '0.8.0a0',
+      version: '1.0.0b0',
       commit: 'abcdef0123456789',
       locales: {
         en: [{ slug: 'getting-started', group: 'Getting started', order: 1, title: 'Quick setup', markdown: '# Quick setup\n\nEnglish body.', headings: [] }],

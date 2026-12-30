@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:94e2111e40b5d9a5fe29571af6adba03ef88decf06f66b66a16b3563c3d43237
+source_sha256: sha256:199fea204e697d9a613f5e01950f32f4348b2ded5745850f5b69d7b4ce370c25
 ---
 # 发布流程
 
@@ -22,15 +22,20 @@ source_sha256: sha256:94e2111e40b5d9a5fe29571af6adba03ef88decf06f66b66a16b3563c3
 
 ## OCI 发布分发
 
-已批准发布的 alpha 版本还会在 `ghcr.io/iunknown404i/threadcells-release-bundle` 提供公开 OCI 分发构件。它包含经验证的发布归档、Python wheel、校验和清单、候选清单、SBOM，以及针对一个精确发布标签和源修订的发布包元数据。
+已批准发布的 alpha 和 beta 版本还会在 `ghcr.io/iunknown404i/threadcells-release-bundle` 提供公开 OCI 分发构件。它包含经验证的发布归档、Python wheel、校验和清单、候选清单、SBOM，以及针对一个精确发布标签和源修订的发布包元数据。
 
 该包是分发包，而非 Docker 镜像或受支持的容器部署环境。验证其校验和后，使用正常的候选安装和部署流程；不要尝试将 OCI 构件作为 ThreadCells 服务运行。
 
-`.github/workflows/publish-release-bundle.yml` 在已批准的 GitHub Release 或显式回填调度时发布。它接受具有现有非草稿预发布版本的带注释 `v0.X.Y-alpha` 标签，保留对不可变历史 `v0.X.Y-alpha.N` 标签的兼容性，重新构建并验证精确的带标签源，拒绝替换版本标签不匹配的内容，并且只更新 `latest-alpha`。技术预览期间，ThreadCells 不会发布无条件的 `latest` 标签。
+`.github/workflows/publish-release-bundle.yml` 在发布后或手动触发时运行。工作流核对带注释的标签和 GitHub 预发布版本的源提交，然后重新构建分发包。各渠道使用各自的别名。
+
+- `v1.X.Y-beta` → `latest-beta`
+- `v0.X.Y-alpha`, `v0.X.Y-alpha.N` → `latest-alpha`
+
+手动补发只会发布指定版本的分发包，不会更改两个别名。`latest` 标签仅供稳定版本使用。
 
 ## 版本线约定
 
-ThreadCells 遵循标准 SemVer 预发布排序。在 alpha 预览期间，每次新发布都会推进常规语义版本，并保留 `alpha` 作为预发布阶段。Python 打包会把不带数字后缀的 alpha（例如 `v0.3.3-alpha`）规范化为 `0.3.3a0`。
+Python 软件包版本对应关系 `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3.3a0`.
 
 - `v0.1.0-alpha.1` 是首个公开 alpha 版本。
 - `v0.1.0-alpha.2` 是不可变的已发布技术预览版本。
@@ -39,6 +44,6 @@ ThreadCells 遵循标准 SemVer 预发布排序。在 alpha 预览期间，每�
 - `v0.3.0-alpha.2` 修复 Workflow Composer 投递，并阻止已退出终端重新获得可执行工作流权限。
 - `v0.3.3-alpha` 为已认证界面增加英语和俄语本地化，并让应用与公共网站共用按语言归属的单一规范 Docs 语料库。
 - `v0.4.0-alpha` 让工作流、恢复、删除和 Housekeeping 的持久状态与已认证界面、公共文档及发布媒体保持一致。
-- 后续 alpha 发布会审慎地递增语义版本，并保留不带数字后缀的 `alpha` 阶段。
+- `v1.0.0-beta` 要求在 Code Quality 作业中使用 `mypy` 检查整个 `src` 目录并通过检查。
 
 绝不可移动现有标签。仅仓库治理变更不会触发版本递增或发布。只有当下一个有意义的实现轮廓已准备好发布时，才同时更新所有规范版本承载表面。

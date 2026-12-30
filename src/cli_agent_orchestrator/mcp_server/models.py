@@ -19,19 +19,25 @@ class HandoffResult(BaseModel):
 
     success: bool = Field(description="Whether the handoff was successful")
     message: str = Field(description="A message describing the result of the handoff")
-    output: Optional[str] = Field(None, description="The output from the target agent")
-    terminal_id: Optional[str] = Field(None, description="The terminal ID used for the handoff")
-    result_id: Optional[str] = Field(None, description="Immutable durable delegation result ID")
-    result_status: Optional[str] = Field(None, description="Semantic durable result status")
-    schema_version: Optional[int] = Field(None, description="Result document schema version")
+    output: Optional[str] = Field(default=None, description="The output from the target agent")
+    terminal_id: Optional[str] = Field(
+        default=None, description="The terminal ID used for the handoff"
+    )
+    result_id: Optional[str] = Field(
+        default=None, description="Immutable durable delegation result ID"
+    )
+    result_status: Optional[str] = Field(default=None, description="Semantic durable result status")
+    schema_version: Optional[int] = Field(
+        default=None, description="Result document schema version"
+    )
     result_format: Optional[str] = Field(
-        None, description="Additive durable result document format"
+        default=None, description="Additive durable result document format"
     )
     reason_code: Optional[str] = Field(
-        None, description="Machine-readable reason when success is false"
+        default=None, description="Machine-readable reason when success is false"
     )
     workflow_state: Optional[str] = Field(
-        None, description="Current durable workflow state when known"
+        default=None, description="Current durable workflow state when known"
     )
     state: Optional[HandoffState] = Field(
         default=None,

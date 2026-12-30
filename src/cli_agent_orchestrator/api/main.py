@@ -1820,7 +1820,7 @@ async def get_housekeeping_report_endpoint() -> Dict:
         value = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(value, dict):
             raise ValueError("status must be an object")
-        return cast(Dict, value)
+        return value
     except FileNotFoundError:
         return {"status": "never_run"}
     except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -1946,12 +1946,12 @@ async def set_agent_dirs_endpoint(body: AgentDirsUpdate) -> Dict:
 
 
 @app.get("/settings/branding")
-async def get_runtime_branding() -> Dict:
+async def get_runtime_branding() -> branding_service.BrandingPayload:
     return await _run_operational_io(branding_service.get_branding)
 
 
 @app.patch("/settings/branding")
-async def update_runtime_branding(body: RuntimeBrandingUpdate) -> Dict:
+async def update_runtime_branding(body: RuntimeBrandingUpdate) -> branding_service.BrandingPayload:
     try:
         return branding_service.update_branding(title=body.title, subtitle=body.subtitle)
     except ValueError as e:
@@ -1959,7 +1959,7 @@ async def update_runtime_branding(body: RuntimeBrandingUpdate) -> Dict:
 
 
 @app.post("/settings/branding/logo")
-async def upload_runtime_branding_logo(request: Request) -> Dict:
+async def upload_runtime_branding_logo(request: Request) -> branding_service.BrandingPayload:
     try:
         return branding_service.upload_logo(
             await request.body(), request.headers.get("content-type")
@@ -1969,7 +1969,7 @@ async def upload_runtime_branding_logo(request: Request) -> Dict:
 
 
 @app.post("/settings/branding/logo/reset")
-async def reset_runtime_branding_logo() -> Dict:
+async def reset_runtime_branding_logo() -> branding_service.BrandingPayload:
     return branding_service.reset_logo()
 
 
@@ -2578,7 +2578,7 @@ async def get_recovery_takeover_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"reason_code": "RECOVERY_TAKEOVER_NOT_FOUND"},
         )
-    return cast(Dict[str, Any], takeover)
+    return takeover
 
 
 @app.post("/terminals/{terminal_id}/input")
@@ -2976,7 +2976,7 @@ async def fence_managed_attempt_endpoint(
     finish_workflow_effect(
         str(body.caller_terminal_id), effect["id"], effect["claim_token"], outcome
     )
-    return cast(Dict[str, Any], result)
+    return result
 
 
 @app.get(

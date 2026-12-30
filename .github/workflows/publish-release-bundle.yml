@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing immutable ThreadCells alpha release tag to publish
+        description: Existing immutable ThreadCells alpha or beta release tag to publish
         required: true
         type: string
 
@@ -16,12 +16,23 @@ permissions:
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || (startsWith(github.event.release.tag_name, 'v0.') && (endsWith(github.event.release.tag_name, '-alpha') || contains(github.event.release.tag_name, '-alpha.')))
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.event.release.tag_name, 'v0.') &&
+      (endsWith(github.event.release.tag_name, '-alpha') || contains(github.event.release.tag_name, '-alpha.'))) ||
+      (startsWith(github.event.release.tag_name, 'v1.') && endsWith(github.event.release.tag_name, '-beta'))
     runs-on: ubuntu-latest
     env:
       PACKAGE: ghcr.io/iunknown404i/threadcells-release-bundle
     steps:
+      - name: Check out publication control
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: publication-control
+
       - name: Select release tag
+        working-directory: publication-control
         id: release
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -35,22 +46,18 @@ jobs:
           else
             release_tag="$INPUT_TAG"
           fi
-          if [[ ! "$release_tag" =~ ^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha$ ]] &&
-             [[ ! "$release_tag" =~ ^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha\.([1-9][0-9]*)$ ]]; then
-            echo "release tag must match v0.X.Y-alpha" >&2
-            exit 1
+          expected="$(python3 -c 'from scripts.prepare_release_bundle import expected_python_version; import sys; print(expected_python_version(sys.argv[1]))' "$release_tag")"
+          if [[ "$release_tag" == *-beta ]]; then
+            echo "channel=latest-beta" >> "$GITHUB_OUTPUT"
+          else
+            echo "channel=latest-alpha" >> "$GITHUB_OUTPUT"
           fi
+          echo "version=$expected" >> "$GITHUB_OUTPUT"
           release_state="$(gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName)"
           test "$(jq -r .tagName <<<"$release_state")" = "$release_tag"
           test "$(jq -r .isDraft <<<"$release_state")" = "false"
           test "$(jq -r .isPrerelease <<<"$release_state")" = "true"
           echo "tag=$release_tag" >> "$GITHUB_OUTPUT"
-
-      - name: Check out publication control
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          path: publication-control
 
       - name: Check out immutable release source
         uses: actions/checkout@v4
@@ -63,6 +70,7 @@ jobs:
         id: identity
         working-directory: release-source
         env:
+          EXPECTED_VERSION: ${{ steps.release.outputs.version }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
@@ -70,12 +78,7 @@ jobs:
           source_sha="$(git rev-parse "$RELEASE_TAG^{commit}")"
           test "$(git rev-parse HEAD)" = "$source_sha"
           version="$(python3 -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
-          if [[ "$RELEASE_TAG" =~ -alpha$ ]]; then
-            expected="$(sed -E 's/^v//; s/-alpha$/a0/' <<<"$RELEASE_TAG")"
-          else
-            expected="$(sed -E 's/^v//; s/-alpha\.([0-9]+)$/a\1/' <<<"$RELEASE_TAG")"
-          fi
-          test "$version" = "$expected"
+          test "$version" = "$EXPECTED_VERSION"
           echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -124,6 +127,8 @@ jobs:
 
       - name: Publish immutable OCI bundle
         env:
+          CHANNEL: ${{ steps.release.outputs.channel }}
+          EVENT_NAME: ${{ github.event_name }}
           GHCR_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           SOURCE_SHA: ${{ steps.identity.outputs.source_sha }}
@@ -166,12 +171,15 @@ jobs:
               "README.md:text/markdown"
             digest="$(oras resolve "$PACKAGE:$RELEASE_TAG")"
           fi
-          oras tag "$PACKAGE@$digest" latest-alpha
           if oras resolve "$PACKAGE:latest" >/dev/null 2>&1; then
-            echo "refusing an unqualified latest tag during alpha" >&2
+            echo "refusing an unqualified latest tag during a prerelease" >&2
             exit 1
           fi
-          test "$(oras resolve "$PACKAGE:latest-alpha")" = "$digest"
+          # A manual backfill restores the immutable tag only.
+          if [[ "$EVENT_NAME" == "release" ]]; then
+            oras tag "$PACKAGE@$digest" "$CHANNEL"
+            test "$(oras resolve "$PACKAGE:$CHANNEL")" = "$digest"
+          fi
           {
             echo "### ThreadCells release bundle"
             echo "- Package: \`$PACKAGE\`"

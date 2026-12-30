@@ -4,10 +4,15 @@ import os
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import click
 import pytest
 from click.testing import CliRunner
 
-from cli_agent_orchestrator.cli.commands.launch import _mint_local_owner_xhigh_grant, launch
+from cli_agent_orchestrator.cli.commands.launch import (
+    _launch_grant_fields,
+    _mint_local_owner_xhigh_grant,
+    launch,
+)
 
 
 def test_local_xhigh_grant_uses_normal_revision_scoped_one_use_contract():
@@ -139,11 +144,10 @@ def test_launch_headless_message_sends_to_terminal():
         patch("cli_agent_orchestrator.cli.commands.launch.wait_until_terminal_status") as mock_wait,
         patch("cli_agent_orchestrator.cli.commands.launch.time.sleep"),
     ):
-        mock_post.return_value.json.return_value = {
-            "session_name": "test-session",
-            "id": "test-terminal-id",
-            "name": "test-terminal",
-        }
+        mock_post.return_value.json.side_effect = [
+            {"session_name": "test-session", "id": "test-terminal-id", "name": "test-terminal"},
+            {"success": True},
+        ]
         mock_post.return_value.raise_for_status.return_value = None
         mock_wait.return_value = True
 
@@ -579,11 +583,10 @@ def test_launch_headless_message_poll_error_status():
         patch("cli_agent_orchestrator.cli.commands.launch.wait_until_terminal_status") as mock_wait,
         patch("cli_agent_orchestrator.cli.commands.launch.time.sleep"),
     ):
-        mock_post.return_value.json.return_value = {
-            "session_name": "test-session",
-            "id": "test-terminal-id",
-            "name": "test-terminal",
-        }
+        mock_post.return_value.json.side_effect = [
+            {"session_name": "test-session", "id": "test-terminal-id", "name": "test-terminal"},
+            {"success": True},
+        ]
         mock_post.return_value.raise_for_status.return_value = None
         mock_wait.return_value = True
 
@@ -617,11 +620,10 @@ def test_launch_headless_message_poll_processing_then_completed():
         patch("cli_agent_orchestrator.cli.commands.launch.wait_until_terminal_status") as mock_wait,
         patch("cli_agent_orchestrator.cli.commands.launch.time.sleep"),
     ):
-        mock_post.return_value.json.return_value = {
-            "session_name": "test-session",
-            "id": "test-terminal-id",
-            "name": "test-terminal",
-        }
+        mock_post.return_value.json.side_effect = [
+            {"session_name": "test-session", "id": "test-terminal-id", "name": "test-terminal"},
+            {"success": True},
+        ]
         mock_post.return_value.raise_for_status.return_value = None
         mock_wait.return_value = True
 
@@ -699,3 +701,55 @@ def test_launch_surfaces_structured_admission_reason_code():
 
     assert result.exit_code == 1
     assert "reason_code=TOTAL_PROVIDER_CAPACITY_EXHAUSTED" in result.output
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        None,
+        {},
+        {"launch_id": 44, "grant": "private-token"},
+        {"launch_id": "", "grant": "private-token"},
+        {"launch_id": "id", "grant": 42},
+        {"launch_id": "id", "grant": "private-token\n"},
+        {"launch_id": "id", "grant": " "},
+    ],
+)
+def test_owner_grant_rejects_invalid_fields_without_echoing_values(document):
+    with pytest.raises(click.ClickException) as exc:
+        _launch_grant_fields(document)
+    assert str(exc.value) == "Invalid owner launch grant"
+
+
+@pytest.mark.parametrize(
+    ("receipt", "status", "expected"),
+    [
+        ({"success": True}, 0, "Message sent"),
+        ({"success": True, "queued": True}, 0, "Message queued"),
+        ({"success": False}, 1, "not confirmed"),
+        ({"success": 1}, 1, "not confirmed"),
+        ({"success": True, "queued": "false"}, 1, "Invalid response"),
+        (ValueError("bad JSON"), 1, "Invalid response"),
+        (["bad"], 1, "Invalid response"),
+    ],
+)
+def test_headless_launch_reports_server_receipt(receipt, status, expected):
+    with (
+        patch("cli_agent_orchestrator.cli.commands.launch.requests.post") as post,
+        patch(
+            "cli_agent_orchestrator.cli.commands.launch.wait_until_terminal_status",
+            return_value=True,
+        ),
+        patch("cli_agent_orchestrator.cli.commands.launch.poll_until_done") as poll,
+    ):
+        post.return_value.json.side_effect = [
+            {"session_name": "review", "id": "id", "name": "worker"},
+            receipt,
+        ]
+        result = CliRunner().invoke(
+            launch, ["--agents", "test-agent", "--headless", "--async", "--yolo", "review"]
+        )
+    assert result.exit_code == status, result.output
+    assert expected in result.output
+    assert ("Message sent" in result.output) == (expected == "Message sent")
+    poll.assert_not_called()

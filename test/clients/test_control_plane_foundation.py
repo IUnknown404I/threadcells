@@ -1,5 +1,6 @@
 import hashlib
 import threading
+import unicodedata
 
 import pytest
 from sqlalchemy import create_engine
@@ -242,6 +243,39 @@ def test_owner_grant_is_digest_only_scoped_and_consumed_with_terminal_metadata(
             owner_grant_token=token,
             owner_grant_launch_id="manual-launch-1",
         )
+
+
+def test_owner_grant_preserves_exact_unicode_scope(control_plane_db, tmp_path):
+    worktree = tmp_path / "Проект café"
+    worktree.mkdir()
+    scope = {
+        "launch_id": "запуск-1",
+        "agent_profile": "владелец",
+        "provider": "codex",
+        "canonical_worktree": str(worktree.resolve()),
+        "requested_session_name": None,
+    }
+    token = database.issue_owner_launch_grant(**scope)
+    alternate = unicodedata.normalize("NFD", scope["canonical_worktree"])
+    assert alternate != scope["canonical_worktree"]
+    assert not database.validate_owner_launch_grant(
+        token, **{**scope, "canonical_worktree": alternate}
+    )
+    assert database.validate_owner_launch_grant(token, **scope)
+    database.create_terminal(
+        "owner-terminal",
+        "cao-owner",
+        "owner-window",
+        scope["provider"],
+        scope["agent_profile"],
+        launch_worktree=scope["canonical_worktree"],
+        write_enabled=False,
+        context_role="supervisor",
+        privileged_launch=True,
+        owner_grant_token=token,
+        owner_grant_launch_id=scope["launch_id"],
+    )
+    assert not database.validate_owner_launch_grant(token, **scope)
 
 
 def test_owner_grant_authorizes_one_exact_existing_session_add_without_secret_metadata(

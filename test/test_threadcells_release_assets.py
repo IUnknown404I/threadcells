@@ -465,7 +465,11 @@ def test_dependency_components_represent_all_current_direct_python_requirements(
         == [{"name": "threadcells:source", "value": "pyproject direct requirement"}]
     ]
 
-    assert len(requirements) == 15
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    project = next(package for package in lock["package"] if package["name"] == "threadcells")
+    locked_names = {dependency["name"] for dependency in project["dependencies"]}
+    assert "typing-extensions" in locked_names
+    assert {component["name"] for component in direct_components} == locked_names
     assert [component["version"] for component in direct_components] == requirements
     assert len(direct_components) == len(requirements)
     assert len({component["bom-ref"] for component in direct_components}) == len(requirements)

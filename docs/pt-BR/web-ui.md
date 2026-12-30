@@ -1,18 +1,20 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:b2ba01af78f789734bafbf19333119dd888517158fb7a84bac0b4be7ff085fc0
+source_sha256: sha256:6419ba12b909e41fafc42e53180326b74ab5269274d5d156a45b64d790f9701a
 ---
 # Como usar a interface web
 
 Em **Home**, veja o que precisa da sua atenção. Abra **Agents** para dar instruções e **History** para conferir o que aconteceu. As capturas de tela usam dados de exemplo.
+
+O anel mostra a proporção de agentes ativos. Selecione um número para abrir a lista correspondente. Um agente ativo pode estar aguardando sua decisão e aparecer nos dois grupos.
 
 ![Página inicial com exemplos de sessões e filtros de atividade](../../web/public/media/screenshots/threadcells-home.webp)
 
 ## Como encontrar ou iniciar uma sessão
 
 1. Em **Home**, procure uma sessão pelo nome ou selecione **Create Session**. Escolha o projeto, o provedor e o perfil do agente. Verifique se a CLI do provedor está pronta.
-2. O cartão da sessão mostra os totais por status. Expanda o cartão para ver **First** e **Last**, o primeiro e o último agente adicionados. A lista segue a ordem de criação. Em **Agents → Sessions**, **Add Agent** adiciona um terminal à sessão ativa selecionada. Duas sessões com o mesmo nome mantêm históricos separados.
+2. Selecione o título da sessão, o projeto, a data ou o resumo de status para ver os agentes em ordem de criação. Em equipes grandes, **First** e **Last** indicam o primeiro e o último agente adicionados. Use **Add Agent** em **Agents → Sessions** para abrir outro terminal. Sessões com o mesmo nome mantêm históricos separados.
 3. Abra **Terminal → Workflow Composer** para passar uma tarefa ao agente. Selecione **Needs attention** em **Home** para encontrar fluxos que aguardam sua decisão. Leia o motivo no cartão do agente e use **Continue workflow**.
 4. Em **Agents → Statuses**, confira separadamente a atividade do provedor e o estado do fluxo. Um agente com status **Ready** ainda pode ter um fluxo aberto. Em **Profiles**, encontre os agentes com uma função específica.
 

@@ -1,18 +1,20 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:b2ba01af78f789734bafbf19333119dd888517158fb7a84bac0b4be7ff085fc0
+source_sha256: sha256:6419ba12b909e41fafc42e53180326b74ab5269274d5d156a45b64d790f9701a
 ---
 # Uso de la interfaz web
 
 En **Home** puedes ver qué requiere tu atención. Abre **Agents** para dar instrucciones y **History** para comprobar qué ocurrió. Las capturas usan datos de ejemplo.
+
+El anillo muestra la proporción de agentes activos. Selecciona una cifra para abrir la lista correspondiente. Un agente activo también puede estar esperando tu decisión y aparecer en ambos grupos.
 
 ![Inicio con sesiones de ejemplo y filtros de actividad](../../web/public/media/screenshots/threadcells-home.webp)
 
 ## Buscar o iniciar una sesión
 
 1. En **Home**, busca una sesión por nombre o pulsa **Create Session**. Elige el proyecto, el proveedor y el perfil del agente. Comprueba que la CLI del proveedor esté lista.
-2. La tarjeta de la sesión muestra totales por estado. Despliégala para ver **First** y **Last**, los agentes que se añadieron en primer y último lugar. La lista sigue el orden de creación. En **Agents → Sessions**, **Add Agent** añade una terminal a esa sesión activa. Dos sesiones con el mismo nombre conservan historiales independientes.
+2. Selecciona el título de la sesión, el proyecto, la fecha o el resumen de estados para ver los agentes por orden de creación. En equipos grandes, **First** y **Last** indican el primer y el último agente añadido. En **Agents → Sessions**, usa **Add Agent** para abrir otra terminal. Las sesiones con el mismo nombre conservan historiales independientes.
 3. En **Terminal → Workflow Composer**, indica la tarea al agente. Selecciona **Needs attention** en **Home** para encontrar los flujos que esperan tu decisión. Lee el motivo en la tarjeta del agente y elige **Continue workflow**.
 4. En **Agents → Statuses** puedes consultar por separado la actividad del proveedor y el estado del flujo. Un agente **Ready** puede tener un flujo abierto. En **Profiles** encontrarás los agentes con un rol concreto.
 

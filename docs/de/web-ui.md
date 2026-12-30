@@ -1,18 +1,20 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:b2ba01af78f789734bafbf19333119dd888517158fb7a84bac0b4be7ff085fc0
+source_sha256: sha256:6419ba12b909e41fafc42e53180326b74ab5269274d5d156a45b64d790f9701a
 ---
 # Die Weboberfläche nutzen
 
 Unter **Home** sehen Sie, wo eine Entscheidung ansteht. Über **Agents** geben Sie Anweisungen. In **History** können Sie den Ablauf nachvollziehen. Die Screenshots zeigen Beispieldaten.
+
+Der Ring zeigt den Anteil der aktiven Agenten. Wählen Sie eine Zahl aus, um die zugehörige Liste zu öffnen. Ein aktiver Agent kann gleichzeitig auf Ihre Entscheidung warten und in beiden Gruppen erscheinen.
 
 ![Startseite mit Beispielsitzungen und Aktivitätsfiltern](../../web/public/media/screenshots/threadcells-home.webp)
 
 ## Eine Sitzung finden oder starten
 
 1. Suchen Sie unter **Home** nach einem Sitzungsnamen oder wählen Sie **Create Session**. Legen Sie Projekt, Anbieter und Agentenprofil fest. Prüfen Sie, ob die CLI des Anbieters einsatzbereit ist.
-2. Die Sitzungskarte zeigt die Anzahl je Status. Klappen Sie sie auf, um unter **First** und **Last** den ersten und den letzten hinzugefügten Agenten zu sehen. Die Liste folgt der Erstellungsreihenfolge. Unter **Agents → Sessions** fügt **Add Agent** der ausgewählten aktiven Sitzung ein Terminal hinzu. Gleichnamige Sitzungen haben getrennte Verläufe.
+2. Wählen Sie Sitzungstitel, Projekt, Datum oder Statusübersicht aus, um die Agenten in der Reihenfolge ihrer Erstellung zu sehen. Bei großen Teams kennzeichnen **First** und **Last** den ersten und den letzten hinzugefügten Agenten. Unter **Agents → Sessions** öffnet **Add Agent** ein weiteres Terminal. Gleichnamige Sitzungen haben getrennte Verläufe.
 3. Geben Sie dem Agenten unter **Terminal → Workflow Composer** eine Aufgabe. Über **Needs attention** unter **Home** finden Sie Workflows, die auf Ihre Entscheidung warten. Lesen Sie den Grund auf der Agentenkarte und wählen Sie **Continue workflow**.
 4. Unter **Agents → Statuses** sehen Sie die Aktivität des Anbieters und den Zustand des Workflows getrennt. Auch ein Agent mit dem Status **Ready** kann einen offenen Workflow haben. Über **Profiles** finden Sie Agenten mit einer bestimmten Rolle.
 

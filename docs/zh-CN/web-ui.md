@@ -1,18 +1,20 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:b2ba01af78f789734bafbf19333119dd888517158fb7a84bac0b4be7ff085fc0
+source_sha256: sha256:6419ba12b909e41fafc42e53180326b74ab5269274d5d156a45b64d790f9701a
 ---
 # 使用网页控制台
 
 在 **Home** 查看哪些工作需要你处理，在 **Agents** 下达指令，再到 **History** 核对执行过程。截图使用的是示例数据。
+
+圆环表示活跃代理占全部代理的比例。选择任一数字即可打开相应列表。活跃的代理也可能正在等待你做决定，所以各项数量不能直接相加。
 
 ![首页中的示例会话和活动筛选项](../../web/public/media/screenshots/threadcells-home.webp)
 
 ## 查找或启动会话
 
 1. 在 **Home** 按名称搜索会话，或选择 **Create Session** 创建会话。选择项目、提供商和代理配置，确认提供商的命令行工具已就绪。
-2. 会话卡片按状态汇总数量。展开后，**First** 和 **Last** 显示最先和最后添加的代理的状态。完整列表按创建顺序排列。在 **Agents → Sessions** 中，**Add Agent** 会向选中的活动会话添加一个终端。即使两个会话同名，它们的历史记录也相互独立。
+2. 选择会话标题、项目、日期或状态摘要，即可按添加顺序查看代理。对于大型团队，**First** 和 **Last** 分别标出最先和最后加入的代理。在 **Agents → Sessions** 中选择 **Add Agent** 可打开另一个终端。同名会话的历史记录互相独立。
 3. 打开 **Terminal → Workflow Composer** 给代理布置任务。在 **Home** 选择 **Needs attention** 查找等待你做决定的工作流。在代理卡片上查看原因，然后选择 **Continue workflow** 提交决定。
 4. 在 **Agents → Statuses** 中分别查看提供商的活动状态和工作流状态。即使代理显示 **Ready**，它仍可能有尚未结束的工作流。要按角色查找代理，请打开 **Profiles**。
 

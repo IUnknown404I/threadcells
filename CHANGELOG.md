@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0-alpha] - 2026-12-30
+
+### Added
+
+- Home links directly to agents waiting for a decision. The activity ring compares active agents with all agents in the workspace.
+- Session and agent cards show recorded times, workspace occupancy and the current writer. Select a writer to locate the agent or inspect its history.
+- Forward a saved result to another available agent in the same session. The Inbox opens an editable draft and keeps the original result intact.
+
+### Changed
+
+- Expand a session from its header, project, date or status summary. New sessions open automatically when the server returns a stable session ID.
+- History shows the result above technical details, keeps its position across tabs and links to results awaiting confirmation.
+- Updated the setup guide, first-task instructions and demonstration media. The project website supports keyboard navigation in the mobile menu and zooming into a selected part of a screenshot.
+
+### Fixed
+
+- Preserve delivery and acknowledgement state when a receiver responds before the sender returns or a queued message is retried.
+- Recheck the assignment, workspace and process identity before closing a finished worker after an early handoff acknowledgement.
+- Resolve the installed MCP command across login shells, provide a terminal type for browser sessions and send Inbox text in the request body.
+
 ## [0.7.0-alpha] - 2026-12-30
 
 ### Added

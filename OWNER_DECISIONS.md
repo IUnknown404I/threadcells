@@ -4,6 +4,10 @@ The repository owner approved the canonical public repository, curated public Is
 
 Publication, production activation, non-loopback exposure, authorization-boundary changes, security-contact changes, destructive recovery, and protected-branch administration still require explicit owner authority. A prior decision does not authorize a future tag, release, deployment, or infrastructure mutation automatically.
 
+## ThreadCells v0.8.0-alpha
+
+On 2026-12-30 the owner requested a new GitHub release and an updated public project website after the interface and media review. This release uses the existing pull request, Pages and release bundle workflows. Live console deployment and repository administration remain outside this request.
+
 ## ThreadCells v0.7.0-alpha
 
 On 2026-12-30 the owner approved merging the reviewed changes through the protected default branch workflow and publishing the resulting revision as the next GitHub preview release. The existing Pages and release bundle workflows remain enabled. This decision covers this release only. Production activation, network exposure and changes to repository rules remain outside its scope.

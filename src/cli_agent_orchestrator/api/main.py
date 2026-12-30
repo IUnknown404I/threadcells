@@ -2595,14 +2595,13 @@ async def send_terminal_input(
     allowing a caller to provide them previously let a public request suppress
     the admission which fences an older model invocation.
     """
-    if (body is None) == (message is None):
+    payload = body.message if body is not None else message
+    if payload is None or (body is not None and message is not None):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Provide the message only once in the request body",
         )
-    return await run_in_threadpool(
-        _send_server_bound_input, request, terminal_id, body.message if body else message
-    )
+    return await run_in_threadpool(_send_server_bound_input, request, terminal_id, payload)
 
 
 @app.post("/terminals/{terminal_id}/workflow-input")

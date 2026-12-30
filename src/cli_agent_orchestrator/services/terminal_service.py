@@ -103,7 +103,12 @@ from cli_agent_orchestrator.clients.database import (
     validate_owner_launch_grant,
     workflow_turn_transport_fence,
 )
-from cli_agent_orchestrator.clients.tmux import PaneTargetError, RuntimePaneTarget, tmux_client
+from cli_agent_orchestrator.clients.tmux import (
+    PaneDeliveryTarget,
+    PaneTargetError,
+    RuntimePaneTarget,
+    tmux_client,
+)
 from cli_agent_orchestrator.constants import SESSION_PREFIX, TERMINAL_LOG_DIR
 from cli_agent_orchestrator.models.inbox import OrchestrationType
 from cli_agent_orchestrator.models.provider import ProviderTurnOutcome, ProviderType
@@ -3731,6 +3736,7 @@ def exit_terminal(
         # still allowed to establish live delivery authority.
         pass
 
+    target: RuntimePaneTarget | PaneDeliveryTarget | None
     if metadata.get("runtime_lifecycle") == TerminalLifecycle.EXIT_PENDING.value:
         target = None
     else:

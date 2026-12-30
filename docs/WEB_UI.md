@@ -2,12 +2,14 @@
 
 Use **Home** to find work that needs attention, **Agents** to give instructions and **History** to check what happened. The screenshots use sample data.
 
+The ring shows active agents as a share of all agents. Select any count to open the corresponding list. An active agent can also be waiting for a decision, so the counts overlap.
+
 ![Home with example sessions and activity filters](../web/public/media/screenshots/threadcells-home.webp)
 
 ## Find a session or start one
 
 1. On **Home**, search for a session by name or select **Create Session**. Choose the project, provider and agent profile. Check that the provider CLI is ready.
-2. The session card shows totals by status. Expand it to see **First** and **Last**, the agents added first and last. The full list follows creation order. **Add Agent** in **Agents → Sessions** adds a terminal to that active session. Two sessions can share a name and still have separate histories.
+2. Select the session title, project, date or status summary to see the agents in creation order. For large teams, **First** and **Last** identify the agents added first and last. Use **Agents → Sessions → Add Agent** to open another terminal. Sessions with the same name have separate histories.
 3. Choose **Terminal → Workflow Composer** to give the agent a task. Select **Needs attention** on **Home** to find paused workflows. Read the reason on the agent’s card and choose **Continue workflow** to submit your decision.
 4. Use **Agents → Statuses** to check provider activity and workflow state separately. A **Ready** agent can still have an open workflow. Use **Profiles** to find the agents with a particular role.
 

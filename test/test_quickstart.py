@@ -36,6 +36,8 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(quickstart, "ROOT", tmp_path)
     monkeypatch.setattr(quickstart, "PREFIX", tmp_path / ".threadcells")
     monkeypatch.setenv("CAO_HOME_DIR", str(tmp_path / "isolated-state"))
+    monkeypatch.delenv("THREADCELLS_MCP_SERVER_COMMAND", raising=False)
+    monkeypatch.delenv("THREADMESH_MCP_SERVER_COMMAND", raising=False)
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(quickstart.shutil, "which", lambda name: name)
     monkeypatch.setattr(
@@ -61,6 +63,7 @@ def fake_install(prefix: Path, revision: str) -> None:
     server.parent.mkdir(parents=True)
     server.touch(mode=0o700)
     (server.parent / "python").touch(mode=0o700)
+    (server.parent / "threadcells-mcp-server").touch(mode=0o700)
 
 
 def test_check_does_not_build_or_start(checkout, monkeypatch):
@@ -152,9 +155,25 @@ def test_install_only_then_reuse_same_revision_on_loopback(checkout, monkeypatch
     assert environment["CAO_API_PORT"] == "11989"
     assert environment["CAO_HOME_DIR"] == str((checkout.parent / "isolated-state").resolve())
     assert environment["PATH"].split(os.pathsep)[0] == str(server.parent)
+    assert environment["THREADCELLS_MCP_SERVER_COMMAND"] == str(
+        server.parent / "threadcells-mcp-server"
+    )
 
 
-def test_unknown_or_stale_install_is_preserved(checkout, monkeypatch):
+@pytest.mark.skipif(sys.platform != "linux", reason="server startup uses Linux file locking")
+@pytest.mark.parametrize(
+    "name", ["THREADCELLS_MCP_SERVER_COMMAND", "THREADMESH_MCP_SERVER_COMMAND"]
+)
+def test_respects_explicit_mcp_command(checkout, monkeypatch, name):
+    launch = Mock()
+    monkeypatch.setattr(os, "execve", launch)
+    monkeypatch.setenv(name, "/opt/example/bin/threadcells-mcp-server")
+    quickstart.start(11989)
+    assert launch.call_args.args[2]["THREADCELLS_MCP_SERVER_COMMAND"] == os.environ[name]
+
+
+@pytest.mark.parametrize("missing", ["python", "threadcells-server", "threadcells-mcp-server"])
+def test_unknown_or_stale_install_is_preserved(checkout, monkeypatch, missing):
     monkeypatch.setattr(sys, "argv", ["quickstart", "--install-only"])
     checkout.mkdir()
     with pytest.raises(SystemExit, match="Unrecognized"):
@@ -163,7 +182,7 @@ def test_unknown_or_stale_install_is_preserved(checkout, monkeypatch):
     with pytest.raises(SystemExit, match="differs from HEAD"):
         quickstart.main()
     quickstart.check_install("b" * 40)
-    (checkout / "venv/bin/python").unlink()
+    (checkout / "venv/bin" / missing).unlink()
     with pytest.raises(SystemExit, match="Unrecognized"):
         quickstart.check_install("b" * 40)
 

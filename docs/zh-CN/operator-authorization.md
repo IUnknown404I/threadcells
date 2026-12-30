@@ -7,7 +7,7 @@ source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d00
 
 操作员授权保护 Settings 中敏感的控制平面变更。它与对普通 Web UI 的访问是分开的：浏览代理、终端、文档和统计信息不需要操作员密钥。
 
-此功能不是远程用户认证。请保持 ThreadCells 仅绑定回环地址；当另一台机器需要访问时，请遵循[远程访问](REMOTE_ACCESS.md)。
+此功能不是远程用户认证。请保持 ThreadCells 仅绑定回环地址；当另一台机器需要访问时，请遵循[远程访问](remote-access.md)。
 
 ## 工作方式
 
@@ -95,4 +95,4 @@ Full Cleanup 完全复用这一权限。预览仍是只读安全检查；执行�
 - **本地解锁有效但经 HTTPS 代理的受保护变更失败：**在 ThreadCells 服务环境中将 `THREADCELLS_TRUSTED_PROXY_ORIGINS` 设置为精确的公开 HTTPS 来源（例如 `https://threadcells.example.com`），然后重启。不要添加路径、通配符或未认证来源。
 - **在无关目录中创建验证器失败：**请使用当前 ThreadCells 构建。独立命令不得检查工作目录中的 `.env`。
 
-请参阅[安全模型](SECURITY_MODEL.md)了解周边信任假设。
+请参阅[安全模型](security-model.md)了解周边信任假设。

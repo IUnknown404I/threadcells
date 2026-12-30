@@ -1,10 +1,12 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:7f782daac9b50583042705af486afbdcc65d19ed545e0d8addd6e918808d7b0f
+source_sha256: sha256:66e90fb8f4c291d5892d795239ed0db2aef1831661d2b59b02c51915f1d01983
 ---
 
 # Proveedores
+
+Para la primera sesión basta con una CLI. Por ejemplo, sigue las guías de [instalación de Codex CLI](https://developers.openai.com/codex/cli/) e [inicio de sesión](https://developers.openai.com/codex/auth/) en el servidor. Usa la misma cuenta que ejecuta ThreadCells. Si cambia `PATH`, reinicia ThreadCells desde un terminal que reconozca el comando.
 
 Un proveedor es la CLI nativa de agente de programación que realmente ejecuta el turno del modelo. ThreadCells proporciona un adaptador alrededor de esa CLI para que los lanzamientos, el estado de los terminales, la cancelación, el informe de capacidades y la telemetría de uso disponible tengan una forma común.
 
@@ -70,20 +72,23 @@ Un proveedor sin verificar puede seguir siendo lanzable cuando su comando está 
 
 ## Comprueba la perspectiva del usuario de runtime
 
-La disponibilidad del proveedor depende de la cuenta que ejecuta ThreadCells, no de tu shell interactivo. Compruébala primero mediante ThreadCells:
+Los proveedores disponibles dependen de la cuenta que ejecuta ThreadCells. Tras el inicio rápido, deja el servidor en marcha y abre otra terminal en el repositorio clonado con la misma cuenta. Comprueba los proveedores y las herramientas locales con la CLI instalada.
 
 ```bash
-threadcells providers list
-threadcells doctor
+"$PWD/.threadcells/venv/bin/threadcells" providers list
+"$PWD/.threadcells/venv/bin/threadcells" doctor
 ```
 
 Después, como usuario de runtime, verifica el binario esperado y su versión. Para Codex:
 
 ```bash
 command -v codex
+bash -lc 'command -v codex'
 codex --version
 codex login status
 ```
+
+Si las rutas difieren o falla la segunda comprobación, asegúrate de que la shell de inicio de Bash que usa tmux encuentre la CLI. Abre otro terminal y repite las comprobaciones antes de iniciar un agente.
 
 Usa el comando de estado propio del proveedor cuando exista. No copies directorios de credenciales personales del proveedor a la cuenta de servicio. Autentica esa cuenta mediante el flujo admitido por el proveedor.
 
@@ -127,4 +132,4 @@ Lee el motivo seguro del preflight. Las causas habituales son un error en el com
 
 Abre la salida del terminal. Las credenciales pueden haber caducado después del preflight, un modelo seleccionado puede no estar disponible o el estado del servicio del proveedor puede haber cambiado.
 
-Para detalles de integración avanzados, consulta [Creación de adaptadores de proveedor](PROVIDER_ADAPTERS.md). Para saber qué controla un perfil de lanzamiento, consulta [Perfiles](PROFILES.md).
+Para detalles de integración avanzados, consulta [Creación de adaptadores de proveedor](provider-adapters.md). Para saber qué controla un perfil de lanzamiento, consulta [Perfiles](profiles.md).

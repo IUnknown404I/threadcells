@@ -67,4 +67,4 @@ Housekeeping 仅在能够证明一个管理的 worktree 不再受活跃终端、
 - 在其结果和提交整合前删除 worktree。
 - 假定管理的分支会自动合并或推送。
 
-请参阅[工作流与持久化结果](WORKFLOWS_AND_RESULTS.md)，了解 worktree 结果如何到达主管智能体。
+请参阅[工作流与持久化结果](workflows-and-results.md)，了解 worktree 结果如何到达主管智能体。

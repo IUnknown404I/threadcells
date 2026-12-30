@@ -33,6 +33,41 @@ const existingFile = async (candidate) => {
   }
 }
 
+async function serveVideo(request, response, file, contentType) {
+  const { size } = await stat(file)
+  const headers = {
+    'accept-ranges': 'bytes',
+    'content-type': contentType,
+    'cache-control': 'public, max-age=300',
+  }
+  let start = 0
+  let end = size - 1
+  const range = request.headers.range
+  if (range !== undefined) {
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim())
+    // The local player requests one interval at a time, including suffixes.
+    if (match) {
+      const [, from, to] = match
+      start = from ? Number(from) : Math.max(0, size - Number(to))
+      if (from && to) end = Math.min(end, Number(to))
+    }
+    if (!match || start > end) {
+      response.writeHead(416, { ...headers, 'content-range': `bytes */${size}`, 'content-length': 0 }).end()
+      return
+    }
+    headers['content-range'] = `bytes ${start}-${end}/${size}`
+  }
+  response.writeHead(range === undefined ? 200 : 206, { ...headers, 'content-length': end - start + 1 })
+  if (request.method === 'HEAD' || !size) {
+    response.end()
+    return
+  }
+  const stream = createReadStream(file, { start, end })
+  response.on('close', () => stream.destroy())
+  stream.on('error', error => response.destroy(error))
+  stream.pipe(response)
+}
+
 export async function startStaticServer({ basePath = '' } = {}) {
   const normalizedBase = basePath === '/' ? '' : basePath.replace(/\/$/, '')
   const server = http.createServer(async (request, response) => {
@@ -63,6 +98,10 @@ export async function startStaticServer({ basePath = '' } = {}) {
     }
     const extension = path.extname(file).toLowerCase()
     const contentType = types[extension] || 'application/octet-stream'
+    if (contentType.startsWith('video/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      await serveVideo(request, response, file, contentType)
+      return
+    }
     const compress = /^(text\/|application\/(javascript|json|xml))/.test(contentType)
       && request.headers['accept-encoding']?.includes('gzip')
     response.writeHead(file.endsWith('404.html') ? 404 : 200, {

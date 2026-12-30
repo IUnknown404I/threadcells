@@ -68,4 +68,4 @@ Bei hoher Plattennutzung plane zuerst Housekeeping. Lösche ein Worktree-Verzeic
 - Einen Worktree löschen, bevor Ergebnis und Commits eingearbeitet sind.
 - Annehmen, dass ein verwalteter Branch automatisch gemergt oder gepusht wird.
 
-Siehe [Workflows und dauerhafte Ergebnisse](WORKFLOWS_AND_RESULTS.md), um zu erfahren, wie Worktree-Ergebnisse einen Supervisor erreichen.
+Siehe [Workflows und dauerhafte Ergebnisse](workflows-and-results.md), um zu erfahren, wie Worktree-Ergebnisse einen Supervisor erreichen.

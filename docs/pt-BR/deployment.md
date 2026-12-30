@@ -7,7 +7,7 @@ source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a7
 
 O deployment do ThreadCells promove um candidato imutável verificado para o runtime local. Isso não implica publicação, um push/tag Git, release de pacote ou exposição à rede pública.
 
-Em um servidor novo, comece pelo [início rápido](../QUICK_SETUP.md). As próximas etapas exigem uma conta de serviço, um ambiente de execução base, políticas e unidades systemd já configurados, além da autorização do proprietário.
+Em um servidor novo, comece pelo [início rápido](getting-started.md). As próximas etapas exigem uma conta de serviço, um ambiente de execução base, políticas e unidades systemd já configurados, além da autorização do proprietário.
 
 ## Disciplina de candidatos
 

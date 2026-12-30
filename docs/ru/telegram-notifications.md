@@ -1,13 +1,13 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:7ceab152149303307a178a07c6b8341a817118597e9710b832a242b84ba9995e
+source_sha256: sha256:c9d009740a5494f2285b6152b780c07bd13d8ffd50f8a0eeb4895f0e57518b6a
 ---
 # Уведомления Telegram
 
-ThreadCells может отправлять ненавязчивые уведомления жизненного цикла одному адресату в Telegram. Это общая для всей установки возможность ThreadCells: она не принадлежит текущему выбранному проекту, не читает его конфигурацию и не зависит от него.
+ThreadCells может отправлять уведомления о ходе работы одному получателю в Telegram. Настройка действует на весь сервер ThreadCells. Выбор проекта на неё не влияет, конфигурация проекта не используется.
 
-![Настройки Telegram до подключения бота и выбора получателя](/media/screenshots/threadcells-telegram.webp)
+![Настройки Telegram до подключения бота и выбора получателя](../../web/public/media/screenshots/threadcells-telegram.webp)
 
 ## Настройка назначения
 

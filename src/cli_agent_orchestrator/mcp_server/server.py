@@ -922,7 +922,7 @@ def _send_direct_input(
     """
     response = requests.post(
         f"{API_BASE_URL}/_internal/terminals/{terminal_id}/input",
-        params={
+        json={
             "message": message,
             "binding": binding,
             "sender_id": os.environ.get("CAO_TERMINAL_ID", "supervisor"),

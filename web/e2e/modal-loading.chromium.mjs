@@ -98,7 +98,7 @@ try {
     await outputDialog.getByText('Loaded terminal output').waitFor()
     const outputAfter = await rect(outputDialog)
     assert.deepEqual(outputAfter, outputBefore, `Terminal Output dialog jumped after load at ${width}px`)
-    await outputDialog.getByTitle('Close').click()
+    await outputDialog.locator('[data-tip="Close"]').click()
 
     await card.getByRole('button', { name: 'Message via Inbox', exact: true }).click()
     const inboxDialog = page.getByRole('dialog', { name: 'Agent inbox' })
@@ -107,7 +107,7 @@ try {
     await inboxDialog.getByText('No messages yet').waitFor()
     const inboxAfter = await rect(inboxDialog)
     assert.deepEqual(inboxAfter, inboxBefore, `Inbox dialog jumped after load at ${width}px`)
-    await inboxDialog.getByTitle('Close').click()
+    await inboxDialog.locator('[data-tip="Close"]').click()
     evidence.push({ width, outputGeometry, inboxGeometry })
   }
   console.log(JSON.stringify({ evidence }))

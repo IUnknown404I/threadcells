@@ -119,7 +119,7 @@ try {
     await option('Processing').click()
     await expectAgents(['b'], 1)
     await option('Waiting / Recoverable').click()
-    await page.getByText('No agents match the selected filters.').waitFor()
+    await page.getByText('No agents match the selected filters').waitFor()
     widths.push({ width, overflow: await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) })
     await page.getByRole('button', { name: 'Clear filters' }).first().click()
   }

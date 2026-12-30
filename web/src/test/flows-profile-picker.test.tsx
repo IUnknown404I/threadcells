@@ -32,7 +32,7 @@ describe('Create Flow canonical defaults and profile selection', () => {
     setup([])
     const create = vi.spyOn(api, 'createFlow').mockResolvedValue({} as never)
     render(<FlowsPanel />)
-    await screen.findByText('No flows configured.')
+    await screen.findByText('No flows configured')
     fireEvent.click(screen.getByRole('button', { name: 'Create Flow' }))
     fireEvent.click(screen.getByRole('button', { name: 'Select a profile...' }))
     fireEvent.change(screen.getByPlaceholderText('Search profiles...'), { target: { value: 'TERRA_HIGH' } })
@@ -103,10 +103,10 @@ describe('Create Flow canonical defaults and profile selection', () => {
     setup([existingFlow, { ...existingFlow, name: 'parallel' }])
     vi.spyOn(api, 'runFlow').mockReturnValue(new Promise(() => {}))
     render(<FlowsPanel />)
-    const runs = await screen.findAllByTitle('Run flow now')
+    const runs = await screen.findAllByRole('button', { name: 'Run Now' })
     fireEvent.click(runs[0])
     fireEvent.click(runs[1])
-    for (const button of [...runs, ...screen.getAllByTitle('Delete flow'), ...screen.getAllByTitle('Disable flow')]) {
+    for (const button of [...runs, ...screen.getAllByRole('button', { name: /^Delete flow/ }), ...screen.getAllByRole('switch', { name: /^Disable flow/ })]) {
       expect(button).toBeDisabled()
     }
     expect(api.runFlow).toHaveBeenCalledTimes(2)
@@ -118,7 +118,7 @@ describe('Create Flow canonical defaults and profile selection', () => {
     render(<FlowsPanel />)
     await screen.findByText('existing-flow')
 
-    fireEvent.click(screen.getByTitle('Delete flow'))
+    fireEvent.click(screen.getByRole('button', { name: /^Delete flow/ }))
     const dialog = screen.getByRole('dialog', { name: 'Delete Flow' })
     expect(dialog).toHaveTextContent('This removes the flow registration and schedule from ThreadCells. Its source definition file is retained.')
     fireEvent.click(screen.getByRole('button', { name: 'Delete Flow' }))

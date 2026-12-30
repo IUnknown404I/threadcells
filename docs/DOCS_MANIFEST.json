@@ -3,9 +3,9 @@
   "documents": [
     {"slug":"overview","group":"Getting started","order":5,"source":"docs/OVERVIEW.md","title":"Start here: What is ThreadCells?"},
     {"slug":"getting-started","group":"Getting started","order":10,"source":"QUICK_SETUP.md","title":"Quick setup"},
-    {"slug":"installation","group":"Getting started","order":15,"source":"docs/INSTALLATION.md"},
     {"slug":"first-agent","group":"Getting started","order":20,"source":"docs/FIRST_AGENT.md"},
     {"slug":"concepts","group":"Getting started","order":25,"source":"docs/CONCEPTS.md"},
+    {"slug":"installation","group":"Getting started","order":28,"source":"docs/INSTALLATION.md"},
     {"slug":"remote-access","group":"Getting started","order":30,"source":"docs/REMOTE_ACCESS.md"},
     {"slug":"web-ui","group":"Using ThreadCells","order":40,"source":"docs/WEB_UI.md"},
     {"slug":"projects-and-worktrees","group":"Using ThreadCells","order":45,"source":"docs/PROJECTS_AND_WORKTREES.md"},

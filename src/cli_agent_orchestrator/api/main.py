@@ -44,6 +44,7 @@ from watchdog.observers.polling import PollingObserver
 from cli_agent_orchestrator.cli.commands.init import seed_default_skills
 from cli_agent_orchestrator.clients.database import (
     HandoffResultSubmissionError,
+    InboxRecipientChanged,
     ManagedAttemptFenceError,
     WorkflowContinuationAuthorityConflict,
     acquire_terminal_runtime_transport,
@@ -91,7 +92,7 @@ from cli_agent_orchestrator.models.flow import Flow
 from cli_agent_orchestrator.models.inbox import MessageStatus, OrchestrationType
 from cli_agent_orchestrator.models.project import Project, UpdateProject
 from cli_agent_orchestrator.models.result import HandoffResultDocumentV1
-from cli_agent_orchestrator.models.terminal import Terminal, TerminalId
+from cli_agent_orchestrator.models.terminal import Terminal, TerminalId, TerminalLifecycle
 from cli_agent_orchestrator.plugins import PluginRegistry
 from cli_agent_orchestrator.providers.contracts import (
     classify_provider_preflight,
@@ -148,6 +149,7 @@ from cli_agent_orchestrator.utils.skills import (
     validate_skill_name,
 )
 from cli_agent_orchestrator.utils.terminal import generate_session_name
+from cli_agent_orchestrator.utils.timestamps import utc_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -212,12 +214,23 @@ async def _run_workflow_io(function: Callable[..., _Result], *args: Any, **kwarg
     return await _run_bounded_blocking(function, *args, limiter=_workflow_io_limiter, **kwargs)
 
 
-class WorkflowInputRequest(BaseModel):
-    """One user-authored Workflow Composer submission."""
+class TerminalInputRequest(BaseModel):
+    """Transport text in the body so it stays out of HTTP request targets."""
 
     model_config = ConfigDict(extra="forbid")
 
     message: str
+
+
+class OrchestratedInputRequest(TerminalInputRequest):
+    binding: str
+    sender_id: str
+    orchestration_type: OrchestrationType
+
+
+class WorkflowInputRequest(TerminalInputRequest):
+    """One user-authored Workflow Composer submission."""
+
     request_id: UUID = Field(default_factory=uuid4)
 
 
@@ -226,6 +239,7 @@ class InboxMessageRequest(BaseModel):
 
     sender_id: str
     message: str
+    expected_session_id: Optional[str] = Field(default=None, min_length=1, max_length=200)
 
 
 class InteractionSearchRequest(BaseModel):
@@ -768,7 +782,14 @@ app = FastAPI(
 
 @app.exception_handler(RequestValidationError)
 async def safe_request_validation_error(request: Request, exc: RequestValidationError):
-    """Never let Telegram credential input enter a framework validation response."""
+    """Never echo sensitive payloads from a framework validation error."""
+    if request.method == "POST" and request.url.path.endswith(
+        ("/input", "/workflow-input", "/inbox/messages")
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={"detail": "Invalid message request"},
+        )
     if request.url.path == "/api/v1/telegram":
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -2191,6 +2212,8 @@ async def list_ui_agent_summaries(
     limit: int = Query(default=40, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     session_id: Optional[str] = Query(default=None, max_length=200),
+    terminal_id: Optional[str] = Query(default=None, min_length=1, max_length=200),
+    lifecycle: Optional[TerminalLifecycle] = Query(default=None),
     query: str = Query(default="", max_length=200),
     activity: Optional[str] = Query(default=None, max_length=500),
     workflow_state: Optional[str] = Query(default=None, max_length=500),
@@ -2203,6 +2226,8 @@ async def list_ui_agent_summaries(
             limit=limit,
             offset=offset,
             session_id=session_id,
+            terminal_id=terminal_id,
+            lifecycle=lifecycle.value if lifecycle is not None else None,
             query=query,
             activities=_csv_query_values(activity),
             workflow_states=_csv_query_values(workflow_state),
@@ -2560,7 +2585,8 @@ async def get_recovery_takeover_endpoint(
 async def send_terminal_input(
     request: Request,
     terminal_id: TerminalId,
-    message: str,
+    body: Optional[TerminalInputRequest] = None,
+    message: Optional[str] = Query(default=None, deprecated=True),
 ) -> Dict:
     """Deliver a public input as a new, server-bound workflow admission.
 
@@ -2569,7 +2595,14 @@ async def send_terminal_input(
     allowing a caller to provide them previously let a public request suppress
     the admission which fences an older model invocation.
     """
-    return await run_in_threadpool(_send_server_bound_input, request, terminal_id, message)
+    if (body is None) == (message is None):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Provide the message only once in the request body",
+        )
+    return await run_in_threadpool(
+        _send_server_bound_input, request, terminal_id, body.message if body else message
+    )
 
 
 @app.post("/terminals/{terminal_id}/workflow-input")
@@ -2757,10 +2790,7 @@ def _send_server_bound_input(
 async def send_orchestrated_terminal_input(
     request: Request,
     terminal_id: TerminalId,
-    message: str,
-    binding: str,
-    sender_id: str,
-    orchestration_type: OrchestrationType,
+    body: Optional[OrchestratedInputRequest] = None,
 ) -> Dict:
     """Deliver CAO's direct assign/handoff transport through a fresh binding.
 
@@ -2768,6 +2798,27 @@ async def send_orchestrated_terminal_input(
     Its opaque binding is issued by CAO and resolves only while that durable
     turn remains current; it never accepts a caller-selected logical turn.
     """
+
+    # Older resident MCP processes sent the four fields in the query string.
+    # Preserve that transport during upgrades, but never merge two payloads.
+    legacy = {
+        key: request.query_params[key]
+        for key in OrchestratedInputRequest.model_fields
+        if key in request.query_params
+    }
+    if body is not None and legacy:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Ambiguous input request"
+        )
+    if body is None:
+        try:
+            body = OrchestratedInputRequest.model_validate(legacy)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid input request"
+            ) from None
+    binding, message = body.binding, body.message
+    sender_id, orchestration_type = body.sender_id, body.orchestration_type
 
     def deliver_bound_input() -> Dict:
         from cli_agent_orchestrator.services.operations_service import (
@@ -3358,11 +3409,22 @@ async def create_inbox_message_endpoint(
             )
 
             with workflow_execution_admission_fence():
+                if payload.expected_session_id is not None:
+                    return create_inbox_message(
+                        payload.sender_id,
+                        receiver_id,
+                        payload.message,
+                        expected_session_id=payload.expected_session_id,
+                    )
                 return create_inbox_message(payload.sender_id, receiver_id, payload.message)
 
         inbox_msg = await _run_operational_io(persist_message)
     except AdmissionDenied as e:
         raise _admission_http_exception(e)
+    except InboxRecipientChanged:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"reason_code": "INBOX_RECIPIENT_CHANGED"}
+        ) from None
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except Exception as e:
@@ -3390,8 +3452,20 @@ async def create_inbox_message_endpoint(
         "message_id": inbox_msg.id,
         "sender_id": inbox_msg.sender_id,
         "receiver_id": inbox_msg.receiver_id,
-        "created_at": inbox_msg.created_at.isoformat(),
+        "created_at": utc_timestamp(inbox_msg.created_at),
     }
+
+
+def _result_response(result: Dict) -> Dict:
+    """Normalize metadata only. The agent's result document is immutable."""
+    payload = dict(result)
+    for key in ("created_at", "updated_at", "finalized_at", "content_purged_at"):
+        if key in result:
+            payload[key] = utc_timestamp(result[key])
+    review = result.get("review")
+    if isinstance(review, dict) and "superseded_at" in review:
+        payload["review"] = {**review, "superseded_at": utc_timestamp(review["superseded_at"])}
+    return payload
 
 
 @app.get("/delegation-results/{result_id}")
@@ -3402,7 +3476,7 @@ async def get_delegation_result_endpoint(result_id: str) -> Dict:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Delegation result not found"
         )
-    return result
+    return _result_response(result)
 
 
 @app.get("/delegation-results")
@@ -3418,7 +3492,7 @@ async def list_delegation_results_endpoint(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid result status"
         )
-    return await _run_operational_io(
+    results = await _run_operational_io(
         result_service.list_results,
         terminal_id,
         session_name,
@@ -3426,6 +3500,7 @@ async def list_delegation_results_endpoint(
         limit,
         cursor,
     )
+    return [_result_response(result) for result in results]
 
 
 @app.get("/terminals/{terminal_id}/inbox/messages")
@@ -3482,14 +3557,10 @@ async def get_inbox_messages_endpoint(
                     "status": msg.status.value,
                     "result_id": msg.result_id,
                     "kind": msg.kind,
-                    "superseded_at": (msg.superseded_at.isoformat() if msg.superseded_at else None),
-                    "callback_reconciled_at": (
-                        msg.callback_reconciled_at.isoformat()
-                        if msg.callback_reconciled_at
-                        else None
-                    ),
+                    "superseded_at": utc_timestamp(msg.superseded_at),
+                    "callback_reconciled_at": utc_timestamp(msg.callback_reconciled_at),
                     "callback_reconciled_from_turn_id": (msg.callback_reconciled_from_turn_id),
-                    "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                    "created_at": utc_timestamp(msg.created_at),
                 }
             )
 
@@ -3551,7 +3622,10 @@ async def terminal_ws(websocket: WebSocket, terminal_id: str):
         stdout=slave_fd,
         stderr=slave_fd,
         close_fds=True,
-        preexec_fn=os.setsid,
+        # This client renders to xterm.js. A daemon may have no TERM or a
+        # "dumb" terminal, which lacks the clear capability tmux requires.
+        env={**os.environ, "TERM": "xterm-256color"},
+        start_new_session=True,
     )
     os.close(slave_fd)
 

@@ -8,7 +8,7 @@ source_sha256: sha256:0fa43fdddc696e3203367cd85ab6b0ca6ec9d4c03753ebdfea3fc1d336
 
 ThreadCells es un plano de control local en torno a procesos nativos de agentes de programación. Mantiene deliberadamente el terminal del proveedor, el repositorio Git, el estado de coordinación duradero y la UI del navegador como componentes independientes con límites explícitos.
 
-Empiece por [Conceptos básicos](CONCEPTS.md) si los términos siguientes le resultan nuevos.
+Empiece por [Conceptos básicos](concepts.md) si los términos siguientes le resultan nuevos.
 
 ## Vista del sistema
 
@@ -63,4 +63,4 @@ Los supervisores residentes, las ejecuciones de proveedores, los contextos de tr
 
 ThreadCells asume un único host y entorno de operador de confianza. El acceso general a la UI se protege externamente mediante loopback/SSH o un proxy inverso autenticado. Las mutaciones sensibles de Settings usan un límite distinto de verificador/sesión de operador, pero no es un sistema de inicio de sesión general.
 
-Los paquetes de proveedores y las CLI nativas son código ejecutable de confianza. La configuración importada es datos declarativos restringidos. Consulte el [Modelo de seguridad](SECURITY_MODEL.md).
+Los paquetes de proveedores y las CLI nativas son código ejecutable de confianza. La configuración importada es datos declarativos restringidos. Consulte el [Modelo de seguridad](security-model.md).

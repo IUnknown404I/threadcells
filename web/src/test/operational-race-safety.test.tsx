@@ -51,7 +51,7 @@ describe('operational request ownership', () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
     expect(list).toHaveBeenCalledTimes(2)
-    fireEvent.click(screen.getByTitle('Disable flow'))
+    fireEvent.click(screen.getByRole('switch', { name: /^Disable flow/ }))
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(list).toHaveBeenCalledTimes(3)
     expect(screen.getByText('disabled')).toBeInTheDocument()
@@ -68,7 +68,7 @@ describe('operational request ownership', () => {
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     render(<FlowsPanel />)
     expect(await screen.findByRole('alert')).toHaveTextContent('temporarily unavailable')
-    expect(screen.queryByText('No flows configured.')).not.toBeInTheDocument()
+    expect(screen.queryByText('No flows configured')).not.toBeInTheDocument()
   })
 
   it('exposes Flow details and the create dialog to keyboard semantics', async () => {

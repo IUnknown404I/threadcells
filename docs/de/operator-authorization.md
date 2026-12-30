@@ -8,7 +8,7 @@ source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d00
 
 Die Operatorautorisierung schützt sensible Control-Plane-Änderungen in Settings. Sie ist vom Zugriff auf die gewöhnliche Web-UI getrennt: Das Durchsuchen von Agenten, Terminals, Dokumenten und Statistiken erfordert nicht das Operatorgeheimnis.
 
-Diese Funktion ist keine Remote-Benutzerauthentifizierung. Halten Sie ThreadCells nur auf Loopback und folgen Sie [Remotezugriff](REMOTE_ACCESS.md), wenn ein anderes Gerät Zugriff benötigt.
+Diese Funktion ist keine Remote-Benutzerauthentifizierung. Halten Sie ThreadCells nur auf Loopback und folgen Sie [Remotezugriff](remote-access.md), wenn ein anderes Gerät Zugriff benötigt.
 
 ## Funktionsweise
 
@@ -96,4 +96,4 @@ Der lokale CLI-Pfad erfordert `--owner-xhigh` und eine ausdrückliche interaktiv
 - **Unlock works locally but protected changes fail through an HTTPS proxy:** Setzen Sie `THREADCELLS_TRUSTED_PROXY_ORIGINS` in der ThreadCells-Dienstumgebung auf den exakten öffentlichen HTTPS-Origin (zum Beispiel `https://threadcells.example.com`) und starten Sie dann neu. Fügen Sie keine Pfade, Wildcards oder nicht authentifizierten Origins hinzu.
 - **Verifier creation fails in an unrelated directory:** Verwenden Sie einen aktuellen ThreadCells-Build. Der eigenständige Befehl darf kein arbeitsverzeichnislokales `.env` prüfen.
 
-Siehe [Sicherheitsmodell](SECURITY_MODEL.md) für die umgebenden Vertrauensannahmen.
+Siehe [Sicherheitsmodell](security-model.md) für die umgebenden Vertrauensannahmen.

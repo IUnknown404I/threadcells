@@ -1,7 +1,7 @@
 ---
 slug: localization
 source: docs/LOCALIZATION.md
-source_sha256: sha256:fd2af656f4ff016e13870a9c45ac0bd0bfc1111964f464ee31b05fc538c57c98
+source_sha256: sha256:d209dff1fa879a79f458fd3b89114460749f1be40256338e88a8e390c229d22d
 ---
 
 # Guia de localização
@@ -46,7 +46,7 @@ Mantenha estes elementos exatos, a menos que a origem canônica em inglês os al
 - identificadores de código inline;
 - caminhos de API, chaves de configuração, variáveis de ambiente, códigos de motivo, IDs de perfil/provedor, nomes de pacotes e caminhos de arquivo;
 - nomes de produtos e provedores como ThreadCells, Codex, Claude Code, Git, Git worktree e tmux;
-- destinos de links Markdown e caminhos de mídia.
+- links para os mesmos guias e imagens. Calcule o caminho a partir do arquivo traduzido. Use `first-agent.md` para o guia no mesmo idioma e `../../web/public/media/screenshots/threadcells-home.webp` para a captura compartilhada.
 
 Traduza naturalmente as explicações ao redor desses valores. Evite decalques literais que dificultem a leitura de orientações para desenvolvedores.
 

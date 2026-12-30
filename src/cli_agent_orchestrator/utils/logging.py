@@ -5,8 +5,18 @@ from datetime import datetime
 from cli_agent_orchestrator.constants import LOG_DIR
 
 
+def _omit_access_query(record: logging.LogRecord) -> bool:
+    """Keep Uvicorn method/path/status, including for query-only legacy clients."""
+    args = record.args
+    # Uvicorn's HTTP access tuple is (client, method, request target, version, status).
+    if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+        record.args = (*args[:2], args[2].partition("?")[0], *args[3:])
+    return True
+
+
 def setup_logging() -> None:
     """Setup logging configuration."""
+    logging.getLogger("uvicorn.access").addFilter(_omit_access_query)
     log_level = os.getenv("CAO_LOG_LEVEL", "INFO").upper()
 
     # Ensure log directory exists

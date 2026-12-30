@@ -16,9 +16,11 @@ npm run test:lighthouse
 
 Keep the same `NEXT_PUBLIC_BASE_PATH` for the build and browser checks. Unset it for a site served from the domain root. The browser scripts start a temporary loopback server. Analytics and its consent controls are limited to the canonical Pages host. The smoke test simulates that host locally and intercepts the Google script request.
 
-The landing page uses the typed dictionaries in `lib/landing/`. Update all seven dictionaries together. The screenshots and videos show the console with sample data. After a media refresh, build the site, run `npm run media:social` and rebuild to include the new share image. The capture updates the image’s SHA-256 digest in both `brand/ASSET_MANIFEST.json` and `brand/SHA256SUMS`. Review these changes with the image.
+The landing page uses typed dictionaries in `lib/landing/`. Update all seven dictionaries together. Its installation snippet comes from the first Bash block in [Quick Setup](../QUICK_SETUP.md) and its translations. Keep that block identical in the [README](../README.md). The browser tests compare the copied commands with the guide, follow the link to the first agent and check the instructions for sending results.
 
-The public Docs pages are statically generated from the repository-root `docs/DOCS_MANIFEST.json` allowlist and its canonical Markdown sources. `THREADCELLS_PRODUCT_ROOT` may point a reconciliation build at another accepted ThreadCells worktree; no second website copy of article content exists.
+The static documentation comes from the [manifest](../docs/DOCS_MANIFEST.json) and its Markdown files. Link to other articles relative to the current file so the same links work in a clone and on GitHub. The site and the console resolve local links from that file and preserve the reader’s language. See the [translation guide](../docs/LOCALIZATION.md). Set `THREADCELLS_PRODUCT_ROOT` to build the site against a different ThreadCells worktree.
+
+The screenshots and videos show the console with sample data. After a media or headline change, build the site, run `npm run media:social` and rebuild to include the new share image. The capture updates the image’s SHA-256 digest in both `brand/ASSET_MANIFEST.json` and `brand/SHA256SUMS`. Review these changes with the image.
 
 `SITE_URL` is the externally reachable deployment root, including any repository Pages subpath. The current public authority is `https://iunknown404i.github.io/threadcells`; a future owner-approved custom domain can replace it without changing routes. The canonical repository is `https://github.com/IUnknown404I/threadcells`. Set `NEXT_PUBLIC_BASE_PATH=/threadcells` for repository Pages hosting; public Docs always remain part of this same static export.
 

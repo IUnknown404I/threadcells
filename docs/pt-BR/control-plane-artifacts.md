@@ -1,11 +1,11 @@
 ---
 slug: control-plane-artifacts
 source: docs/CONTROL_PLANE_ARTIFACTS.md
-source_sha256: sha256:bbb3ff2ed634050407d78c0fff79f097ecc2c8f29b783d422a52469c624fd8b7
+source_sha256: sha256:9a43d7868a01d22da42f42f0004a21cccb23b041bd690140c93a8cd03e1f09d2
 ---
 # Artefatos do plano de controle e fluxo de trabalho com IA
 
-O ThreadCells publica documentos JSON Schema Draft 2020-12 para ProfileDefinition V1, ProviderConfiguration V1, AdapterManifest V1 e AdapterCapabilities V1 em `schemas/v1` no candidato local e em `cli_agent_orchestrator/public_schemas/v1` no wheel.
+O ThreadCells inclui definições JSON Schema Draft 2020-12 para perfis, provedores e adaptadores. Os arquivos ProfileDefinition V1, ProviderConfiguration V1, AdapterManifest V1 e AdapterCapabilities V1 ficam em `schemas/v1` na versão candidata local e em `cli_agent_orchestrator/public_schemas/v1` no pacote wheel.
 
 Use `threadcells profiles schema|example` ou `threadcells providers schema|example` para obter um documento inicial. Valide antes de importar. Falhas de campo são registros estáveis de ponteiro JSON, e não valores brutos refletidos. As importações pela UI, CLI e API chamam o mesmo serviço e criam revisões imutáveis.
 

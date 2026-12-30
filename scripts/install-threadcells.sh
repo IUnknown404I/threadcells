@@ -59,4 +59,5 @@ mv -T --no-clobber -- "$stage" "$prefix"
 [[ ! -d "$stage" ]] || die "refusing to overwrite existing prefix: $prefix"
 trap - EXIT
 echo "Installed local candidate at $prefix"
-printf 'Start manually: export PATH=%q:$PATH && threadcells-server --host 127.0.0.1 --port 9889\n' "$prefix/venv/bin"
+printf 'Start manually: export PATH=%q:$PATH && THREADCELLS_MCP_SERVER_COMMAND=%q threadcells-server --host 127.0.0.1 --port 9889\n' \
+    "$prefix/venv/bin" "$prefix/venv/bin/threadcells-mcp-server"

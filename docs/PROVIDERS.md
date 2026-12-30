@@ -2,6 +2,8 @@
 
 A provider is the native coding-agent CLI that actually runs the model turn. ThreadCells supplies an adapter around that CLI so launches, terminal status, cancellation, capability reporting, and available usage telemetry have a common shape.
 
+For your first session, install just one CLI. For example, follow the [Codex CLI installation guide](https://developers.openai.com/codex/cli/) and [sign-in instructions](https://developers.openai.com/codex/auth/) on the server. Use the same account as ThreadCells. If installation changes `PATH`, restart ThreadCells from a shell that can find the command.
+
 ## Three different facts
 
 The provider screens deliberately separate three facts that are easy to confuse:
@@ -64,20 +66,23 @@ An unverified provider can remain launchable when its command is installed, comp
 
 ## Check the runtime user's view
 
-Provider availability depends on the account that runs ThreadCells, not on your interactive shell. Check through ThreadCells first:
+Provider availability depends on the account that runs ThreadCells. After Quick Setup, keep the server running and open a second shell in the cloned repository under that account. Check the providers and local tools with the installed CLI.
 
 ```bash
-threadcells providers list
-threadcells doctor
+"$PWD/.threadcells/venv/bin/threadcells" providers list
+"$PWD/.threadcells/venv/bin/threadcells" doctor
 ```
 
 Then, as the runtime user, verify the expected binary and its version. For Codex:
 
 ```bash
 command -v codex
+bash -lc 'command -v codex'
 codex --version
 codex login status
 ```
+
+If the two paths differ or the second check fails, make the CLI available in the Bash login shell used by tmux. Open a new terminal and repeat both checks before launching an agent.
 
 Use the provider's own status command where one exists. Do not copy personal provider credential directories into the service account. Authenticate that account using the provider's supported workflow.
 

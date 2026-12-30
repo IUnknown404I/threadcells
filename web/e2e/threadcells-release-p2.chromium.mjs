@@ -74,7 +74,7 @@ try {
   assert.equal(await page.getByText('synthetic-evidence', { exact: true }).count(), 1)
   const footer = page.getByRole('contentinfo')
   assert.equal(await footer.getByRole('img', { name: 'ThreadCells' }).getAttribute('src'), '/threadcells-logo-horizontal.png')
-  assert.equal(await footer.getByText('Contributions are welcome.', { exact: true }).count(), 1)
+  assert.equal(await footer.getByText('Contributions are welcome', { exact: true }).count(), 1)
   assert.equal(await footer.getByText('© 2026 ThreadCells', { exact: true }).count(), 1)
   assert.equal(await footer.getByRole('link', { name: 'GitHub' }).count(), 1)
   assert.equal(await footer.getByRole('link', { name: 'ThreadCells' }).count(), 1)
@@ -187,7 +187,7 @@ try {
   }
   await page.getByRole('button', { name: 'Register New Project' }).click()
   const projectDialog = page.getByRole('dialog', { name: 'Register New Project' })
-  await projectDialog.getByText('Used both as a human-readable description and as project-scoped operational guidance for agents and flows.').waitFor()
+  await projectDialog.getByText('Used both as a human-readable description and as project-scoped operational guidance for agents and flows').waitFor()
   for (const { width, height } of [{ width: 1440, height: 834 }, { width: 834, height: 1112 }, { width: 640, height: 960 }, { width: 390, height: 844 }]) {
     await page.setViewportSize({ width, height })
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

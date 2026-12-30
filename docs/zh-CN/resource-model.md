@@ -1,13 +1,13 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
+source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
 ---
 # 容量和资源模型
 
 ThreadCells 分别处理各种容量，因为编码代理工作会在不同时间对主机的不同部分施加压力。模型回合消耗提供商容量；分配的编码上下文可以在模型空闲时保持活动；模型输出停止后，构建仍可能使机器饱和。
 
-![示例工作区的容量限制](/media/screenshots/threadcells-capacity.webp)
+![示例工作区的容量限制](../../web/public/media/screenshots/threadcells-capacity.webp)
 
 将所有数值一起提高通常不会更快。它可能造成模型配额争用、内存压力、磁盘抖动，以及多个昂贵构建争夺同一 CPU。
 
@@ -97,7 +97,7 @@ YELLOW 提示应检查增长并计划 Housekeeping。RED 可拒绝有风险的�
 
 ## 配置和观察
 
-使用 Settings → Orchestration Capacity 查看当前用量、限制、建议和排空状态。容量变更受[操作员授权](OPERATOR_AUTHORIZATION.md)保护，并会被审计。
+使用 Settings → Orchestration Capacity 查看当前用量、限制、建议和排空状态。容量变更受[操作员授权](operator-authorization.md)保护，并会被审计。
 
 命令行状态视图为：
 
@@ -116,4 +116,4 @@ threadcells-resource-status
 - 将 GREEN 容量视为提供商配额可用的证明。
 - 通过删除运行时文件来释放槽位，而不是安全退役拥有该槽位的工作流。
 
-请参阅[Housekeeping](HOUSEKEEPING.md)了解磁盘恢复，并参阅[工作流和持久结果](WORKFLOWS_AND_RESULTS.md)了解安全子项退役。
+请参阅[Housekeeping](housekeeping.md)了解磁盘恢复，并参阅[工作流和持久结果](workflows-and-results.md)了解安全子项退役。

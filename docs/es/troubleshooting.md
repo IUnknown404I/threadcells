@@ -16,7 +16,7 @@ Empiece por conservar las evidencias: identidad actual de la compilación, texto
 
 ## El navegador en otra máquina no se puede conectar
 
-Esto es lo esperado cuando ThreadCells escucha correctamente en loopback. No lo cambie a un bind público. Use el túnel SSH o el proxy autenticado de [Acceso remoto](REMOTE_ACCESS.md).
+Esto es lo esperado cuando ThreadCells escucha correctamente en loopback. No lo cambie a un bind público. Use el túnel SSH o el proxy autenticado de [Acceso remoto](remote-access.md).
 
 ## El proveedor muestra que la CLI no está instalada
 
@@ -70,7 +70,7 @@ Confirme que el servidor cargó el mismo verificador que generó la CLI. El mín
 
 ## Telegram no está configurado o falla una prueba
 
-Abra Settings → Telegram después de desbloquear los cambios de operador. `Not configured` requiere tanto un token de bot válido como un ID de chat. `Invalid` significa que el archivo de token privado no superó sus comprobaciones de propiedad, archivo regular o modo. Una comprobación de conexión correcta valida la credencial del bot; envíe una notificación de prueba explícita para validar el chat y el ID de tema opcional. Compruebe HTTPS/DNS salientes si alguna acción falla. Los errores seguros omiten intencionadamente los cuerpos de respuesta de Telegram y el token. Consulte [Notificaciones de Telegram](TELEGRAM_NOTIFICATIONS.md).
+Abra Settings → Telegram después de desbloquear los cambios de operador. `Not configured` requiere tanto un token de bot válido como un ID de chat. `Invalid` significa que el archivo de token privado no superó sus comprobaciones de propiedad, archivo regular o modo. Una comprobación de conexión correcta valida la credencial del bot; envíe una notificación de prueba explícita para validar el chat y el ID de tema opcional. Compruebe HTTPS/DNS salientes si alguna acción falla. Los errores seguros omiten intencionadamente los cuerpos de respuesta de Telegram y el token. Consulte [Notificaciones de Telegram](telegram-notifications.md).
 
 ## Statistics no incluye una sesión actual
 
@@ -100,4 +100,4 @@ Actualice una vez, confirme que el servidor y la sesión tmux estén en buen est
 
 ## Sigue bloqueado
 
-Conserve la menor evidencia reproducible y ejecute las comprobaciones de componentes enfocadas antes de suites amplias. Incluya solo rutas y mensajes seguros para el público en informes de incidencias. Consulte [Contribuir](../CONTRIBUTING.md) para conocer las expectativas de informe.
+Conserve la menor evidencia reproducible y ejecute las comprobaciones de componentes enfocadas antes de suites amplias. Incluya solo rutas y mensajes seguros para el público en informes de incidencias. Consulte [Contribuir](contributing.md) para conocer las expectativas de informe.

@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   if (!isLocale(locale) || locale === 'en') return {}
   const copy = localeCopy[locale]
   return publicMetadata(locale, '/docs', {
-    title: `ThreadCells — ${copy.docs}`,
+    title: `ThreadCells · ${copy.docs}`,
     description: copy.docsUi.indexDescription,
   })
 }

@@ -77,4 +77,4 @@ El despliegue conserva un runtime de reversión y una copia de seguridad de la b
 
 ## Informar de un problema de seguridad
 
-Siga [SECURITY.md](../SECURITY.md). No incluya credenciales activas, estado privado ni detalles públicos de exploits más allá de lo que los mantenedores necesitan para una reproducción segura.
+Siga [SECURITY.md](../../SECURITY.md). No incluya credenciales activas, estado privado ni detalles públicos de exploits más allá de lo que los mantenedores necesitan para una reproducción segura.

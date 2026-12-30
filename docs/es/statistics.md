@@ -1,14 +1,14 @@
 ---
 slug: statistics
 source: docs/STATISTICS.md
-source_sha256: sha256:3c55b7faa58e5294ccd87517d4d089b452d048e5914b6e987b2199d66e8f22e1
+source_sha256: sha256:62e7cba0593ebe6ec10b0212a0166b43f6390171a7893f9d18cf3f33fff3fe91
 ---
 
 # Estadísticas y uso del proveedor
 
 Statistics resume el uso que emiten realmente las CLI de proveedor compatibles. Ayuda a responder qué sesiones, perfiles, proyectos y proveedores consumieron tokens de modelo; no es un libro mayor de facturación ni inventa valores que faltan.
 
-![Ejemplo de consumo por terminal y sesión](/media/screenshots/threadcells-statistics.webp)
+![Ejemplo de consumo por terminal y sesión](../../web/public/media/screenshots/threadcells-statistics.webp)
 
 ## Qué significan los números
 
@@ -56,4 +56,4 @@ El análisis heredado de terminales de mejor esfuerzo puede permanecer en bases 
 - **Los totales parecen duplicados tras reiniciar:** compara las dimensiones de sesión y terminal y conserva la base de datos para diagnóstico; una repetición debe actualizar un punto de control, no insertar un segundo total acumulado.
 - **La facturación difiere:** usa el propio sistema de facturación del proveedor como autoridad de facturación. ThreadCells informa telemetría operativa.
 
-Para capacidad, no para contabilidad de tokens, consulta [Capacidad y modelo de recursos](RESOURCE_MODEL.md).
+Para capacidad, no para contabilidad de tokens, consulta [Capacidad y modelo de recursos](resource-model.md).

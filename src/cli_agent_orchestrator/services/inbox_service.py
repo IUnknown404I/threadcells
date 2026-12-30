@@ -61,10 +61,8 @@ from cli_agent_orchestrator.clients.database import (
     keep_managed_handoff_continuation_retryable,
     list_completed_assigned_child_retirement_candidates,
     list_terminal_workflow_provider_execution_candidates,
-    mark_child_assignment_result_delivered,
     mark_child_assignment_result_failed,
     mark_workflow_turn_sent,
-    mark_workflow_turn_sent_for_inbox,
     materialize_deferred_handoff_result_turn_for_inbox,
     reconcile_closed_workflow_inbox_transports,
     reconcile_owner_gated_workflow_successors,
@@ -317,35 +315,25 @@ def _dispatch_pending_messages_with_admission(
         if activation == DEFER_UNADMITTED:
             logger.info("Deferring Inbox wake %s behind an unadmitted active turn", message.id)
             return False
-        if workflow_turn is not None and not isinstance(activation, int):
+        if not isinstance(activation, int):
             logger.info("Suppressing Inbox wake %s without an active workflow turn", message.id)
             return False
-        logical_turn_id = activation if isinstance(activation, int) else None
-        if logical_turn_id is not None:
-            # Activation binds the Inbox turn, but the durable claim owns the
-            # physical send. Concurrent ready ticks can therefore observe the
-            # same PENDING Inbox row yet only one reaches transport.
-            workflow_claim = (
-                workflow_claim
-                if workflow_claim is not None
-                else claim_workflow_turn(terminal_id, inbox_message_id=message.id)
-            )
-            if workflow_claim is None or workflow_claim["id"] != logical_turn_id:
-                logger.info("Suppressing Inbox wake %s without a live turn claim", message.id)
-                return False
+        logical_turn_id = activation
+        # Concurrent ready ticks can see one pending row, but only the
+        # durable claimant can send and record its delivery.
+        if workflow_claim is None:
+            workflow_claim = claim_workflow_turn(terminal_id, inbox_message_id=message.id)
+        if workflow_claim is None or workflow_claim["id"] != logical_turn_id:
+            logger.info("Suppressing Inbox wake %s without a live turn claim", message.id)
+            return False
         delivered_payload = "\n\n".join(
             _message_for_delivery(delivery_message) for delivery_message in delivery_messages
         )
-        delivery_message = (
-            workflow_service.admission_message(delivered_payload, logical_turn_id)
-            if logical_turn_id is not None
-            else delivered_payload
-        )
-        execution_kwargs = (
-            {"logical_turn_id": logical_turn_id} if logical_turn_id is not None else {}
-        )
+        delivery_message = workflow_service.admission_message(delivered_payload, logical_turn_id)
         if registry is None:
-            terminal_service.send_input(terminal_id, delivery_message, **execution_kwargs)
+            terminal_service.send_input(
+                terminal_id, delivery_message, logical_turn_id=logical_turn_id
+            )
         else:
             terminal_service.send_input(
                 terminal_id,
@@ -353,34 +341,15 @@ def _dispatch_pending_messages_with_admission(
                 registry=registry,
                 sender_id=message.sender_id,
                 orchestration_type=OrchestrationType.SEND_MESSAGE,
-                **execution_kwargs,
+                logical_turn_id=logical_turn_id,
             )
-        for delivery in delivery_messages:
-            update_message_status(delivery.id, MessageStatus.DELIVERED)
-        # This is only an at-least-once transport receipt.  An assigned
-        # parent's barrier stays active until that same parent explicitly
-        # acknowledges having consumed the child result.
-        for delivery in delivery_messages:
-            mark_child_assignment_result_delivered(delivery.id)
-        if workflow_claim is not None:
-            if not mark_workflow_turn_sent(
-                workflow_claim["id"],
-                workflow_claim["claim_token"],
-                workflow_claim["claim_generation"],
-            ):
-                logger.warning(
-                    "Inbox wake %s lost its workflow turn claim after transport", message.id
-                )
-        elif isinstance(message.id, int):
-            mark_workflow_turn_sent_for_inbox(message.id)
-        logger.info(f"Delivered message {message.id} to terminal {terminal_id}")
-        return True
     except Exception as e:
         logger.error(f"Failed to send message {message.id} to {terminal_id}: {e}")
         from cli_agent_orchestrator.services.operations_service import AdmissionDenied
 
+        requeued = True
         if workflow_claim is not None:
-            requeue_workflow_turn(
+            requeued = requeue_workflow_turn(
                 workflow_claim["id"],
                 workflow_claim["claim_token"],
                 workflow_claim["claim_generation"],
@@ -400,11 +369,27 @@ def _dispatch_pending_messages_with_admission(
                 e.reason_code,
             )
             return False
+        if not requeued:
+            # Another claimant or the receiver now owns this delivery.
+            raise
         for delivery in delivery_messages:
             if not keep_managed_handoff_continuation_retryable(delivery.id):
                 update_message_status(delivery.id, MessageStatus.FAILED)
                 mark_child_assignment_result_failed(delivery.id)
         raise
+
+    # Commit after send_input, outside the transport failure handler: a
+    # database error here is not evidence that the provider rejected input.
+    if not mark_workflow_turn_sent(
+        workflow_claim["id"],
+        workflow_claim["claim_token"],
+        workflow_claim["claim_generation"],
+        inbox_message_ids=[delivery.id for delivery in delivery_messages],
+    ):
+        logger.info("Inbox wake %s no longer owns the turn after transport", message.id)
+        return False
+    logger.info("Delivered message %s to terminal %s", message.id, terminal_id)
+    return True
 
 
 def check_and_send_pending_messages(

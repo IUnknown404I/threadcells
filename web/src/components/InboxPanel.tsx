@@ -1,5 +1,6 @@
+import { ChoiceField } from './ChoiceField'
 import { useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
-import { api, DelegationResult, InboxMessage, isScopeUnavailable } from '../api'
+import { api, type AgentSummary, CaoApiError, DelegationResult, InboxMessage, isScopeUnavailable } from '../api'
 import { useStore } from '../store'
 import { ArrowDown, Copy, X, Send, Mail, Loader2, Maximize2, Minimize2 } from 'lucide-react'
 import { ConfirmModal } from './ConfirmModal'
@@ -7,10 +8,29 @@ import { useDialogFocus } from './useDialogFocus'
 import { ModalLoadingBody } from './ModalLoadingBody'
 import { useI18n, type AppLocale, type TranslationKey } from '../i18n'
 
-interface InboxPanelProps {
+export type InboxTarget = {
   terminalId: string
-  onClose: () => void
+  expectedSessionId?: string
   readOnly?: boolean
+  inactive?: boolean
+}
+
+// Keep the session that was selected when opening the draft. A refresh must
+// never redirect an existing message to a terminal in another session.
+export function inboxTarget(agent: AgentSummary): InboxTarget {
+  const retired = agent.workspace_state === 'retired' || agent.workspace_state === 'retiring'
+  const inactive = Boolean(agent.lifecycle && agent.lifecycle !== 'running')
+  return {
+    terminalId: agent.id,
+    expectedSessionId: agent.session_id?.startsWith('legacy:') ? undefined : agent.session_id,
+    readOnly: retired || inactive,
+    inactive: inactive && !retired,
+  }
+}
+
+interface InboxPanelProps extends InboxTarget {
+  onClose: () => void
+  initialDraft?: string
 }
 
 type StatusFilter = 'all' | 'pending' | 'delivered' | 'failed' | 'superseded'
@@ -98,10 +118,10 @@ export function reviewAuthorityKey(result: DelegationResult): TranslationKey | n
 
 export function InboxPanel(props: InboxPanelProps) {
   // Drafts and outstanding responses belong only to this recipient.
-  return <Conversation key={props.terminalId} {...props}/>
+  return <Conversation key={JSON.stringify([props.terminalId, props.expectedSessionId])} {...props}/>
 }
 
-function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps) {
+function Conversation({ terminalId, onClose, readOnly = false, inactive, initialDraft = '', expectedSessionId }: InboxPanelProps) {
   const { locale, t } = useI18n()
   const showSnackbar = useStore(state => state.showSnackbar)
   const [messages, setMessages] = useState<InboxMessage[]>([])
@@ -114,11 +134,19 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
   const sendingRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<StatusFilter>('all')
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(initialDraft)
+  const [forwarding, setForwarding] = useState(Boolean(initialDraft))
+  const [unavailable, setUnavailable] = useState(false)
   const [sending, setSending] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [expandedResults, setExpandedResults] = useState<Record<string, boolean>>({})
-  const [resultCache, setResultCache] = useState<Record<string, DelegationResult>>({})
+  // The list includes the current delivery and review state. Use individual
+  // reads only for older results outside its window.
+  const [olderResults, setOlderResults] = useState<Record<string, DelegationResult>>({})
+  const resultCache: Record<string, DelegationResult> = {
+    ...olderResults,
+    ...Object.fromEntries(resultHistory.map(result => [result.id, result])),
+  }
   const [resultLoading, setResultLoading] = useState<Record<string, boolean>>({})
   const [resultErrors, setResultErrors] = useState<Record<string, boolean>>({})
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -162,7 +190,7 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
         response.status === 'rejected' && isScopeUnavailable(response.reason))) {
         setMessages([])
         setResultHistory([])
-        setResultCache({})
+        setOlderResults({})
         setExpandedResults({})
         setHasNewMessages(false)
         setMessagesFailed(true)
@@ -205,7 +233,7 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
     setHasNewMessages(false)
     setMessages([])
     setResultHistory([])
-    setResultCache({})
+    setOlderResults({})
     setExpandedResults({})
     messageIdsRef.current = ''
     initialScrollRef.current = true
@@ -244,13 +272,16 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
   }, [fullscreen])
 
   const handleSend = async () => {
-    if (readOnly || sendingRef.current || !draft.trim()) return
+    if (readOnly || unavailable || sendingRef.current || !draft.trim()) return
     sendingRef.current = true
     setSending(true)
     try {
-      const sent = await api.sendInboxMessage(terminalId, 'ui', draft.trim())
+      const sent = expectedSessionId
+        ? await api.sendInboxMessage(terminalId, 'ui', draft.trim(), expectedSessionId)
+        : await api.sendInboxMessage(terminalId, 'ui', draft.trim())
       if (!sent.success) throw new Error(t('inbox.sendFailed'))
       if (!dialogRef.current) return
+      setForwarding(false)
       setDraft(current => current === draft ? '' : current)
       showSnackbar({ type: 'success', message: t('inbox.sent') })
       pinnedToBottomRef.current = true
@@ -258,6 +289,10 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
       if (filter !== 'all') setFilter('all')
       else void fetchMessages(true)
     } catch (error) {
+      if (error instanceof CaoApiError && error.reasonCode === 'INBOX_RECIPIENT_CHANGED') {
+        setUnavailable(true)
+        return
+      }
       showSnackbar({ type: 'error', message: error instanceof Error ? error.message : t('inbox.sendFailed') })
     } finally {
       setSending(false)
@@ -286,12 +321,17 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
   const toggleResult = async (id: string) => {
     if (expandedResults[id]) { setExpandedResults(current => ({ ...current, [id]: false })); return }
     setExpandedResults(current => ({ ...current, [id]: true }))
-    if (resultCache[id] || resultLoading[id]) return
+    if (resultHistory.some(result => result.id === id) || resultLoading[id]) return
+    setOlderResults(current => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
     setResultErrors(current => ({ ...current, [id]: false }))
     setResultLoading(current => ({ ...current, [id]: true }))
     try {
       const result = await api.getDelegationResult(id)
-      setResultCache(current => ({ ...current, [id]: result }))
+      setOlderResults(current => ({ ...current, [id]: result }))
     }
     catch { setResultErrors(current => ({ ...current, [id]: true })) }
     finally { setResultLoading(current => ({ ...current, [id]: false })) }
@@ -312,17 +352,17 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-white">{t('inbox.title')}</h2>
-              <p className="truncate text-xs text-gray-400" title={terminalId}>{terminalId}</p>
+              <p className="truncate text-xs text-gray-400" data-tip={terminalId}>{terminalId}</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <button onClick={toggleFullscreen} className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800 hover:text-white" title={fullscreen ? t('common.exitFullscreen') : t('common.fullscreen')} aria-label={fullscreen ? t('common.exitFullscreen') : t('common.fullscreen')} aria-pressed={fullscreen}>
+            <button onClick={toggleFullscreen} className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800 hover:text-white" data-tip={fullscreen ? t('common.exitFullscreen') : t('common.fullscreen')} aria-label={fullscreen ? t('common.exitFullscreen') : t('common.fullscreen')} aria-pressed={fullscreen}>
               {fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
             </button>
             <button
               ref={closeRef} disabled={sending} onClick={dismiss} aria-label={t('common.close')}
               className="min-w-11 min-h-11 inline-flex items-center justify-center text-gray-500 hover:text-white transition-colors rounded-lg hover:bg-gray-800"
-              title={t('common.close')}
+              data-tip={t('common.close')}
             >
               <X size={16} />
             </button>
@@ -331,10 +371,9 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
 
         {/* Filter Tabs */}
         <div className="inbox-filters px-4 sm:px-5 py-2 border-b border-gray-700/30 shrink-0">
-          <select aria-label={t('inbox.statusFilter')} className="h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 text-sm sm:hidden"
-            value={filter} disabled={sending} onChange={event => setFilter(event.target.value as StatusFilter)}>
-            {STATUS_FILTERS.map(f => <option key={f.key} value={f.key}>{t(f.labelKey)}</option>)}
-          </select>
+          <ChoiceField label={t('inbox.statusFilter')} className="w-full sm:hidden" value={filter}
+            disabled={sending} onChange={value => setFilter(value as StatusFilter)}
+            options={STATUS_FILTERS.map(f => ({ value: f.key, label: t(f.labelKey) }))} />
           <div className="hidden flex-wrap gap-2 sm:flex">
             {STATUS_FILTERS.map(f => (
               <button
@@ -364,8 +403,9 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
                 <button
                   key={result.id}
                   onClick={() => void copyResult(result.id)}
-                  className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border border-sky-800/60 bg-sky-950/20 px-2 py-1 text-xs text-sky-300 hover:text-sky-100"
-                  title={t('inbox.copyResult')}
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-sky-800/60 bg-sky-950/20 px-2 py-1 text-xs text-sky-300 hover:text-sky-100"
+                  aria-label={`${t('inbox.copyResult')} · ${t(resultLifecycleKey(result.status, result.delivery_status))} · ${result.id.slice(0, 8)}`}
+                  data-tip={t('inbox.copyResult')}
                 >
                   <Copy size={13}/>{t(resultLifecycleKey(result.status, result.delivery_status))} · {result.id.slice(0, 8)}
                   {reviewAuthorityKey(result) && <> · {t(reviewAuthorityKey(result)!)}{result.review?.revision ? ` ${result.review.revision.slice(0, 8)}` : ''}</>}
@@ -382,8 +422,8 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
           ) : messagesFailed && !messages.length ? null : messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-gray-500">
               <Mail size={32} className="mb-3 opacity-40" />
-              <p className="text-sm">{t('inbox.empty')}</p>
-              <p className="text-xs text-gray-600 mt-1">{t('inbox.emptyHelp')}</p>
+              <p className="text-sm">{t(readOnly ? 'inbox.noneSaved' : 'inbox.empty')}</p>
+              {!readOnly && <p className="text-xs text-gray-600 mt-1">{t('inbox.emptyHelp')}</p>}
             </div>
           ) : (
             messages.map(msg => {
@@ -406,29 +446,27 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
                       </span>
                       <MessageStatusBadge status={msg.status} />
                       {msg.result_id && <span className="text-[10px] text-sky-400">{t('inbox.result')}</span>}
-                      {msg.superseded_at && <span className="text-[10px] text-gray-500">{t('inbox.authoritative')}</span>}
                       {msg.callback_reconciled_at && <span className="text-[10px] text-violet-300">{t('inbox.callbackReconciled')}</span>}
                     </div>
                     {msg.result_id ? (
                       <button
                         onClick={() => void toggleResult(msg.result_id!)}
-                        className="text-sm text-sky-300 hover:text-sky-200 underline"
-                        title={t('inbox.copyStructured')}
+                        className="inline-flex min-h-11 items-center rounded-lg text-left text-sm font-semibold text-sky-300 underline underline-offset-4 hover:text-sky-200"
+                        aria-expanded={Boolean(expandedResults[msg.result_id])}
                       >
-                        {t('inbox.openResult', { id: msg.result_id.slice(0, 8) })}
+                        {expandedResults[msg.result_id] ? t('inbox.hideText') : t('inbox.openResult', { id: msg.result_id.slice(0, 8) })}
                       </button>
                     ) : <OwnerMessageBody message={msg.message} />}
                     {msg.result_id && expandedResults[msg.result_id] && (
                       <div className="mt-3 border-t border-sky-800/40 pt-3 text-sm text-gray-200">
-                        {resultLoading[msg.result_id] && <p className="text-xs text-gray-400">{t('inbox.loadingResult')}</p>}
-                        {resultErrors[msg.result_id] && <p className="text-xs text-red-300">{t('inbox.resultLoadFailed')}</p>}
+                        {!resultCache[msg.result_id] && resultLoading[msg.result_id] && <p className="text-xs text-gray-400">{t('inbox.loadingResult')}</p>}
+                        {!resultCache[msg.result_id] && resultErrors[msg.result_id] && <p className="text-xs text-red-300">{t('inbox.resultLoadFailed')}</p>}
                         {resultCache[msg.result_id] && <>
                           <p className="mb-2 text-[10px] font-mono text-sky-300">{resultCache[msg.result_id].id} · {t(resultLifecycleKey(resultCache[msg.result_id].status, resultCache[msg.result_id].delivery_status))}</p>
                           {reviewAuthorityKey(resultCache[msg.result_id]) && <p className="mb-2 text-[10px] text-violet-300">{t(reviewAuthorityKey(resultCache[msg.result_id])!)}{resultCache[msg.result_id].review?.revision ? ` · ${resultCache[msg.result_id].review!.revision!.slice(0, 12)}` : ''}{resultCache[msg.result_id].attempt_id ? ` · ${t('inbox.reviewAttempt')} ${resultCache[msg.result_id].attempt_id!.slice(0, 8)}` : ''}</p>}
                           {resultCache[msg.result_id].document?.summary && <p className="mb-2 font-medium">{resultCache[msg.result_id].document?.summary}</p>}
                           <div className="whitespace-pre-wrap break-words text-gray-300">{resultCache[msg.result_id].document?.body_markdown || t('inbox.noResultBody')}</div>
                         </>}
-                        <button onClick={() => setExpandedResults(current => ({ ...current, [msg.result_id!]: false }))} className="mt-3 text-xs text-sky-300 hover:text-sky-100">{t('inbox.hideText')}</button>
                       </div>
                     )}
                     {msg.created_at && (
@@ -447,14 +485,16 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
           pinnedToBottomRef.current = true
         }}><ArrowDown size={15}/>{t('inbox.newMessages')}</button>}
         {/* Send Form */}
-        <div className="inbox-composer px-4 sm:px-5 py-2 sm:py-4 border-t border-gray-700/50 shrink-0">
+        <div className="inbox-composer max-h-[55dvh] overflow-y-auto px-4 sm:px-5 py-2 sm:py-4 border-t border-gray-700/50 shrink-0">
           {readOnly ? (
             <p className="rounded-lg border border-gray-700 bg-gray-800/60 p-3 text-xs text-gray-300">
-              {t('agents.workspaceRetiredHelp')}
+              {t(inactive ? 'inbox.inactive' : 'agents.workspaceRetiredHelp')}
             </p>
           ) : (
           <div className="flex flex-col gap-2">
             <p className="text-xs text-gray-400">{t('inbox.to')} <strong className="break-all text-gray-100">{terminalId}</strong></p>
+            {unavailable ? <div role="alert" className="text-sm text-amber-200">{t('forward.missing')}</div>
+              : forwarding && <div className="text-xs leading-relaxed text-emerald-200">{t('forward.hint')}</div>}
             <textarea
               ref={inputRef}
               aria-label={t('inbox.draft')}
@@ -462,13 +502,13 @@ function Conversation({ terminalId, onClose, readOnly = false }: InboxPanelProps
               onChange={e => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={t('inbox.placeholder')}
-              className="min-h-12 max-h-[25dvh] w-full resize-y sm:min-h-20 bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none placeholder-gray-600"
+              className="min-h-12 max-h-[25dvh] w-full resize-none sm:min-h-20 bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none placeholder-gray-600"
             />
             <div className="flex items-center justify-end gap-3 sm:justify-between">
               <span className="hidden text-xs text-gray-400 sm:inline">{t('inbox.keyboardHint')}</span>
               <button
                 onClick={handleSend}
-                disabled={!draft.trim() || sending}
+                disabled={unavailable || !draft.trim() || sending}
                 className="min-h-11 justify-center flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors"
               >
                 {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}

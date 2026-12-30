@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, CaoApiError, type InteractionItem, type InteractionPage, type SessionSummary } from '../api'
 import { DashboardHome } from '../components/DashboardHome'
 import { InteractionHistoryDrawer } from '../components/InteractionHistoryDrawer'
-import { I18nProvider } from '../i18n'
+import { APP_LOCALE_STORAGE_KEY, I18nProvider } from '../i18n'
+import { APP_TIME_ZONE_STORAGE_KEY, TimeZoneProvider } from '../timeZone'
 import { useStore } from '../store'
 
 vi.mock('../components/TerminalView', () => ({ TerminalView: () => null }))
@@ -79,6 +80,112 @@ describe('InteractionHistoryDrawer', () => {
 
   afterEach(() => vi.useRealTimers())
 
+  const handoffHeader = '[CAO Handoff] Submit the final result with submit_handoff_result_v1(logical_turn_id=<current logical-turn>, document=<V1 object>). After acceptance, finish the provider turn.\n\n'
+  const delegatedBy = { kind: 'agent', terminal_id: 'agent-1', target_terminal_id: 'agent-2' }
+
+  it('shows the actual task first and preserves the complete returned handoff input in details', async () => {
+    const task = 'Review this change\n\nNO_TG_NOTIFY\n\nKeep this sample intact'
+    const raw = handoffHeader + task + '\n\nNO_TG_NOTIFY'
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([interaction({
+      interaction_type: 'delegation', task_type: 'handoff', source: delegatedBy, input_preview: raw,
+      queue: { state: 'completed', wait_reason: 'delivery', admission_pending: false },
+    })]))
+    render(<InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} />)
+
+    const row = await screen.findByRole('article')
+    expect(row.textContent).toContain(task)
+    expect(row).not.toHaveTextContent('submit_handoff_result_v1')
+    expect(row).toHaveTextContent('Completed')
+    expect(row).toHaveTextContent('the result to reach the requesting agent')
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
+    const summary = screen.getByText('Original input with agent instructions')
+    fireEvent.click(summary)
+    expect(summary.closest('details')?.querySelector('pre')?.textContent).toBe(raw)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+    expect(row).not.toHaveTextContent('submit_handoff_result_v1')
+  })
+
+  it('handles the capped workflow copy and recognizes only exact assignment trailers', async () => {
+    const task = 'Review the task'
+    const suffix = '\n\nComplete this assignment with complete_workflow(logical_turn_id=<current logical turn>, reason=<substantive result>). ThreadCells delivers it to the parent.\n\nNO_TG_NOTIFY'
+    const capped = (handoffHeader + task + 'x'.repeat(1200)).slice(0, 1200)
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([
+      interaction({ id: 'long', source: delegatedBy, input_preview: capped }),
+      interaction({ id: 'assign', interaction_type: 'delegation', task_type: 'assign', source: delegatedBy, input_preview: task + '\n\n[Assigned by terminal agent-1]' + suffix }),
+      interaction({ id: 'plain', source: delegatedBy, input_preview: task + suffix }),
+      interaction({ id: 'other', source: delegatedBy, input_preview: task + '\n\n[Assigned by terminal another]' + suffix }),
+    ]))
+    render(<InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} />)
+
+    const long = await screen.findByTestId('interaction-long')
+    expect(long).not.toHaveTextContent('submit_handoff_result_v1')
+    expect(long.textContent).toContain(capped.slice(handoffHeader.length))
+    expect(screen.getByTestId('interaction-assign')).not.toHaveTextContent('Assigned by')
+    expect(screen.getByTestId('interaction-other')).toHaveTextContent('Assigned by terminal another')
+    expect(screen.getAllByText(task)).toHaveLength(2)
+    expect(screen.queryByText(/complete_workflow/)).toBeNull()
+    fireEvent.click(within(long).getByRole('button', { name: 'Show details' }))
+    expect(within(long).getByText('Original preview with agent instructions')).toBeInTheDocument()
+  })
+
+  it('keeps lookalikes, operator messages and user directives untouched', async () => {
+    const original = handoffHeader + 'Example\n\nNO_TG_NOTIFY'
+    const lookalike = original.replace('final result', 'draft')
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([
+      interaction({ id: 'operator', input_preview: original }),
+      interaction({ id: 'lookalike', interaction_type: 'delegation', task_type: 'handoff', source: delegatedBy, input_preview: lookalike }),
+      interaction({ id: 'message', interaction_type: 'inbox', task_type: 'message', source: delegatedBy, input_preview: original }),
+    ]))
+    render(<InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} />)
+    expect((await screen.findByTestId('interaction-operator')).textContent).toContain(original)
+    expect(screen.getByTestId('interaction-lookalike').textContent).toContain(lookalike)
+    expect(screen.getByTestId('interaction-message').textContent).toContain(original)
+  })
+
+  it('recognizes the Codex envelope only for the supervisor named by the API', async () => {
+    const instructions = '[CAO Handoff] Supervisor terminal ID: agent-1. This is a blocking handoff \u2014 the orchestrator will automatically capture your response when you finish. Complete the task and output your results directly. Submit the structured result with submit_handoff_result_v1(logical_turn_id=<current logical-turn>, document=<V1 object>) immediately before finishing; a successful call is the authoritative V1 artifact. Then emit exactly two logical lines for compatibility: line 1 must be CAO_RESULT_V1; line 2 must be one compact single-line JSON object matching V1, with no Markdown fence, bullet, prefix, suffix, extra text, or extra blank line. The injected trailing NO_TG_NOTIFY directive is input-only policy context; do not echo it in your final response. Do NOT use send_message to notify the supervisor unless explicitly needed \u2014 just do the work and present your deliverables.'
+    const raw = instructions + '\n\nPrepare a release\n\nNO_TG_NOTIFY'
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([
+      interaction({ id: 'matching', source: delegatedBy, input_preview: raw }),
+      interaction({ id: 'mismatch', source: { ...delegatedBy, terminal_id: 'agent-3' }, input_preview: raw }),
+    ]))
+    render(<InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} />)
+    expect(await screen.findByText('Prepare a release')).toBeInTheDocument()
+    expect(screen.getByTestId('interaction-matching')).not.toHaveTextContent('CAO_RESULT_V1')
+    expect(screen.getByTestId('interaction-mismatch').textContent).toContain(raw)
+  })
+
+  it('formats dates in the chosen zone and keeps legacy server time explicitly unshifted', async () => {
+    localStorage.setItem(APP_TIME_ZONE_STORAGE_KEY, 'Asia/Tokyo')
+    localStorage.setItem(APP_LOCALE_STORAGE_KEY, 'ru')
+    try {
+      const local = '2026-12-30T15:37:57.797345'
+      const absolute = local + '+00:00'
+      vi.spyOn(api, 'listInteractions').mockResolvedValue(page([
+        interaction({ id: 'old', created_at: local }),
+        interaction({
+          id: 'runtime', created_at: absolute, interaction_type: 'runtime_authority', task_type: 'retire',
+          source: { kind: 'system', terminal_id: 'agent-1', target_terminal_id: 'agent-1' },
+          queue: { state: 'retire', wait_reason: 'writer_recovery_authority', admission_pending: true },
+          input_preview: null,
+        }),
+      ]))
+      render(<TimeZoneProvider><I18nProvider><InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} /></I18nProvider></TimeZoneProvider>)
+      const runtime = await screen.findByTestId('interaction-runtime')
+      expect(runtime).toHaveTextContent('Остановка агента')
+      expect(runtime).not.toHaveTextContent('retire')
+      expect(runtime).not.toHaveTextContent('Допуск')
+      expect(runtime.textContent?.match(/agent-1/g)).toHaveLength(1)
+      expect(runtime).toHaveTextContent('00:37')
+      expect(screen.getByTestId('interaction-old')).toHaveTextContent('15:37 (время сервера)')
+      expect(screen.queryByText(/2026-12-30T/)).toBeNull()
+    } finally {
+      localStorage.removeItem(APP_TIME_ZONE_STORAGE_KEY)
+      localStorage.removeItem(APP_LOCALE_STORAGE_KEY)
+      document.documentElement.lang = 'en'
+    }
+  })
+
   it('loads Current Queue immediately and History only after the operator opens it', async () => {
     const list = vi.spyOn(api, 'listInteractions').mockImplementation(async params => (
       params.mode === 'history'
@@ -102,6 +209,34 @@ describe('InteractionHistoryDrawer', () => {
     expect(list.mock.calls[1][0]).toMatchObject({ mode: 'history', sessionId: 'session-1' })
   })
 
+  it('links to the pending result, opens it on request and refreshes history on return', async () => {
+    const pending = interaction({
+      id: 'delegation:1', interaction_type: 'delegation', task_type: 'handoff',
+      queue: { state: 'completed', wait_reason: 'acknowledgement', admission_pending: false },
+      result: { id: 'result-1', status: 'complete', summary: 'Review', available: true },
+      delivery: { status: 'handoff_result_delivered', pending: true, acknowledged: false },
+    })
+    let archived = false
+    vi.spyOn(api, 'listInteractions').mockImplementation(async params => params.mode === 'history'
+      ? page([interaction({ current: false, input_preview: archived ? 'Review confirmed' : 'Review requested' })])
+      : page(archived ? [] : [interaction(), pending]))
+    const get = vi.spyOn(api, 'getDelegationResult').mockResolvedValue({
+      id: 'result-1', document: { body_markdown: 'Reviewed README' },
+    } as Awaited<ReturnType<typeof api.getDelegationResult>>)
+    render(<InteractionHistoryDrawer initialMode="history" sessionId="one" sessionName="one" onClose={() => {}} />)
+    await screen.findByText('Review requested')
+    expect(screen.queryByText('No separate result was saved for this step')).not.toBeInTheDocument()
+    expect(get).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: /Open the result awaiting confirmation/ }))
+    await screen.findByText('Reviewed README')
+    expect(screen.getByRole('button', { name: 'Hide details' })).toHaveFocus()
+    expect(screen.getByText('Awaiting confirmation')).toBeInTheDocument()
+    expect(get).toHaveBeenCalledTimes(1)
+    archived = true
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }))
+    await screen.findByText('Review confirmed')
+  })
+
   it('discards late search responses and resets filters without reusing their cursors', async () => {
     let resolve!: (value: InteractionPage) => void
     const late = new Promise<InteractionPage>(done => { resolve = done })
@@ -119,7 +254,8 @@ describe('InteractionHistoryDrawer', () => {
     await screen.findByText('new')
     await act(async () => resolve(page([interaction({ input_preview: 'obsolete' })])))
     expect(screen.queryByText('obsolete')).not.toBeInTheDocument()
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'delegation' } })
+    fireEvent.click(screen.getByRole('combobox'))
+    fireEvent.click(screen.getByRole('option', { name: 'Delegated task' }))
     await waitFor(() => expect(list.mock.calls[list.mock.calls.length - 1]?.[0]).toMatchObject({ query: 'new', interactionType: 'delegation', cursor: undefined }))
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(await screen.findByText('All history')).toBeInTheDocument()
@@ -151,6 +287,56 @@ describe('InteractionHistoryDrawer', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Load more current work' }))
     await waitFor(() => expect(screen.getAllByTestId(/^interaction-workflow-turn:/)).toHaveLength(2))
+  })
+
+  it('loads a result that becomes available while the task is expanded and retries only on demand', async () => {
+    vi.useFakeTimers()
+    let ready = false
+    const get = vi.spyOn(api, 'getDelegationResult').mockRejectedValueOnce(new Error('Temporary error'))
+      .mockResolvedValue({ id: 'result', document: { body_markdown: 'Final review' } } as Awaited<ReturnType<typeof api.getDelegationResult>>)
+    vi.spyOn(api, 'listInteractions').mockImplementation(async () => page([interaction({
+      id: 'assignment:1', interaction_type: 'delegation',
+      result: { id: 'result', status: ready ? 'complete' : 'awaiting', summary: null, available: ready },
+    })]))
+    render(<InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
+    expect(get).not.toHaveBeenCalled()
+    ready = true
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the saved result')
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(get).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
+    await act(async () => {})
+    expect(screen.getByText('Final review')).toBeInTheDocument()
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops stale queue shortcuts after paging and keeps the history position', async () => {
+    const pending = interaction({
+      id: 'assignment:1', interaction_type: 'delegation', task_type: 'handoff',
+      queue: { state: 'completed', wait_reason: 'acknowledgement', admission_pending: false },
+      result: { id: 'result-1', status: 'complete', summary: 'Pending review', available: true },
+    })
+    let done = false
+    vi.spyOn(api, 'listInteractions').mockImplementation(async params => {
+      if (params.mode === 'history') return page([interaction({ id: 'event:2', current: false, input_preview: 'Saved note' })])
+      if (done) return page([])
+      return params.cursor ? page([pending]) : page([interaction()], 'cursor')
+    })
+    render(<InteractionHistoryDrawer initialMode="history" sessionId="one" sessionName="one" onClose={() => {}} />)
+    await screen.findByText('Saved note')
+    screen.getByRole('tabpanel').scrollTop = 124
+    fireEvent.click(screen.getByRole('tab', { name: /Current Queue/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load more current work' }))
+    await screen.findByText('Pending review')
+    done = true
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Current Queue' })).toBeVisible())
+    expect(screen.queryByRole('button', { name: /Open the result awaiting confirmation/ })).toBeNull()
+    expect(screen.getByRole('tabpanel').scrollTop).toBe(124)
   })
 
   it('preserves expansion and scroll across live Current Queue refresh', async () => {
@@ -232,6 +418,155 @@ describe('InteractionHistoryDrawer', () => {
     expect(readResult).toHaveBeenCalledOnce()
   })
 
+  describe('forwarding a completed result to an agent inbox', () => {
+    const body = '## Review\nKeep only the changes to README.md'
+    const author = 'a0000001'
+    const recipient = 'b0000002'
+    const sessionId = 'lifetime-1'
+    const drawer = (id: string, terminalId?: string) => (
+      <I18nProvider><InteractionHistoryDrawer sessionId={id} sessionName="cao-demo"
+        terminalId={terminalId} initialMode="history" onClose={() => {}} /></I18nProvider>
+    )
+
+    function prepare({ conflict = false, text = body, scope = sessionId } = {}) {
+      const item = interaction({
+        id: 'assignment:0003', interaction_type: 'delegation', task_type: 'assign', current: false,
+        source: { kind: 'agent', terminal_id: recipient, target_terminal_id: author },
+        result: { id: 'result-3', status: 'complete', summary: 'Review summary', available: true },
+      })
+      const interactions = vi.spyOn(api, 'listInteractions').mockImplementation(async params =>
+        page(params.mode === 'history' && params.sessionId === scope ? [item] : []))
+      vi.spyOn(api, 'getDelegationResult').mockResolvedValue({
+        id: 'result-3', delegation_kind: 'assign', status: 'complete', authorship: 'child_submission',
+        document: { body_markdown: text, summary: 'Review summary', changed_files: ['private.txt'] },
+        created_at: item.created_at, finalized_at: item.updated_at,
+      })
+      vi.spyOn(api, 'getInboxMessages').mockResolvedValue([])
+      vi.spyOn(api, 'listDelegationResults').mockResolvedValue([])
+
+      // Keep both API wrappers intact to check the recipient query and the wire payload.
+      const searches: URLSearchParams[] = []
+      const posts: { url: string; body: unknown }[] = []
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+        const url = String(input)
+        if (options?.method === 'POST') {
+          posts.push({ url, body: JSON.parse(String(options.body)) })
+          return conflict
+            ? Response.json({ detail: { reason_code: 'INBOX_RECIPIENT_CHANGED' } }, { status: 409 })
+            : Response.json({ success: true })
+        }
+        if (!url.startsWith('/ui/agents?')) throw new Error('Unexpected recipient lookup')
+        const params = new URL(url, 'http://localhost').searchParams
+        searches.push(params)
+        const agent = { session_id: sessionId, session_name: 'cao-demo', lifecycle: 'running' }
+        const items = [
+          { ...agent, id: author },
+          { ...agent, id: recipient },
+          { ...agent, id: 'c0000003', lifecycle: 'exited' },
+          { ...agent, id: 'd0000004', session_id: 'other-lifetime' },
+          { ...agent, id: 'e0000005', workspace_state: 'retiring' },
+          { ...agent, id: 'f0000006', workspace_state: 'retired' },
+        ].filter(row => row.id.includes(params.get('query') || ''))
+        return Response.json({ items, total: items.length, limit: 40, offset: 0, next_offset: null })
+      })
+      const view = render(drawer(scope))
+      return { ...view, posts, searches, interactions }
+    }
+
+    async function chooseRecipient() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Show details' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Forward result' }))
+      const picker = within(screen.getByRole('dialog', { name: 'Choose a recipient' }))
+      const target = await picker.findByRole('button', { name: 'Forward to b0000002' })
+      expect(picker.getAllByRole('button', { name: /^Forward to / })).toEqual([target])
+      return picker
+    }
+
+    async function openDraft() {
+      const picker = await chooseRecipient()
+      fireEvent.click(picker.getByRole('button', { name: 'Forward to b0000002' }))
+      return within(screen.getByRole('dialog', { name: 'Agent inbox' }))
+    }
+
+    it('excludes the author and unavailable agents, then sends only the edited draft after confirmation', async () => {
+      const { posts, searches } = prepare()
+      const picker = await chooseRecipient()
+      expect(searches[0].get('session_id')).toBe(sessionId)
+      expect(searches[0].get('lifecycle')).toBe('running')
+      const search = picker.getByRole('textbox', { name: 'Find a recipient' })
+      fireEvent.change(search, { target: { value: author } })
+      expect(picker.queryByRole('button', { name: /^Forward to / })).toBeNull()
+      await waitFor(() => expect(searches.some(query => query.get('query') === author)).toBe(true))
+      fireEvent.change(search, { target: { value: recipient } })
+      fireEvent.click(await picker.findByRole('button', { name: 'Forward to b0000002' }))
+      expect(searches.some(query => query.get('query') === recipient)).toBe(true)
+      const draft = screen.getByRole('textbox', { name: 'Inbox draft' })
+      expect(draft).toHaveValue(body)
+      const edited = 'Review this line only\nИзменённый текст'
+      fireEvent.change(draft, { target: { value: edited } })
+      expect(posts).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(draft).toHaveValue(''))
+      expect(posts).toEqual([{
+        url: '/terminals/b0000002/inbox/messages',
+        body: { sender_id: 'ui', message: edited, expected_session_id: sessionId },
+      }])
+    })
+
+    it('keeps an editable draft after a 409 and prevents retries to the stale recipient', async () => {
+      const { posts } = prepare({ conflict: true })
+      const inbox = await openDraft()
+      const draft = inbox.getByRole('textbox', { name: 'Inbox draft' })
+      const send = inbox.getByRole('button', { name: 'Send' })
+      fireEvent.change(draft, { target: { value: 'Keep my edited version' } })
+      expect(posts).toHaveLength(0)
+      fireEvent.click(send)
+      expect(await inbox.findByRole('alert')).toHaveTextContent('This agent is no longer available for messages')
+      expect(send).toBeDisabled()
+      expect(draft).toHaveValue('Keep my edited version')
+      fireEvent.change(draft, { target: { value: 'Revised after the refusal' } })
+      fireEvent.keyDown(draft, { key: 'Enter', ctrlKey: true })
+      expect(posts).toHaveLength(1)
+      fireEvent.click(inbox.getByRole('button', { name: 'Close' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Keep writing' }))
+      expect(draft).toHaveValue('Revised after the refusal')
+    })
+
+    it('removes the draft when refresh reports the session is gone', async () => {
+      const { posts, interactions } = prepare()
+      const inbox = await openDraft()
+      expect(inbox.getByRole('textbox', { name: 'Inbox draft' })).toHaveValue(body)
+      interactions.mockRejectedValue(new CaoApiError('Gone', 'Session deleted', 410))
+      fireEvent(document, new Event('visibilitychange'))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Agent inbox' })).toBeNull())
+      expect(screen.queryByRole('dialog', { name: 'Choose a recipient' })).toBeNull()
+      expect(screen.queryByText(/Keep only the changes/)).toBeNull()
+      expect(posts).toHaveLength(0)
+    })
+
+    it.each([['lifetime-2', undefined], [sessionId, 'c0000003']])(
+      'drops the previous selection on a scope change to %s / %s', async (id, terminalId) => {
+        const { posts, rerender } = prepare()
+        await openDraft()
+        rerender(drawer(id, terminalId))
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Agent inbox' })).toBeNull())
+        expect(screen.queryByRole('dialog', { name: 'Choose a recipient' })).toBeNull()
+        expect(posts).toHaveLength(0)
+      },
+    )
+
+    it.each([{ scope: 'legacy:cao-demo', text: body }, { scope: sessionId, text: '   ' }])(
+      'does not offer forwarding when identity or text is missing in $scope', async options => {
+        const { searches, posts } = prepare(options)
+        fireEvent.click(await screen.findByRole('button', { name: 'Show details' }))
+        await act(async () => {})
+        expect(screen.queryByRole('button', { name: 'Forward result' })).toBeNull()
+        expect(searches).toHaveLength(0)
+        expect(posts).toHaveLength(0)
+      },
+    )
+  })
+
   it('shows the durable outcome of a reconciled privileged operation', async () => {
     const base = interaction()
     const item = interaction({
@@ -295,7 +630,7 @@ describe('InteractionHistoryDrawer', () => {
     render(<I18nProvider><InteractionHistoryDrawer sessionId="session-1" sessionName="cao-session-1" initialMode="history" onClose={() => {}} /></I18nProvider>)
 
     expect(await screen.findByText('Outcome unknown · retired by operator')).toBeInTheDocument()
-    expect(screen.getByText('No canonical result exists for this interaction.')).toBeInTheDocument()
+    expect(screen.getByText('No separate result was saved for this step')).toBeInTheDocument()
   })
 
   it('renders a bounded handoff timeout as a known History disposition', async () => {
@@ -334,7 +669,7 @@ describe('InteractionHistoryDrawer', () => {
     expect(screen.getByText('Wait for handoff')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
     expect(screen.getByText('await_handoff · wait_timeout')).toBeInTheDocument()
-    expect(screen.getAllByText('No canonical result exists for this interaction.')).toHaveLength(2)
+    expect(screen.getAllByText('No separate result was saved for this step')).toHaveLength(1)
   })
 
   it('is a responsive modal drawer with trapped initial focus and Escape close', async () => {

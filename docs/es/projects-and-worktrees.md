@@ -68,4 +68,4 @@ Si el uso de disco es alto, planifica primero Housekeeping. No elimines directam
 - Eliminar un worktree antes de incorporar su resultado y commits.
 - Suponer que una rama gestionada se fusiona o publica automáticamente.
 
-Consulta [Flujos de trabajo y resultados duraderos](WORKFLOWS_AND_RESULTS.md) para saber cómo llegan los resultados de un worktree a un supervisor.
+Consulta [Flujos de trabajo y resultados duraderos](workflows-and-results.md) para saber cómo llegan los resultados de un worktree a un supervisor.

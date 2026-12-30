@@ -44,10 +44,32 @@ describe('DocsPanel', () => {
     expect(document.querySelector('pre code')?.textContent).toBe(text)
     fireEvent.click(button)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not copy')
+    expect(window.getSelection()?.toString()).toBe(text)
     fireEvent.click(button)
     expect(await screen.findByText('Copied!')).toBeVisible()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(writeText).toHaveBeenLastCalledWith(text)
+  })
+
+  it('follows a packaged guide link without leaving the reader or fetching a second copy', async () => {
+    history.replaceState({}, '', '/docs/getting-started')
+    vi.stubGlobal('scrollTo', vi.fn())
+    const value = {
+      ...bundle,
+      documents: [
+        { ...bundle.documents[0], markdown: '# Quick setup\n\n[Start a session](/docs/first-agent)' },
+        { slug: 'first-agent', group: 'Getting started', order: 2, title: 'First agent', markdown: '# First agent', headings: [] },
+      ],
+    }
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => value })
+    vi.stubGlobal('fetch', fetch)
+    render(<DocsPanel />)
+    const link = await screen.findByRole('link', { name: 'Start a session' })
+    expect(link).not.toHaveAttribute('target')
+    fireEvent.click(link)
+    expect(location.pathname).toBe('/docs/first-agent')
+    expect(await screen.findByRole('heading', { name: 'First agent' })).toBeVisible()
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('keeps wrapped list text in the same item and lets keyboard users scroll tables', async () => {

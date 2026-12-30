@@ -1,3 +1,4 @@
+import { AppTooltip } from './components/AppTooltip'
 import { lazy, useEffect, useState, Suspense } from 'react'
 import { useStore } from './store'
 import { api, RuntimeBranding } from './api'
@@ -183,13 +184,14 @@ export default function App() {
         event.preventDefault()
         document.getElementById('content')?.focus()
       }} className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-gray-800 focus:p-3">{t('common.skipToContent')}</a>
+      <AppTooltip/>
       {/* Header */}
       <header className="app-header">
         <div className="app-header-inner mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex items-center gap-2 min-w-0">
             <img src={branding.logoUrl} alt={`${branding.title} logo`} className="h-10 w-10 rounded-xl object-cover sm:h-12 sm:w-12" />
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold text-white truncate" title={branding.title}>{branding.title}</h1>
+              <h1 className="text-base sm:text-lg font-bold text-white truncate" data-tip={branding.title}>{branding.title}</h1>
               <p className="hidden truncate text-xs text-gray-400 sm:block">{branding.subtitle}</p>
             </div>
           </div>
@@ -203,7 +205,7 @@ export default function App() {
               className="language-menu app-language-menu"
             />
             <span className="hidden text-xs text-gray-400 2xl:inline 2xl:mr-2">{tp('sessions', sessionCount)}</span>
-            <div className="flex items-center gap-1.5 rounded-full bg-gray-800/80 px-2.5 py-1.5" title={connected ? t('connection.connected') : t('connection.disconnected')}>
+            <div className="flex items-center gap-1.5 rounded-full bg-gray-800/80 px-2.5 py-1.5" data-tip={connected ? t('connection.connected') : t('connection.disconnected')}>
               {connected ? (
                 <Wifi size={14} className="text-emerald-400" />
               ) : (

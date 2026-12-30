@@ -38,13 +38,12 @@ def test_completed_parent_with_assigned_child_returns_waiting_without_exit(
     mock_exit.assert_not_called()
 
 
-@patch("cli_agent_orchestrator.services.inbox_service.mark_child_assignment_result_delivered")
 @patch("cli_agent_orchestrator.services.inbox_service.update_message_status")
 @patch("cli_agent_orchestrator.services.inbox_service.terminal_service")
 @patch("cli_agent_orchestrator.services.inbox_service.provider_manager")
 @patch("cli_agent_orchestrator.services.inbox_service.get_pending_messages")
 def test_callback_delivery_records_transport_only_until_parent_ack(
-    mock_messages, mock_provider_manager, mock_terminal_service, mock_update, mock_mark_delivered
+    mock_messages, mock_provider_manager, mock_terminal_service, mock_update
 ):
     message = MagicMock(
         id=11,
@@ -75,7 +74,7 @@ def test_callback_delivery_records_transport_only_until_parent_ack(
         patch(
             "cli_agent_orchestrator.services.inbox_service.mark_workflow_turn_sent",
             return_value=True,
-        ),
+        ) as mock_sent,
     ):
         assert _dispatch_pending_messages_with_admission("parent01") is True
 
@@ -83,8 +82,8 @@ def test_callback_delivery_records_transport_only_until_parent_ack(
     assert sent.args[0] == "parent01"
     assert sent.args[1].endswith("child result")
     assert sent.kwargs == {"logical_turn_id": 71}
-    mock_update.assert_called_once_with(11, MessageStatus.DELIVERED)
-    mock_mark_delivered.assert_called_once_with(11)
+    mock_sent.assert_called_once_with(71, "claim", 1, inbox_message_ids=[11])
+    mock_update.assert_not_called()
 
 
 @pytest.mark.parametrize("sender_injection", [False, True])

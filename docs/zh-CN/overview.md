@@ -1,11 +1,11 @@
 ---
 slug: overview
 source: docs/OVERVIEW.md
-source_sha256: sha256:c4082c5da946df3936a8eb1c711b4701ba75b6dfa5000d82bc5f5416d8322f3e
+source_sha256: sha256:b0c23f920e298dc782a5cc1c364cb7b820531458c92379beff91d28c3416d7c0
 ---
 # 从这里开始：ThreadCells 是什么？
 
-ThreadCells 是一个自托管系统，用于在 Linux 机器上将多个编码智能体作为一个协调的工作流运行。它为智能体提供真实终端和 Git worktree，让开放任务能够跨模型轮次持续推进，同时让操作员掌控容量、写入权限、受保护的变更以及最终结果。
+在自己的 Linux 服务器上运行编程智能体。每个会话集中展示项目、智能体终端、任务和结果。ThreadCells 管理 Git 工作树，并在模型多次回复之间跟踪任务。你可以设置资源上限和写入权限，批准受保护的更改并审核最终结果。
 
 如果你会用 Git、SSH 和命令行编码智能体，就已经具备开始所需的背景知识。在启动有用的工作前，无需了解 ThreadCells 的内部架构。
 
@@ -43,21 +43,21 @@ Step in only for an explicit owner decision or final review
 
 智能体仍通过其原生提供商 CLI 运行。ThreadCells 协调周边工作；它并不替代提供商。Housekeeping 在仅回收能够证明所有权和资格的候选项时，会保护活跃工作、持久化状态、备份以及当前/恢复发布版本。这减少了手动看管 ThreadCells 残留物的需要，但并不保证物理主机永远不会故障。
 
-## 有效的第一个小时
+## 第一次会话
 
-1. 按照[快速设置](../QUICK_SETUP.md)构建并验证本地候选版本。
-2. 如需了解每一步的原因或需要前置条件帮助，请使用[安装](INSTALLATION.md)。
-3. 按照[你的第一个项目和智能体](FIRST_AGENT.md)操作。
-4. 在看到一次智能体运行后，阅读[核心概念](CONCEPTS.md)。
-5. 在使用另一台机器前，从[远程访问](REMOTE_ACCESS.md)中选择一种安全方法。
+1. 按照[快速启动](getting-started.md)的说明检查主机环境、构建应用并启动服务器。
+2. 如果检查失败或想手动安装，请参阅[安装指南](installation.md)。
+3. 从其他设备连接时，请在打开控制台前设置[远程访问](remote-access.md)。
+4. 在[第一个项目和智能体](first-agent.md)练习中，让一个智能体做一处小修改，再把差异发给另一个智能体审核。
+5. 阅读[基本概念](concepts.md)，了解项目、会话和工作流之间的关系。
 
-之后，[提供商](PROVIDERS.md)、[配置文件](PROFILES.md)和[工作流与持久化结果](WORKFLOWS_AND_RESULTS.md)会说明主要运行模型。[运维](OPERATIONS.md)涵盖保持安装健康的日常检查。
+之后，[提供商](providers.md)、[配置文件](profiles.md)和[工作流与持久化结果](workflows-and-results.md)会说明主要运行模型。[运维](operations.md)涵盖保持安装健康的日常检查。
 
 ## ThreadCells 不做什么
 
 ThreadCells worktree 组织写入；它们不会将智能体与主机隔离。ThreadCells 也不会为 Web UI 增加通用登录保护。请保持服务器仅监听 loopback，并通过 SSH 转发或经过身份验证的反向代理进行远程访问。
 
-当前版本是技术预览。在将有价值的仓库交由智能体控制前，请阅读[安全模型](SECURITY_MODEL.md)和[限制](LIMITATIONS.md)。
+当前版本是技术预览。在将有价值的仓库交由智能体控制前，请阅读[安全模型](security-model.md)和[限制](limitations.md)。
 
 ## 创建者与维护者
 

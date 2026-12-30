@@ -213,7 +213,7 @@ try {
   await b.screenshot({ path: `${evidenceDir}/834-b-grid.png` })
   await b.getByRole('button', { name: 'Список', exact: true }).click()
 
-  await bDetail.getByTestId(`agent-detail-card-${sessions[1].id}-terminal`).getByTitle('Завершение терминала').click()
+  await bDetail.getByTestId(`agent-detail-card-${sessions[1].id}-terminal`).locator('[data-tip="Завершение терминала"]').click()
   await page.getByRole('heading', { name: 'Завершить' }).waitFor()
   assert.equal(await bDetail.count(), 1, 'terminal actions must not collapse the selected session')
   await page.getByRole('button', { name: 'Отмена' }).click()

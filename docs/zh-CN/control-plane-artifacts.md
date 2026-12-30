@@ -1,11 +1,11 @@
 ---
 slug: control-plane-artifacts
 source: docs/CONTROL_PLANE_ARTIFACTS.md
-source_sha256: sha256:bbb3ff2ed634050407d78c0fff79f097ecc2c8f29b783d422a52469c624fd8b7
+source_sha256: sha256:9a43d7868a01d22da42f42f0004a21cccb23b041bd690140c93a8cd03e1f09d2
 ---
 # 控制平面工件与 AI 工作流
 
-ThreadCells 在本地候选版本的 `schemas/v1` 以及 wheel 包的 `cli_agent_orchestrator/public_schemas/v1` 下发布 ProfileDefinition V1、ProviderConfiguration V1、AdapterManifest V1 和 AdapterCapabilities V1 的 JSON Schema Draft 2020-12 文档。
+ThreadCells 提供配置文件、提供商和适配器的 JSON Schema Draft 2020-12 定义。ProfileDefinition V1、ProviderConfiguration V1、AdapterManifest V1 和 AdapterCapabilities V1 位于本地候选版本的 `schemas/v1` 以及 wheel 包的 `cli_agent_orchestrator/public_schemas/v1` 目录。
 
 使用 `threadcells profiles schema|example` 或 `threadcells providers schema|example` 获取起始文档。导入前请进行验证。字段失败会以稳定的 JSON pointer 记录呈现，而不会反射原始值。UI、CLI 和 API 导入均调用同一服务，并创建不可变修订版本。
 

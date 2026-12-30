@@ -1,13 +1,13 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
+source_sha256: sha256:477532ae0040f546277e616641eca8fea0253d24805984b12908532b9078957e
 ---
 # ワークフローと永続的な結果
 
 ワークフローは、複数のモデルターン、ターミナル、または委任されたエージェントにまたがって一貫性を保つ必要がある作業を表します。これにより、プロバイダーの最終メッセージがより大きなミッションの完了と誤認されるのを防ぎます。
 
-![サンプルの決済フォームを調べる監督役、開発者、レビュアー](/media/screenshots/threadcells-session-workflow.webp)
+![サンプルの決済フォームを調べる監督役、開発者、レビュアー](../../web/public/media/screenshots/threadcells-session-workflow.webp)
 
 ## トップレベルと委任された作業
 
@@ -114,4 +114,4 @@ Workflow Composer の新しいメッセージは、対象となる常駐ワー�
 - 2つの子に同じワークツリーを変更させる。
 - オーナーゲートを一般的な一時停止ボタンとして使う。
 
-書き込み分離については [プロジェクトと管理対象ワークツリー](PROJECTS_AND_WORKTREES.md)、受け入れ制限については [容量とリソースモデル](RESOURCE_MODEL.md) を参照してください。
+書き込み分離については [プロジェクトと管理対象ワークツリー](projects-and-worktrees.md)、受け入れ制限については [容量とリソースモデル](resource-model.md) を参照してください。

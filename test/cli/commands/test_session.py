@@ -343,6 +343,7 @@ class TestSend:
         result = runner.invoke(session, ["send", "cao-test", "hello", "--async"])
 
         assert result.exit_code == 0
+        assert mock_post.call_args.kwargs == {"json": {"message": "hello"}}
         assert "Message sent" in result.output
 
     @patch("cli_agent_orchestrator.cli.commands.session.requests.post")

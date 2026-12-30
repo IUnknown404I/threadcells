@@ -12,12 +12,12 @@ Vielen Dank, dass Sie ThreadCells verbessern helfen. Meldungen und Pull Requests
 - **Fehler:** Verwenden Sie das [Fehlerberichtsformular](https://github.com/IUnknown404I/threadcells/issues/new?template=bug.yml) mit Reproduktionsschritten oder dauerhafter Evidenz.
 - **Erweiterung:** Verwenden Sie das [Funktionswunschformular](https://github.com/IUnknown404I/threadcells/issues/new?template=feature.yml) und beginnen Sie mit dem Problem oder Anwendungsfall.
 - **Dokumentation:** Verwenden Sie das [Dokumentationsberichtsformular](https://github.com/IUnknown404I/threadcells/issues/new?template=docs.yml) für fehlende, veraltete oder unklare öffentliche Anleitung.
-- **Fragen und Fehlerbehebung:** Sehen Sie in die [Dokumentation](https://iunknown404i.github.io/threadcells/docs/) und [Troubleshooting](docs/TROUBLESHOOTING.md), und fragen Sie dann in [Discussions Q&A](https://github.com/IUnknown404I/threadcells/discussions/categories/q-a).
+- **Fragen und Fehlerbehebung:** Sehen Sie in die [Dokumentation](https://iunknown404i.github.io/threadcells/docs/) und [Troubleshooting](troubleshooting.md), und fragen Sie dann in [Discussions Q&A](https://github.com/IUnknown404I/threadcells/discussions/categories/q-a).
 - **Frühe Ideen:** Beginnen Sie mit dem Problem oder Anwendungsfall in [Discussions Ideas](https://github.com/IUnknown404I/threadcells/discussions/categories/ideas). Verschieben Sie es erst in ein Issue, wenn das Ergebnis nach der Issue-Richtlinie konkret und umsetzbar ist.
 - **Setups und Anwendungsfälle:** Teilen Sie Workflows, Integrationen, Screenshots und Erfahrungen in [Show and tell](https://github.com/IUnknown404I/threadcells/discussions/categories/show-and-tell).
-- **Sicherheit:** Eröffnen Sie kein öffentliches Issue. Folgen Sie [SECURITY.md](SECURITY.md) und melden Sie es privat.
+- **Sicherheit:** Eröffnen Sie kein öffentliches Issue. Folgen Sie [SECURITY.md](../../SECURITY.md) und melden Sie es privat.
 
-Durchsuchen Sie vorhandene [Discussions](https://github.com/IUnknown404I/threadcells/discussions) oder offene und geschlossene [Issues](https://github.com/IUnknown404I/threadcells/issues), bevor Sie einen neuen Thread oder Bericht beginnen. Die ausführlichen Regeln zu Issue-Eignung, Evidenz, Triage und Offenlegung stehen in der kanonischen [Issue-Richtlinie](docs/ISSUES.md).
+Durchsuchen Sie vorhandene [Discussions](https://github.com/IUnknown404I/threadcells/discussions) oder offene und geschlossene [Issues](https://github.com/IUnknown404I/threadcells/issues), bevor Sie einen neuen Thread oder Bericht beginnen. Die ausführlichen Regeln zu Issue-Eignung, Evidenz, Triage und Offenlegung stehen in der kanonischen [Issue-Richtlinie](issues.md).
 
 ## Pull Requests
 
@@ -30,4 +30,4 @@ Vor dem Öffnen eines Pull Requests:
 5. Nehmen Sie keine Credentials, privaten Pfade, personenbezogenen Daten, Produktionszustände oder Terminaltranskripte auf.
 6. Verwenden Sie eine klare Commit-Nachricht und reagieren Sie auf Review- und CI-Feedback.
 
-ThreadCells ist eine unabhängige technische Vorschau. Halten Sie die öffentliche Zusammenarbeit respektvoll und auf Informationen beschränkt, die sicher offengelegt werden können. Informationen zur Beitragslizenzierung finden Sie in [LICENSE](LICENSE).
+ThreadCells ist eine unabhängige technische Vorschau. Halten Sie die öffentliche Zusammenarbeit respektvoll und auf Informationen beschränkt, die sicher offengelegt werden können. Informationen zur Beitragslizenzierung finden Sie in [LICENSE](../../LICENSE).

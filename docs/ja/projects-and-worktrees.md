@@ -67,4 +67,4 @@ Housekeeping は、worktree がアクティブな端末、ワークフロー、�
 - 結果とコミットを取り込む前に worktree を削除する。
 - 管理されたブランチが自動的にマージまたは push されたと考える。
 
-worktree の結果がスーパーバイザーに届く仕組みは、[ワークフローと永続的な結果](WORKFLOWS_AND_RESULTS.md)を参照してください。
+worktree の結果がスーパーバイザーに届く仕組みは、[ワークフローと永続的な結果](workflows-and-results.md)を参照してください。

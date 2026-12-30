@@ -22,7 +22,8 @@ files. Run resource-heavy jobs through `threadcells-heavy-run` on managed hosts.
 - `output/screenshots/` contains PNG masters. The script writes identical WebP
   copies to `website/public/media/screenshots/` and `web/public/media/screenshots/`.
 - [Find a review](output/demo/threadcells-demo.mp4) shows session expansion,
-  the queue, a history search and the saved result. The website also gets WebM.
+  the queue, a history search and how to forward a saved result in an editable
+  Inbox draft. The website also gets WebM.
 - [Message an agent](output/demo/threadcells-inbox.mp4) shows the mobile Inbox,
   an explicit recipient and a pending delivery. Neither video contains audio.
 - [History GIF](output/demo/threadcells-history.gif) and [Inbox GIF](output/demo/threadcells-inbox.gif)

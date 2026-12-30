@@ -1,14 +1,14 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
+source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
 ---
 
 # Modelo de capacidade e recursos
 
 O ThreadCells separa a capacidade porque o trabalho de agentes de programação pode pressionar partes diferentes de um host em momentos distintos. Um turno de modelo consome capacidade do provedor; um contexto de programação atribuído pode permanecer ativo enquanto o modelo está ocioso; uma compilação pode saturar a máquina depois que a saída do modelo cessou.
 
-![Limites de capacidade do exemplo](/media/screenshots/threadcells-capacity.webp)
+![Limites de capacidade do exemplo](../../web/public/media/screenshots/threadcells-capacity.webp)
 
 Aumentar todos os números juntos geralmente não é mais rápido. Isso pode criar contenção pela cota do modelo, pressão de memória, atividade intensa em disco e diversas compilações caras disputando a mesma CPU.
 
@@ -98,7 +98,7 @@ A admissão é verificada novamente nos limites de inicialização e continuaç�
 
 ## Configurar e observar
 
-Use Settings → Orchestration Capacity para uso atual, limites, recomendações e estado de drenagem. As mudanças de capacidade são protegidas por [Autorização do operador](OPERATOR_AUTHORIZATION.md) e auditadas.
+Use Settings → Orchestration Capacity para uso atual, limites, recomendações e estado de drenagem. As mudanças de capacidade são protegidas por [Autorização do operador](operator-authorization.md) e auditadas.
 
 A visualização de status na linha de comando é:
 
@@ -117,4 +117,4 @@ Após uma alteração, verifique que UI e CLI concordam. Um limite é um control
 - Tratar capacidade GREEN como prova de que há cotas de provedor disponíveis.
 - Excluir arquivos de runtime para liberar uma vaga em vez de retirar com segurança o fluxo de trabalho proprietário.
 
-Consulte [Housekeeping](HOUSEKEEPING.md) para recuperação de disco e [Fluxos de trabalho e resultados duráveis](WORKFLOWS_AND_RESULTS.md) para retirada segura de filhos.
+Consulte [Housekeeping](housekeeping.md) para recuperação de disco e [Fluxos de trabalho e resultados duráveis](workflows-and-results.md) para retirada segura de filhos.

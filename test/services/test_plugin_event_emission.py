@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from cli_agent_orchestrator.models.agent_profile import AgentProfile
-from cli_agent_orchestrator.models.inbox import MessageStatus
 from cli_agent_orchestrator.models.terminal import Terminal, TerminalStatus
 from cli_agent_orchestrator.plugins import (
     PostCreateSessionEvent,
@@ -522,7 +521,6 @@ class TestMessagePluginEvents:
         registry.dispatch.assert_not_awaited()
 
     @patch("cli_agent_orchestrator.services.inbox_service.update_message_status")
-    @patch("cli_agent_orchestrator.services.inbox_service.mark_child_assignment_result_delivered")
     @patch("cli_agent_orchestrator.services.inbox_service.terminal_service")
     @patch("cli_agent_orchestrator.services.inbox_service.provider_manager")
     @patch("cli_agent_orchestrator.services.inbox_service.get_pending_messages")
@@ -533,7 +531,6 @@ class TestMessagePluginEvents:
         mock_get_pending_messages,
         mock_provider_manager,
         mock_terminal_service,
-        mock_mark_delivered,
         mock_update_message_status,
     ):
         """Queued inbox delivery should forward sender context and hardcode send_message."""
@@ -568,7 +565,7 @@ class TestMessagePluginEvents:
             patch(
                 "cli_agent_orchestrator.services.inbox_service.mark_workflow_turn_sent",
                 return_value=True,
-            ),
+            ) as mock_sent,
         ):
             delivered = _dispatch_pending_messages_with_admission("abcd1234", registry=registry)
 
@@ -582,5 +579,5 @@ class TestMessagePluginEvents:
             "orchestration_type": "send_message",
             "logical_turn_id": 71,
         }
-        mock_update_message_status.assert_called_once_with(17, MessageStatus.DELIVERED)
-        mock_mark_delivered.assert_called_once_with(17)
+        mock_sent.assert_called_once_with(71, "claim", 1, inbox_message_ids=[17])
+        mock_update_message_status.assert_not_called()

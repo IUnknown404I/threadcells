@@ -19,6 +19,7 @@ from unicodedata import normalize
 from sqlalchemy import text
 
 from cli_agent_orchestrator.clients import database
+from cli_agent_orchestrator.utils.timestamps import utc_timestamp
 
 DEFAULT_CURRENT_PAGE_SIZE = 25
 DEFAULT_HISTORY_PAGE_SIZE = 20
@@ -630,7 +631,7 @@ WITH terminal_lifetimes AS (
            NULL AS result_id, NULL AS result_status, NULL AS result_summary,
            0 AS result_available, NULL AS delivery_status,
            0 AS delivery_pending, NULL AS final_disposition,
-           lease.canonical_worktree AS diagnostic_id
+           lease.terminal_id AS diagnostic_id
     FROM interaction_terminals terminals
     JOIN worktree_writer_leases lease ON lease.terminal_id = terminals.terminal_id
     WHERE terminals.runtime_lifecycle = 'exited'
@@ -870,14 +871,6 @@ def _decode_cursor(
     return {key: payload[key] for key in ("snapshot", "created", "id")}
 
 
-def _iso(value: Any) -> Optional[str]:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if value is None:
-        return None
-    return str(value).replace(" ", "T", 1)
-
-
 def _interaction_dto(row: Dict[str, Any]) -> Dict[str, Any]:
     current = bool(row.get("is_current"))
     result_id = row.get("result_id")
@@ -893,8 +886,8 @@ def _interaction_dto(row: Dict[str, Any]) -> Dict[str, Any]:
             "target_terminal_id": row.get("target_terminal_id"),
         },
         "input_preview": row.get("input_preview") or None,
-        "created_at": _iso(row.get("created_at")),
-        "updated_at": _iso(row.get("updated_at")),
+        "created_at": utc_timestamp(row.get("created_at")),
+        "updated_at": utc_timestamp(row.get("updated_at")),
         "current": current,
         "queue": {
             "state": row.get("queue_state"),
@@ -935,8 +928,8 @@ def _interaction_dto(row: Dict[str, Any]) -> Dict[str, Any]:
             "reason_code": row.get("attempt_reason_code"),
             "delivery_attempt_count": int(row.get("attempt_delivery_count") or 0),
             "recovery_attempt_count": int(row.get("attempt_recovery_count") or 0),
-            "next_retry_at": _iso(row.get("attempt_next_retry_at")),
-            "deadline_at": _iso(row.get("attempt_deadline_at")),
+            "next_retry_at": utc_timestamp(row.get("attempt_next_retry_at")),
+            "deadline_at": utc_timestamp(row.get("attempt_deadline_at")),
             "prompt_delivery_acknowledged": bool(row.get("attempt_delivery_acknowledged")),
             "provider_admitted": bool(row.get("attempt_provider_admitted")),
         },

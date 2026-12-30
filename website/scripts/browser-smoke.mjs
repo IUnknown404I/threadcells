@@ -82,7 +82,12 @@ try {
     assert.equal(await page.getByRole('link', { name: 'Quick setup', exact: true }).getAttribute('href'), `${basePath}/docs/getting-started`)
     assert.equal(await page.getByRole('link', { name: 'Watch demo' }).getAttribute('href'), '#demo')
     assert.equal(await page.locator('.product-shot').count(), 8)
-    assert.equal(await page.locator('.product-shot figcaption').filter({ hasText: 'Sample data' }).count(), 8)
+    assert.equal(await page.locator('.product-shot figcaption').filter({ hasText: 'Sample data' }).count(), 2)
+    assert.match(await page.locator('.experience .split-heading p').innerText(), /sample data/)
+    assert.equal(await page.locator('#how-it-works a').getAttribute('href'), `${basePath}/docs/first-agent`)
+    const startupCommands = await page.locator('#get-started pre code').textContent()
+    assert.match(startupCommands, /scripts\/quickstart\.py --check &&\npython3 scripts\/quickstart\.py$/)
+    assert(await page.locator('#get-started pre').evaluate(pre => pre.scrollWidth <= pre.clientWidth), 'startup commands fit without horizontal scrolling')
     const demo = page.locator('#demo video')
     const demoState = await demo.evaluate(video => ({
       autoplay: video.autoplay,
@@ -113,7 +118,7 @@ try {
       assert.equal(await demo.evaluate(video => video.paused), true)
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     }
-    assert.equal(await page.getByRole('link', { name: 'ThreadCells — GitHub' }).getAttribute('href'), 'https://github.com/IUnknown404I/threadcells', `${viewport.name} uses the official repository`)
+    assert.equal(await page.getByRole('link', { name: 'ThreadCells · GitHub' }).getAttribute('href'), 'https://github.com/IUnknown404I/threadcells', `${viewport.name} uses the official repository`)
     const footer = page.locator('footer')
     assert.equal(await footer.getByRole('link', { name: 'ThreadCells home' }).getAttribute('href'), `${basePath}/#top`, `${viewport.name} footer brand uses the Pages-aware landing root`)
     assert.equal(await footer.getByRole('link', { name: 'Docs' }).getAttribute('href'), `${basePath}/docs`, `${viewport.name} footer Docs uses the Pages-aware public route`)
@@ -167,6 +172,10 @@ try {
 
     for (const route of ['/docs', '/docs/overview', '/docs/remote-access', '/docs/troubleshooting', '/docs/getting-started']) {
       await assertPage(page, route, viewport.name)
+      if (route === '/docs') {
+        assert.deepEqual(await page.locator('.docs-start-path a').evaluateAll(items => items.map(item => item.getAttribute('href'))),
+          [`${basePath}/docs/getting-started`, `${basePath}/docs/first-agent`])
+      }
       const imageName = route === '/docs' ? 'index' : route.split('/').pop()
       await page.screenshot({ path: path.join(evidenceDir, `docs-${imageName}-${viewport.name}.png`), animations: 'disabled' })
     }
@@ -183,6 +192,7 @@ try {
       await page.waitForFunction(() => document.querySelector(':target')?.getBoundingClientRect().top >= 62)
     }
     const block = page.locator('.docs-code-block').first()
+    assert.equal(await block.locator('code').textContent(), startupCommands, 'landing and quick setup run the same commands')
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: async value => { window.copiedText = value } },
@@ -194,6 +204,22 @@ try {
     await block.getByRole('button').click()
     await block.getByText('Copy manually').waitFor()
     assert.equal(await page.evaluate(() => window.getSelection()?.toString()), await block.locator('code').textContent())
+    await page.locator('.docs-pagination a').last().click()
+    await page.waitForURL(/\/docs\/first-agent\/?$/)
+    await page.getByRole('heading', { level: 1, name: 'Your first project and agent' }).waitFor()
+    assert((await page.locator('.docs-article').innerText()).includes('Forward result'))
+    if (viewport.width <= 834) await page.getByText('Browse docs', { exact: true }).tap()
+    await search.fill('forward result')
+    const section = page.locator('.docs-navigation:visible a[href$="#forward-a-saved-text-result"]')
+    assert.equal(await section.count(), 1, 'a heading search links directly to forwarding instructions')
+    await search.press('ArrowDown')
+    assert(await section.evaluate(link => link === document.activeElement))
+    await search.fill('workflows-and-results')
+    await search.press('Escape')
+    assert.equal(await search.inputValue(), '')
+    await search.fill('workflows-and-results')
+    await search.press('Enter')
+    await page.waitForURL(/\/docs\/workflows-and-results\/?$/)
     results.push(viewport)
     await context.close()
   }
@@ -281,6 +307,9 @@ try {
   await consentPage.locator('.privacy-dialog[open]').waitFor()
   await consentPage.keyboard.press('Escape')
   assert.equal(await banner.isVisible(), false, 'blocked storage does not prevent declining for the current page')
+  // Scrolling to the footer can start lazy image requests. Drain each
+  // handler before closing the context that owns its response bodies.
+  await consentContext.unrouteAll({ behavior: 'wait' })
   await consentContext.close()
 
   const localhostContext = await browser.newContext({ viewport: { width: 1440, height: 960 } })

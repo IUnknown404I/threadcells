@@ -1,14 +1,14 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
+source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
 ---
 
 # Kapazitäts- und Ressourcenmodell
 
 ThreadCells trennt Kapazität, weil Coding-Agent-Arbeit zu verschiedenen Zeiten unterschiedliche Teile eines Hosts belasten kann. Ein Modellzug verbraucht Anbieterkapazität; ein zugewiesener Coding-Kontext kann aktiv bleiben, während das Modell inaktiv ist; ein Build kann die Maschine sättigen, nachdem die Modellausgabe beendet ist.
 
-![Kapazitätsgrenzen im Beispiel](/media/screenshots/threadcells-capacity.webp)
+![Kapazitätsgrenzen im Beispiel](../../web/public/media/screenshots/threadcells-capacity.webp)
 
 Alle Zahlen gemeinsam zu erhöhen ist normalerweise nicht schneller. Dadurch können Kontingentkonflikte beim Modell, Speicherlast, Datenträger-Churn und mehrere teure Builds entstehen, die um dieselbe CPU konkurrieren.
 
@@ -98,7 +98,7 @@ Die Zulassung wird an Start- und Fortsetzungsgrenzen erneut geprüft. Ein warten
 
 ## Konfigurieren und beobachten
 
-Verwenden Sie Settings → Orchestration Capacity für aktuelle Nutzung, Grenzen, Empfehlungen und Draining-Zustand. Kapazitätsänderungen sind durch [Operatorautorisierung](OPERATOR_AUTHORIZATION.md) geschützt und werden auditiert.
+Verwenden Sie Settings → Orchestration Capacity für aktuelle Nutzung, Grenzen, Empfehlungen und Draining-Zustand. Kapazitätsänderungen sind durch [Operatorautorisierung](operator-authorization.md) geschützt und werden auditiert.
 
 Die Befehlszeilen-Statusansicht lautet:
 
@@ -117,4 +117,4 @@ Prüfen Sie nach einer Änderung, ob UI und CLI übereinstimmen. Eine Grenze ist
 - GREEN-Kapazität als Beweis verfügbarer Anbieterquoten behandeln.
 - Laufzeitdateien löschen, um einen Slot freizugeben, statt den besitzenden Workflow sicher in den Ruhestand zu versetzen.
 
-Siehe [Housekeeping](HOUSEKEEPING.md) für Datenträgerwiederherstellung und [Workflows und dauerhafte Ergebnisse](WORKFLOWS_AND_RESULTS.md) für sicheren Child-Ruhestand.
+Siehe [Housekeeping](housekeeping.md) für Datenträgerwiederherstellung und [Workflows und dauerhafte Ergebnisse](workflows-and-results.md) für sicheren Child-Ruhestand.

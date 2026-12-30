@@ -21,7 +21,7 @@ export function ProductShot({ src, alt, name, href, eager = false, locale }: Pro
       <ZoomableImage src={assetPath(src)} preview={preview} alt={alt} eager={eager} width={1440} height={960} locale={locale} />
       <figcaption>
         {href ? <a href={href}>{name} <ArrowRight size={16} /></a> : <strong>{name}</strong>}
-        <span>{landing[locale].sample}</span>
+        {!href && <span>{landing[locale].sample}</span>}
       </figcaption>
     </figure>
   )

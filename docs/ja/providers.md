@@ -1,11 +1,13 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:7f782daac9b50583042705af486afbdcc65d19ed545e0d8addd6e918808d7b0f
+source_sha256: sha256:66e90fb8f4c291d5892d795239ed0db2aef1831661d2b59b02c51915f1d01983
 ---
 # プロバイダー
 
 プロバイダーとは、実際にモデルターンを実行するネイティブのコーディングエージェント CLI です。ThreadCells はその CLI をアダプターで包み、起動、ターミナル状態、キャンセル、機能レポート、利用可能な使用量テレメトリーを共通の形にします。
+
+最初のセッションには CLI が 1 つあれば十分です。例えば、サーバーで [Codex CLI のインストール手順](https://developers.openai.com/codex/cli/)と[ログイン手順](https://developers.openai.com/codex/auth/)に従います。ThreadCells と同じユーザーで実行してください。`PATH` が変わった場合は、コマンドが見つかるターミナルから ThreadCells を再起動します。
 
 ## 3つの異なる事実
 
@@ -69,20 +71,23 @@ ThreadCells はプリフライトを、オペレーター向けの5つの状態�
 
 ## ランタイムユーザーの視点を確認する
 
-プロバイダーの可用性は対話シェルではなく、ThreadCells を実行するアカウントに依存します。まず ThreadCells から確認してください。
+利用できるプロバイダーは、ThreadCells を実行するアカウントによって異なります。クイックセットアップ後はサーバーを起動したまま、同じアカウントで別のターミナルを開きます。クローンしたリポジトリで、インストール済みの CLI を使ってプロバイダーとローカルツールを確認します。
 
 ```bash
-threadcells providers list
-threadcells doctor
+"$PWD/.threadcells/venv/bin/threadcells" providers list
+"$PWD/.threadcells/venv/bin/threadcells" doctor
 ```
 
 次に、ランタイムユーザーとして期待するバイナリーとそのバージョンを確認します。Codex の場合は次のとおりです。
 
 ```bash
 command -v codex
+bash -lc 'command -v codex'
 codex --version
 codex login status
 ```
+
+パスが異なる場合や 2 番目の確認に失敗する場合は、tmux で使う Bash のログインシェルから CLI が見つかるように設定してください。新しいターミナルを開き、エージェントを起動する前に両方の確認を繰り返します。
 
 利用可能な場合は、プロバイダー自身の状態コマンドを使ってください。個人のプロバイダー資格情報ディレクトリーをサービスアカウントへコピーしてはいけません。そのアカウントを、プロバイダーがサポートするワークフローで認証してください。
 
@@ -126,4 +131,4 @@ Codex は参照アダプターであり、サポート対象トークンフィ�
 
 ターミナル出力を開いてください。プリフライト後に資格情報が期限切れになった、選択したモデルが利用できない、プロバイダーのサービス健全性が変化した可能性があります。
 
-高度な統合の詳細は、[プロバイダーアダプターの作成](PROVIDER_ADAPTERS.md) を参照してください。起動プロファイルが制御する内容については、[プロファイル](PROFILES.md) を参照してください。
+高度な統合の詳細は、[プロバイダーアダプターの作成](provider-adapters.md) を参照してください。起動プロファイルが制御する内容については、[プロファイル](profiles.md) を参照してください。

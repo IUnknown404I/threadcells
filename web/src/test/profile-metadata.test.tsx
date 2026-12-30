@@ -10,10 +10,10 @@ const profile = { name: 'developer', description: 'Implements and fixes code.', 
 describe('canonical profile metadata UI', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('renders the API-provided description in the searchable picker', () => {
+  it('renders the built-in description as a caption in the searchable picker', () => {
     render(<ProfilePicker profiles={[profile]} value="" onChange={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: 'Select a profile...' }))
-    expect(screen.getByText(profile.description)).toBeInTheDocument()
+    expect(screen.getByText('Implements and fixes code')).toBeInTheDocument()
   })
 
   it('uses the same canonical English description in Spawn quick pick and Settings', async () => {
@@ -22,7 +22,7 @@ describe('canonical profile metadata UI', () => {
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     const { unmount } = render(<AgentPanel />)
     fireEvent.click(screen.getByRole('button', { name: 'Create Session & Spawn Agent' }))
-    expect(await screen.findByText(profile.description)).toBeInTheDocument()
+    expect(await screen.findByText('Implements and fixes code')).toBeInTheDocument()
     unmount()
 
     vi.spyOn(api, 'getAgentDirs').mockResolvedValue({ agent_dirs: {}, extra_dirs: [] })
@@ -30,7 +30,7 @@ describe('canonical profile metadata UI', () => {
     render(<SettingsPanel />)
     await screen.findByText('Available agent profiles and their descriptions')
     fireEvent.click(screen.getByText('Available agent profiles and their descriptions'))
-    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent(profile.description)
+    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent('Implements and fixes code')
   })
 
   it('uses the same canonical description and English modal copy in Settings', async () => {
@@ -40,7 +40,7 @@ describe('canonical profile metadata UI', () => {
     render(<SettingsPanel />)
     await screen.findByText('Available agent profiles and their descriptions')
     fireEvent.click(screen.getByText('Available agent profiles and their descriptions'))
-    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent(profile.description)
+    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent('Implements and fixes code')
     expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })

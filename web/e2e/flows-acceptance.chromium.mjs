@@ -92,19 +92,19 @@ try {
   await page.getByText('Pick a schedule...', { exact: true }).click()
   await page.getByRole('button', { name: 'Every hour 0 * * * *', exact: true }).click()
   await page.getByText('Select a profile...', { exact: true }).click()
-  await page.getByRole('button', { name: 'developer Implements and reviews code.', exact: true }).click()
+  await page.getByRole('button', { name: 'developer Implements and reviews code', exact: true }).click()
   await page.getByPlaceholder('Describe what this flow should do...').fill('Run the bounded release review.')
   await page.getByRole('button', { name: 'Create Flow', exact: true }).last().click()
   await page.getByText('release-review', { exact: true }).waitFor()
   assert.equal(requests.creates, 1)
 
-  await page.getByTitle('Disable flow').last().click()
+  await page.locator('[data-tip="Disable flow"]').last().click()
   await page.getByText('disabled', { exact: true }).waitFor()
-  await page.getByTitle('Enable flow').last().click()
+  await page.locator('[data-tip="Enable flow"]').last().click()
   await page.getByText('enabled', { exact: true }).last().waitFor()
   assert.equal(requests.toggles, 2)
 
-  await page.getByTitle('Run flow now').last().click()
+  await page.locator('[data-tip="Run flow now"]').last().click()
   await page.getByText('Flow “release-review” launched an agent', { exact: true }).waitFor()
   assert.equal(requests.runs, 1)
 

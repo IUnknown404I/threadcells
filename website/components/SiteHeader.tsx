@@ -83,7 +83,7 @@ export function SiteHeader({ locale = 'en', routePath = '/' }: { locale?: Locale
         <div className="header-actions" ref={actions}>
           <LanguageSelector locale={locale} label={copy.language} hrefFor={localeHref} options={locales.map(code => ({ code, short: localeCopy[code].short, name: localeCopy[code].name, htmlLang: localeCopy[code].htmlLang }))} />
           <a className="header-icon-link header-docs-link" href={assetPath(docsPath(locale))} aria-label={copy.docs}><Book /> <span>{copy.docs}</span></a>
-          <a className="header-icon-link header-github-link" href={site.githubUrl} target="_blank" rel="noopener noreferrer" aria-label={`ThreadCells — ${copy.github}`}><Github /> <span>{copy.github}</span></a>
+          <a className="header-icon-link header-github-link" href={site.githubUrl} target="_blank" rel="noopener noreferrer" aria-label={`ThreadCells · ${copy.github}`}><Github /> <span>{copy.github}</span></a>
         </div>
       </div>
     </header>

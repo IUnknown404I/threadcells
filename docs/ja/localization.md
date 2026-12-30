@@ -1,7 +1,7 @@
 ---
 slug: localization
 source: docs/LOCALIZATION.md
-source_sha256: sha256:fd2af656f4ff016e13870a9c45ac0bd0bfc1111964f464ee31b05fc538c57c98
+source_sha256: sha256:d209dff1fa879a79f458fd3b89114460749f1be40256338e88a8e390c229d22d
 ---
 # ローカリゼーションガイド
 
@@ -45,7 +45,7 @@ slug、マニフェスト順序、ナビゲーションへの所属はロケー�
 - inline code 識別子。
 - API パス、構成キー、環境変数、reason code、profile/provider ID、パッケージ名、ファイルパス。
 - ThreadCells、Codex、Claude Code、Git、Git worktree、tmux などの製品名およびプロバイダー名。
-- Markdown リンク先とメディアパス。
+- 同じ記事や画像へのリンク。翻訳ファイルを基準とした相対パスを使います。例えば、同じ言語の記事には `first-agent.md`、共通の画像には `../../web/public/media/screenshots/threadcells-home.webp` を使います。
 
 これらの値の周囲にある説明は自然に翻訳してください。開発者向けガイダンスを読みにくくする直訳は避けてください。
 

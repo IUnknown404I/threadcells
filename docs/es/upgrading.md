@@ -8,11 +8,11 @@ source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d43
 
 Una actualización es una promoción controlada de candidato con un rollback verificado, no una sobrescritura in situ de los archivos que casualmente se estén ejecutando.
 
-Si usaste el [inicio rápido](../QUICK_SETUP.md), detén el servidor tras las comprobaciones siguientes. Conserva el repositorio anterior para poder volver atrás y clona el commit revisado en otro directorio. Ejecuta `python3 scripts/quickstart.py` con la misma cuenta y el mismo directorio de datos. Nunca ejecutes ambas versiones con la misma base de datos a la vez. Los pasos de preparación y promoción se aplican solo a servidores administrados.
+Si usaste el [inicio rápido](getting-started.md), detén el servidor tras las comprobaciones siguientes. Conserva el repositorio anterior para poder volver atrás y clona el commit revisado en otro directorio. Ejecuta `python3 scripts/quickstart.py` con la misma cuenta y el mismo directorio de datos. Nunca ejecutes ambas versiones con la misma base de datos a la vez. Los pasos de preparación y promoción se aplican solo a servidores administrados.
 
 ## Antes de la actualización
 
-- Lea las notas de release y [Limitaciones](LIMITATIONS.md).
+- Lea las notas de release y [Limitaciones](limitations.md).
 - Confirme la salud actual y las identidades de compilación activa/de rollback.
 - Deje que las operaciones críticas de proveedor/pesadas alcancen un límite seguro.
 - Inspeccione los flujos de trabajo abiertos y los resultados entregados.
@@ -70,4 +70,4 @@ No use Git reset destructivo ni elimine evidencia de runtime más reciente para 
 
 Un Full Cleanup confirmado explícitamente es la excepción a la retención normal de releases locales: elimina todas las releases inactivas demostradas, incluido el rollback seleccionado durante el despliegue, y deja solo la release activa e inmutable. No lo ejecute durante la aceptación de una actualización ni mientras se esté ejecutando algún agente. Después de un Full Cleanup correcto, restaure la disponibilidad de rollback solo mediante la preparación de otra release verificada e inmutable; nunca la reconstruya a partir de un directorio no verificado.
 
-Consulte [Despliegue local](DEPLOYMENT.md) y [Copia de seguridad y restauración](BACKUP_AND_RESTORE.md).
+Consulte [Despliegue local](deployment.md) y [Copia de seguridad y restauración](backup-and-restore.md).

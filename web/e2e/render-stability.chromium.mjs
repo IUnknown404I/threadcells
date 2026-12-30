@@ -140,7 +140,7 @@ try {
   messages = messages.map(message => message.id === 'message-10' ? { ...message, status: 'failed' } : message)
   await page.waitForTimeout(160)
   const statusUpdate = await position()
-  await page.getByRole('button', { name: `Open durable result ${fixtureResultId.slice(0, 8)}` }).dispatchEvent('click')
+  await page.getByRole('button', { name: `View result ${fixtureResultId.slice(0, 8)}` }).dispatchEvent('click')
   await page.getByText('durable result body').waitFor()
   const resultExpand = await position()
   messages = [...messages, { id: 'message-new-unpinned', sender_id: 'owner', receiver_id: fixtureTerminalId, message: 'new message while unpinned', status: 'delivered', result_id: null, created_at: new Date().toISOString() }]

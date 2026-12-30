@@ -14,6 +14,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -62,10 +63,10 @@ def rewrite_internal_links(markdown: str, source: Path, slugs: dict[Path, str]) 
         target = match.group(1)
         if re.match(r"^(?:https?://|mailto:|#)", target):
             return match.group(0)
-        if target.startswith("/media/screenshots/"):
-            return match.group(0)
         location, separator, fragment = target.partition("#")
         resolved = (source.parent / location).resolve()
+        if resolved.parent == ROOT / "web/public/media/screenshots" and resolved.suffix == ".webp":
+            return f"](/media/screenshots/{resolved.name})"
         slug = slugs.get(resolved)
         if not slug:
             try:
@@ -104,8 +105,17 @@ def translated_markdown(locale: str, item: dict, canonical_path: Path) -> str:
     return match.group("body")
 
 
-def build_locale(locale: str, manifest: dict, slugs: dict[Path, str]) -> list[dict]:
+def build_locale(locale: str, manifest: dict) -> list[dict]:
     docs = []
+    paths = {
+        item["slug"]: (
+            ROOT / item["source"]
+            if locale == "en"
+            else ROOT / "docs" / locale / f"{item['slug']}.md"
+        )
+        for item in manifest["documents"]
+    }
+    slugs = {path.resolve(): slug for slug, path in paths.items()}
     for item in manifest["documents"]:
         source = item["source"]
         parts = Path(source).parts
@@ -114,7 +124,12 @@ def build_locale(locale: str, manifest: dict, slugs: dict[Path, str]) -> list[di
         path = ROOT / source
         if not path.is_file() or path.suffix.lower() != ".md":
             raise ValueError(f"missing Markdown source: {source}")
-        markdown = path.read_text(encoding="utf-8") if locale == "en" else translated_markdown(locale, item, path)
+        source_path = paths[item["slug"]]
+        markdown = (
+            path.read_text(encoding="utf-8")
+            if locale == "en"
+            else translated_markdown(locale, item, path)
+        )
         lowered = markdown.lower()
         if "todo" in lowered or any(marker in lowered for marker in PRIVATE_MARKERS):
             raise ValueError(f"public-document validation failed: {source}")
@@ -122,20 +137,19 @@ def build_locale(locale: str, manifest: dict, slugs: dict[Path, str]) -> list[di
             raise ValueError(f"non-English public document: {source}")
         for target in re.findall(r"\]\(([^)#]+)(?:#[^)]+)?\)", markdown):
             if not re.match(r"^(?:https?://|mailto:)", target):
-                if target.startswith("/media/screenshots/"):
-                    target_path = ROOT / "web" / "public" / target.removeprefix("/")
-                    if not target_path.is_file():
-                        raise ValueError(f"missing public documentation media: {target}")
-                    continue
-                target_path = (path.parent / target).resolve()
+                target_path = (source_path.parent / target).resolve()
                 if not target_path.is_file() or ROOT not in target_path.parents:
                     raise ValueError(f"broken relative link in {source}: {target}")
         docs.append(
             {
                 **item,
-                "title": item.get("title") if locale == "en" and item.get("title") else title(markdown, item["slug"]),
+                "title": (
+                    item.get("title")
+                    if locale == "en" and item.get("title")
+                    else title(markdown, item["slug"])
+                ),
                 "headings": headings(markdown),
-                "markdown": rewrite_internal_links(markdown, path, slugs),
+                "markdown": rewrite_internal_links(markdown, source_path, slugs),
                 "sha256": hashlib.sha256(markdown.encode()).hexdigest(),
             }
         )
@@ -144,13 +158,12 @@ def build_locale(locale: str, manifest: dict, slugs: dict[Path, str]) -> list[di
 
 def build() -> dict:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    slugs = {(ROOT / item["source"]).resolve(): item["slug"] for item in manifest["documents"]}
     return {
         "schema": 2,
         "product": "ThreadCells",
         "version": version(),
         "commit": git_identity(),
-        "locales": {locale: build_locale(locale, manifest, slugs) for locale in APP_LOCALES},
+        "locales": {locale: build_locale(locale, manifest) for locale in APP_LOCALES},
     }
 
 
@@ -160,6 +173,18 @@ def matches_tracked_bundle(current: str, expected: str) -> bool:
     expected_payload = json.loads(expected)
     current_payload["commit"] = expected_payload["commit"]
     return current_payload == expected_payload
+
+
+def write_bundle(output: Path, payload: str) -> None:
+    """Keep the last complete bundle readable while rebuilding a running UI."""
+    data = payload.encode("utf-8")
+    if output.is_file() and output.read_bytes() == data:
+        return
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".docs-") as staging:
+        staged = Path(staging) / output.name
+        staged.write_bytes(data)
+        staged.replace(output)
 
 
 def main() -> None:
@@ -174,8 +199,7 @@ def main() -> None:
         and not matches_tracked_bundle(args.output.read_text(encoding="utf-8"), payload)
     ):
         raise SystemExit("documentation bundle is stale; run build_docs_bundle.py")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(payload, encoding="utf-8")
+    write_bundle(args.output, payload)
 
 
 if __name__ == "__main__":

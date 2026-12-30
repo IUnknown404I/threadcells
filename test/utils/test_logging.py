@@ -13,6 +13,35 @@ from cli_agent_orchestrator.utils.logging import setup_logging
 class TestSetupLogging:
     """Tests for setup_logging function."""
 
+    def test_access_log_keeps_the_route_but_omits_the_legacy_query(self, tmp_path):
+        from uvicorn.logging import AccessFormatter
+
+        access = logging.Logger("uvicorn.access")
+        with (
+            patch("cli_agent_orchestrator.utils.logging.LOG_DIR", tmp_path),
+            patch("logging.FileHandler"),
+            patch("logging.basicConfig"),
+            patch("logging.getLogger", return_value=access),
+        ):
+            setup_logging()
+        target = "/_internal/terminals/abcd1234/input?message=private&binding=test-binding"
+        record = access.makeRecord(
+            access.name,
+            logging.INFO,
+            __file__,
+            1,
+            '%s - "%s %s HTTP/%s" %d',
+            ("localhost", "POST", target, "1.1", 200),
+            None,
+        )
+        assert access.filter(record)
+        rendered = AccessFormatter(fmt="%(request_line)s %(status_code)s", use_colors=False).format(
+            record
+        )
+        assert rendered == "POST /_internal/terminals/abcd1234/input HTTP/1.1 200 OK"
+        assert "private" not in record.getMessage()
+        assert "test-binding" not in record.getMessage()
+
     @patch("cli_agent_orchestrator.utils.logging.LOG_DIR")
     @patch("cli_agent_orchestrator.utils.logging.logging.basicConfig")
     def test_setup_logging_default_level(self, mock_basic_config, mock_log_dir):

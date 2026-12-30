@@ -117,8 +117,10 @@ def test_direct_delegation_uses_the_bound_internal_api_path():
         _send_direct_input("worker-1", "task", OrchestrationType.ASSIGN, "opaque-binding")
 
     assert post.call_args.args[0] == f"{API_BASE_URL}/_internal/terminals/worker-1/input"
-    assert post.call_args.kwargs["params"]["binding"] == "opaque-binding"
-    assert "logical_turn_id" not in post.call_args.kwargs["params"]
+    assert "params" not in post.call_args.kwargs
+    assert post.call_args.kwargs["json"]["binding"] == "opaque-binding"
+    assert post.call_args.kwargs["json"]["message"] == "task"
+    assert "logical_turn_id" not in post.call_args.kwargs["json"]
 
 
 class TestBuildAssignDescription:

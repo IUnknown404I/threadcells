@@ -22,7 +22,7 @@ export function AgentViewControls({ value, onChange }: {
           aria-pressed={value === controlValue}
           onClick={() => onChange(controlValue)}
           className={`inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${value === controlValue ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
-          title={title}
+          data-tip={title}
         >
           <Icon size={15} aria-hidden="true" />
         </button>

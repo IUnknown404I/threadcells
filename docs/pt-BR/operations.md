@@ -1,11 +1,11 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:dc01111a81e6386ac3ffc8d2203e01f18caa175e4bb781ca451ac5f8d939c392
+source_sha256: sha256:19d88cf337f2c6ec9214e2a7c422fcf91ca7a89168ab756001d6ec79ccbda397
 ---
 # Operações
 
-A operação rotineira do ThreadCells consiste principalmente em preservar quatro tipos de verdade: a identidade da compilação em execução, a responsabilidade pelo fluxo de trabalho, a capacidade disponível e o estado recuperável.
+Confira qual versão está em execução, quem responde por cada fluxo de trabalho e quanto ainda há de recursos disponíveis. Verifique se é possível restaurar o estado salvo.
 
 ## Verificações diárias
 
@@ -59,7 +59,7 @@ O encerramento de um provedor não fecha uma missão aberta. Conclua explicitame
 
 Settings → Orchestration Capacity aplica alterações sem reiniciar o servidor. Reduções escoam; elas não encerram sessões ativas. Altere uma restrição por vez e observe se a fila pretendida melhora.
 
-As mutações de capacidade exigem uma sessão de operador desbloqueada e são auditadas. Veja [Modelo de capacidade e recursos](RESOURCE_MODEL.md).
+As mutações de capacidade exigem uma sessão de operador desbloqueada e são auditadas. Veja [Modelo de capacidade e recursos](resource-model.md).
 
 ## Logs e evidências
 
@@ -71,7 +71,7 @@ Evite registrar prompts ou valores que contenham credenciais. Os erros públicos
 
 O Housekeeping sempre segue o plano primeiro. Inspecione a lista de candidatos da simulação e a identidade do plano e, em seguida, execute explicitamente o plano exato. O executor recompõe a proteção atual e revalida cada candidato antes da mutação. Ele pode retirar runtimes de terminais comprovadamente encerrados e worktrees com limpeza pendente já reconhecida sem apagar o histórico durável.
 
-Os backups são apenas de inventário e nunca são excluídos automaticamente. Recursos desconhecidos ou ativos permanecem protegidos. O Full Cleanup é uma ação de operador confirmada separadamente que só é executada enquanto todos os agentes estão ociosos, preserva a autoridade de continuação dos agentes Ready e remove intencionalmente cada release local inativa comprovada, tornando o rollback local indisponível. Veja [Housekeeping](HOUSEKEEPING.md).
+Os backups são apenas de inventário e nunca são excluídos automaticamente. Recursos desconhecidos ou ativos permanecem protegidos. O Full Cleanup é uma ação de operador confirmada separadamente que só é executada enquanto todos os agentes estão ociosos, preserva a autoridade de continuação dos agentes Ready e remove intencionalmente cada release local inativa comprovada, tornando o rollback local indisponível. Veja [Housekeeping](housekeeping.md).
 
 ## Disciplina de mudanças em produção
 
@@ -85,8 +85,8 @@ Para uma atualização:
 6. reinicie somente os serviços necessários;
 7. faça testes de fumaça de integridade, UI, preflight de provedor, autorização de operador, fluxos de trabalho, terminais e notificações globais configuradas do Telegram.
 
-Não publique, envie, marque nem altere a exposição pública como parte incidental de uma implantação local. Veja [Atualização](UPGRADING.md) e [Implantação](DEPLOYMENT.md).
+Não publique, envie, marque nem altere a exposição pública como parte incidental de uma implantação local. Veja [Atualização](upgrading.md) e [Implantação](deployment.md).
 
 ## Quando algo parece errado
 
-Preserve evidências antes da limpeza ou de tentar novamente. Registre a identidade da compilação, IDs de sessão/terminal/fluxo de trabalho, mensagem segura de erro, janela de log relevante, status do Git e capacidade atual. Em seguida, use o guia [Solução de problemas](TROUBLESHOOTING.md), organizado por sintomas.
+Preserve evidências antes da limpeza ou de tentar novamente. Registre a identidade da compilação, IDs de sessão/terminal/fluxo de trabalho, mensagem segura de erro, janela de log relevante, status do Git e capacidade atual. Em seguida, use o guia [Solução de problemas](troubleshooting.md), organizado por sintomas.

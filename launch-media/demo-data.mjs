@@ -18,14 +18,22 @@ const sessions = projects.map(([name, project, names, states], index) => {
       agent_profile: role, lifecycle: activity === 'exited' ? 'exited' : 'running', activity,
       execution_state: activity, workflow_state: workflow, workflow_status: workflow === 'completed' ? 'terminal' : 'open',
       workflow_reason: workflow === 'owner_gate' ? 'Choose the invoice date format before updating the export.' : null,
-      last_active: timestamp(45 - index), project_name: project, creation_order: i + 1,
+      created_at: timestamp(20 - index + i), last_active: timestamp(45 - index), project_name: project, creation_order: i + 1,
       context_role: i ? 'worker' : 'supervisor',
     }
   })
+  const writer = index === 0 ? team[1] : null
+  const workspace = {
+    id, name: name.toLowerCase().replaceAll(' ', '-'), agent_count: team.length,
+    active_agent_count: team.filter(member => member.lifecycle === 'running').length,
+    writer_status: writer ? 'held' : 'free',
+    writer: writer && { id: writer.id, name: writer.name, session_id: id, lifecycle: writer.lifecycle },
+  }
+  for (const agent of team) agent.workspace = workspace
   agents.push(...team)
   const counts = key => team.reduce((acc, member) => ({ ...acc, [member[key]]: (acc[member[key]] || 0) + 1 }), {})
   return {
-    id, name, project_name: project, created_at: timestamp(20 - index), last_active: timestamp(45 - index),
+    id, name, project_name: project, workspace, workspace_count: 1, created_at: timestamp(20 - index), last_active: timestamp(45 - index),
     agent_count: team.length, active_agent_count: team.filter(member => member.lifecycle === 'running').length,
     status: states.every(state => state === 'completed') ? 'history' : 'active',
     current_queue_count: [2, 1, 0, 1, 0][index],
@@ -144,7 +152,8 @@ export function demoApi() {
     }
     if (path === '/ui/sessions' || path === '/ui/agents') {
       const session = url.searchParams.get('session_id')
-      const items = path === '/ui/sessions' ? sessions : agents.filter(agent => !session || agent.session_id === session)
+      const items = path === '/ui/sessions' ? sessions : agents.filter(agent =>
+        (!session || agent.session_id === session) && (!url.searchParams.get('terminal_id') || agent.id === url.searchParams.get('terminal_id')))
       return { items, total: items.length, limit: 20, offset: 0, next_offset: null,
         facets: { activities: ['ready', 'processing', 'exited'], workflow_states: ['active', 'waiting', 'completed', 'owner_gate'], profiles: profiles.map(p => p.name) } }
     }

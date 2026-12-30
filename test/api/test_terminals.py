@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cli_agent_orchestrator.api.main import app
+from cli_agent_orchestrator.clients.database import InboxRecipientChanged
 from cli_agent_orchestrator.models.terminal import Terminal
 from cli_agent_orchestrator.services import terminal_service
 from cli_agent_orchestrator.services.operations_service import AdmissionDenied
@@ -467,6 +468,25 @@ class TestCreateInboxMessageEndpoint:
                 "abcd1234", registry=ANY
             )
 
+    def test_forward_rejects_changed_recipient_without_triggering_delivery(self, client):
+        path = "/terminals/abcd1234/inbox/messages"
+        body = {"sender_id": "operator", "message": "private result", "expected_session_id": "s1"}
+        with (
+            patch(
+                "cli_agent_orchestrator.api.main.create_inbox_message",
+                side_effect=InboxRecipientChanged,
+            ) as persist,
+            patch("cli_agent_orchestrator.api.main.inbox_service") as inbox,
+        ):
+            response = client.post(path, json=body)
+            assert response.status_code == 409
+            assert response.json() == {"detail": {"reason_code": "INBOX_RECIPIENT_CHANGED"}}
+            assert client.post(path, json={**body, "expected_session_id": ""}).status_code == 422
+            persist.assert_called_once_with(
+                "operator", "abcd1234", "private result", expected_session_id="s1"
+            )
+            inbox.check_and_send_pending_messages.assert_not_called()
+
     def test_create_inbox_message_delivery_failure_still_succeeds(self, client):
         """Immediate delivery failure should not fail the API response."""
         mock_msg = MagicMock()
@@ -554,6 +574,37 @@ class TestWebSocketLocalhostRestriction:
         with pytest.raises(Exception):
             with client.websocket_connect("/terminals/abcd1234/ws"):
                 pass
+
+    @pytest.mark.parametrize("term", [None, "dumb"])
+    def test_web_terminal_uses_its_own_term_when_the_server_is_headless(self, monkeypatch, term):
+        if term is None:
+            monkeypatch.delenv("TERM", raising=False)
+        else:
+            monkeypatch.setenv("TERM", term)
+        monkeypatch.setenv("TMUX_TMPDIR", "/tmp/isolated-tmux")
+        metadata = {"tmux_session": "exercise", "tmux_window": "reviewer"}
+        with (
+            patch("cli_agent_orchestrator.api.main.get_terminal_metadata", return_value=metadata),
+            patch(
+                "cli_agent_orchestrator.api.main.get_writable_work_context_by_session",
+                return_value=None,
+            ),
+            patch("cli_agent_orchestrator.api.main.subprocess.Popen") as attach,
+        ):
+            local = TestClient(app, client=("127.0.0.1", 45123))
+            with local.websocket_connect("ws://127.0.0.1/terminals/abcd1234/ws"):
+                pass
+        attach.assert_called_once()
+        assert attach.call_args.args[0] == [
+            "tmux",
+            "-u",
+            "attach-session",
+            "-t",
+            "exercise:reviewer",
+        ]
+        env = attach.call_args.kwargs["env"]
+        assert env["TERM"] == "xterm-256color"
+        assert env["TMUX_TMPDIR"] == "/tmp/isolated-tmux"
 
 
 class TestCrossProviderResolution:

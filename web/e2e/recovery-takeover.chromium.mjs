@@ -136,7 +136,7 @@ try {
     await page.goto(origin)
     await page.getByRole('link', { name: 'Agents' }).click()
     await page.getByRole('button', { name: 'Expand recovery-old', exact: true }).click()
-    await page.getByTitle('Recover supervisor authority').click()
+    await page.locator('[data-tip="Recover supervisor authority"]').click()
     const dialog = page.getByRole('dialog', { name: 'Recover supervisor authority' })
     await dialog.waitFor()
     const inspect = dialog.getByRole('button', { name: 'Inspect recovery' })
@@ -148,9 +148,9 @@ try {
     await page.getByText(/Unlocked for this browser/).first().waitFor()
     await page.getByRole('link', { name: 'Agents', exact: true }).click()
     await page.getByRole('button', { name: 'Expand recovery-old', exact: true }).click()
-    await page.getByTitle('Recover supervisor authority').click()
+    await page.locator('[data-tip="Recover supervisor authority"]').click()
     await inspect.click()
-    await page.getByText('Dirty — uncommitted state will be preserved').waitFor()
+    await page.getByText('Uncommitted changes will be preserved').waitFor()
 
     const geometry = await dialog.evaluate(element => ({
       overflow: element.scrollWidth - element.clientWidth,

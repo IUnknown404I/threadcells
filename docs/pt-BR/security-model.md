@@ -78,4 +78,4 @@ A implantação preserva um runtime de rollback e um backup do banco de dados. P
 
 ## Reportar um problema de segurança
 
-Siga [SECURITY.md](../SECURITY.md). Não inclua credenciais ativas, estado privado ou detalhes públicos de exploração além do que os mantenedores precisam para uma reprodução segura.
+Siga [SECURITY.md](../../SECURITY.md). Não inclua credenciais ativas, estado privado ou detalhes públicos de exploração além do que os mantenedores precisam para uma reprodução segura.

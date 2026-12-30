@@ -1,3 +1,5 @@
+import { profileCaption } from '../profileCaption'
+import { ChoiceField } from './ChoiceField'
 import { type ReactNode, useState, useEffect, useRef } from 'react'
 import { api, AgentDirsSettings, OrchestrationCapacity, AgentProfileInfo, Project, RuntimeBranding } from '../api'
 import { useStore } from '../store'
@@ -96,10 +98,9 @@ export function TimeZoneSettingsCard() {
     </div>
     <div className="mt-4 grid min-w-0 gap-3 md:grid-cols-2">
       <label className="min-w-0 text-xs text-gray-400">{t('settings.timeZone.mode')}
-        <select aria-label={t('settings.timeZone.mode')} value={mode} onChange={event => { setMode(event.target.value as 'auto' | 'manual'); setSaved(false) }} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-gray-700 bg-gray-950 px-3 text-sm text-gray-200 focus:border-emerald-500 focus:outline-none">
-          <option value="auto">{t('settings.timeZone.auto')}</option>
-          <option value="manual">{t('settings.timeZone.manual')}</option>
-        </select>
+        <ChoiceField label={t('settings.timeZone.mode')} value={mode} className="mt-1 w-full"
+          onChange={value => { setMode(value as 'auto' | 'manual'); setSaved(false) }}
+          options={[{ value: 'auto', label: t('settings.timeZone.auto') }, { value: 'manual', label: t('settings.timeZone.manual') }]} />
       </label>
       <label className="min-w-0 text-xs text-gray-400">{t('settings.timeZone.zone')}
         <input aria-label={t('settings.timeZone.zone')} aria-invalid={mode === 'manual' && !manualValid} aria-describedby={mode === 'manual' && !manualValid ? 'time-zone-validation' : undefined} disabled={mode === 'auto'} value={draft} onChange={event => { setDraft(event.target.value); setSaved(false) }} placeholder={t('settings.timeZone.placeholder')} autoComplete="off" spellCheck={false} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-gray-700 bg-gray-950 px-3 font-mono text-sm text-gray-200 focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-900 disabled:text-gray-500" />
@@ -405,7 +406,7 @@ export function SettingsPanel() {
               >
                 <h3 className={`text-xs font-semibold ${capacity.resource_state === 'RED' ? 'text-red-200' : 'text-amber-200'}`}>{t('settings.capacity.drivers')}</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-gray-300">
-                  {capacity.reasons.map(reason => <li key={reason} title={reason}>{capacityReasonLabel(reason, t)}</li>)}
+                  {capacity.reasons.map(reason => <li key={reason} data-tip={reason}>{capacityReasonLabel(reason, t)}</li>)}
                 </ul>
               </section>
             )}
@@ -446,7 +447,7 @@ export function SettingsPanel() {
           </div>
         ) : projectState === 'loading' ? (
           <p role="status" className="mb-4 text-sm text-gray-400">{t('agents.loadingProjects')}</p>
-        ) : projects.length === 0 ? <div role="alert" className="mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 px-3 py-3 text-sm text-amber-200">{t('settings.projects.none')}</div> : <div className="space-y-2 mb-4">{projects.map(project => <div key={project.projectId} className="flex flex-col gap-2 rounded-lg border border-gray-700/40 bg-gray-900/50 px-3 py-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><div className="text-sm text-gray-200">{project.name} {project.isDefault && <span className="ml-1 text-xs text-emerald-400">{t('settings.projects.default')}</span>}</div><div className="break-all font-mono text-xs text-gray-400" title={project.path}>{project.path}</div>{project.description && <div className="text-xs text-gray-400 mt-1">{project.description}</div>}</div><div className="flex gap-1"><button type="button" aria-label={t('settings.projects.editNamed', { name: project.name })} title={t('settings.projects.edit')} onClick={() => setEditingProject({ ...project })} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"><Pencil size={16} aria-hidden="true" /></button><button type="button" aria-label={t('settings.projects.setDefaultNamed', { name: project.name })} title={project.isDefault ? t('settings.projects.defaultProject') : t('settings.projects.setDefault')} onClick={() => makeDefault(project)} disabled={project.isDefault} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-amber-300 transition-colors hover:bg-gray-700 disabled:cursor-default disabled:opacity-35"><Star size={16} aria-hidden="true" fill={project.isDefault ? 'currentColor' : 'none'} /></button><button type="button" aria-label={t('settings.projects.removeNamed', { name: project.name })} title={t('settings.projects.remove')} onClick={() => setPendingProjectDelete(project)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-300 transition-colors hover:bg-red-950/30 hover:text-red-200"><Trash2 size={16} aria-hidden="true" /></button></div></div>)}</div>}
+        ) : projects.length === 0 ? <div role="alert" className="mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 px-3 py-3 text-sm text-amber-200">{t('settings.projects.none')}</div> : <div className="space-y-2 mb-4">{projects.map(project => <div key={project.projectId} className="flex flex-col gap-2 rounded-lg border border-gray-700/40 bg-gray-900/50 px-3 py-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><div className="text-sm text-gray-200">{project.name} {project.isDefault && <span className="ml-1 text-xs text-emerald-400">{t('settings.projects.default')}</span>}</div><div className="break-all font-mono text-xs text-gray-400" data-tip={project.path}>{project.path}</div>{project.description && <div className="text-xs text-gray-400 mt-1">{project.description}</div>}</div><div className="flex gap-1"><button type="button" aria-label={t('settings.projects.editNamed', { name: project.name })} data-tip={t('settings.projects.edit')} onClick={() => setEditingProject({ ...project })} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"><Pencil size={16} aria-hidden="true" /></button><button type="button" aria-label={t('settings.projects.setDefaultNamed', { name: project.name })} data-tip={project.isDefault ? t('settings.projects.defaultProject') : t('settings.projects.setDefault')} onClick={() => makeDefault(project)} disabled={project.isDefault} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-amber-300 transition-colors hover:bg-gray-700 disabled:cursor-default disabled:opacity-35"><Star size={16} aria-hidden="true" fill={project.isDefault ? 'currentColor' : 'none'} /></button><button type="button" aria-label={t('settings.projects.removeNamed', { name: project.name })} data-tip={t('settings.projects.remove')} onClick={() => setPendingProjectDelete(project)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-300 transition-colors hover:bg-red-950/30 hover:text-red-200"><Trash2 size={16} aria-hidden="true" /></button></div></div>)}</div>}
         <button type="button" disabled={projectState !== 'ready' || projectBusy} onClick={() => setCreateProjectOpen(true)} className="min-h-11 disabled:opacity-50 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"><Plus size={14} /> {t('settings.projects.registerNew')}</button>
       </div>
 
@@ -489,7 +490,7 @@ export function SettingsPanel() {
             {Object.entries(settings.agent_dirs).map(([provider, dir]) => (
               <div key={provider} className="flex min-w-0 items-center gap-2 rounded-lg border border-gray-700/30 bg-gray-900/50 px-3 py-2.5">
                 <FolderOpen size={14} className="shrink-0 text-gray-400" />
-                <span className="min-w-0 flex-1 break-all font-mono text-sm text-gray-300" title={dir}>{dir}</span>
+                <span className="min-w-0 flex-1 break-all font-mono text-sm text-gray-300" data-tip={dir}>{dir}</span>
                 <span className="shrink-0 text-xs text-gray-400">{provider} · {t('settings.profiles.readOnly')}</span>
               </div>
             ))}
@@ -502,12 +503,12 @@ export function SettingsPanel() {
             {dirs.map((dir, i) => (
               <div key={dir} className="flex items-center gap-2 bg-gray-900/50 border border-gray-700/30 rounded-lg px-3 py-2.5 min-w-0">
                 <FolderOpen size={14} className="text-emerald-500 shrink-0" />
-                <span className="text-sm text-gray-300 font-mono flex-1 break-all" title={dir}>{dir}</span>
+                <span className="text-sm text-gray-300 font-mono flex-1 break-all" data-tip={dir}>{dir}</span>
                 <button
                   disabled={saving}
                   onClick={() => removeDir(i)}
                   className="min-w-11 min-h-11 -my-2 inline-flex items-center justify-center text-gray-400 hover:text-red-400 transition-colors shrink-0 rounded-lg hover:bg-gray-800"
-                  title={t('settings.profiles.removeDirectory', { path: dir })}
+                  data-tip={t('settings.profiles.removeDirectory', { path: dir })}
                   aria-label={t('settings.profiles.removeDirectory', { path: dir })}
                 >
                   <X size={14} />
@@ -609,7 +610,7 @@ export function SettingsPanel() {
           : <p role="status" className="text-xs text-gray-400">{t('registry.count', { visible: filteredProfiles.length, total: profiles.length })}</p>}
         {filteredProfiles.map(profile => <div key={`${profile.source}-${profile.name}`} className="rounded-xl border border-gray-700/60 bg-gray-800 p-3">
           <p className="font-mono text-sm font-semibold text-emerald-200">{profile.name}</p>
-          <p className="mt-1 text-sm leading-5 text-gray-300">{profile.description || t('common.noDescription')}</p>
+          <p className="mt-1 text-sm leading-5 text-gray-300">{profileCaption(profile) || t('common.noDescription')}</p>
         </div>)}
       </SettingsDialog>}
       <ConfirmModal open={!!pendingProject} title={t('settings.projects.registerTitle')} message={t(pendingProject?.createDirectory ? 'settings.projects.createDirectoryMessage' : 'settings.projects.existingDirectoryMessage')} details={pendingProject ? [{ label: t('common.name'), value: pendingProject.name }, { label: t('common.path'), value: pendingProject.path }] : []} confirmLabel={t('settings.projects.registerTitle')} variant="warning" loading={projectBusy} onConfirm={confirmProjectCreate} onCancel={() => { setPendingProject(null); setCreateProjectOpen(true) }} />
@@ -620,7 +621,7 @@ export function SettingsPanel() {
           <Plus size={16} aria-hidden="true" />{t('settings.projects.registerTitle')}
         </button>}>
         <p className="text-sm leading-5 text-gray-300">{t('settings.projects.registerDescription')}</p>
-        <form id="register-project-form" className="space-y-3 text-sm text-gray-300" onSubmit={event => { event.preventDefault(); requestProjectCreate() }}>
+        <form noValidate id="register-project-form" className="space-y-3 text-sm text-gray-300" onSubmit={event => { event.preventDefault(); requestProjectCreate() }}>
           <label className="block">{t('common.name')}
             <input aria-label={t('settings.projects.newName')} value={projectName} required onChange={e => setProjectName(e.target.value)}
               placeholder={t('settings.projects.namePlaceholder')} className={fieldClass} />
@@ -682,7 +683,7 @@ function ProfileCard({ count, onClick }: { count: number | null; onClick: () => 
     <button type="button" aria-label={t('settings.profiles.title')} onClick={onClick} className="rounded-lg border border-gray-700/30 bg-gray-900/50 p-1 text-left transition-colors hover:border-emerald-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
       <div className="h-full rounded-md border border-emerald-500/25 px-3 py-2">
         <div className="text-xs text-gray-400">{t('settings.profiles.title')}</div>
-        <div className="mt-1 text-sm font-medium text-gray-200">{count ?? '—'}</div>
+        <div className="mt-1 text-sm font-medium text-gray-200">{count ?? '…'}</div>
         <p className="mt-0.5 text-xs text-gray-400">{t('settings.profiles.description')}</p>
         <p className="mt-2 text-[11px] text-gray-400">{t('settings.profiles.click')}</p>
       </div>

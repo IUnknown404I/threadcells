@@ -4,7 +4,7 @@
 
 ![ThreadCells](../assets/threadcells-logo-horizontal.png)
 
-**Betreibe Coding-Agenten als System, nicht als Haufen von Terminals.**
+**Betreibe Coding-Agenten als System, nicht als Haufen von Terminals**
 
 Betreibe deine Programmieragenten auf einem Linux-Server. In jeder Sitzung findest du Terminals, Aufgaben und Prüfergebnisse zum Projekt. Wenn ein Agent eine Entscheidung braucht, kannst du seine Frage dort lesen und beantworten.
 
@@ -15,23 +15,25 @@ Betreibe deine Programmieragenten auf einem Linux-Server. In jeder Sitzung finde
 
 ![Sitzungen und offene Entscheidungen](../../launch-media/output/screenshots/threadcells-home.png)
 
-Die Videos zeigen die Konsole mit Beispieldaten. [Eine Prüfung im Verlauf finden](../../launch-media/output/demo/threadcells-demo.mp4) · [Vom Handy aus eine Nachricht senden](../../launch-media/output/demo/threadcells-inbox.mp4)
+Die Videos zeigen die Konsole mit Beispieldaten. [Einen Prüfbericht aus dem Verlauf weiterleiten](../../launch-media/output/demo/threadcells-demo.mp4) · [Vom Handy aus eine Nachricht senden](../../launch-media/output/demo/threadcells-inbox.mp4)
 
 ## Konsole starten
 
-Installiere unter Ubuntu oder Debian Git, Python 3.11+, uv, Node.js 24 mit npm und tmux. Führe diese Befehle im frisch geklonten Projekt als normaler Benutzer aus.
+Installiere unter Ubuntu oder Debian Git, Python 3.11+, uv, Node.js 24 mit npm und tmux. Führe die Befehle als normaler Benutzer in dem Verzeichnis aus, in dem du das Projekt ablegen möchtest.
 
 ```bash
-python3 scripts/quickstart.py --check
+git clone https://github.com/IUnknown404I/threadcells.git &&
+cd threadcells &&
+python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
 ```
 
-Öffne `http://127.0.0.1:9889`. Hinweise zum SSH-Tunnel findest du unter [Schnellstart](getting-started.md).
+Lass das Terminal geöffnet und rufe `http://127.0.0.1:9889` auf. Bei einem entfernten Server richte zuerst den SSH-Tunnel aus dem [Schnellstart](getting-started.md) ein. Dann [gib einem Agenten eine Aufgabe und schicke den Diff an einen zweiten Agenten zur Prüfung](first-agent.md).
 
 <details>
-<summary>Eine Prüfung im Verlauf finden · Vom Handy aus eine Nachricht senden</summary>
+<summary>Einen Prüfbericht aus dem Verlauf weiterleiten · Vom Handy aus eine Nachricht senden</summary>
 
-![Eine Prüfung im Verlauf finden](../../launch-media/output/demo/threadcells-history.gif)
+![Einen Prüfbericht aus dem Verlauf weiterleiten](../../launch-media/output/demo/threadcells-history.gif)
 
 ![Vom Handy aus eine Nachricht senden](../../launch-media/output/demo/threadcells-inbox.gif)
 
@@ -39,22 +41,18 @@ python3 scripts/quickstart.py
 
 ## Warum ThreadCells
 
-- Agenten koordinieren sich unter dauerhaften Supervisor-Workflows, statt auf manuelles Kopieren und Einfügen angewiesen zu sein.
-- Native CLI-Agenten bleiben in prüfbaren tmux-Terminals, mit verwalteten Worktrees und expliziter Schreibberechtigung.
-- Host-Auslastung und unabhängige Kapazitätsgrenzen bleiben sichtbar, während das Schutzmengen-bewusste Housekeeping berechtigte Logs, Caches, Releases und abgeschlossene Laufzeitartefakte bereinigt.
-- Aktive Arbeit, Live-Zustand, Wiederherstellungs-Releases, Backups und dauerhafte Sitzungs-, Workflow-, Inbox- und Ergebnishistorie sind vor der Routinebereinigung geschützt.
-- Dauerhafte Ergebnisse und explizite Eigentümer-Gates bewahren die operative Wahrheit über Neustarts und die Stilllegung von Terminals hinweg.
-- Optionale installationsweite Telegram-Benachrichtigungen melden Abschlüsse der obersten Ebene, Fehler und erforderliche Eigentümeraufmerksamkeit ohne projektspezifische Verkabelung.
+- Gib dem Supervisor eine Aufgabe. Er kann die Arbeit auf mehrere Agenten verteilen und einen Reviewer um eine Prüfung bitten.
+- Verfolge die Arbeit im tmux-Terminal. Prüfe in Inbox die Zustellung von Nachrichten und suche in History nach einem gespeicherten Prüfbericht über die Aufgabe oder die Terminal-ID.
+- Lege getrennte Grenzen für Provider-Aufrufe, Arbeitskontexte und rechenintensive Aufgaben fest. In Housekeeping siehst du vor der Bereinigung, welche Dateien gelöscht werden.
+- Lass dich über Telegram informieren, wenn die Hauptaufgabe abgeschlossen ist, fehlschlägt oder deine Entscheidung erfordert.
 
-ThreadCells hält seine eigene Agentenumgebung aktiv gesund; es kann nicht garantieren, dass der physische Host, Provider oder das Netzwerk niemals ausfällt. Unbekannter oder mehrdeutiger Zustand wird geschützt, statt als sicher löschbar zu vermuten.
-
-| Dauerhafter Multi-Agent-Workflow | Geschütztes Housekeeping |
+| Aufgaben und Prüfberichte | Vorschau der Bereinigung |
 | --- | --- |
 | ![Koordination, Entwicklung und Prüfung eines Beispielformulars für Zahlungen](../../launch-media/output/screenshots/threadcells-session-workflow.png) | ![Bereinigung und geschützte Dateien im Beispiel](../../launch-media/output/screenshots/threadcells-housekeeping.png) |
 
 [Telegram vor der Einrichtung von Bot und Ziel](../../launch-media/output/screenshots/threadcells-telegram.png)
 
-Beginne mit [Was ist ThreadCells?](overview.md), [Schnellstart](getting-started.md) und [Dein erstes Projekt und dein erster Agent](first-agent.md). Der vollständige öffentliche Leitfaden behandelt [Installation](installation.md), [Kernkonzepte](concepts.md), [Telegram-Benachrichtigungen](telegram-notifications.md), [Remotezugriff](remote-access.md), [Sicherheit](../../SECURITY.md) und [Betrieb](operations.md). Der integrierte Reader unter `/docs` stellt denselben paketierten, zugelassenen Dokumentationskorpus bereit.
+Beginne mit [Was ist ThreadCells?](overview.md), [Schnellstart](getting-started.md) und [Dein erstes Projekt und dein erster Agent](first-agent.md). Der vollständige öffentliche Leitfaden behandelt [Installation](installation.md), [Kernkonzepte](concepts.md), [Telegram-Benachrichtigungen](telegram-notifications.md), [Remotezugriff](remote-access.md), [Sicherheit](../../SECURITY.md) und [Betrieb](operations.md). Unter **Docs** (`/docs`) findest du die Anleitungen für die installierte Version.
 
 Der [Quellcode der öffentlichen Website](../../website/README.md) baut statische Dateien für GitHub Pages oder anderes statisches Hosting. Provider- und Profilkonfiguration befinden sich unter `/settings/providers` und `/settings/profiles`; die Bereinigungsplanung unter `/settings/housekeeping`.
 
@@ -81,17 +79,17 @@ Das öffentliche OCI-Paket `ghcr.io/iunknown404i/threadcells-release-bundle` ent
 
 **Wird ThreadCells bei der Einrichtung öffentlich erreichbar?** Nein. Beim ersten Start lädt das Skript die Abhängigkeiten herunter, baut und prüft die gewählte Version und startet den Server auf `127.0.0.1`.
 
-**Verändert `threadcells doctor` meinen Rechner?** Nein. Der Befehl meldet nur, ob die unterstützten lokalen Voraussetzungen vorhanden sind.
+**Wie prüfe ich meine Umgebung?** Führe nach dem Schnellstart im Projektverzeichnis `.threadcells/venv/bin/threadcells doctor` aus. Der Befehl prüft die Plattform, Python und lokale Programme, ohne etwas zu installieren.
 
 **Kann ich die UI remote aufrufen?** Ja, während ThreadCells nur auf Loopback lauscht. Nutze einen SSH-Tunnel für gelegentlichen Zugriff oder nach ausdrücklicher Genehmigung des Host-Eigentümers für die Zugriffsgrenze einen authentifizierten Caddy/Authelia-HTTPS-Proxy. Lege den rohen ThreadCells-Port niemals im öffentlichen Internet offen; siehe [Remotezugriff](remote-access.md).
 
 **Kann ich die Web UI als App installieren?** Ja. Die Produktions-UI enthält ein grundlegendes PWA-Manifest und einen konservativen Service Worker. Sie bleibt netzwerkabhängig und cached niemals operative APIs, Autorisierung, Terminals, Workflows oder Statistics.
 
-**Was sollte ich vor der Distribution prüfen?** Behandle Kandidatenmanifest, Prüfsummen, SBOM, Abhängigkeitsreview, Branding-Provenienz, Sicherheitsrichtlinie und Release-Nachweise als Review-Eingaben — nicht als Veröffentlichungsfreigabe.
+**Was sollte ich vor der Distribution prüfen?** Behandle Kandidatenmanifest, Prüfsummen, SBOM, Abhängigkeitsreview, Branding-Provenienz, Sicherheitsrichtlinie und Release-Nachweise als Grundlage für die Prüfung. Eine Veröffentlichung muss separat freigegeben werden.
 
 ## Issues & Mitwirken
 
-Nutze [GitHub Discussions](https://github.com/IUnknown404I/threadcells/discussions) für Fragen, frühe Ideen und Community-Setups. Nutze den kuratierten Backlog in [GitHub Issues](https://github.com/IUnknown404I/threadcells/issues) für bestätigte, umsetzbare öffentliche Projektarbeit. Lies [CONTRIBUTING.md](../../CONTRIBUTING.md) für die schnellen Wege, [die kanonische Issue-Richtlinie](issues.md) für Eignung und Triage und [SECURITY.md](../../SECURITY.md) für die private Meldung von Schwachstellen.
+Nutze [GitHub Discussions](https://github.com/IUnknown404I/threadcells/discussions) für Fragen, frühe Ideen und Community-Setups. Nutze den kuratierten Backlog in [GitHub Issues](https://github.com/IUnknown404I/threadcells/issues) für bestätigte, umsetzbare öffentliche Projektarbeit. Lies [den Leitfaden für Mitwirkende](contributing.md) für die schnellen Wege, [die kanonische Issue-Richtlinie](issues.md) für Eignung und Triage und [SECURITY.md](../../SECURITY.md) für die private Meldung von Schwachstellen.
 
 ## Maintainer
 

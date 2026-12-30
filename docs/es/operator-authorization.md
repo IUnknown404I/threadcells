@@ -8,7 +8,7 @@ source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d00
 
 La autorización del operador protege cambios sensibles del plano de control en Settings. Es independiente del acceso a la UI Web ordinaria: explorar agentes, terminales, documentación y estadísticas no requiere el secreto de operador.
 
-Esta función no es autenticación de usuario remoto. Mantén ThreadCells solo en loopback y sigue [Acceso remoto](REMOTE_ACCESS.md) cuando otra máquina necesite acceso.
+Esta función no es autenticación de usuario remoto. Mantén ThreadCells solo en loopback y sigue [Acceso remoto](remote-access.md) cuando otra máquina necesite acceso.
 
 ## Cómo funciona
 
@@ -96,4 +96,4 @@ La ruta de CLI local requiere `--owner-xhigh` y una confirmación interactiva ex
 - **El desbloqueo funciona localmente, pero los cambios protegidos fallan a través de un proxy HTTPS:** establece `THREADCELLS_TRUSTED_PROXY_ORIGINS` en el origen HTTPS público exacto (por ejemplo, `https://threadcells.example.com`) en el entorno de servicio de ThreadCells y reinicia. No añadas rutas, comodines ni orígenes no autenticados.
 - **La creación del verificador falla en un directorio no relacionado:** usa una compilación actual de ThreadCells. El comando independiente no debe inspeccionar un `.env` del directorio de trabajo.
 
-Consulta [Modelo de seguridad](SECURITY_MODEL.md) para las suposiciones de confianza circundantes.
+Consulta [Modelo de seguridad](security-model.md) para las suposiciones de confianza circundantes.

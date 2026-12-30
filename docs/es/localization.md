@@ -1,7 +1,7 @@
 ---
 slug: localization
 source: docs/LOCALIZATION.md
-source_sha256: sha256:fd2af656f4ff016e13870a9c45ac0bd0bfc1111964f464ee31b05fc538c57c98
+source_sha256: sha256:d209dff1fa879a79f458fd3b89114460749f1be40256338e88a8e390c229d22d
 ---
 # Guía de localización
 
@@ -45,7 +45,7 @@ Mantenga exactamente estos elementos salvo que cambie la fuente canónica en ing
 - identificadores de código en línea;
 - rutas de API, claves de configuración, variables de entorno, códigos de razón, ID de perfil/proveedor, nombres de paquetes y rutas de archivos;
 - nombres de productos y proveedores como ThreadCells, Codex, Claude Code, Git, Git worktree y tmux;
-- destinos de enlaces Markdown y rutas de medios.
+- enlaces a la misma guía o imagen. Calcula las rutas desde el archivo traducido. Por ejemplo, usa `first-agent.md` para la guía en el mismo idioma y `../../web/public/media/screenshots/threadcells-home.webp` para la captura compartida.
 
 Traduzca con naturalidad las explicaciones que rodean esos valores. Evite calcos literales que dificulten la orientación para desarrolladores.
 

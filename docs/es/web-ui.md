@@ -1,13 +1,13 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:000a60d735e512a1615b79a9565f3547c098d5f7ee70894045dbccbefc3a11a7
+source_sha256: sha256:b2ba01af78f789734bafbf19333119dd888517158fb7a84bac0b4be7ff085fc0
 ---
 # Uso de la interfaz web
 
 En **Home** puedes ver qué requiere tu atención. Abre **Agents** para dar instrucciones y **History** para comprobar qué ocurrió. Las capturas usan datos de ejemplo.
 
-![Inicio con sesiones de ejemplo y filtros de actividad](/media/screenshots/threadcells-home.webp)
+![Inicio con sesiones de ejemplo y filtros de actividad](../../web/public/media/screenshots/threadcells-home.webp)
 
 ## Buscar o iniciar una sesión
 
@@ -16,7 +16,11 @@ En **Home** puedes ver qué requiere tu atención. Abre **Agents** para dar inst
 3. En **Terminal → Workflow Composer**, indica la tarea al agente. Selecciona **Needs attention** en **Home** para encontrar los flujos que esperan tu decisión. Lee el motivo en la tarjeta del agente y elige **Continue workflow**.
 4. En **Agents → Statuses** puedes consultar por separado la actividad del proveedor y el estado del flujo. Un agente **Ready** puede tener un flujo abierto. En **Profiles** encontrarás los agentes con un rol concreto.
 
-![Sesión de ejemplo desplegada con tres agentes](/media/screenshots/threadcells-agents.webp)
+![Sesión de ejemplo desplegada con tres agentes](../../web/public/media/screenshots/threadcells-agents.webp)
+
+**Created** indica cuándo se creó la sesión y **Started**, cuándo se inició el agente. Si falta esa hora, **Last active** muestra la última actividad registrada, si la hay.
+
+Una sesión puede usar varios espacios de trabajo. Antes de revisar los cambios, comprueba la ruta en la tarjeta del agente. Pulsa el ID junto a **Writer** para localizar al agente con permiso de escritura o ver sus datos. **Writer unverified** indica que la consola no ha podido confirmar quién puede escribir.
 
 ## Enviar un mensaje
 
@@ -28,24 +32,30 @@ Inbox muestra los últimos 50 mensajes con el estado elegido, del más antiguo a
 
 Abre **History** en una sesión para consultar todos sus agentes o en un agente para limitar la vista a su terminal. **Current Queue** muestra el trabajo en curso, las entregas pendientes y los motivos de espera. La pestaña **History** muestra primero los eventos más recientes.
 
-![Búsqueda de tareas delegadas en una sesión de ejemplo](/media/screenshots/threadcells-history.webp)
+![Búsqueda de tareas delegadas en una sesión de ejemplo](../../web/public/media/screenshots/threadcells-history.webp)
 
 - Escribe hasta 200 caracteres. La búsqueda ignora las mayúsculas y consulta el inicio de la tarea (hasta 1200 caracteres), el resumen del resultado (hasta 500), el tipo de tarea y los ID de las terminales. Excluye el texto completo de los informes y los registros de la terminal.
 - Elige **Delegated task** para seguir una asignación. **Load more history** continúa la misma búsqueda. Actualiza para incluir los cambios posteriores. **Clear filters** recupera la vista completa de la sesión o terminal.
 - Usa **Show details** para ver el flujo, los intentos de entrega y el resultado guardado. **Copy result text** copia el informe si está disponible. En Inbox, la acción de copiar un resultado lo guarda en el portapapeles como JSON estructurado.
 
-Con **Assign** el agente principal puede seguir trabajando. Con **Handoff** espera el resultado del agente al que delegó la tarea. **Acknowledged** indica que el agente principal confirmó que incorporó el resultado. Leer o copiar el informe deja el estado intacto. Consulta [Flujos de trabajo y resultados](WORKFLOWS_AND_RESULTS.md).
+Con **Assign** el agente principal puede seguir trabajando. Con **Handoff** espera el resultado del agente al que delegó la tarea. **Acknowledged** indica que el agente principal confirmó que incorporó el resultado. Leer o copiar el informe deja el estado intacto. Consulta [Flujos de trabajo y resultados](workflows-and-results.md).
 
 **Output** muestra el texto conservado de la terminal. Tras una limpieza, el registro puede haber desaparecido aunque la sesión siga en la lista. Antes de eliminarla, comprueba el nombre, el estado, el trabajo pendiente y los detalles de la confirmación.
 
+## Reenviar un resultado de texto guardado
+
+Abre **History** en el agente de origen o en la sesión. En la pestaña **History**, pulsa **Show details**. Si la tarea terminó con un resultado de texto guardado, selecciona **Forward result** y elige otro agente en ejecución de esa sesión. Comprueba el destinatario en **Inbox**, edita el borrador, elimina los datos privados y pulsa **Send**. Si la respuesta solo está en el terminal, abre **Inbox** del destinatario y pega el fragmento necesario.
+
+El destinatario recibe un mensaje tuyo. Los archivos, los permisos de escritura y la responsabilidad de la tarea se mantienen sin cambios. Prueba el [ejercicio de revisión con dos agentes](first-agent.md).
+
 ## Otras secciones
 
-- **Flows** permite programar tareas periódicas. Sigue cada ejecución en **Agents**. [Statistics](STATISTICS.md) muestra el consumo cuando el proveedor lo comunica.
+- **Flows** permite programar tareas periódicas. Sigue cada ejecución en **Agents**. [Statistics](statistics.md) muestra el consumo cuando el proveedor lo comunica.
 - En **Docs** puedes buscar en las guías incluidas en esta versión. En **Settings → General**, elige la zona horaria para las fechas que incluyen un desfase horario. La preferencia se guarda en el navegador actual.
-- En **Settings** se gestionan proveedores, perfiles, límites y [notificaciones de Telegram](TELEGRAM_NOTIFICATIONS.md). La [autorización del operador](OPERATOR_AUTHORIZATION.md) protege los cambios sensibles. Revisa la vista previa de Housekeeping. Full Cleanup puede eliminar versiones de respaldo.
+- En **Settings** se gestionan proveedores, perfiles, límites y [notificaciones de Telegram](telegram-notifications.md). La [autorización del operador](operator-authorization.md) protege los cambios sensibles. Revisa la vista previa de Housekeeping. Full Cleanup puede eliminar versiones de respaldo.
 
 ## En el móvil o con el teclado
 
 En teléfonos estrechos las seis secciones se distribuyen en dos filas y las tarjetas de agentes en una columna. En el historial usa las flechas para cambiar de pestaña y **Esc** para cerrar el panel. En el ordenador, **Alt+1** a **Alt+6** abren las secciones en orden.
 
-La aplicación web instalada también necesita conexión con el servidor. La consola carece de una pantalla general de inicio de sesión. Mantén el servidor en la interfaz de bucle local y consulta [Acceso remoto](REMOTE_ACCESS.md) para conectarte desde otro dispositivo.
+La aplicación web instalada también necesita conexión con el servidor. La consola carece de una pantalla general de inicio de sesión. Mantén el servidor en la interfaz de bucle local y consulta [Acceso remoto](remote-access.md) para conectarte desde otro dispositivo.

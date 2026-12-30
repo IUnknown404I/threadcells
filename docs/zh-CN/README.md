@@ -4,7 +4,7 @@
 
 ![ThreadCells](../assets/threadcells-logo-horizontal.png)
 
-**把编程智能体作为一个系统运行，而不是堆放一组终端。**
+**把编程智能体作为一个系统运行，而不是堆放一组终端**
 
 在一台 Linux 主机上运行编程智能体。每个项目的终端、任务和审查结果都集中在会话中。智能体需要你做决定时，打开会话即可查看问题并回复。
 
@@ -15,23 +15,25 @@
 
 ![会话和待决事项](../../launch-media/output/screenshots/threadcells-home.png)
 
-视频使用真实界面和示例数据。 [查找历史审查结果](../../launch-media/output/demo/threadcells-demo.mp4) · [用手机给智能体发消息](../../launch-media/output/demo/threadcells-inbox.mp4)
+视频使用真实界面和示例数据。 [从历史记录转发审查结果](../../launch-media/output/demo/threadcells-demo.mp4) · [用手机给智能体发消息](../../launch-media/output/demo/threadcells-inbox.mp4)
 
 ## 启动控制台
 
-在 Ubuntu 或 Debian 上安装 Git、Python 3.11+、uv、Node.js 24（含 npm）和 tmux。用普通用户在新克隆的仓库中执行以下命令。
+在 Ubuntu 或 Debian 上安装 Git、Python 3.11+、uv、Node.js 24（含 npm）和 tmux。以普通用户身份进入存放项目的目录，执行以下命令。
 
 ```bash
-python3 scripts/quickstart.py --check
+git clone https://github.com/IUnknown404I/threadcells.git &&
+cd threadcells &&
+python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
 ```
 
-打开 `http://127.0.0.1:9889`。远程连接请参阅 SSH 说明 [快速设置](getting-started.md).
+保持终端打开，访问 `http://127.0.0.1:9889`。使用远程服务器时，先按照[快速启动](getting-started.md)中的步骤配置 SSH 隧道。然后[让一个智能体执行任务，把差异发给另一个智能体审核](first-agent.md)。
 
 <details>
-<summary>查找历史审查结果 · 用手机给智能体发消息</summary>
+<summary>从历史记录转发审查结果 · 用手机给智能体发消息</summary>
 
-![查找历史审查结果](../../launch-media/output/demo/threadcells-history.gif)
+![从历史记录转发审查结果](../../launch-media/output/demo/threadcells-history.gif)
 
 ![用手机给智能体发消息](../../launch-media/output/demo/threadcells-inbox.gif)
 
@@ -39,22 +41,18 @@ python3 scripts/quickstart.py
 
 ## 为什么选择 ThreadCells
 
-- 智能体在持久化的协调者工作流中协作，无需依赖手工复制粘贴。
-- 原生 CLI 智能体保留在可检查的 tmux 终端中，并使用托管 worktree 和明确的写入权限。
-- 主机压力和彼此独立的容量限制始终可见；理解受保护集合的 Housekeeping 只会清理符合条件的日志、缓存、发布版本和已关闭的运行时残留。
-- 活跃工作、实时状态、恢复版本、备份，以及持久化的会话、工作流、Inbox 和结果历史，都不会被常规清理误删。
-- 持久化结果和明确的 owner gate 可在重启及终端退役后继续保留真实的运维状态。
-- 可选的全局 Telegram 通知无需项目级接线，即可报告顶层完成、失败和需要所有者关注的情况。
+- 把任务交给协调智能体。它可以拆分任务，分配给执行者，并请审查者检查变更。
+- 在 tmux 终端中查看进度。在 Inbox 中确认消息是否送达，在 History 中按任务或终端 ID 查找保存的审查结果。
+- 分别设置提供商运行、工作上下文和高负载任务的并发上限。清理前，在 Housekeeping 中预览待删除的文件。
+- 开启 Telegram 通知，在主任务完成、失败或需要你做决定时接收消息。
 
-ThreadCells 会主动维护自身智能体环境的健康状态，但无法保证物理主机、提供商或网络永不故障。遇到未知或含糊状态时，系统会予以保护，而不会猜测其可安全删除。
-
-| 持久化的多智能体工作流 | 受保护的 Housekeeping |
+| 任务和审查结果 | 清理预览 |
 | --- | --- |
 | ![协调者、开发者和审查者检查示例结账表单](../../launch-media/output/screenshots/threadcells-session-workflow.png) | ![示例工作区的清理设置和受保护文件](../../launch-media/output/screenshots/threadcells-housekeeping.png) |
 
 [尚未设置机器人或接收方的 Telegram 页面](../../launch-media/output/screenshots/threadcells-telegram.png)
 
-请从[什么是 ThreadCells？](overview.md)、[快速设置](getting-started.md)和[您的第一个项目与智能体](first-agent.md)开始。完整公开指南涵盖[安装](installation.md)、[核心概念](concepts.md)、[Telegram 通知](telegram-notifications.md)、[远程访问](remote-access.md)、[安全](../../SECURITY.md)和[运维](operations.md)。产品内的 `/docs` 阅读器提供同一套经过 allowlist 筛选并打包的文档语料。
+请从[什么是 ThreadCells？](overview.md)、[快速设置](getting-started.md)和[您的第一个项目与智能体](first-agent.md)开始。完整公开指南涵盖[安装](installation.md)、[核心概念](concepts.md)、[Telegram 通知](telegram-notifications.md)、[远程访问](remote-access.md)、[安全](../../SECURITY.md)和[运维](operations.md)。在控制台的 **Docs**（`/docs`）中可以阅读当前安装版本的指南。
 
 [公开网站源码](../../website/README.md)可构建为 GitHub Pages 或其他静态托管服务使用的静态文件。提供商和配置文件位于 `/settings/providers` 与 `/settings/profiles`；清理规划位于 `/settings/housekeeping`。
 
@@ -81,7 +79,7 @@ flowchart LR
 
 **安装时会对外开放服务吗？** 不会。首次运行时，脚本会下载依赖项，构建并验证当前版本，然后启动仅监听 `127.0.0.1` 的服务器。
 
-**`threadcells doctor` 会修改我的机器吗？** 不会。它只会报告本地环境是否具备受支持的先决条件。
+**如何检查环境？** 完成快速设置后，在项目目录中运行 `.threadcells/venv/bin/threadcells doctor`。该命令会检查系统平台、Python 版本及本地命令，不会安装任何软件。
 
 **我能远程访问 UI 吗？** 可以，同时仍让 ThreadCells 仅监听 loopback。偶尔访问时使用 SSH 隧道；在主机所有者明确批准访问边界后，也可以使用带身份验证的 Caddy/Authelia HTTPS 反向代理。切勿把原始 ThreadCells 端口暴露到公共互联网；请参阅[远程访问](remote-access.md)。
 
@@ -91,7 +89,7 @@ flowchart LR
 
 ## Issue 与贡献
 
-请通过 [GitHub Discussions](https://github.com/IUnknown404I/threadcells/discussions)提出问题、早期想法并分享社区配置。已确认、可执行的公开项目工作应进入经过筛选的 [GitHub Issues](https://github.com/IUnknown404I/threadcells/issues) backlog。请阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md) 了解快速参与方式，阅读[规范 Issue 策略](issues.md)了解准入与分流规则，并通过 [SECURITY.md](../../SECURITY.md) 私下报告漏洞。
+请通过 [GitHub Discussions](https://github.com/IUnknown404I/threadcells/discussions)提出问题、早期想法并分享社区配置。已确认、可执行的公开项目工作应进入经过筛选的 [GitHub Issues](https://github.com/IUnknown404I/threadcells/issues) backlog。请阅读 [贡献指南](contributing.md) 了解快速参与方式，阅读[规范 Issue 策略](issues.md)了解准入与分流规则，并通过 [SECURITY.md](../../SECURITY.md) 私下报告漏洞。
 
 ## 维护者
 

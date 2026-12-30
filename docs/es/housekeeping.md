@@ -1,14 +1,14 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:ec6434aaa656fe8e834878cf340ebd05deec9f291a20e7a8e7f7ebdcef1aa75e
+source_sha256: sha256:5a1614f6cf6cbd2306a350f04ac70f7727b6ed7749dc84588dba18fcddeae3f1
 ---
 
 # Housekeeping
 
 Housekeeping recupera artefactos de runtime solo cuando ThreadCells puede demostrar que cumplen los requisitos. Es intencionalmente conservador: un recurso desconocido, ilegible, activo, referenciado o modificado se protege en vez de suponer que es seguro eliminarlo.
 
-![Limpieza y archivos protegidos de ejemplo](/media/screenshots/threadcells-housekeeping.webp)
+![Limpieza y archivos protegidos de ejemplo](../../web/public/media/screenshots/threadcells-housekeeping.webp)
 
 ## Qué se puede limpiar
 
@@ -107,7 +107,7 @@ Settings → Housekeeping separa política, programación, planificación, ejecu
 
 Los temporizadores instalados pueden sondear cada 15 minutos, con activación inicial escalonada para que las comprobaciones frecuentes y semanales normalmente no colisionen. Los recibos duraderos evitan que una clase de programación se ejecute dos veces antes de su vencimiento. Un sondeo programado que encuentra el motor canónico de Housekeeping ya activo termina correctamente como omitido e intenta de nuevo más tarde; la contención manual del bloqueo sigue siendo un error. Una ejecución programada crea y ejecuta su plan debido bajo un único bloqueo de servicio; no reutiliza un plan manual aprobado por una persona.
 
-Los cambios de Housekeeping y la ejecución manual están protegidos por [Autorización del operador](OPERATOR_AUTHORIZATION.md).
+Los cambios de Housekeeping y la ejecución manual están protegidos por [Autorización del operador](operator-authorization.md).
 
 ## Comportamiento ante presión de disco
 
@@ -127,7 +127,7 @@ Después de una ejecución, verifique la presión de disco e inspeccione las ent
 
 Las copias de seguridad son solo de inventario. Las decisiones de retención para el medio de backup pertenecen a la política de backup del operador, no a Housekeeping automático.
 
-La limpieza de releases y candidatos comparte el bloqueo canónico de preparación y requiere metadatos de referencia de confianza. El Housekeeping normal protege los runtimes activo y de rollback. Full Cleanup protege solo la release activa y elimina intencionadamente todas las releases locales de rollback inactivas demostradas después de la confirmación explícita del operador. Consulte [Actualización](UPGRADING.md).
+La limpieza de releases y candidatos comparte el bloqueo canónico de preparación y requiere metadatos de referencia de confianza. El Housekeeping normal protege los runtimes activo y de rollback. Full Cleanup protege solo la release activa y elimina intencionadamente todas las releases locales de rollback inactivas demostradas después de la confirmación explícita del operador. Consulte [Actualización](upgrading.md).
 
 Los servicios programados de Housekeeping instalados reciben el grupo limitado de mantenimiento de releases necesario para recuperar un release inmutable elegible. El plano de control principal y los procesos ordinarios de agentes no lo reciben. Una ejecución manual/de API sin esa autoridad omite la eliminación de releases con `RELEASE_ADMIN_GROUP_REQUIRED`, continúa con la limpieza segura independiente y deja que el servicio programado recupere el release más tarde mediante el mismo motor de planificar/ejecutar.
 

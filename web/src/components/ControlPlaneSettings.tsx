@@ -1,3 +1,5 @@
+import { profileCaption } from '../profileCaption'
+import { ChoiceField } from './ChoiceField'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Boxes, CheckCircle2, Clock3, Copy, Database, Download, HardDrive, HeartHandshake, Info, Loader2, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { api, CaoApiError, FullCleanupOperation, FullCleanupPlan, HousekeepingHistoryPage, HousekeepingPlan, HousekeepingSettings, OrchestrationCapacity, ProviderSettings, RegistryRecord } from '../api'
@@ -148,25 +150,22 @@ function ProfilesSettings() {
 <Search size={15} aria-hidden="true" className="absolute left-3 top-3.5 text-gray-400"/>
 <input aria-label={t('registry.search')} value={search} onChange={event => setSearch(event.target.value)} placeholder={t('registry.searchPlaceholder')} className="min-h-11 w-full rounded-lg border border-gray-700 bg-gray-950 pl-9 pr-3 text-sm text-gray-100 focus:border-emerald-500 focus:outline-none"/>
 </label>
-      <select aria-label={t('registry.type')} value={kind} onChange={event => setKind(event.target.value as typeof kind)} className="min-h-11 rounded-lg border border-gray-700 bg-gray-950 px-3 text-sm">
-<option value="all">{t('registry.all')}</option>
-<option value="built-in">{t('registry.builtIn')}</option>
-<option value="custom">{t('registry.custom')}</option>
-</select>
+      <ChoiceField label={t('registry.type')} value={kind} onChange={value => setKind(value as typeof kind)}
+        options={[{ value: 'all', label: t('registry.all') }, { value: 'built-in', label: t('registry.builtIn') }, { value: 'custom', label: t('registry.custom') }]} />
       <span className="px-2 text-xs text-gray-400">{t('registry.count', { visible: visible.length, total: profiles.length })}</span>
     </div>
     <div className="grid gap-3 lg:grid-cols-2">{visible.map(profile => <article key={profile.profile_id} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
 <div className="flex items-start justify-between gap-3">
 <div className="min-w-0">
 <h2 className="break-all font-mono text-sm text-emerald-300">{profile.profile_id}</h2>
-<p className="mt-1 text-xs leading-5 text-gray-400">{profile.description}</p>
+<p className="mt-1 text-xs leading-5 text-gray-400">{profileCaption(profile)}</p>
 </div>
 <span className="shrink-0 rounded-full bg-gray-900 px-2 py-1 text-[11px] text-gray-400">{t(profile.built_in ? 'registry.builtIn' : 'registry.custom')} · r{profile.revision_number}</span>
 </div>
 <dl className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-gray-900/50 p-3 text-xs">
 <div>
 <dt className="text-gray-400">{t('common.provider')}</dt>
-<dd className="mt-1 text-gray-300">{String(profile.document.provider_config_id || '—')}</dd>
+<dd className="mt-1 text-gray-300">{String(profile.document.provider_config_id || '…')}</dd>
 </div>
 <div>
 <dt className="text-gray-400">{t('common.model')}</dt>
@@ -445,6 +444,7 @@ function HousekeepingSettingsPage() {
   const [capacity, setCapacity] = useState<OrchestrationCapacity | null>(null)
   const { timeZone } = useTimeZone()
   const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [invalidField, setInvalidField] = useState<string | null>(null)
   const [policyState, setPolicyState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const historyRequest = useRef(0)
   const loadRequest = useRef(0)
@@ -691,6 +691,14 @@ function HousekeepingSettingsPage() {
                     : null
   const frequent = /^(\d+)([mhd])$/.exec(settings.schedule.frequent) || ['', '6', 'h']
   const weekly = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d\d:\d\d) UTC$/.exec(settings.schedule.weekly) || ['', 'Sun', '04:00']
+  const setWeekly = (day: string, time: string) => {
+    setPolicyState('idle')
+    setSettings({ ...settings, schedule: { ...settings.schedule, weekly: `${day} ${time} UTC` } })
+  }
+  const clockOptions = (count: number) => Array.from({ length: count }, (_, index) => {
+    const value = String(index).padStart(2, '0')
+    return { value, label: value }
+  })
   const fullCandidates = Array.isArray(fullPlan?.candidates) ? fullPlan.candidates : []
   const fullActionable = fullCandidates.filter(candidate => candidate.action !== 'preserve')
   const fullProtected = fullCandidates.length - fullActionable.length
@@ -813,7 +821,16 @@ function HousekeepingSettingsPage() {
 <Summary label={t('housekeeping.backups')} value={t('housekeeping.protected')} detail={t('housekeeping.inventoryOnly')} />
 </div>
 <OperatorAccessCard access={access}/>
-<form onSubmit={event => { event.preventDefault(); void save() }} onChange={() => setPolicyState('idle')}>
+<form noValidate onSubmit={event => {
+  event.preventDefault()
+  const invalid = event.currentTarget.querySelector<HTMLInputElement>('input:invalid')
+  if (invalid) {
+    setInvalidField(invalid.getAttribute('aria-label') || '')
+    invalid.focus()
+    return
+  }
+  void save()
+}} onChange={() => { setPolicyState('idle'); setInvalidField(null) }}>
 <fieldset className="min-w-0 space-y-5" disabled={policyState === 'saving' || Boolean(planning) || running || fullRunning}>
 <section aria-labelledby="cleanup-policy-heading">
 <div className="mb-3">
@@ -845,21 +862,26 @@ function HousekeepingSettingsPage() {
 <fieldset className="min-w-0">
 <legend className="text-sm font-medium text-gray-200">{t('housekeeping.frequentMaintenance')}</legend>
 <p className="mt-1 text-xs text-gray-400">{t('housekeeping.frequentHelp')}</p>
-<div className="mt-3 flex">
+<div className="mt-3 flex gap-1.5">
 <input aria-label={t('housekeeping.frequentValue')} type="number" min={1} value={frequent[1]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, frequent: `${event.target.value}${frequent[2]}` } })} className="min-h-11 min-w-0 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-3"/>
-<select aria-label={t('housekeeping.frequentUnit')} value={frequent[2]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, frequent: `${frequent[1]}${event.target.value}` } })} className="min-h-11 rounded-r-lg border border-l-0 border-gray-700 bg-gray-950 px-3">
-<option value="m">{t('housekeeping.unit.minutes')}</option>
-<option value="h">{t('housekeeping.unit.hours')}</option>
-<option value="d">{t('housekeeping.unit.days')}</option>
-</select>
+<ChoiceField label={t('housekeeping.frequentUnit')} value={frequent[2]}
+  onChange={value => { setPolicyState('idle'); setSettings({ ...settings, schedule: { ...settings.schedule, frequent: frequent[1] + value } }) }}
+  options={[{ value: 'm', label: t('housekeeping.unit.minutes') }, { value: 'h', label: t('housekeeping.unit.hours') }, { value: 'd', label: t('housekeeping.unit.days') }]} />
 </div>
 </fieldset>
 <fieldset className="min-w-0">
 <legend className="text-sm font-medium text-gray-200">{t('housekeeping.weeklyMaintenance')}</legend>
 <p className="mt-1 text-xs text-gray-400">{t('housekeeping.weeklyHelp')}</p>
-<div className="mt-3 flex">
-<select aria-label={t('housekeeping.weeklyDay')} value={weekly[1]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, weekly: `${event.target.value} ${weekly[2]} UTC` } })} className="min-h-11 min-w-0 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-2">{WEEKDAYS.map(day => <option key={day} value={day}>{t(weekdayKey(day))}</option>)}</select>
-<input aria-label={t('housekeeping.weeklyTime')} type="time" value={weekly[2]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, weekly: `${weekly[1]} ${event.target.value} UTC` } })} className="min-h-11 min-w-0 flex-1 rounded-r-lg border border-l-0 border-gray-700 bg-gray-950 px-2"/>
+<div className="mt-3 flex flex-wrap items-center gap-1.5">
+<ChoiceField label={t('housekeeping.weeklyDay')} value={weekly[1]} className="grow"
+  onChange={day => setWeekly(day, weekly[2])} options={WEEKDAYS.map(day => ({ value: day, label: t(weekdayKey(day)) }))} />
+<div role="group" aria-label={t('housekeeping.weeklyTime')} className="flex items-center gap-1">
+  <ChoiceField label={t('housekeeping.hour')} value={weekly[2].slice(0, 2)} options={clockOptions(24)}
+    onChange={hour => setWeekly(weekly[1], hour + weekly[2].slice(2))} />
+  <span aria-hidden="true">:</span>
+  <ChoiceField label={t('housekeeping.minute')} value={weekly[2].slice(3)} options={clockOptions(60)}
+    onChange={minute => setWeekly(weekly[1], weekly[2].slice(0, 3) + minute)} />
+</div>
 </div>
 </fieldset>
 <div>
@@ -872,6 +894,7 @@ function HousekeepingSettingsPage() {
   {t(policyState === 'saving' ? 'common.saving' : 'housekeeping.savePolicy')}
 </button>
 {policyState === 'saved' && <p role="status" className="mt-2 text-sm text-emerald-200">{t('settings.policySaved')}</p>}
+{invalidField !== null && <p role="alert" className="mt-2 text-sm text-amber-200">{[t('form.invalid'), invalidField].filter(Boolean).join(' · ')}</p>}
 {policyState === 'error' && <p role="alert" className="mt-2 text-sm text-red-300">{t('housekeeping.saveFailed')}</p>}
 </section>
 </fieldset>
@@ -886,11 +909,13 @@ function HousekeepingSettingsPage() {
 <li className={plan ? 'text-gray-300' : ''}>{t('housekeeping.stepExecute')}</li>
 </ol>
 <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-<label className="text-xs text-gray-400">{t('housekeeping.cleanupClass')}<select disabled={Boolean(planning) || running || fullRunning} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setPlan(null); setExecutionBlock(null) }} className="mt-1 block min-h-11 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 sm:w-auto">
-<option value="frequent">{t('housekeeping.mode.frequent')}</option>
-<option value="weekly">{t('housekeeping.mode.weekly')}</option>
-<option value="pressure">{t('housekeeping.mode.pressure')}</option>
-</select>
+<label className="text-xs text-gray-400">{t('housekeeping.cleanupClass')}<ChoiceField label={t('housekeeping.cleanupClass')} disabled={Boolean(planning) || running || fullRunning} value={mode}
+  onChange={value => { setMode(value as typeof mode); setPlan(null); setExecutionBlock(null) }}
+  className="mt-1 w-full sm:w-auto" options={[
+    { value: 'frequent', label: t('housekeeping.mode.frequent') },
+    { value: 'weekly', label: t('housekeeping.mode.weekly') },
+    { value: 'pressure', label: t('housekeeping.mode.pressure') },
+  ]} />
 </label>
 <button aria-busy={planning === 'normal'} disabled={Boolean(planning) || running || fullRunning || policyState === 'saving'} className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm disabled:opacity-50" onClick={() => void buildPlan()}>{planning === 'normal' ? <span className="inline-flex items-center gap-2">
 <Loader2 size={15} className="animate-spin" aria-hidden="true"/>{t('housekeeping.buildingPlan')}</span> : t('housekeeping.buildDryRun')}</button>

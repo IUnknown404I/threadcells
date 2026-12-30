@@ -77,4 +77,4 @@ Full Cleanup 是同一 Housekeeping 权限内更积极的保留模式，而不�
 
 ## 报告安全问题
 
-请遵循 [SECURITY.md](../SECURITY.md)。不要包含实时凭据、私有状态，或超出维护者安全复现所需范围的公开利用细节。
+请遵循 [SECURITY.md](../../SECURITY.md)。不要包含实时凭据、私有状态，或超出维护者安全复现所需范围的公开利用细节。

@@ -1,13 +1,13 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:fa2178b323f77ad872a9f2960d37bc57d842028e735de2fb0899d7e81c1c9ea0
+source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
 ---
 # 容量とリソースモデル
 
 ThreadCells は、コーディングエージェントの作業が異なる時点でホストの異なる部分に負荷をかけるため、容量を分離しています。モデルターンはプロバイダー容量を消費し、割り当てられたコーディングコンテキストはモデルがアイドル中もアクティブなままであり、ビルドはモデル出力が停止した後にマシンを飽和させることがあります。
 
-![サンプル環境のリソース上限](/media/screenshots/threadcells-capacity.webp)
+![サンプル環境のリソース上限](../../web/public/media/screenshots/threadcells-capacity.webp)
 
 すべての数値をまとめて増やしても、通常は速くなりません。モデルクォータの競合、メモリー圧迫、ディスクの負荷、同じ CPU を奪い合う高価な複数ビルドを引き起こす可能性があります。
 
@@ -97,7 +97,7 @@ YELLOW は増加を調査して Housekeeping を計画する合図です。RED �
 
 ## 設定と監視
 
-現在の使用量、上限、推奨、ドレイン状態には Settings → Orchestration Capacity を使用してください。容量変更は [オペレーター認可](OPERATOR_AUTHORIZATION.md) により保護され、監査されます。
+現在の使用量、上限、推奨、ドレイン状態には Settings → Orchestration Capacity を使用してください。容量変更は [オペレーター認可](operator-authorization.md) により保護され、監査されます。
 
 コマンドライン状態ビューは次のとおりです。
 
@@ -116,4 +116,4 @@ threadcells-resource-status
 - GREEN 容量を、プロバイダークォータが利用可能である証拠として扱う。
 - スロットを解放するために、所有ワークフローを安全に退役させる代わりにランタイムファイルを削除する。
 
-ディスク復旧については [Housekeeping](HOUSEKEEPING.md)、安全な子の退役については [ワークフローと永続的な結果](WORKFLOWS_AND_RESULTS.md) を参照してください。
+ディスク復旧については [Housekeeping](housekeeping.md)、安全な子の退役については [ワークフローと永続的な結果](workflows-and-results.md) を参照してください。

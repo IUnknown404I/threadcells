@@ -1,13 +1,13 @@
 ---
 slug: statistics
 source: docs/STATISTICS.md
-source_sha256: sha256:3c55b7faa58e5294ccd87517d4d089b452d048e5914b6e987b2199d66e8f22e1
+source_sha256: sha256:62e7cba0593ebe6ec10b0212a0166b43f6390171a7893f9d18cf3f33fff3fe91
 ---
 # 統計とプロバイダー使用量
 
 Statistics は、サポート対象のプロバイダー CLI が実際に出力する使用量を要約します。どのセッション、プロファイル、プロジェクト、プロバイダーがモデルトークンを消費したかを把握する助けになります。これは請求台帳ではなく、欠けている値を作り出しません。
 
-![端末別とセッション別の使用量の例](/media/screenshots/threadcells-statistics.webp)
+![端末別とセッション別の使用量の例](../../web/public/media/screenshots/threadcells-statistics.webp)
 
 ## 数値の意味
 
@@ -55,4 +55,4 @@ Codex は累積スナップショットを出力します。ThreadCells はこ�
 - **再起動後に合計が重複して見える:** セッションとターミナルのディメンションを比較し、診断のためにデータベースを保持してください。再生はチェックポイントを更新すべきであり、2つ目の累積合計を挿入してはいけません。
 - **請求額が異なる:** プロバイダー自身の請求システムを請求の権威として使ってください。ThreadCells は運用テレメトリーを報告します。
 
-トークン会計ではなく容量については、[容量とリソースモデル](RESOURCE_MODEL.md) を参照してください。
+トークン会計ではなく容量については、[容量とリソースモデル](resource-model.md) を参照してください。

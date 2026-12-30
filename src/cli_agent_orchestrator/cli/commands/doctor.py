@@ -33,7 +33,7 @@ def doctor_report() -> dict[str, object]:
         {"name": "platform", "ok": platform.system() == "Linux", "detail": platform.system()},
         {
             "name": "python",
-            "ok": sys.version_info >= (3, 10),
+            "ok": sys.version_info >= (3, 11),
             "detail": ".".join(map(str, sys.version_info[:3])),
         },
         _command_check("codex"),

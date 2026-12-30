@@ -7,7 +7,7 @@ source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a7
 
 Ein ThreadCells-Deployment übernimmt einen geprüften unveränderlichen Kandidaten in die lokale Laufzeit. Es impliziert weder Veröffentlichung, Git-Push/Tag, Paket-Release noch öffentliche Netzwerkexposition.
 
-Für einen neuen Server nutze zuerst den [Schnellstart](../QUICK_SETUP.md). Die folgenden Schritte setzen ein Dienstkonto, eine Basislaufzeit, Richtlinien und systemd-Units voraus. Sie erfordern die Zustimmung des Host-Eigentümers.
+Für einen neuen Server nutze zuerst den [Schnellstart](getting-started.md). Die folgenden Schritte setzen ein Dienstkonto, eine Basislaufzeit, Richtlinien und systemd-Units voraus. Sie erfordern die Zustimmung des Host-Eigentümers.
 
 ## Kandidatendisziplin
 

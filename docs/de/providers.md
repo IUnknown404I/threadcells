@@ -1,10 +1,12 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:7f782daac9b50583042705af486afbdcc65d19ed545e0d8addd6e918808d7b0f
+source_sha256: sha256:66e90fb8f4c291d5892d795239ed0db2aef1831661d2b59b02c51915f1d01983
 ---
 
 # Anbieter
+
+Für Ihre erste Sitzung reicht eine CLI. Folgen Sie auf dem Server beispielsweise den Anleitungen zur [Installation der Codex CLI](https://developers.openai.com/codex/cli/) und zur [Anmeldung](https://developers.openai.com/codex/auth/). Verwenden Sie dasselbe Benutzerkonto wie ThreadCells. Falls sich `PATH` ändert, starten Sie ThreadCells aus einer Shell neu, die den Befehl findet.
 
 Ein Anbieter ist die native CLI eines Coding-Agenten, die den Modellzug tatsächlich ausführt. ThreadCells stellt einen Adapter um diese CLI bereit, sodass Starts, Terminalstatus, Abbruch, Fähigkeitsmeldungen und verfügbare Nutzungstelemetrie eine gemeinsame Form haben.
 
@@ -70,20 +72,23 @@ Ein nicht geprüfter Anbieter kann startbar bleiben, wenn sein Befehl installier
 
 ## Sicht des Laufzeitbenutzers prüfen
 
-Die Verfügbarkeit eines Anbieters hängt vom Konto ab, das ThreadCells ausführt, nicht von Ihrer interaktiven Shell. Prüfen Sie zuerst über ThreadCells:
+Welche Anbieter verfügbar sind, hängt vom Benutzerkonto ab, unter dem ThreadCells läuft. Lassen Sie nach dem Schnellstart den Server laufen und öffnen Sie mit demselben Konto ein zweites Terminal im geklonten Repository. Prüfen Sie Anbieter und lokale Werkzeuge mit der installierten CLI.
 
 ```bash
-threadcells providers list
-threadcells doctor
+"$PWD/.threadcells/venv/bin/threadcells" providers list
+"$PWD/.threadcells/venv/bin/threadcells" doctor
 ```
 
 Prüfen Sie dann als Laufzeitbenutzer die erwartete Binärdatei und ihre Version. Für Codex:
 
 ```bash
 command -v codex
+bash -lc 'command -v codex'
 codex --version
 codex login status
 ```
+
+Wenn sich die Pfade unterscheiden oder die zweite Prüfung fehlschlägt, machen Sie die CLI in der Bash-Anmeldeshell für tmux verfügbar. Öffnen Sie ein neues Terminal und wiederholen Sie beide Prüfungen vor dem Start eines Agenten.
 
 Verwenden Sie den eigenen Statusbefehl des Anbieters, sofern vorhanden. Kopieren Sie keine persönlichen Anbieter-Anmeldeverzeichnisse in das Dienstkonto. Authentifizieren Sie dieses Konto über den unterstützten Ablauf des Anbieters.
 
@@ -127,4 +132,4 @@ Lesen Sie den sicheren Preflight-Grund. Häufige Ursachen sind ein Fehler des Ve
 
 Öffnen Sie die Terminalausgabe. Anmeldedaten können nach dem Preflight abgelaufen sein, ein ausgewähltes Modell kann nicht verfügbar sein oder der Zustand des Anbieterdienstes kann sich geändert haben.
 
-Details zu erweiterten Integrationen finden Sie unter [Erstellen von Anbieteradaptern](PROVIDER_ADAPTERS.md). Informationen dazu, was ein Startprofil steuert, finden Sie unter [Profile](PROFILES.md).
+Details zu erweiterten Integrationen finden Sie unter [Erstellen von Anbieteradaptern](provider-adapters.md). Informationen dazu, was ein Startprofil steuert, finden Sie unter [Profile](profiles.md).

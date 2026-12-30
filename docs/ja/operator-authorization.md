@@ -7,7 +7,7 @@ source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d00
 
 オペレーター認可は、Settings における機密性の高いコントロールプレーン変更を保護します。これは通常の Web UI へのアクセスとは別です。エージェント、ターミナル、ドキュメント、統計の閲覧にオペレーターシークレットは必要ありません。
 
-この機能はリモートユーザー認証ではありません。ThreadCells はループバック専用に保ち、別のマシンからアクセスが必要な場合は [リモートアクセス](REMOTE_ACCESS.md) に従ってください。
+この機能はリモートユーザー認証ではありません。ThreadCells はループバック専用に保ち、別のマシンからアクセスが必要な場合は [リモートアクセス](remote-access.md) に従ってください。
 
 ## 仕組み
 
@@ -95,4 +95,4 @@ Full Cleanup はこの正確な権限を再利用します。プレビューは�
 - **Unlock works locally but protected changes fail through an HTTPS proxy:** ThreadCells サービス環境で `THREADCELLS_TRUSTED_PROXY_ORIGINS` を正確な公開 HTTPS オリジン（例: `https://threadcells.example.com`）に設定してから再起動してください。パス、ワイルドカード、未認証のオリジンを追加しないでください。
 - **Verifier creation fails in an unrelated directory:** 現行の ThreadCells ビルドを使用してください。スタンドアロンコマンドが作業ディレクトリーの `.env` を検査してはいけません。
 
-周囲の信頼前提については [セキュリティモデル](SECURITY_MODEL.md) を参照してください。
+周囲の信頼前提については [セキュリティモデル](security-model.md) を参照してください。

@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import create_engine, event, inspect
@@ -29,6 +29,7 @@ from cli_agent_orchestrator.services import (
     interaction_read_model_service,
     ui_read_model_service,
 )
+from cli_agent_orchestrator.utils.timestamps import utc_timestamp
 
 
 def _install_database(monkeypatch, url="sqlite:///:memory:"):
@@ -238,6 +239,192 @@ def test_large_history_projection_is_one_bounded_query(monkeypatch):
     assert "projected as materialized" in normalized
     assert "launch_snapshot_json" not in normalized
     assert "document_json" not in normalized
+
+
+def test_registration_dates_survive_activity_changes_and_retiring_the_first_agent(monkeypatch):
+    _install_database(monkeypatch)
+    monkeypatch.setattr(database, "_ensure_usage_schema", lambda: None)
+    monkeypatch.setattr(database, "_ensure_control_plane_schema", lambda: None)
+
+    def launch(terminal_id: str, session_id: str) -> None:
+        database.create_terminal(
+            terminal_id,
+            "cao-interactions",
+            terminal_id,
+            "codex",
+            session_lifetime_id=session_id,
+            launch_worktree="/sample/example",
+            write_enabled=False,
+        )
+
+    def retire(terminal_id: str) -> None:
+        with database.SessionLocal() as db:
+            row = db.get(TerminalModel, terminal_id)
+            row.runtime_lifecycle = "exited"
+            identity = {
+                key: getattr(row, key) for key in database._TERMINAL_DELETION_IDENTITY_FIELDS
+            }
+            db.commit()
+        assert database.delete_exited_terminal(terminal_id, expected_identity=identity)["deleted"]
+
+    def session():
+        return ui_read_model_service.list_session_summaries()["items"][0]
+
+    before = datetime.now(timezone.utc)
+    launch("first", "new")
+    started = session()["created_at"]
+    assert before <= datetime.fromisoformat(started) <= datetime.now(timezone.utc)
+    assert started.endswith("+00:00")
+    launch("second", "new")
+    assert database.update_last_active("first")
+    first, second = ui_read_model_service.list_agent_summaries(session_id="new")["items"]
+    assert first["created_at"] == started
+    assert datetime.fromisoformat(second["created_at"]) >= datetime.fromisoformat(started)
+    assert first["last_active"].endswith("+00:00")
+    assert session()["created_at"] == started
+    retire("first")
+    assert session()["created_at"] == started
+    retire("second")
+    assert session()["agent_count"] == 0
+    assert session()["created_at"] == started
+
+
+def test_upgrade_leaves_unknown_starts_unknown_even_after_a_new_launch(monkeypatch, tmp_path):
+    from cli_agent_orchestrator import constants
+
+    path = tmp_path / "upgrade.sqlite"
+    engine = _install_database(monkeypatch, f"sqlite:///{path}")
+    with database.SessionLocal() as db:
+        db.add(_interaction_terminal())
+        db.commit()
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE terminals DROP COLUMN created_at_utc")
+        connection.exec_driver_sql("ALTER TABLE terminals DROP COLUMN session_created_at_utc")
+        connection.exec_driver_sql(
+            "ALTER TABLE terminal_deletion_receipts DROP COLUMN session_created_at_utc"
+        )
+    monkeypatch.setattr(constants, "DATABASE_FILE", path)
+    monkeypatch.setattr(database, "_terminal_deletion_receipt_schema_ready", False)
+    monkeypatch.setattr(database, "_ensure_usage_schema", lambda: None)
+    monkeypatch.setattr(database, "_ensure_control_plane_schema", lambda: None)
+    assert database._migrate_terminal_worktree_authority_columns()
+    assert database._migrate_terminal_worktree_authority_columns()
+    database.create_terminal("new", "cao-interactions", "new", "codex", write_enabled=False)
+    session = ui_read_model_service.list_session_summaries()["items"][0]
+    assert session["created_at"] is None
+    assert session["agent_count"] == 2
+    first, second = ui_read_model_service.list_agent_summaries(session_id=session["id"])["items"]
+    assert first["created_at"] is None
+    assert first["workspace"] is None
+    assert second["created_at"] is not None
+
+
+def test_workspace_rollups_bind_exact_leases_across_pages_and_sessions(monkeypatch):
+    _install_database(monkeypatch)
+    root = "/fixture/private/project/main"
+    task = "/fixture/private/project/task"
+    owner = _interaction_terminal()
+    owner.context_role = "supervisor"
+    owner.writable_work_context_id = "workspace-1"
+    owner.writer_authority_generation = "epoch"
+    owner.write_enabled = True
+    reviewer = _interaction_terminal("reviewer")
+    reviewer.write_enabled = False
+    previous = _interaction_terminal("previous", session_id="previous-session")
+    previous.runtime_lifecycle = "recovery_fenced"
+    previous.write_enabled = True
+    hidden = _interaction_terminal("hidden", session_id="hidden-session")
+    hidden.write_enabled = True
+    child = _interaction_terminal("child")
+    child.write_enabled = False
+    for row in (owner, reviewer, previous, hidden, child):
+        row.launch_worktree = task if row is child else root
+        row.project_id = "project-1"
+        row.project_name = "Sample"
+        row.project_path = "/fixture/private/project"
+    reviewer.last_active = owner.last_active + timedelta(days=1)
+    with database.SessionLocal() as db:
+        db.add_all([owner, reviewer, previous, hidden, child])
+        db.add(
+            SessionDeletionReceiptModel(
+                session_id="hidden-session", session_name="cao-interactions"
+            )
+        )
+        db.add(
+            WritableWorkContextModel(
+                id="workspace-1",
+                request_id="r",
+                project_id="project-1",
+                session_id="interaction-session",
+                terminal_id="owner",
+                canonical_source="/fixture/private/project",
+                canonical_worktree=root,
+                branch="sample",
+                base_revision="1" * 40,
+                state="admitted",
+                writer_authority_generation="epoch",
+            )
+        )
+        db.add(
+            WorktreeWriterLeaseModel(
+                canonical_worktree=root, terminal_id="owner", authority_generation="epoch"
+            )
+        )
+        db.commit()
+
+    def workspace(terminal_id="reviewer"):
+        return ui_read_model_service.list_agent_summaries(terminal_id=terminal_id)["items"][0][
+            "workspace"
+        ]
+
+    session = ui_read_model_service.list_session_summaries(limit=1)["items"][0]
+    assert session["id"] == "interaction-session"
+    assert session["project_id"] == "project-1"
+    assert session["project_name"] == "Sample"
+    assert session["workspace_count"] == 2
+    assert (
+        session["workspace"]
+        == workspace()
+        == workspace("previous")
+        == {
+            "id": "workspace-1",
+            "name": "main",
+            "agent_count": 3,
+            "active_agent_count": 2,
+            "writer_status": "held",
+            "writer": {
+                "id": "owner",
+                "name": "owner",
+                "session_id": "interaction-session",
+                "lifecycle": "running",
+            },
+        }
+    )
+    assert "private" not in json.dumps(session)
+    assert "epoch" not in json.dumps(session)
+    assert workspace("child") == {
+        "id": None,
+        "name": "task",
+        "agent_count": 1,
+        "active_agent_count": 1,
+        "writer_status": "free",
+        "writer": None,
+    }
+    assert not ui_read_model_service.list_agent_summaries(terminal_id="hidden")["items"]
+    with database.SessionLocal() as db:
+        db.get(WorktreeWriterLeaseModel, root).authority_generation = "stale"
+        db.commit()
+    assert workspace()["writer_status"] == "unknown"
+    assert workspace()["writer"] is None
+    with database.SessionLocal() as db:
+        db.delete(db.get(WorktreeWriterLeaseModel, root))
+        db.commit()
+    assert workspace()["writer_status"] == "unknown"
+    with database.SessionLocal() as db:
+        db.get(TerminalModel, "owner").runtime_lifecycle = "exited"
+        db.commit()
+    assert workspace()["writer_status"] == "free"
+    assert workspace()["active_agent_count"] == 1
 
 
 def test_history_sessions_survive_runtime_retirement(monkeypatch):
@@ -2461,6 +2648,28 @@ def test_interaction_history_cursor_is_stable_bounded_and_query_constant(monkeyp
     assert third["next_cursor"] is None
 
 
+def test_interaction_dates_use_server_local_time_and_preserve_explicit_offsets():
+    wall_time = datetime(2026, 8, 1, 10, 30, 11, 123456)
+    expected = wall_time.astimezone(timezone.utc).isoformat()
+    item = interaction_read_model_service._interaction_dto(
+        {
+            "interaction_id": "turn-1",
+            "interaction_type": "workflow_turn",
+            "task_type": "external_input",
+            "source_kind": "operator",
+            "created_at": wall_time.isoformat(sep=" "),
+            "updated_at": wall_time,
+            "attempt_next_retry_at": "2026-08-01T12:30:00+02:00",
+            "attempt_deadline_at": "2026-08-01T17:00:00+00:00",
+        }
+    )
+    assert item["created_at"] == item["updated_at"] == expected
+    assert item["attempt"]["next_retry_at"] == "2026-08-01T10:30:00+00:00"
+    assert item["attempt"]["deadline_at"] == "2026-08-01T17:00:00+00:00"
+    assert utc_timestamp(None) is None
+    assert utc_timestamp("invalid") is None
+
+
 def test_history_search_is_literal_unicode_scoped_and_filters_before_paging(monkeypatch):
     _install_database(monkeypatch)
     stamp = datetime(2026, 8, 1)
@@ -2503,6 +2712,9 @@ def test_history_search_is_literal_unicode_scoped_and_filters_before_paging(monk
     )
     first = search(**view)
     assert [item["input_preview"] for item in first["items"]] == ["ёж 10%_2"]
+    assert first["items"][0]["created_at"] == stamp.astimezone(timezone.utc).isoformat()
+    # Existing cursors and database sorting use the original local snapshot.
+    assert datetime.fromisoformat(first["snapshot_at"]).tzinfo is None
     assert first["total"] is None and first["next_cursor"]
     page = {**view, "cursor": first["next_cursor"], "query": "ёж 10%_"}
     second = search(**page)
@@ -2805,6 +3017,9 @@ def test_terminal_and_superseded_work_stays_history_while_authority_is_current(
     assert [(item["interaction_type"], item["task_type"]) for item in current["items"]] == [
         ("runtime_authority", "writer_authority")
     ]
+    assert current["items"][0]["id"] == "writer:owner"
+    assert current["items"][0]["diagnostics"]["durable_id"] == "owner"
+    assert "/tmp/interaction-authority" not in str(current)
     snapshot = database.get_session_workspace_retirement_snapshot("authority-context")
     assert snapshot is not None and snapshot["reason_code"] == "WRITER_LEASE_ACTIVE"
 
@@ -2961,8 +3176,11 @@ def test_receipt_only_undeleted_session_remains_visible_and_counted(monkeypatch)
     assert item["id"] == "receipt-only-session"
     assert item["name"] == "cao-receipt-only"
     assert item["status"] == "history"
-    assert item["created_at"] == deleted_at.isoformat()
-    assert item["last_active"] == (deleted_at + timedelta(seconds=1)).isoformat()
+    assert item["created_at"] is None
+    assert (
+        item["last_active"]
+        == (deleted_at + timedelta(seconds=1)).astimezone(timezone.utc).isoformat()
+    )
     assert item["agent_count"] == item["active_agent_count"] == 0
     assert item["current_queue_count"] == 0
     assert item["first_agent"] is item["last_agent"] is None

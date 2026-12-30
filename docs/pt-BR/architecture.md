@@ -7,7 +7,7 @@ source_sha256: sha256:0fa43fdddc696e3203367cd85ab6b0ca6ec9d4c03753ebdfea3fc1d336
 
 O ThreadCells é um plano de controle local em torno de processos nativos de agentes de programação. Ele mantém deliberadamente o terminal do provedor, o repositório Git, o estado durável de coordenação e a interface de navegador como componentes separados, com limites explícitos.
 
-Comece por [Conceitos fundamentais](CONCEPTS.md) se os termos abaixo forem novos para você.
+Comece por [Conceitos fundamentais](concepts.md) se os termos abaixo forem novos para você.
 
 ## Visão do sistema
 
@@ -62,4 +62,4 @@ Supervisores residentes, execuções de provedores, contextos de trabalho e exec
 
 O ThreadCells pressupõe um único host e ambiente de operador confiáveis. O acesso geral à interface é protegido externamente por loopback/SSH ou por um proxy reverso autenticado. Mutações sensíveis de Settings usam um limite distinto de verificador/sessão de operador, mas isso não é um sistema geral de login.
 
-Pacotes de provedores e CLIs nativas são código executável confiável. A configuração importada é dado declarativo restrito. Veja [Modelo de segurança](SECURITY_MODEL.md).
+Pacotes de provedores e CLIs nativas são código executável confiável. A configuração importada é dado declarativo restrito. Veja [Modelo de segurança](security-model.md).

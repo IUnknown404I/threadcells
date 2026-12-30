@@ -1,7 +1,7 @@
 ---
 slug: localization
 source: docs/LOCALIZATION.md
-source_sha256: sha256:fd2af656f4ff016e13870a9c45ac0bd0bfc1111964f464ee31b05fc538c57c98
+source_sha256: sha256:d209dff1fa879a79f458fd3b89114460749f1be40256338e88a8e390c229d22d
 ---
 # Lokalisierungsleitfaden
 
@@ -45,7 +45,7 @@ Behalten Sie Folgendes exakt bei, sofern die kanonische englische Quelle es nich
 - Inline-Codebezeichner;
 - API-Pfade, Konfigurationsschlüssel, Umgebungsvariablen, Reason-Codes, Profil-/Provider-IDs, Paketnamen und Dateipfade;
 - Produkt- und Providernamen wie ThreadCells, Codex, Claude Code, Git, Git worktree und tmux;
-- Markdown-Linkziele und Medienpfade.
+- Links zum selben Artikel oder zur selben Mediendatei. Berechnen Sie Pfade relativ zur Übersetzung. Verwenden Sie etwa `first-agent.md` für den Artikel im selben Sprachverzeichnis und `../../web/public/media/screenshots/threadcells-home.webp` für den gemeinsamen Screenshot.
 
 Übersetzen Sie die Erklärungen um diese Werte herum natürlich. Vermeiden Sie wörtliche Lehnübersetzungen, die Entwickleranleitungen schwerer lesbar machen.
 

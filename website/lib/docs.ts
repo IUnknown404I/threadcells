@@ -53,19 +53,25 @@ function plainText(markdown: string) {
   return markdown
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[`*_~>#]/g, '')
+    .replace(/[`*~>#]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-function description(markdown: string) {
+function description(markdown: string, locale: Locale) {
   const paragraphs = markdown.split(/\n\s*\n/)
   const candidate = paragraphs.find(block => {
     const value = block.trim()
     return value && !/^(?:#|```|[-*+]\s|\d+\.\s|\||>)/.test(value)
   }) || ''
-  const value = plainText(candidate)
-  return value.length > 180 ? `${value.slice(0, 177).trimEnd()}…` : value
+  // Keep complete sentences and preserve punctuation inside technical names.
+  const sentences = new Intl.Segmenter(locale, { granularity: 'sentence' })
+  const parts = [...sentences.segment(plainText(candidate))].map(part => part.segment)
+  const first = parts[0] || ''
+  if (parts.length > 1 && first.length < 55 && first.length + parts[1].length <= 180) {
+    return (first + parts[1]).trim()
+  }
+  return first.trim().replace(/[.。]$/, '')
 }
 
 function safeSource(source: string) {
@@ -108,13 +114,13 @@ function translatedMarkdown(locale: Locale, item: ManifestDocument, canonicalSou
 function rewriteLinks(markdown: string, source: string, slugs: Map<string, string>, locale: Locale) {
   return markdown.replace(/\]\(([^)]+)\)/g, (whole, target: string) => {
     if (/^(?:https?:\/\/|mailto:|#)/.test(target)) return whole
-    if (target.startsWith('/media/screenshots/')) {
-      const media = path.join(productRoot, 'website', 'public', target.replace(/^\/+/, ''))
-      if (!fs.existsSync(media)) throw new Error('Missing public documentation media: ' + target)
-      return whole
-    }
     const [location, fragment] = target.split('#', 2)
     const resolved = path.resolve(path.dirname(source), location)
+    if (path.dirname(resolved) === path.join(productRoot, 'web/public/media/screenshots') && path.extname(resolved) === '.webp') {
+      const media = path.join(productRoot, 'website/public/media/screenshots', path.basename(resolved))
+      if (!fs.existsSync(media)) throw new Error('Missing public documentation media: ' + target)
+      return `](/media/screenshots/${path.basename(resolved)})`
+    }
     const slug = slugs.get(resolved)
     if (slug) return `](${docsPath(locale, slug)}${fragment ? `#${fragment}` : ''})`
     const repositoryPath = path.relative(productRoot, resolved).split(path.sep).join('/')
@@ -124,7 +130,6 @@ function rewriteLinks(markdown: string, source: string, slugs: Map<string, strin
 }
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { documents: ManifestDocument[] }
-const sources = new Map(manifest.documents.map(item => [safeSource(item.source), item.slug]))
 const cache = new Map<Locale, PublicDoc[]>()
 const localizationPlaceholder = /(?<![\p{L}\p{N}_])(?:TODO|TBD|TRANSLATE(?:D|\s+ME)?)(?![\p{L}\p{N}_])/u
 const loremPlaceholder = /(?<![\p{L}\p{N}_])LOREM\s+IPSUM(?![\p{L}\p{N}_])/iu
@@ -132,6 +137,11 @@ const loremPlaceholder = /(?<![\p{L}\p{N}_])LOREM\s+IPSUM(?![\p{L}\p{N}_])/iu
 function loadDocs(locale: Locale): PublicDoc[] {
   const existing = cache.get(locale)
   if (existing) return existing
+  // Relative links resolve from the actual Markdown file, as they do in a clone.
+  const paths = new Map(manifest.documents.map(item => [
+    item.slug, safeSource(locale === 'en' ? item.source : `docs/${locale}/${item.slug}.md`),
+  ]))
+  const sources = new Map([...paths].map(([slug, filename]) => [filename, slug]))
   const docs = manifest.documents.map(item => {
     const source = safeSource(item.source)
     const canonical = fs.readFileSync(source, 'utf8')
@@ -143,9 +153,9 @@ function loadDocs(locale: Locale): PublicDoc[] {
       locale,
       group: localeCopy[locale].docsUi.groups[item.group] || item.group,
       title: locale === 'en' && item.title ? item.title : markdownTitle(original, item.slug),
-      description: description(original),
+      description: description(original, locale),
       headings: headingRows(original),
-      markdown: rewriteLinks(original, source, sources, locale),
+      markdown: rewriteLinks(original, paths.get(item.slug)!, sources, locale),
     }
   }).sort((a, b) => a.order - b.order)
   cache.set(locale, docs)
@@ -158,6 +168,13 @@ export function getDocs(locale: Locale = 'en') {
 
 export function getDoc(slug: string, locale: Locale = 'en') {
   return loadDocs(locale).find(document => document.slug === slug) || null
+}
+
+// Ship just the navigation index to the browser, never the full Markdown corpus.
+export function navigationItems(documents: PublicDoc[]) {
+  return documents.map(({ slug, title, group, description, headings }) => ({
+    slug, title, group, description, headings: headings.map(({ text, anchor }) => ({ text, anchor })),
+  }))
 }
 
 export function docsByGroup(locale: Locale = 'en') {

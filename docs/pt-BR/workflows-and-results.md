@@ -1,14 +1,14 @@
 ---
 slug: workflows-and-results
 source: docs/WORKFLOWS_AND_RESULTS.md
-source_sha256: sha256:1918c12a0caeac225a3d2eca1469feb1a61b589091261fded568c8c1cd6b8e39
+source_sha256: sha256:477532ae0040f546277e616641eca8fea0253d24805984b12908532b9078957e
 ---
 
 # Fluxos de trabalho e resultados duráveis
 
 Um fluxo de trabalho representa trabalho que precisa permanecer coerente entre vários turnos de modelo, terminais ou agentes delegados. Ele impede que a mensagem final de um provedor seja confundida com a conclusão da missão maior.
 
-![Um supervisor, um desenvolvedor e um revisor verificam um exemplo de formulário de pagamento](/media/screenshots/threadcells-session-workflow.webp)
+![Um supervisor, um desenvolvedor e um revisor verificam um exemplo de formulário de pagamento](../../web/public/media/screenshots/threadcells-session-workflow.webp)
 
 ## Trabalho de nível superior e delegado
 
@@ -115,4 +115,4 @@ Nas etapas 3, 4 e 6, turnos individuais do modelo terminaram. A missão não.
 - Deixar dois filhos alterarem o mesmo worktree.
 - Usar um bloqueio do proprietário como botão de pausa genérico.
 
-Consulte [Projetos e worktrees gerenciados](PROJECTS_AND_WORKTREES.md) para isolamento de escrita e [Modelo de capacidade e recursos](RESOURCE_MODEL.md) para limites de admissão.
+Consulte [Projetos e worktrees gerenciados](projects-and-worktrees.md) para isolamento de escrita e [Modelo de capacidade e recursos](resource-model.md) para limites de admissão.

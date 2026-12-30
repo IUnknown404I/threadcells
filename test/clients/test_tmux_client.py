@@ -257,17 +257,17 @@ class TestSendKeysViaPaste:
     @patch("cli_agent_orchestrator.clients.tmux.time")
     def test_send_keys_via_paste_success(self, mock_time, tmux):
         mock_pane = MagicMock()
+        mock_pane.pane_id = "%42"
         mock_window = MagicMock()
         mock_window.active_pane = mock_pane
         mock_session = MagicMock()
         mock_session.windows.get.return_value = mock_window
         tmux.server.sessions.get.return_value = mock_session
 
-        tmux.send_keys_via_paste("ses", "win", "hello")
-
-        tmux.server.cmd.assert_any_call("set-buffer", "-b", "cao_paste", "hello")
-        mock_pane.cmd.assert_called_once_with("paste-buffer", "-p", "-b", "cao_paste")
-        mock_pane.send_keys.assert_called_once_with("C-m", enter=False)
+        with patch.object(tmux, "send_keys") as send:
+            tmux.send_keys_via_paste("ses", "win", "hello")
+        send.assert_called_once_with("ses", "win", "hello", pane_id="%42")
+        tmux.server.cmd.assert_not_called()
 
     @patch("cli_agent_orchestrator.clients.tmux.time")
     def test_send_keys_via_paste_session_not_found(self, mock_time, tmux):

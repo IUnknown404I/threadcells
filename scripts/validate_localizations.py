@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 import re
 from collections import Counter
 from pathlib import Path
@@ -44,7 +45,14 @@ LIST_ITEM = re.compile(r"^\s*[-*+]\s+", re.M)
 ORDERED_ITEM = re.compile(r"^\s*\d+\.\s+", re.M)
 TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$", re.M)
 BLOCKQUOTE = re.compile(r"^\s*>\s?", re.M)
-LOCALE_MINIMUM_RATIO = {"ru": 0.55, "zh-CN": 0.28, "es": 0.65, "pt-BR": 0.65, "de": 0.65, "ja": 0.32}
+LOCALE_MINIMUM_RATIO = {
+    "ru": 0.55,
+    "zh-CN": 0.28,
+    "es": 0.65,
+    "pt-BR": 0.65,
+    "de": 0.65,
+    "ja": 0.32,
+}
 
 
 def digest(path: Path) -> str:
@@ -91,6 +99,46 @@ def link_targets(markdown: str) -> Counter[str]:
     return Counter(target.strip() for target in LINK.findall(markdown))
 
 
+def translated_target(target: str, source: str, slugs: dict[str, str]) -> str:
+    """Keep the same destination when a translation lives under docs/LOCALE."""
+    if target.startswith(("https://", "http://", "mailto:", "#")):
+        return target
+    location, separator, fragment = target.partition("#")
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(source), location))
+    if resolved in slugs:
+        relative = f"{slugs[resolved]}.md"
+    else:
+        relative = posixpath.relpath(resolved, "docs/LOCALE")
+    return relative + separator + fragment
+
+
+def local_link_errors(markdown: str, source: str) -> list[str]:
+    """Check the clone/GitHub view independently of both HTML renderers."""
+
+    def exists_as_spelled(relative: Path) -> bool:
+        path = ROOT / relative
+        if relative.is_absolute() or ROOT not in path.resolve().parents or not path.is_file():
+            return False
+        # Check every segment on case-insensitive hosts, too.
+        for directory in path.parents:
+            if path.name not in os.listdir(directory):
+                return False
+            if directory == ROOT:
+                return True
+            path = directory
+        return False
+
+    errors = []
+    for target in link_targets(markdown):
+        if target.startswith(("https://", "http://", "mailto:", "#")):
+            continue
+        location = target.partition("#")[0]
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(source), location))
+        if not exists_as_spelled(Path(resolved)):
+            errors.append(f"{source}: broken repository link or media path: {target}")
+    return errors
+
+
 def heading_levels(markdown: str) -> list[int]:
     return [len(prefix) for prefix in HEADING.findall(markdown)]
 
@@ -106,7 +154,7 @@ def prose_blocks(markdown: str) -> list[str]:
 
 
 def validate_translation(
-    *, locale: str, document: dict[str, object], fingerprints: dict[str, str]
+    *, locale: str, document: dict[str, object], fingerprints: dict[str, str], slugs: dict[str, str]
 ) -> list[str]:
     errors: list[str] = []
     slug = str(document["slug"])
@@ -136,9 +184,20 @@ def validate_translation(
         errors.append(f"{relative}: fenced code blocks differ from English")
     missing_inline = inline_codes(source) - inline_codes(body)
     if missing_inline:
-        errors.append(f"{relative}: missing inline code identifiers {sorted(missing_inline.elements())}")
-    if link_targets(body) != link_targets(source):
-        errors.append(f"{relative}: Markdown link/media targets differ from English")
+        errors.append(
+            f"{relative}: missing inline code identifiers {sorted(missing_inline.elements())}"
+        )
+    expected_links = Counter(
+        translated_target(target, source_name, slugs) for target in link_targets(source).elements()
+    )
+    actual_links = link_targets(body)
+    errors.extend(local_link_errors(body, relative.as_posix()))
+    if actual_links != expected_links:
+        missing = sorted((expected_links - actual_links).elements())
+        extra = sorted((actual_links - expected_links).elements())
+        errors.append(
+            f"{relative}: Markdown link/media targets differ from English: missing={missing}, extra={extra}"
+        )
     for label, pattern in (
         ("unordered-list items", LIST_ITEM),
         ("ordered-list items", ORDERED_ITEM),
@@ -151,31 +210,57 @@ def validate_translation(
     translated_paragraphs = prose_blocks(body)
     if len(translated_paragraphs) != len(source_paragraphs):
         errors.append(f"{relative}: prose-block count differs from English")
-    repeated = [text for text, count in Counter(translated_paragraphs).items() if count > 1 and len(text) >= 60]
+    repeated = [
+        text
+        for text, count in Counter(translated_paragraphs).items()
+        if count > 1 and len(text) >= 60
+    ]
     if repeated:
         errors.append(f"{relative}: repeated prose blocks indicate omitted content")
     source_long_lines = {
         line.strip() for line in without_fences(source).splitlines() if len(line.strip()) >= 80
     }
-    copied = [line for line in without_fences(body).splitlines() if line.strip() in source_long_lines]
+    copied = [
+        line for line in without_fences(body).splitlines() if line.strip() in source_long_lines
+    ]
     if copied:
         errors.append(f"{relative}: long English prose was copied without translation")
     return errors
 
 
-def validate_readmes() -> list[str]:
+def validate_readmes(slugs: dict[str, str]) -> list[str]:
     errors: list[str] = []
     canonical = (ROOT / README_FILES["en"]).read_text(encoding="utf-8")
     canonical_levels = heading_levels(canonical)
     canonical_fences = fenced_blocks(canonical)
+    canonical_links = link_targets(canonical.partition("\n\n")[2])
+    setup = (ROOT / "QUICK_SETUP.md").read_text(encoding="utf-8")
+    commands = FENCE.search(setup)
+    if not commands or commands.group().rstrip() not in canonical_fences:
+        errors.append("README.md: start commands differ from QUICK_SETUP.md")
     for locale, filename in README_FILES.items():
         path = ROOT / filename
         if not path.is_file():
             errors.append(f"{filename}: missing localized README")
             continue
         value = path.read_text(encoding="utf-8")
-        first_block = value.split("\n\n", 1)[0]
+        errors.extend(local_link_errors(value, filename))
+        first_block, _, body = value.partition("\n\n")
         public_prefix = "" if locale == "en" else f"{locale}/"
+        if locale != "en":
+            expected = Counter(
+                translated_target(target, "README.md", slugs).replace(
+                    PUBLIC_SITE_ROOT, PUBLIC_SITE_ROOT + public_prefix, 1
+                )
+                for target in canonical_links.elements()
+            )
+            actual = link_targets(body)
+            if actual != expected:
+                missing = sorted((expected - actual).elements())
+                extra = sorted((actual - expected).elements())
+                errors.append(
+                    f"{filename}: README link/media targets differ: missing={missing}, extra={extra}"
+                )
         hero = "\n".join(value.splitlines()[:16])
         for label, target in (
             ("website", f"{PUBLIC_SITE_ROOT}{public_prefix}"),
@@ -209,6 +294,7 @@ def validate() -> tuple[list[str], dict[str, str]]:
         errors.append("docs manifest contains an empty or duplicate slug")
     if len(sources) != len(set(sources)) or not all(sources):
         errors.append("docs manifest contains an empty or duplicate source")
+    source_slugs = dict(zip(sources, slugs, strict=True))
     fingerprints: dict[str, str] = {}
     for slug, source in zip(slugs, sources, strict=True):
         path = ROOT / source
@@ -216,18 +302,28 @@ def validate() -> tuple[list[str], dict[str, str]]:
             errors.append(f"{source}: canonical source is missing")
         else:
             fingerprints[slug] = digest(path)
+            errors.extend(local_link_errors(path.read_text(encoding="utf-8"), source))
     expected_names = {f"{slug}.md" for slug in slugs}
     for locale in TRANSLATED_LOCALES:
         root = ROOT / "docs" / locale
-        actual_names = {path.name for path in root.glob("*.md") if path.name != "README.md"} if root.is_dir() else set()
+        actual_names = (
+            {path.name for path in root.glob("*.md") if path.name != "README.md"}
+            if root.is_dir()
+            else set()
+        )
         for unknown in sorted(actual_names - expected_names):
             errors.append(f"docs/{locale}/{unknown}: unknown translated slug")
         if len(fingerprints) == len(slugs):
             for document in documents:
                 errors.extend(
-                    validate_translation(locale=locale, document=document, fingerprints=fingerprints)
+                    validate_translation(
+                        locale=locale,
+                        document=document,
+                        fingerprints=fingerprints,
+                        slugs=source_slugs,
+                    )
                 )
-    errors.extend(validate_readmes())
+    errors.extend(validate_readmes(source_slugs))
     return errors, fingerprints
 
 

@@ -1,13 +1,13 @@
 ---
 slug: statistics
 source: docs/STATISTICS.md
-source_sha256: sha256:3c55b7faa58e5294ccd87517d4d089b452d048e5914b6e987b2199d66e8f22e1
+source_sha256: sha256:62e7cba0593ebe6ec10b0212a0166b43f6390171a7893f9d18cf3f33fff3fe91
 ---
 # 统计和提供商用量
 
 Statistics 汇总受支持的提供商 CLI 实际发出的用量数据。它帮助回答哪些会话、配置文件、项目和提供商消耗了模型 token；它不是计费账本，也不会虚构缺失值。
 
-![按终端和会话分组的用量示例](/media/screenshots/threadcells-statistics.webp)
+![按终端和会话分组的用量示例](../../web/public/media/screenshots/threadcells-statistics.webp)
 
 ## 数字的含义
 
@@ -55,4 +55,4 @@ Codex 会发出累计快照。ThreadCells 会为这些快照创建检查点并�
 - **重启后总计看似重复：**比较会话和终端维度，并保留数据库用于诊断；重放应更新检查点，而不是插入第二个累计总计。
 - **计费不一致：**请以提供商自身计费系统作为计费权威。ThreadCells 报告的是运行遥测。
 
-有关容量而非 token 核算，请参阅[容量和资源模型](RESOURCE_MODEL.md)。
+有关容量而非 token 核算，请参阅[容量和资源模型](resource-model.md)。

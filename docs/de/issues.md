@@ -54,7 +54,7 @@ Verwenden Sie das passende Issue-Formular und geben Sie die nützlichen Teile di
 
 Nehmen Sie Umgebungs- oder Versionsinformationen nur auf, wenn sie den Bericht beeinflussen. Schwärzen Sie Logs und Screenshots. Nehmen Sie niemals Geheimnisse, Credentials, personenbezogene Daten, private Nachrichten, unnötige private Pfade, Zustandsdatenbanken oder Terminaltranskripte auf.
 
-Schwachstellen und sicherheitssensible Befunde müssen den privaten Weg in [SECURITY.md](../SECURITY.md) nutzen, nicht ein öffentliches Issue.
+Schwachstellen und sicherheitssensible Befunde müssen den privaten Weg in [SECURITY.md](../../SECURITY.md) nutzen, nicht ein öffentliches Issue.
 
 ## Triage und Duplikate
 

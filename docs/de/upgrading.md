@@ -7,11 +7,11 @@ source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d43
 
 Ein Upgrade ist eine kontrollierte Kandidatenpromotion mit geprüftem Rollback, kein In-Place-Überschreiben beliebiger laufender Dateien.
 
-Wenn du den [Schnellstart](../QUICK_SETUP.md) genutzt hast, beende den Server nach den folgenden Prüfungen. Bewahre den alten Checkout für ein Rollback auf und klone den geprüften Commit in ein neues Verzeichnis. Starte `python3 scripts/quickstart.py` mit demselben Benutzerkonto und Datenverzeichnis. Lass nie beide Versionen gleichzeitig auf dieselbe Datenbank zugreifen. Die Schritte für Staging und Freigabe gelten nur für verwaltete Hosts.
+Wenn du den [Schnellstart](getting-started.md) genutzt hast, beende den Server nach den folgenden Prüfungen. Bewahre den alten Checkout für ein Rollback auf und klone den geprüften Commit in ein neues Verzeichnis. Starte `python3 scripts/quickstart.py` mit demselben Benutzerkonto und Datenverzeichnis. Lass nie beide Versionen gleichzeitig auf dieselbe Datenbank zugreifen. Die Schritte für Staging und Freigabe gelten nur für verwaltete Hosts.
 
 ## Vor dem Upgrade
 
-- Lesen Sie die Release Notes und [Limitations](LIMITATIONS.md).
+- Lesen Sie die Release Notes und [Limitations](limitations.md).
 - Bestätigen Sie aktuellen Health-Zustand sowie aktive/Rollback-Build-Identitäten.
 - Lassen Sie kritische Provider-/Heavy-Vorgänge eine sichere Grenze erreichen.
 - Prüfen Sie offene Workflows und zugestellte Ergebnisse.
@@ -69,4 +69,4 @@ Verwenden Sie keinen destruktiven Git-Reset und löschen Sie keine neueren Laufz
 
 Ein ausdrücklich bestätigtes Full Cleanup ist die Ausnahme von der normalen Aufbewahrung lokaler Releases: Es entfernt alle nachweislich inaktiven Releases einschließlich des beim Deployment ausgewählten Rollbacks und lässt nur das aktive unveränderliche Release zurück. Führen Sie es nicht während der Upgrade-Abnahme oder während der Ausführung eines Agenten aus. Stellen Sie nach einem erfolgreichen Full Cleanup die Rollback-Verfügbarkeit nur durch Staging eines weiteren verifizierten unveränderlichen Releases wieder her; rekonstruieren Sie es niemals aus einem ungeprüften Verzeichnis.
 
-Siehe [Lokales Deployment](DEPLOYMENT.md) und [Backup und Wiederherstellung](BACKUP_AND_RESTORE.md).
+Siehe [Lokales Deployment](deployment.md) und [Backup und Wiederherstellung](backup-and-restore.md).

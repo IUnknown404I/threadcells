@@ -1,12 +1,12 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:dc01111a81e6386ac3ffc8d2203e01f18caa175e4bb781ca451ac5f8d939c392
+source_sha256: sha256:19d88cf337f2c6ec9214e2a7c422fcf91ca7a89168ab756001d6ec79ccbda397
 ---
 
 # Operaciones
 
-La operación rutinaria de ThreadCells consiste sobre todo en preservar cuatro clases de verdad: la identidad de la compilación en ejecución, la propiedad del flujo de trabajo, la capacidad disponible y el estado recuperable.
+Comprueba qué versión se está ejecutando, quién se encarga de cada flujo de trabajo y cuánta capacidad queda. Verifica que puedes restaurar el estado guardado.
 
 ## Comprobaciones diarias
 
@@ -60,7 +60,7 @@ Un mensaje final del proveedor no cierra una misión abierta. Complete explícit
 
 Settings → Orchestration Capacity aplica cambios sin reiniciar el servidor. Las reducciones drenan; no eliminan sesiones activas. Cambie una restricción cada vez y observe si mejora la cola prevista.
 
-Las mutaciones de capacidad requieren una sesión de operador desbloqueada y se auditan. Consulte [Modelo de capacidad y recursos](RESOURCE_MODEL.md).
+Las mutaciones de capacidad requieren una sesión de operador desbloqueada y se auditan. Consulte [Modelo de capacidad y recursos](resource-model.md).
 
 ## Registros y evidencias
 
@@ -72,7 +72,7 @@ Evite registrar prompts o valores que contengan credenciales. Los errores públi
 
 Housekeeping siempre empieza por un plan. Inspeccione la lista de candidatos del dry-run y la identidad del plan, y después ejecute explícitamente el plan exacto. El ejecutor reconstruye la protección actual y vuelve a validar cada candidato antes de mutar. Puede retirar runtimes de terminal cerrados probados y worktrees reconocidos pendientes de limpieza sin borrar el historial duradero.
 
-Las copias de seguridad son solo de inventario y nunca se eliminan automáticamente. Los recursos desconocidos o activos permanecen protegidos. Full Cleanup es una acción de operador confirmada por separado que solo se ejecuta mientras todos los agentes están inactivos, conserva la autoridad de continuación de los agentes Ready y elimina intencionadamente cada release local inactiva demostrada, por lo que el rollback local deja de estar disponible. Consulte [Housekeeping](HOUSEKEEPING.md).
+Las copias de seguridad son solo de inventario y nunca se eliminan automáticamente. Los recursos desconocidos o activos permanecen protegidos. Full Cleanup es una acción de operador confirmada por separado que solo se ejecuta mientras todos los agentes están inactivos, conserva la autoridad de continuación de los agentes Ready y elimina intencionadamente cada release local inactiva demostrada, por lo que el rollback local deja de estar disponible. Consulte [Housekeeping](housekeeping.md).
 
 ## Disciplina de cambios de producción
 
@@ -86,8 +86,8 @@ Para una actualización:
 6. reinicie solo los servicios necesarios;
 7. realice pruebas de humo de salud, UI, preflight del proveedor, autorización de operador, flujos de trabajo, terminales y notificaciones globales configuradas de Telegram.
 
-No publique, haga push, etiquete ni cambie la exposición pública como parte incidental de un despliegue local. Consulte [Actualización](UPGRADING.md) y [Despliegue](DEPLOYMENT.md).
+No publique, haga push, etiquete ni cambie la exposición pública como parte incidental de un despliegue local. Consulte [Actualización](upgrading.md) y [Despliegue](deployment.md).
 
 ## Cuando algo parece incorrecto
 
-Conserve las evidencias antes de limpiar o reintentar. Registre la identidad de la compilación, los ID de sesión/terminal/flujo de trabajo, el mensaje de error seguro, la ventana de registro pertinente, el estado Git y la capacidad actual. Después use la guía [Solución de problemas](TROUBLESHOOTING.md), organizada por síntomas.
+Conserve las evidencias antes de limpiar o reintentar. Registre la identidad de la compilación, los ID de sesión/terminal/flujo de trabajo, el mensaje de error seguro, la ventana de registro pertinente, el estado Git y la capacidad actual. Después use la guía [Solución de problemas](troubleshooting.md), organizada por síntomas.

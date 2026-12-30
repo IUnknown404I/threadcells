@@ -96,9 +96,11 @@ npm run build --prefix web
 
 The required **Code Quality** job runs `uv run --locked mypy src/` from the
 repository root. It uses `mypy.ini` and checks all application modules,
-including function bodies without annotations. When an external payload has
-an unknown shape, validate it before accessing its fields. Cover behavior
-changes with regression tests.
+including function bodies without annotations. The target is Linux on Python
+3.11, the oldest supported server runtime. This keeps checks of PTYs, file
+descriptors and process APIs consistent across developer machines and CI.
+When an external payload has an unknown shape, validate it before accessing
+its fields. Cover behavior changes with regression tests.
 
 To experiment with additional strict rules, use
 `uv run --locked mypy --config-file pyproject.toml src/` separately.

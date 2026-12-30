@@ -97,6 +97,7 @@ line_length = 100
 # Optional strict audit via --config-file pyproject.toml. CI uses mypy.ini.
 [tool.mypy]
 python_version = "3.11"
+platform = "linux"
 strict = true
 warn_return_any = true
 warn_unused_configs = true

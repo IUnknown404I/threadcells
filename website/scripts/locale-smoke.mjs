@@ -61,6 +61,19 @@ async function assertLocalizedPage(page, route, lang, label) {
   assert.deepEqual(errors, [], `${label} has no page errors`)
 }
 
+async function assertCaptureSize(capture, label) {
+  assert.equal(await capture.count(), 1, label)
+  await capture.scrollIntoViewIfNeeded()
+  const { declared, actual } = await capture.evaluate(async image => {
+    await image.decode()
+    return {
+      declared: ['width', 'height'].map(key => Number(image.getAttribute(key))),
+      actual: [image.naturalWidth, image.naturalHeight],
+    }
+  })
+  assert.deepEqual(declared, actual, label)
+}
+
 try {
   let routes = 0
   for (const viewport of viewports) {
@@ -84,6 +97,9 @@ try {
           await page.locator(`.platform-picker input[value="${platform}"]`).check()
           const panel = page.locator(`.${platform}-download`)
           assert(await panel.isVisible())
+          if (platform === 'windows') {
+            await assertCaptureSize(panel.locator('img[src$="/windows-installer.png"]'), `${locale} installer preview`)
+          }
           assert.equal(await panel.locator('.button').getAttribute('href'), downloads[platform].url)
           assert.equal(await panel.locator('.download-actions a').last().getAttribute('href'), downloads[platform].sha256_url)
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
@@ -110,10 +126,7 @@ try {
           if (slug === 'installation' || slug === 'providers') {
             const name = slug === 'installation' ? 'windows-installer.png' : 'provider-connections.png'
             const capture = page.locator(`.docs-article img[src="${basePath}/media/${name}"]`)
-            assert.equal(await capture.count(), 1, `${locale} ${slug} includes ${name}`)
-            await capture.scrollIntoViewIfNeeded()
-            await capture.evaluate(image => image.decode())
-            assert(await capture.evaluate(image => image.naturalWidth === Number(image.getAttribute('width'))))
+            await assertCaptureSize(capture, `${locale} ${slug} includes ${name}`)
           }
           if (slug === 'getting-started') {
             assert.equal(await page.locator('.docs-article pre code').first().textContent(), startupCommands)

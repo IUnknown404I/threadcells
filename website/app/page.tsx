@@ -99,7 +99,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
               <p className="download-note">{t.unsigned}</p>
               <a className="text-link" href={guide('installation')}>{t.windowsGuide} <ArrowRight /></a>
             </div>
-            <ZoomableImage className="setup-shot" src={assetPath('/media/windows-installer.png')} alt={t.installerAlt} width={585} height={442} locale={locale} />
+            <ZoomableImage className="setup-shot" src={assetPath('/media/windows-installer.png')} alt={t.installerAlt} width={585} height={445} locale={locale} />
           </div>
           <div className="native linux-download">
             <div>

@@ -46,7 +46,7 @@ jobs:
           test/clients/test_review_result_authority.py::test_handoff_reviewer_requires_exact_dispatch_and_acknowledges_bound_revision
           test/mcp_server/test_handoff.py::TestResumableHandoffWait::test_provider_unavailable_keeps_handoff_live_and_recoverable
       - name: Build the offline installer
-        run: uv run --locked python -I -B scripts/windows/build.py --output work/windows/artifacts
+        run: uv run --locked python -X utf8 -I -B scripts/windows/build.py --output work/windows/artifacts
       - name: Verify seven installer languages, updates and removal
         timeout-minutes: 5
         run: uv run --locked python -I .github/scripts/windows_test.py -I -u -B test/windows/wizard_smoke.py --allow-headless

@@ -52,7 +52,9 @@ def main() -> int:
                     )
                     if descriptor.GetSecurityDescriptorOwner() != user:
                         raise PermissionError("Test files must be owned by the runner user")
-            return subprocess.call([sys.executable, *sys.argv[1:]])
+            # Isolated Python ignores PYTHONUTF8. Wizard logs include all seven
+            # languages, even when the runner redirects stdout to a legacy code page.
+            return subprocess.call([sys.executable, "-X", "utf8", *sys.argv[1:]])
         finally:
             if original != user:
                 security.SetTokenInformation(token, security.TokenOwner, original)

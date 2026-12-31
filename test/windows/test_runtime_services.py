@@ -392,6 +392,36 @@ def test_inbox_log_suffix_is_utf8_and_needs_no_unix_tools(tmp_path, monkeypatch)
     assert inbox_service._get_log_tail("missing") == ""
 
 
+def test_short_state_path_preserves_worktree_identity_and_rejects_junctions(tmp_path, monkeypatch):
+    import _winapi
+    import win32api
+
+    from cli_agent_orchestrator.constants import _data_directory
+
+    parent = tmp_path / "Long user directory"
+    parent.mkdir()
+    alias = Path(win32api.GetShortPathName(str(parent)))
+    if alias == parent:
+        pytest.skip("Volume does not generate 8.3 names")
+    monkeypatch.setenv("CAO_HOME_DIR", str(alias / "Состояние"))
+    home = _data_directory()
+    assert home == parent.resolve() / "Состояние"
+    assert not home.exists()
+    home.mkdir()
+    assert _data_directory() == home
+    root = home / "worktrees"
+    monkeypatch.setattr(worktrees, "MANAGED_WORKTREE_DIR", root)
+    assert worktrees._safe_windows_target(root / "repo" / "session")
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _winapi.CreateJunction(str(outside), str(parent / "link"))
+    monkeypatch.setenv("CAO_HOME_DIR", str(alias / "link"))
+    root = _data_directory() / "worktrees"
+    monkeypatch.setattr(worktrees, "MANAGED_WORKTREE_DIR", root)
+    assert not worktrees._safe_windows_target(root / "repo" / "session")
+
+
 def test_junction_and_hardlink_cannot_redirect_cleanup(tmp_path, monkeypatch):
     import _winapi
 

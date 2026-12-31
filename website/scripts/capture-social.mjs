@@ -39,7 +39,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: 'dark' })
   const page = await context.newPage()
   await page.goto(server.origin, { waitUntil: 'networkidle' })
-  await page.locator('.hero img').evaluate(image => image.decode())
+  await page.locator('.hero [data-mesh] button').waitFor()
   await page.evaluate(() => document.fonts.ready)
   const image = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 1200, height: 630 }, animations: 'disabled' })
   await context.close()

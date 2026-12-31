@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { analyticsCopy } from '@/components/analytics-copy'
+import { Check, X } from '@/components/Icons'
 import { locales, type Locale } from '@/lib/locales'
+import './analytics-consent.css'
 
 const measurementId = 'G-WWBZSZ4N7T'
 const consentKey = 'threadcells.analytics-consent.v1'
@@ -102,6 +104,22 @@ function startAnalytics(consent: Consent) {
   document.head.append(script)
 }
 
+function PrivacyMark() {
+  return (
+    <svg className="privacy-mark" width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth=".8">
+        <circle cx="32" cy="32" r="30" opacity=".26" strokeDasharray="1 3" />
+        <circle cx="32" cy="32" r="26" opacity=".28" />
+        <path d="M6 32A26 26 0 0 1 32 6M58 32A26 26 0 0 1 32 58" />
+      </g>
+      <circle cx="6" cy="32" r="2" fill="currentColor" />
+      <circle cx="58" cy="32" r="2" fill="#70f7ea" />
+      <path d="m32 14 15 6v11c0 9-7 15-15 20-8-5-15-11-15-20V20Z" fill="currentColor" fillOpacity=".1" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M26 36v-5m6 5V25m6 11v-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function AnalyticsConsent() {
   const [consentVersion, setConsentVersion] = useState(0)
   const [sessionChoice, setSessionChoice] = useState<Consent>(null)
@@ -163,31 +181,56 @@ export function AnalyticsConsent() {
 
   if (!enabled) return null
 
+  const actions = (
+    <div className="consent-actions">
+      {(['declined', 'accepted'] as const).map(value => (
+        <button
+          key={value}
+          type="button"
+          className={value === 'declined' ? 'consent-button consent-button-secondary' : 'consent-button'}
+          aria-current={consent === value ? 'true' : undefined}
+          onClick={() => save(value)}
+        >
+          {consent === value && <Check size={16} />}
+          {value === 'declined' ? copy.decline : copy.allow}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <>
       {consent === null ? (
         <section className="consent-banner" role="dialog" aria-labelledby="analytics-consent-title" aria-describedby="analytics-consent-copy">
-          <h2 id="analytics-consent-title">{copy.title}</h2>
-          <p id="analytics-consent-copy">{copy.text}</p>
-          <div className="consent-actions">
-            <button className="consent-button consent-button-secondary" type="button" onClick={() => save('declined')}>{copy.decline}</button>
-            <button className="consent-button" type="button" onClick={() => save('accepted')}>{copy.allow}</button>
-            <button className="consent-link" type="button" onClick={() => setSettingsOpen(true)}>{copy.details}</button>
+          <PrivacyMark />
+          <div className="consent-heading">
+            <h2 id="analytics-consent-title">{copy.title}</h2>
+            <button className="consent-link" type="button" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+              {copy.details}
+              <svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" fill="none" strokeWidth="1.6" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+            </button>
           </div>
+          <p id="analytics-consent-copy">{copy.text}</p>
+          {actions}
         </section>
       ) : null}
-      <button className="privacy-settings" type="button" onClick={() => setSettingsOpen(true)}>{copy.settings}</button>
-      <dialog ref={settings} className="privacy-dialog" aria-labelledby="privacy-dialog-title" onClose={() => setSettingsOpen(false)}>
-        <div>
-          <p className="privacy-kicker">{copy.privacyKicker}</p>
-          <h2 id="privacy-dialog-title">{copy.choice}</h2>
-          <p>{copy.notice}</p>
-          <div className="consent-actions">
-            <button className="consent-button consent-button-secondary" type="button" onClick={() => save('declined')}>{copy.decline}</button>
-            <button className="consent-button" type="button" onClick={() => save('accepted')}>{copy.allow}</button>
-            <button className="consent-link" type="button" onClick={() => setSettingsOpen(false)}>{copy.close}</button>
+      <button className="privacy-settings" type="button" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+          <path d="M1 5h3m4 0h7M1 11h7m4 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/>
+        </svg>
+        {copy.settings}
+      </button>
+      <dialog ref={settings} className="privacy-dialog" aria-labelledby="privacy-dialog-title" aria-describedby="privacy-notice" onClose={() => setSettingsOpen(false)}>
+        <div className="privacy-header">
+          <PrivacyMark />
+          <div>
+            <span className="privacy-kicker">{copy.privacyKicker}</span>
+            <h2 id="privacy-dialog-title">{copy.choice}</h2>
           </div>
+          <button className="privacy-close" type="button" aria-label={copy.close} onClick={() => setSettingsOpen(false)}><X size={19} /></button>
         </div>
+        <p id="privacy-notice">{copy.notice}</p>
+        {actions}
       </dialog>
     </>
   )

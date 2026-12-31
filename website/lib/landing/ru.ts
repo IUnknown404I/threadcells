@@ -1,7 +1,7 @@
 import type { LandingCopy } from './en'
 
 const landing: LandingCopy = {
-  hero: "Работайте с AI-агентами в ",
+  hero: "Работайте с AI‑агентами в ",
   heroAccent: "полностью автономной системе",
   start: "Скачать",
   watch: "Смотреть демо",

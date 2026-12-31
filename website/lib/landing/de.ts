@@ -1,7 +1,7 @@
 import type { LandingCopy } from './en'
 
 const landing: LandingCopy = {
-  hero: "Betreibe KI-Agenten ",
+  hero: "Betreibe KI‑Agenten ",
   heroAccent: "als ein System",
   start: "Herunterladen",
   watch: "Demo ansehen",

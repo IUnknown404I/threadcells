@@ -6,6 +6,8 @@ import release from '../../downloads.json'
 import { CodeBlock } from '@/components/CodeBlock'
 import { ProductDemo } from '@/components/ProductDemo'
 import { ProductShot } from '@/components/ProductShot'
+import { ExecutionMesh } from '@/components/ExecutionMesh'
+import { meshCopy } from '@/lib/mesh-copy'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { assetPath, canonicalUrl, site } from '@/lib/site'
@@ -76,7 +78,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
               <a className="button button-secondary" href="#demo"><Play /> {t.watch}</a>
             </div>
           </div>
-          <ProductShot name={t.home} src={screenshot('home')} alt={t.homeAlt} locale={locale} eager />
+          <ExecutionMesh copy={meshCopy[locale]} />
         </section>
 
         <section id="get-started" className="downloads section-shell" aria-labelledby="native-title">
@@ -166,8 +168,11 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
 
         <section className="experience section-shell" aria-labelledby="experience-title">
           <div className="split-heading">
-            <h2 id="experience-title">{t.gallery} <span>{t.galleryAccent}</span></h2>
-            <p>{t.galleryText}</p>
+            <div>
+              <h2 id="experience-title">{t.gallery} <span>{t.galleryAccent}</span></h2>
+              <p>{t.galleryText}</p>
+            </div>
+            <ProductShot name={t.home} src={screenshot('home')} alt={t.homeAlt} locale={locale} />
           </div>
           <div className="shot-gallery">
             {gallery.map(({ name, label, alt, slug }) => (

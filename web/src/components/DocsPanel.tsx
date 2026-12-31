@@ -33,7 +33,7 @@ function Inline({ value }: { value: string }) {
     const link = /^\[([^\]]+)\]\(([^)]*)\)$/.exec(node)
     if (link) return <a key={i} className="text-emerald-300 underline underline-offset-2" href={safeHref(link[2])} target={link[2].startsWith('http') ? '_blank' : undefined} rel={link[2].startsWith('http') ? 'noreferrer' : undefined}>{link[1]}</a>
     if (node.startsWith('`')) return <code key={i} className="break-words rounded bg-gray-800 px-1.5 py-0.5 text-emerald-200">{node.slice(1, -1)}</code>
-    if (node.startsWith('**')) return <strong key={i} className="font-semibold text-gray-100">{node.slice(2, -2)}</strong>
+    if (node.startsWith('**')) return <strong key={i} className="font-semibold text-gray-100"><Inline value={node.slice(2, -2)} /></strong>
     return node
   })}</>
 }

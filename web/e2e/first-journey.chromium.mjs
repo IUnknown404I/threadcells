@@ -1,5 +1,6 @@
 // Run after npm run build. Exercise the same compiled console as the Python wheel.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, sep } from 'node:path'
 import { chromium } from 'playwright'
@@ -7,6 +8,7 @@ import { demoApi } from '../../launch-media/demo-data.mjs'
 
 const root = fileURLToPath(new URL('../../src/cli_agent_orchestrator/web_ui/', import.meta.url))
 const origin = 'http://127.0.0.1:47771'
+const downloads = JSON.parse(await readFile(new URL('../../downloads.json', import.meta.url)))
 const browser = await chromium.launch({ headless: true, channel: process.env.THREADCELLS_BROWSER_CHANNEL || undefined })
 
 try {
@@ -117,6 +119,23 @@ try {
     assert.equal(await draft.count(), 0)
     await page.getByText(/No messages in this conversation|В этой переписке нет сообщений/).waitFor()
     assert.equal(sends.length, 2)
+    await layout()
+    // Open the bundled guide just as a new user would. A bold Markdown
+    // label must still be an active download link in the offline renderer.
+    for (const slug of ['getting-started', 'installation']) {
+      await page.goto(origin + '/docs/' + slug)
+      for (const url of [downloads.windows.url, downloads.windows.sha256_url]) {
+        await page.locator('a[href="' + url + '"]').first().waitFor()
+      }
+      await layout()
+    }
+    const shot = page.locator('img[src="/media/screenshots/windows-installer.png"]')
+    await shot.scrollIntoViewIfNeeded()
+    assert.equal(await shot.evaluate(async image => { await image.decode(); return image.naturalWidth }), 585)
+    await page.goto(origin + '/docs/providers')
+    const providers = page.locator('img[src="/media/screenshots/provider-connections.png"]')
+    await providers.scrollIntoViewIfNeeded()
+    await providers.evaluate(image => image.decode())
     await layout()
     assert.deepEqual(errors, [])
     console.log(`${width}x${height} ${locale} passed`)

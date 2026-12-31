@@ -7,7 +7,7 @@ const bundle = { product: 'ThreadCells', version: '0.1.0a1', commit: 'abcdef0123
   { slug: 'getting-started', group: 'Getting started', order: 1, title: 'Quick setup', markdown: '# Quick setup\n\nUse `threadcells`.\n\n```bash\nthreadcells --help\n```', headings: [] },
   { slug: 'security-model', group: 'Safety', order: 2, title: 'Security model', markdown: '# Security model\n\n**No raw HTML.**\n\n| State | Meaning |\n| --- | --- |\n| Safe | Escaped |\n\n1. Inspect\n2. Verify\n\n<script>alert(1)</script>', headings: [] },
 ] }
-bundle.documents[0].markdown += '\n\n![Live ThreadCells Home](/media/screenshots/threadcells-home.webp)\n\n![Choose a folder](/media/screenshots/windows-installer.png)\n\n![Untrusted](/media/screenshots/other.png)'
+bundle.documents[0].markdown += '\n\n![Live ThreadCells Home](/media/screenshots/threadcells-home.webp)\n\n**[Windows installer](https://example.org/setup.exe)**\n\n![Choose a folder](/media/screenshots/windows-installer.png)\n\n![Untrusted](/media/screenshots/other.png)'
 
 describe('DocsPanel', () => {
   afterEach(() => {
@@ -120,6 +120,9 @@ describe('DocsPanel', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Quick setup' })).toBeInTheDocument())
     expect(screen.getByText('threadcells --help')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Live ThreadCells Home' })).toHaveAttribute('src', '/media/screenshots/threadcells-home.webp')
+    const installer = screen.getByRole('link', { name: 'Windows installer' })
+    expect(installer).toHaveAttribute('href', 'https://example.org/setup.exe')
+    expect(installer.closest('strong')).not.toBeNull()
     expect(screen.getByRole('img', { name: 'Choose a folder' })).toHaveAttribute('src', '/media/screenshots/windows-installer.png')
     expect(screen.queryByRole('img', { name: 'Untrusted' })).toBeNull()
     const zoom = screen.getByRole('link', { name: 'Open “Live ThreadCells Home” at full size in a new tab' })

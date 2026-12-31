@@ -1,15 +1,34 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:a7a3cfd2096f3621be520c79ebdeb158984162f3a09a5a93d03f3e0350bd63c3
+source_sha256: sha256:e156e85c4de979b557424643e9816615b49377ed0d5e47f0da0d871fc7a33bfd
 ---
 # 第一个项目和智能体
 
-先让一个智能体修改示例 README，再亲自检查改动。完成[快速设置](getting-started.md)后，让服务器保持运行。使用运行 ThreadCells 的同一账户安装并登录[提供商 CLI](providers.md)。
+完成[快速设置](getting-started.md)后，保持 ThreadCells 运行并[连接提供商](providers.md)。请开发者修改示例 README，然后让审查者检查差异。提供商可能会收费。
 
 ## 创建练习仓库
 
-在服务器上另开一个终端，执行以下命令。记下最后一行输出的绝对路径。这里的作者姓名和邮箱只用于这次示例提交。
+在运行 ThreadCells 的电脑上另开一个终端。只执行适用于当前系统的命令，记下最后一行输出的绝对路径。这里的作者姓名和邮箱只用于这次示例提交。
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $project = Join-Path $env:USERPROFILE ("threadcells-first-" + [guid]::NewGuid().ToString("N"))
+  git init -q $project
+  if ($LASTEXITCODE) { throw "git init failed" }
+  $readme = Join-Path $project "README.md"
+  Set-Content -LiteralPath $readme -Value "# First project" -Encoding Ascii -ErrorAction Stop
+  git -C $project add README.md
+  if ($LASTEXITCODE) { throw "git add failed" }
+  git -C $project -c user.name=Demo -c user.email=demo@example.invalid commit -qm "First project"
+  if ($LASTEXITCODE) { throw "git commit failed" }
+  $project
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 (
@@ -23,12 +42,20 @@ source_sha256: sha256:a7a3cfd2096f3621be520c79ebdeb158984162f3a09a5a93d03f3e0350
 )
 ```
 
+## 选择角色和模型
+
+使用 `developer` 编辑文件，稍后用 `reviewer` 核对。请选择账户可用的模型。使用 DeepSeek 时从列表中选择模型。DeepSeek 智能体无法运行 shell 命令，请自行执行 Git 检查。
+
+使用 `code_supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
+
+只注册你信任的仓库。Codex 可以加载仓库中的设置并运行钩子。在 Windows 上使用 `approval_policy = "never"` 时，ThreadCells 仅根据智能体角色自动批准对内置本地 MCP 服务器中特定工具的调用。
+
 ## 注册项目并启动会话
 
 打开 `http://127.0.0.1:9889`。如果使用远程服务器，请先建立 [SSH 隧道](remote-access.md)。
 
 1. 在 **Settings → General → Projects** 中选择 **Register New Project**。输入名称，粘贴路径，不要勾选创建目录的选项。点击 **Register project**，核对路径并确认。
-2. 选择 **Home → Create Session**。选择可用的提供商和兼容的[配置](profiles.md)。例如，如果你的 Codex 账户能访问对应的模型，可以选 `developer_terra_medium`。
+2. 选择 **Home → Create Session**。选择可用的提供商和兼容的[配置](profiles.md)。
 3. 在 **Project** 中选择练习项目并核对路径。点击一次 **Create Session** 启动终端。下一步再发送任务。
 
 ## 发送任务
@@ -38,7 +65,7 @@ source_sha256: sha256:a7a3cfd2096f3621be520c79ebdeb158984162f3a09a5a93d03f3e0350
 ```text
 Add a two-line Usage section to README.md. Change only that file.
 Leave the change uncommitted. Do not push or deploy.
-Run git diff --check and report the working directory and result.
+Report what you changed. I will run the Git checks myself.
 ```
 
 在终端中查看回复。如果智能体无法启动，请检查 **Settings → Providers** 和[可用容量](resource-model.md)。如果任务一直在排队，请查看[故障排除](troubleshooting.md)。
@@ -47,11 +74,25 @@ Run git diff --check and report the working directory and result.
 
 点击智能体卡片上的 **History**，再切换到 **History** 标签页。点击 **Show details** 查看任务和已保存的结果（如有）。删除会话前，请将报告与实际文件进行比对。
 
-返回智能体卡片，点击 **Isolated managed workspace** 旁的 **Copy workspace path**。将示例路径替换为复制的路径，再到服务器上执行命令。原始仓库可能仍然没有改动。
+返回智能体卡片，点击 **Isolated managed workspace** 旁的 **Copy workspace path**。在 PowerShell 中，按提示粘贴路径。在 Bash 中，先替换示例路径，再执行命令。原始仓库可能仍然没有改动。
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $workspace = Read-Host "Workspace path"
+  git -C $workspace status --short
+  git -C $workspace diff --check
+  git -C $workspace diff HEAD -- README.md
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 workspace="/replace/with/the/agent/worktree"
 git -C "$workspace" status --short
+git -C "$workspace" diff --check
 git -C "$workspace" diff HEAD -- README.md
 ```
 

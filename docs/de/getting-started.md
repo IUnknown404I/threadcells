@@ -1,16 +1,34 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:5d93785692bca55bee1af1a4742f96bedcd3f45e1d21359397f3dd5d8b3a79a2
+source_sha256: sha256:a30531c4b8da8041f7dae6a2cc02c82e4c88afd68b2defbe0618f4ed18fd0896
 ---
 # ThreadCells schnell einrichten
+
+## Windows x64 als Vorschau
+
+**[Für Windows 11 x64 herunterladen](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+Die Vorschau ist nicht digital signiert. Prüfe vor dem Start die Prüfsumme. Installiere Git for Windows. Lade das Installationsprogramm und die Prüfsummendatei in denselben Ordner.
+
+Vergleiche den SHA-256-Wert von `Get-FileHash` mit dem ersten Wert der Datei `.sha256`. Brich bei Abweichungen ab.
+
+1. Starte nach der Prüfung das Setup mit deinem Windows-Konto. Wähle die Sprache und einen leeren Ordner auf einem lokalen Laufwerk. Öffne ThreadCells im Startmenü. Python und ConPTY sind enthalten. Die Konsole läuft ohne WSL, Docker oder Node.js.
+2. Öffne unter `http://127.0.0.1:9889` **Einstellungen → Allgemein → Projekte**. Registriere ein vertrauenswürdiges Repository mit dem vollständigen lokalen Pfad, etwa `D:\Projects\Storefront`.
+3. [Verbinde](providers.md) unter **Einstellungen → Anbieter** Codex, Claude Code, DeepSeek Harness oder DeepSeek API. Die Installation von Codex oder Harness über diese Seite erfordert Node.js und npm. Für die direkte API genügt ein DeepSeek-Schlüssel.
+4. Beim Erstellen einer Sitzung mit `code_supervisor` kannst du unter **Anbieter für delegierte Aufgaben** je Rolle Anbieter und Modell wählen. Entwicklung und Review übernehmen zunächst die Auswahl der Koordination und starten erst bei einer Zuweisung.
+5. Starte einen Agenten. Er läuft weiter, wenn du den Browser schließt
+
+[Windows x64 als Vorschau](installation.md)
+
+## Linux-Rechner oder Linux-Server
 
 Nutze ein normales Benutzerkonto auf einem vertrauenswürdigen Ubuntu- oder Debian-Server. Installiere Python ab 3.11, Git, tmux, [uv](https://docs.astral.sh/uv/getting-started/installation/) und [Node.js 24 mit npm](https://nodejs.org/en/download). Du kannst die Konsole schon vor der Anmeldung bei einem Anbieter ansehen.
 
 ## Repository klonen und Server starten
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -38,6 +56,8 @@ Die Konsole hat keine allgemeine Anmeldung. Lass den Server nur lokal lauschen. 
 
 ## Agenten starten und weiterarbeiten
 
-Installiere die [Anbieter-CLI](providers.md) und melde dich mit dem Konto an, unter dem ThreadCells läuft. In [Dein erstes Projekt und dein erster Agent](first-agent.md) lässt du eine Beispiel-README ändern und schickst den Diff an einen zweiten Agenten zur Prüfung. Das [Beispiel zur Delegation](../../examples/threadcells-starter/README.md) zeigt, wie ein Supervisor die Arbeit verteilen kann.
+Entsperre auf dem Server den Operatorzugang, bevor du dich anmeldest oder Schlüssel änderst. Ohne konfigurierten Operator fragt die Windows-App nach einer Bestätigung.
+
+[Verbinde](providers.md) unter **Einstellungen > Anbieter** Codex, Claude Code, DeepSeek Harness oder DeepSeek API. Wähle für ein gemischtes Team die Anbieter für Koordination, Entwicklung und Review einzeln aus. Für die direkte API genügt ein DeepSeek-Schlüssel. In [Dein erstes Projekt und dein erster Agent](first-agent.md) lässt du eine Beispiel-README ändern und schickst den Diff an einen zweiten Agenten zur Prüfung. Das [Beispiel zur Delegation](../../examples/threadcells-starter/README.md) zeigt, wie ein Supervisor die Arbeit verteilen kann.
 
 Beende den Server mit `Ctrl-C`. Ein erneuter Aufruf von `python3 scripts/quickstart.py` verwendet die installierte Version. Prüfe unter „Agenten“, welche Terminals in tmux weiterlaufen. Datenbank und Verlauf liegen standardmäßig außerhalb des Repositorys. Sichere sie vor dem [Upgrade](upgrading.md).

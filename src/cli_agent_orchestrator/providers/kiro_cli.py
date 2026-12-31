@@ -20,10 +20,13 @@ The provider detects the following terminal states:
 import logging
 import re
 import shlex
+import sys
+import time
 from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
 from cli_agent_orchestrator.utils.terminal import wait_for_shell, wait_until_status
@@ -176,7 +179,9 @@ class KiroCliProvider(BaseProvider):
         """
         # Step 1: Wait for shell prompt to appear in the tmux window
         # This ensures the terminal is ready before we send commands
-        if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
+        if sys.platform != "win32" and not wait_for_shell(
+            tmux_client, self.session_name, self.window_name, timeout=10.0
+        ):
             raise TimeoutError("Shell initialization timed out after 10 seconds")
 
         # Step 2: Start the Kiro CLI chat session.
@@ -207,8 +212,16 @@ class KiroCliProvider(BaseProvider):
         if model:
             base_args.extend(["--model", model])
         base_args.extend(["--agent", self._agent_profile])
-        command = shlex.join(base_args)
-        tmux_client.send_keys(self.session_name, self.window_name, command)
+
+        def launch(argv: list[str]) -> None:
+            if sys.platform == "win32":
+                tmux_client.launch_provider(
+                    self.session_name, self.window_name, native_windows.provider_argv(argv)
+                )
+            else:
+                tmux_client.send_keys(self.session_name, self.window_name, shlex.join(argv))
+
+        launch(base_args)
 
         # Step 3: Wait for Kiro CLI to fully initialize and show the agent prompt.
         # Accept both IDLE and COMPLETED — some CLI versions show a startup
@@ -223,14 +236,22 @@ class KiroCliProvider(BaseProvider):
             logger.warning("Kiro CLI TUI initialization timed out, retrying with --legacy-ui")
             # Exit the current session and start fresh with --legacy-ui
             tmux_client.send_keys(self.session_name, self.window_name, "/exit")
-            if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
+            if sys.platform == "win32":
+                deadline = time.monotonic() + 10
+                while (
+                    tmux_client.get_pane_current_command(self.session_name, self.window_name)
+                    != "threadcells-idle"
+                ):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Kiro CLI did not exit before --legacy-ui fallback")
+                    time.sleep(0.1)
+            elif not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
                 raise TimeoutError("Shell recovery timed out after --legacy-ui fallback")
             legacy_args = ["kiro-cli", "chat", "--legacy-ui"]
             if model:
                 legacy_args.extend(["--model", model])
             legacy_args.extend(["--agent", self._agent_profile])
-            legacy_command = shlex.join(legacy_args)
-            tmux_client.send_keys(self.session_name, self.window_name, legacy_command)
+            launch(legacy_args)
             if not wait_until_status(
                 self, {TerminalStatus.IDLE, TerminalStatus.COMPLETED}, timeout=30.0
             ):

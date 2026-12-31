@@ -6,6 +6,7 @@ const Svg = ({ size = 18, className, children }: IconProps & { children: React.R
   </svg>
 )
 
+export const Download = (props: IconProps) => <Svg {...props}><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></Svg>
 export const ArrowUpRight = (props: IconProps) => <Svg {...props}><path d="M7 17 17 7M7 7h10v10" /></Svg>
 export const ArrowRight = (props: IconProps) => <Svg {...props}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>
 export const Play = (props: IconProps) => <Svg {...props}><path d="m6 4 13 8-13 8Z" /></Svg>

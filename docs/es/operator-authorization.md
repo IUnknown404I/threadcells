@@ -1,7 +1,7 @@
 ---
 slug: operator-authorization
 source: docs/OPERATOR_AUTHORIZATION.md
-source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d0025d4b1
+source_sha256: sha256:88a2eb3b00bb6f98e0d137f930a92e27e061f6fb9905eb1db876dac092d88dab
 ---
 
 # Autorización del operador
@@ -12,7 +12,7 @@ Esta función no es autenticación de usuario remoto. Mantén ThreadCells solo e
 
 ## Cómo funciona
 
-ThreadCells almacena un verificador derivado del secreto, nunca el secreto en texto plano. El servidor carga ese verificador al iniciar. Introducir el secreto correcto crea una sesión de operador segura y de corta duración; las mutaciones protegidas permanecen bloqueadas tras expirar.
+ThreadCells guarda un verificador derivado del secreto. El servidor lo comprueba al desbloquear la configuración protegida. Si el secreto coincide, se abre una sesión breve de operador. Los cambios se bloquean al caducar la sesión.
 
 ```text
 Verifier configured
@@ -28,7 +28,7 @@ Locked again
 
 La longitud mínima del secreto de operador es exactamente **5 caracteres**. Cuatro caracteres se rechazan. Se recomienda encarecidamente un secreto más largo, generado aleatoriamente.
 
-## Crear un verificador
+## Crear un verificador en Linux
 
 Ejecuta el comando independiente como usuario administrativo desde cualquier directorio de trabajo legible:
 
@@ -48,6 +48,22 @@ sudo chmod 0640 /etc/threadcells/operator-verifier.json
 Adapta el nombre del grupo a la cuenta de servicio que use tu instalación. Cada directorio padre de la ruta también debe ser confiable: ThreadCells rechaza un verificador alcanzado mediante un directorio propiedad del servicio o escribible por grupo o por todos.
 
 No pongas el secreto ni el JSON del verificador en el repositorio, la base de datos, registros, almacenamiento del navegador, telemetría ni en una solicitud API fuera de la operación de desbloqueo.
+
+## Acceso opcional del operador en Windows
+
+El instalador de escritorio deja el acceso de operador sin configurar. Puedes abrir proyectos, iniciar agentes normales y usar la consola sin verificador. Ejecuta la aplicación y el servidor con una cuenta estándar.
+
+Para modificar ajustes protegidos, pide al administrador que cree el verificador con una instalación de confianza de la CLI de ThreadCells. Elige una carpeta protegida que ya exista en un disco local fijo, por ejemplo `%ProgramFiles%\ThreadCells`. El administrador puede usar este comando de PowerShell.
+
+```powershell
+threadcells operator create-verifier --output "$env:ProgramFiles\ThreadCells\operator-verifier.json"
+```
+
+Revisa el archivo y sus carpetas superiores en **Propiedades → Seguridad → Opciones avanzadas**. Solo SYSTEM, Administradores o TrustedInstaller pueden ser propietarios y tener permiso para cambiar el archivo, sustituirlo o modificar los permisos. Concede lectura a la cuenta de escritorio. El atributo de solo lectura no basta. Utiliza un archivo normal con un único vínculo, sin enlaces simbólicos ni puntos de unión en la ruta.
+
+Define `THREADCELLS_OPERATOR_VERIFIER_FILE` en el entorno de la cuenta estándar con la ruta completa y la letra de unidad, por ejemplo `C:\Program Files\ThreadCells\operator-verifier.json`. Reinicia la aplicación y comprueba el estado como se indica abajo. El servidor rechaza el desbloqueo si se ejecuta con privilegios de administrador o no puede verificar los permisos.
+
+El mantenimiento del sistema Linux, incluido Full Cleanup, sigue sin estar disponible en Windows aunque desbloquees la configuración.
 
 ## Configurar el servidor
 

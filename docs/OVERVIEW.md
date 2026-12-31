@@ -1,6 +1,6 @@
 # Start here: What is ThreadCells?
 
-Run coding agents on your own Linux server. Each session brings together the project, agent terminals, tasks and results. ThreadCells manages Git worktrees, tracks work across model responses and lets you control capacity, write access, protected changes and final review.
+Run coding agents on a Windows PC (x64 preview), Linux workstation or Linux server. Each session brings together the project, agent terminals, tasks and results. ThreadCells manages Git worktrees, tracks work across model responses and lets you control capacity, write access, protected changes and final review.
 
 If you can use Git, SSH, and a command-line coding agent, you have enough background to start. You do not need to understand ThreadCells's internal architecture before launching useful work.
 

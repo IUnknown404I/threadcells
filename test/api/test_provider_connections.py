@@ -1,0 +1,161 @@
+"""Connection changes require an operator or a confirmed desktop action."""
+
+import json
+import os
+import sys
+from unittest.mock import Mock
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from cli_agent_orchestrator.api import main
+from cli_agent_orchestrator.providers import connections, installation
+from cli_agent_orchestrator.providers.builtin_adapters import probe_environment
+from cli_agent_orchestrator.services import provider_connections as service
+
+KEY = "sk-synthetic-not-a-real-key"
+PATH = "/api/v1/provider-connections"
+ENDPOINT = PATH + "/deepseek_api/key"
+
+
+@pytest.fixture(autouse=True)
+def clean(tmp_path, monkeypatch):
+    monkeypatch.setattr(connections, "CAO_HOME_DIR", tmp_path)
+    monkeypatch.setattr(installation, "CAO_HOME_DIR", tmp_path)
+    monkeypatch.setattr(service, "_checked", None)
+    for key in (
+        "DEEPSEEK_API_KEY",
+        "THREADCELLS_DEEPSEEK_API_KEY",
+        "THREADCELLS_DESKTOP_PID",
+        "THREADCELLS_OPERATOR_VERIFIER_FILE",
+        "THREADMESH_OPERATOR_VERIFIER_FILE",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+
+def test_no_key_echo_even_on_invalid_requests(client, monkeypatch):
+    verify = Mock()
+    monkeypatch.setattr(service, "_verify", verify)
+    for body in [{"api_key": [KEY]}, {"api_key": KEY, "extra": KEY}]:
+        response = client.put(ENDPOINT, json=body)
+        assert response.status_code == 422 and KEY not in response.text
+    response = client.put(ENDPOINT, json={"api_key": KEY})
+    assert response.status_code in (401, 503) and KEY not in response.text
+    assert client.delete(ENDPOINT).status_code in (401, 503)
+    verify.assert_not_called()
+
+
+def test_desktop_actions_confirm_and_require_exact_origin(monkeypatch):
+    mocked = Mock(return_value=False)
+    monkeypatch.setattr(service, "desktop_confirmation", lambda: True)
+    monkeypatch.setattr(service, "confirm_desktop_action", mocked)
+    monkeypatch.setenv("CAO_API_PORT", "9889")
+    root = "http://127.0.0.1:9889"
+    c = TestClient(main.app, base_url=root, client=("127.0.0.1", 56789))
+    for origin in ("", "http://127.0.0.1:9000", "https://untrusted.invalid"):
+        assert c.delete(ENDPOINT, headers={"origin": origin}).status_code == 403
+    mocked.assert_not_called()
+    resp = c.delete(ENDPOINT, headers={"origin": root})
+    assert (
+        resp.status_code == 400
+        and resp.json()["detail"]["reason_code"] == "PROVIDER_ACTION_DECLINED"
+    )
+    mocked.assert_called_once_with("deepseek_api", "remove")
+    mocked.return_value = True
+    assert c.delete(ENDPOINT, headers={"origin": root}).status_code == 200
+
+
+def test_key_verification_replacement_removal_and_redaction(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "_require_operator", lambda *a: "operator")
+    monkeypatch.setattr(
+        service,
+        "_verify",
+        lambda key: (("deepseek-flash",), {"currency": "USD", "balance": "2.30"}),
+    )
+    response = client.put(ENDPOINT, json={"api_key": KEY})
+    assert response.status_code == 200 and KEY not in response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["limits"]["balance"] == "2.30"
+    assert connections.deepseek_key() == KEY
+    assert service.describe("deepseek_harness")["api_key_configured"]
+    assert "limits" not in service.describe("deepseek_api")
+    path = tmp_path / "connections/deepseek.key"
+    if sys.platform == "win32":
+        assert KEY.encode() not in path.read_bytes()
+    else:
+        assert not path.stat().st_mode & 0o077
+    monkeypatch.setattr(
+        service, "_verify", Mock(side_effect=connections.ConnectionFailure("DEEPSEEK_KEY_INVALID"))
+    )
+    assert client.put(ENDPOINT, json={"api_key": KEY + "B"}).status_code == 400
+    assert connections.deepseek_key() == KEY
+    result = client.delete(ENDPOINT)
+    assert result.status_code == 200 and result.json()["key_source"] == "none"
+    assert not path.exists()
+
+
+def test_environment_and_ticket_are_scoped(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", KEY)
+    monkeypatch.setenv("THREADCELLS_OPERATOR_SECRET_FILE", "placeholder")
+    for adapter in ("claude_code", "codex", ""):
+        assert "THREADCELLS_OPERATOR_SECRET_FILE" not in probe_environment(adapter)
+        assert "DEEPSEEK_API_KEY" not in probe_environment(adapter)
+    with pytest.raises(connections.ConnectionFailure, match="KEY_MANAGED"):
+        service.perform("deepseek_api", "remove")
+    for terminal in ["different", "a"]:
+        ticket = connections.make_deepseek_ticket("a")
+        assert KEY not in ticket
+        if terminal == "a":
+            assert connections.consume_deepseek_ticket(terminal, ticket) == KEY
+        else:
+            with pytest.raises(connections.ConnectionFailure):
+                connections.consume_deepseek_ticket(terminal, ticket)
+        with pytest.raises(connections.ConnectionFailure):
+            connections.consume_deepseek_ticket("a", ticket)
+        connections.cleanup_deepseek_ticket(ticket)
+
+
+def test_install_allowlist_and_pinned_packages():
+    for tool in ("dsh", "codex"):
+        lock = json.loads((installation._PACKAGES / tool / "package-lock.json").read_bytes())
+        assert all(
+            k == ""
+            or (
+                v["integrity"].startswith("sha512-")
+                and v["resolved"].startswith("https://registry.npmjs.org/")
+            )
+            for k, v in lock["packages"].items()
+        )
+    with pytest.raises(connections.ConnectionFailure):
+        installation.install("../other")
+    assert connections.managed_program("../other") is None
+
+
+def test_key_check_only_requests_official_metadata(monkeypatch):
+    calls = []
+
+    def route(req):
+        assert req.url.host == "api.deepseek.com" and req.method == "GET"
+        calls.append(req.url.path)
+        if req.url.path == "/models":
+            return httpx.Response(
+                200, json={"data": [{"id": "deepseek-v4-pro"}, {"id": "unexpected"}]}
+            )
+        return httpx.Response(
+            200, json={"balance_infos": [{"currency": "USD", "total_balance": "4.00"}]}
+        )
+
+    real = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(route), **kw)
+    )
+    assert service._verify(KEY) == (("deepseek-v4-pro",), {"currency": "USD", "balance": "4.00"})
+    assert calls == ["/models", "/user/balance"]
+
+
+def test_failed_storage_cannot_hide_other_providers(monkeypatch):
+    monkeypatch.setattr(connections, "_directory", Mock(side_effect=PermissionError))
+    data = service.describe("deepseek_api")
+    assert data["runtime"]["availability"] == "INSTALLED_BUT_UNHEALTHY"
+    assert not data["runtime"]["available"]

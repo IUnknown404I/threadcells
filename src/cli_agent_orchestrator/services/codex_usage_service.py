@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import threading
 from dataclasses import dataclass
 from datetime import datetime
@@ -29,6 +30,8 @@ from cli_agent_orchestrator.clients.database import (
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.constants import TERMINAL_LOG_DIR
 from cli_agent_orchestrator.models.usage import UsageObservation
+from cli_agent_orchestrator.providers import native_windows
+from cli_agent_orchestrator.utils.platform_files import open_regular
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +66,8 @@ class CodexUsageChunk:
 
 def _codex_sessions_root() -> Path:
     """Return the state root used by ThreadCells-launched Codex processes."""
-    return (Path.home() / ".codex" / "sessions").resolve(strict=False)
+    home = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
+    return (home / "sessions").resolve(strict=False)
 
 
 def _is_within(path: Path, root: Path) -> bool:
@@ -79,7 +83,7 @@ def _parse_timestamp(value: Any) -> Optional[float]:
         return None
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
-    except ValueError:
+    except (ValueError, OSError, OverflowError):
         return None
 
 
@@ -100,7 +104,7 @@ def _parent_session_id(source: Any) -> Optional[str]:
 def _read_session_meta(path: Path) -> Optional[CodexSessionMeta]:
     """Read only the bounded first JSONL record and validate its identity."""
     try:
-        with path.open("rb") as handle:
+        with os.fdopen(open_regular(path), "rb") as handle:
             raw = handle.readline(MAX_SESSION_META_BYTES + 1)
         if not raw.endswith(b"\n") or len(raw) > MAX_SESSION_META_BYTES:
             return None
@@ -141,7 +145,12 @@ def _rollout_index() -> dict[str, tuple[Path, CodexSessionMeta]]:
     if not root.is_dir():
         return index
     for path in root.glob("*/*/*/rollout-*.jsonl"):
-        resolved = path.resolve(strict=False)
+        try:
+            resolved = path.resolve(strict=True)
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if resolved != path:
+            continue
         if not _is_within(resolved, root):
             continue
         meta = _read_session_meta(resolved)
@@ -165,6 +174,9 @@ def _file_birth_timestamp(path: Path) -> Optional[float]:
     birth = getattr(stat_result, "st_birthtime", None)
     if isinstance(birth, (int, float)) and birth > 0:
         return float(birth)
+    if sys.platform == "win32":
+        # Before Python 3.12 Windows exposed creation time as st_ctime.
+        return stat_result.st_ctime if stat_result.st_ctime > 0 else None
     # GNU stat exposes statx birth time as %W even where Python's stat_result
     # does not. argv execution and the trusted exact log path avoid a shell.
     try:
@@ -328,6 +340,23 @@ def _live_root_rollout(metadata: dict[str, Any]) -> Optional[tuple[Path, CodexSe
         return None
     sessions_root = _codex_sessions_root()
     candidates: dict[str, tuple[Path, CodexSessionMeta]] = {}
+    if sys.platform == "win32":
+        paths = native_windows.open_codex_rollouts(process_id, sessions_root)
+        if (
+            tmux_client.get_pane_process_id(
+                str(metadata.get("tmux_session") or ""), str(metadata.get("tmux_window") or "")
+            )
+            != process_id
+        ):
+            return None
+        for path in paths:
+            meta = _read_session_meta(path)
+            if meta is None or meta.source != "cli":
+                continue
+            if meta.session_id in candidates:
+                return None
+            candidates[meta.session_id] = (path, meta)
+        return next(iter(candidates.values())) if len(candidates) == 1 else None
     for descendant in _descendant_process_ids(process_id):
         fd_root = Path(f"/proc/{descendant}/fd")
         try:
@@ -387,7 +416,7 @@ def read_codex_usage_chunk(
     latest_model: Optional[str] = None
     next_offset = byte_offset
     try:
-        with path.open("rb") as handle:
+        with os.fdopen(open_regular(path), "rb") as handle:
             file_size = os.fstat(handle.fileno()).st_size
             if byte_offset > file_size:
                 return CodexUsageChunk(byte_offset, None)

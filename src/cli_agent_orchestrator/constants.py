@@ -9,6 +9,7 @@ for agent management.
 """
 
 import os
+import sys
 from pathlib import Path
 
 from cli_agent_orchestrator.models.provider import ProviderType
@@ -39,10 +40,25 @@ TMUX_HISTORY_LINES = 200
 # =============================================================================
 # Application Directory Structure
 # =============================================================================
-# Base directory for all CAO data (~/.aws/cli-agent-orchestrator)
-CAO_HOME_DIR = Path(
-    os.environ.get("CAO_HOME_DIR", str(Path.home() / ".aws" / "cli-agent-orchestrator"))
-).expanduser()
+
+
+def _data_directory() -> Path:
+    home = Path(
+        os.environ.get("CAO_HOME_DIR", str(Path.home() / ".aws" / "cli-agent-orchestrator"))
+    ).expanduser()
+    if sys.platform == "win32" and "~" in str(home):
+        import win32api
+
+        # Windows TEMP may contain an 8.3 alias. Expand only the existing
+        # prefix. Unlike resolve(), this preserves junctions so worktree
+        # validation can still reject them.
+        for prefix in (home, *home.parents):
+            if prefix.is_dir():
+                return Path(win32api.GetLongPathNameW(str(prefix))) / home.relative_to(prefix)
+    return home
+
+
+CAO_HOME_DIR = _data_directory()
 
 # Managed environment variable file
 CAO_ENV_FILE = CAO_HOME_DIR / ".env"
@@ -105,7 +121,7 @@ DATABASE_URL = f"sqlite:///{DATABASE_FILE}"
 # FastAPI server settings for the CAO API
 SERVER_HOST = os.environ.get("CAO_API_HOST", "127.0.0.1")
 SERVER_PORT = int(os.environ.get("CAO_API_PORT", "9889"))
-SERVER_VERSION = "1.0.0-beta"
+SERVER_VERSION = "1.1.0-beta"
 
 
 _url_host = (

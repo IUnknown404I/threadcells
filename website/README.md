@@ -20,6 +20,10 @@ The landing page uses typed dictionaries in `lib/landing/`. Update all seven dic
 
 The static documentation comes from the [manifest](../docs/DOCS_MANIFEST.json) and its Markdown files. Link to other articles relative to the current file so the same links work in a clone and on GitHub. The site and the console resolve local links from that file and preserve the reader’s language. See the [translation guide](../docs/LOCALIZATION.md). Set `THREADCELLS_PRODUCT_ROOT` to build the site against a different ThreadCells worktree.
 
+The download buttons and structured data use [downloads.json](../downloads.json). Both `npm run dev` and `npm run build` validate the release URLs and website version, then copy the manifest and the installer and provider screenshots from `docs/assets/` to the public site. The exported manifest is available at `/downloads.json` under the site base path. Update the originals in the repository root and documentation, then rebuild.
+
+The static `/llms.txt` route publishes the canonical guide URLs and release assets from the same manifest. Its links use `SITE_URL`, including the repository base path.
+
 The screenshots and videos show the console with sample data. After a media or headline change, build the site, run `npm run media:social` and rebuild to include the new share image. The capture updates the image’s SHA-256 digest in both `brand/ASSET_MANIFEST.json` and `brand/SHA256SUMS`. Review these changes with the image.
 
 `SITE_URL` is the externally reachable deployment root, including any repository Pages subpath. The current public authority is `https://iunknown404i.github.io/threadcells`; a future owner-approved custom domain can replace it without changing routes. The canonical repository is `https://github.com/IUnknown404I/threadcells`. Set `NEXT_PUBLIC_BASE_PATH=/threadcells` for repository Pages hosting; public Docs always remain part of this same static export.

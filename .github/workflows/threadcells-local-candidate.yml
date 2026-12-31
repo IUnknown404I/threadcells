@@ -12,12 +12,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Check Linux terminal support
+        run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
       - run: npm ci --ignore-scripts
         working-directory: web
       - run: uv sync --locked --all-extras --dev
@@ -29,3 +33,11 @@ jobs:
           python scripts/verify_local_candidate.py --candidate "$candidate"
           python scripts/audit_public_surface.py --candidate "$candidate" --wheel "$wheel"
           "$candidate/scripts/install-threadcells.sh" --source "$candidate" --dry-run --prefix "$RUNNER_TEMP/threadcells-install"
+          # Exercise an inherited Python selector that disagrees with python3.
+          # The staged venv must stay relocatable when the prefix is activated.
+          UV_PYTHON=3.11 "$candidate/scripts/install-threadcells.sh" --source "$candidate" --prefix "$GITHUB_WORKSPACE/.threadcells"
+      - name: Test installed Linux agents, MCP, Inbox and History
+        run: python3 test/e2e/offline_handoff.py
+      - name: Verify DeepSeek API to Harness handoff with local model responses
+        timeout-minutes: 12
+        run: uv run --locked python test/e2e/mixed_providers.py --install

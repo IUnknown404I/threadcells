@@ -1,10 +1,29 @@
 # Your first project and agent
 
-Ask one agent to edit a sample README, then check the change yourself. Leave the server running after [Quick setup](../QUICK_SETUP.md). Install a [provider CLI](PROVIDERS.md) and sign in as the same user that runs ThreadCells.
+After [Quick Setup](../QUICK_SETUP.md), leave ThreadCells running and [connect a provider](PROVIDERS.md). Ask a developer to edit a sample README, then have a reviewer check the diff. Provider charges may apply.
 
 ## Create a practice repository
 
-In another shell on the server, run the following commands. Save the absolute path printed on the last line. The author name and email apply only to this sample commit.
+Open a second terminal on the computer running ThreadCells. Run only the block for your system and save the absolute path on the last line. The author name and email apply only to this sample commit.
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $project = Join-Path $env:USERPROFILE ("threadcells-first-" + [guid]::NewGuid().ToString("N"))
+  git init -q $project
+  if ($LASTEXITCODE) { throw "git init failed" }
+  $readme = Join-Path $project "README.md"
+  Set-Content -LiteralPath $readme -Value "# First project" -Encoding Ascii -ErrorAction Stop
+  git -C $project add README.md
+  if ($LASTEXITCODE) { throw "git add failed" }
+  git -C $project -c user.name=Demo -c user.email=demo@example.invalid commit -qm "First project"
+  if ($LASTEXITCODE) { throw "git commit failed" }
+  $project
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 (
@@ -18,12 +37,20 @@ In another shell on the server, run the following commands. Save the absolute pa
 )
 ```
 
+## Choose a role and model
+
+Use `developer` to edit the file and `reviewer` to check it later. Choose a model your account can access. For DeepSeek, select a model from the list. These agents cannot run shell commands with DeepSeek, so you will run Git yourself.
+
+When you create a session with `code_supervisor`, choose the provider and model for each role under **Providers for delegated tasks**. The developer and reviewer inherit the supervisor’s choices until you change them. They start when assigned work.
+
+Register only repositories you trust. Codex can load their settings and run hooks. On Windows with `approval_policy = "never"`, ThreadCells grants automatic approval only to specific tools of its bundled local MCP server, according to the agent’s role.
+
 ## Register the project and start a session
 
 Open `http://127.0.0.1:9889`. For a remote server, connect through the [SSH tunnel](REMOTE_ACCESS.md) first.
 
 1. Under **Settings → General → Projects**, select **Register New Project**. Enter a name, paste the path and leave directory creation unchecked. Select **Register project**, check the path and confirm.
-2. Choose **Home → Create Session**. Pick an available provider and a compatible [profile](PROFILES.md). For example, use `developer_terra_medium` if your Codex account supports its model.
+2. Choose **Home → Create Session**. Pick an available provider and a compatible [profile](PROFILES.md).
 3. Select the sample under **Project** and check the path. Choose **Create Session** once. This starts the terminal. You will send the task in the next step.
 
 ## Send the task
@@ -33,7 +60,7 @@ In **Agents → Sessions**, expand the new session if it is still closed. On the
 ```text
 Add a two-line Usage section to README.md. Change only that file.
 Leave the change uncommitted. Do not push or deploy.
-Run git diff --check and report the working directory and result.
+Report what you changed. I will run the Git checks myself.
 ```
 
 Watch the terminal for the answer. If the agent cannot start, check **Settings → Providers** and available [capacity](RESOURCE_MODEL.md). See [Troubleshooting](TROUBLESHOOTING.md) if the task stays queued.
@@ -42,11 +69,25 @@ Watch the terminal for the answer. If the agent cannot start, check **Settings �
 
 Open **History** on the agent card and switch to the **History** tab. Choose **Show details** to check the task and any saved result. Before deleting the session, compare the report with the actual files.
 
-Back on the agent’s card, choose **Copy workspace path** beside **Isolated managed workspace**. Replace the example path below and run the commands on the server. The original repository can still be clean.
+On the agent card, select **Copy workspace path** beside **Isolated managed workspace**. In PowerShell, paste the path when prompted. In Bash, replace the example path before running the commands. The original repository can still be clean.
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $workspace = Read-Host "Workspace path"
+  git -C $workspace status --short
+  git -C $workspace diff --check
+  git -C $workspace diff HEAD -- README.md
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 workspace="/replace/with/the/agent/worktree"
 git -C "$workspace" status --short
+git -C "$workspace" diff --check
 git -C "$workspace" diff HEAD -- README.md
 ```
 

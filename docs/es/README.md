@@ -6,12 +6,16 @@
 
 **Ejecuta agentes de programación como un sistema, no como un montón de terminales**
 
-Ejecuta agentes de programación en un servidor Linux. Cada sesión reúne terminales, tareas y revisiones de un proyecto. Cuando un agente necesite una decisión, abre su sesión para leer la pregunta y responder.
+Ejecuta agentes en un PC con Windows (versión preliminar x64), un equipo Linux o un servidor Linux. Cada sesión reúne terminales, tareas y revisiones de un proyecto. Cuando un agente necesite una decisión, abre su sesión para leer la pregunta y responder.
 
 **[Sitio web](https://iunknown404i.github.io/threadcells/es/)** ·
 **[Documentación](https://iunknown404i.github.io/threadcells/es/docs/)** ·
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[Configuración rápida](getting-started.md)**
+
+**v1.1.0-beta** · **[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256) · [Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+
+Versión preliminar sin firma digital. Verifica la suma antes de ejecutar el instalador. Para agentes y scripts de instalación · [downloads.json](../../downloads.json)
 
 ![Sesiones y decisiones pendientes](../../launch-media/output/screenshots/threadcells-home.png)
 
@@ -19,10 +23,28 @@ Los vídeos muestran la consola con datos de ejemplo. [Reenviar una revisión de
 
 ## Iniciar la consola
 
+**[Instalación de ThreadCells en Windows](installation.md)**
+
+Instala Git for Windows. Guarda el instalador y la suma de verificación en la misma carpeta. Compara el SHA-256 de `Get-FileHash` con el primer valor del archivo `.sha256`. Si no coincide, detente.
+
+Tras verificarlo, abre el instalador con tu cuenta de Windows. Elige el idioma y una carpeta vacía en un disco local. Abre ThreadCells desde Inicio. Incluye Python y ConPTY. Puedes abrir la consola sin WSL, Docker ni Node.js.
+
+![Instalación de ThreadCells en Windows](../assets/windows-installer.png)
+
+Desde la raíz del repositorio, un agente puede ejecutar `python scripts/download_release.py windows` o `python3 scripts/download_release.py linux`. El script verifica el SHA-256, guarda el archivo e imprime la ruta en JSON. No inicia el instalador.
+
+En **Configuración → Proveedores**, [conecta](providers.md) Codex, Claude Code, DeepSeek Harness o DeepSeek API. Para instalar Codex o Harness desde aquí necesitas Node.js y npm. La API directa solo requiere una clave de DeepSeek y funciona sin CLI. En un servidor, desbloquea el acceso de operador antes de iniciar sesión o cambiar claves. Si no hay un operador configurado, la aplicación de Windows solicita confirmación.
+
+Al crear una sesión con `code_supervisor`, elige el proveedor y el modelo de cada rol en **Proveedores para tareas delegadas**. El desarrollador y el revisor heredan las opciones del supervisor hasta que las cambies. Se inician al recibir una tarea.
+
+![Conexiones de proveedores](../assets/provider-connections.png)
+
+**Linux · Ubuntu / Debian**
+
 En Ubuntu o Debian, instala Git, Python 3.11+, uv, Node.js 24 con npm y tmux. Como usuario normal, ejecuta estos comandos en el directorio donde quieras guardar el proyecto.
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -61,8 +83,8 @@ Para una primera ejecución deliberadamente pequeña, utiliza el [ejemplo inicia
 ```mermaid
 flowchart LR
   B[Browser] --> T[ThreadCells server]
-  T --> M[tmux]
-  M --> A[Native CLI agents]
+  T --> M[ConPTY on Windows or tmux on Linux]
+  M --> A[CLI and API agents]
   A --> W[Managed worktrees]
   T --> S[SQLite state]
   T --> R[Provider / Work / Heavy admission]
@@ -71,7 +93,7 @@ flowchart LR
 
 ## Seguridad y estado de la versión preliminar
 
-La versión preliminar técnica `1.0.0-beta` admite un único host Ubuntu/Debian Linux, acceso loopback por defecto y una configuración centrada en Codex. Los agentes nativos pueden ejecutar comandos potentes; los worktrees no son un sandbox de seguridad. Consulta las [limitaciones](limitations.md) antes de evaluarlo.
+Mantén la consola en la interfaz local. Los agentes pueden ejecutar comandos con los permisos de tu cuenta. Un árbol de trabajo de Git no los aísla del sistema. Consulta las [limitaciones](limitations.md) antes de empezar.
 
 El paquete OCI público `ghcr.io/iunknown404i/threadcells-release-bundle` contiene archivos de publicación verificados y sus evidencias. Es un artefacto de distribución, no una imagen Docker ni un modo de despliegue en contenedores admitido; consulta el [proceso de publicación](release-process.md).
 
@@ -79,7 +101,7 @@ El paquete OCI público `ghcr.io/iunknown404i/threadcells-release-bundle` contie
 
 **¿Se publica algo durante la instalación?** No. En el primer inicio, el script descarga las dependencias, compila y verifica la versión elegida e inicia el servidor en `127.0.0.1`.
 
-**¿Cómo compruebo el entorno?** Tras la configuración rápida, ejecuta `.threadcells/venv/bin/threadcells doctor` en el directorio del proyecto. Comprueba la plataforma, Python y los comandos locales sin instalar nada.
+**¿Cómo compruebo el entorno?** En Windows, abre **Configuración → Proveedores** y comprueba la conexión que vayas a usar. En Linux, tras la configuración rápida, ejecuta `.threadcells/venv/bin/threadcells doctor` en el directorio del proyecto para comprobar Python y los comandos locales.
 
 **¿Puedo acceder a la UI de forma remota?** Sí, manteniendo ThreadCells solo en loopback. Utiliza un túnel SSH para acceso ocasional o, tras la aprobación explícita del propietario del host para ese límite de acceso, un proxy HTTPS autenticado con Caddy/Authelia. Nunca expongas el puerto sin protección de ThreadCells a Internet; consulta [Acceso remoto](remote-access.md).
 

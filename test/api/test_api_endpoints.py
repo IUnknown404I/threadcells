@@ -995,13 +995,20 @@ class TestAgentProviders:
 
     def test_list_providers_all_installed(self, client):
         """GET /agents/providers returns all providers as installed."""
-        with patch("shutil.which", return_value="/usr/bin/dummy"):
+        with (
+            patch("shutil.which", return_value="/usr/bin/dummy"),
+            patch(
+                "cli_agent_orchestrator.providers.deepseek_harness._program", return_value=["dsh"]
+            ),
+        ):
             response = client.get("/agents/providers")
 
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 8
+        assert len(data) == 10
         names = [p["name"] for p in data]
+        assert "deepseek_api" in names
+        assert "deepseek_harness" in names
         assert "kiro_cli" in names
         assert "claude_code" in names
         assert "q_cli" in names
@@ -1014,14 +1021,13 @@ class TestAgentProviders:
             assert p["installed"] is True
 
     def test_list_providers_none_installed(self, client):
-        """GET /agents/providers returns all providers as not installed."""
+        """The embedded API remains installed even when no external CLI exists."""
         with patch("shutil.which", return_value=None):
             response = client.get("/agents/providers")
 
         assert response.status_code == 200
         data = response.json()
-        for p in data:
-            assert p["installed"] is False
+        assert [p["name"] for p in data if p["installed"]] == ["deepseek_api"]
 
     def test_list_providers_mixed_installed(self, client):
         """GET /agents/providers returns mixed installation status."""
@@ -1035,6 +1041,8 @@ class TestAgentProviders:
         assert response.status_code == 200
         data = response.json()
         providers_dict = {p["name"]: p for p in data}
+        assert providers_dict["deepseek_api"]["installed"] is True
+        assert providers_dict["deepseek_harness"]["installed"] is False
         assert providers_dict["kiro_cli"]["installed"] is True
         assert providers_dict["claude_code"]["installed"] is False
         assert providers_dict["q_cli"]["installed"] is False

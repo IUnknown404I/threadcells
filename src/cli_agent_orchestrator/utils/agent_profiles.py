@@ -154,14 +154,19 @@ def list_agent_profiles() -> List[Dict]:
     """List canonical registry profiles after bootstrap, else legacy discovery."""
     from cli_agent_orchestrator.services.control_plane_registry import (
         list_profiles,
+        list_provider_configurations,
         registry_is_initialized,
     )
 
     if not registry_is_initialized():
         return _list_legacy_agent_profiles()
+    adapters = {c["config_id"]: c["document"]["adapter_id"] for c in list_provider_configurations()}
     return [
         {
             "name": item["profile_id"],
+            "provider_config_id": item["document"]["provider_config_id"],
+            "provider": adapters.get(item["document"]["provider_config_id"]),
+            "model": item["document"].get("model"),
             "description": item["description"],
             "source": item["source"],
             "enabled": item["enabled"],

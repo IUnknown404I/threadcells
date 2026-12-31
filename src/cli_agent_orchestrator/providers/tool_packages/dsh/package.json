@@ -1,0 +1,19 @@
+{
+  "private": true,
+  "name": "threadcells-harness-runtime",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.4.0-rc.2"
+  },
+  "optionalDependencies": {
+    "node-linux-arm64": "24.22.3",
+    "node-linux-x64": "24.22.3",
+    "node-win-arm64": "24.22.3",
+    "node-win-x64": "24.22.3"
+  },
+  "overrides": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "fflate": "0.8.4",
+    "tar": "8.2.3"
+  }
+}

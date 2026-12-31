@@ -2,7 +2,7 @@
 
 Claude Code is a first-class ThreadCells provider adapter. Install and authenticate the Claude CLI through its normal operator workflow, then run preflight under **Settings → Providers**. Preflight reports executable availability, authentication, version, compatibility, and a stable reason code without exposing credentials.
 
-The adapter supports interactive tmux lifecycle/status detection, start/cancel, profile instructions, model selection, trusted MCP configuration, and conditional resume, structured completion, session persistence, and usage. Token usage is present only when Claude's CLI reports it; ThreadCells does not estimate missing telemetry.
+On Windows the adapter uses ConPTY. On Linux it uses tmux. Select Claude Code and a model in the session form, then answer trust and permission prompts in the live terminal. ThreadCells reads usage only from a completed turn with a matching Claude session and working directory.
 
 ThreadCells never changes Claude's settings during startup or preflight. If an operator chooses a permission-bypass mode, it must be configured explicitly through the provider's own trusted configuration and reviewed against the host/repository boundary.
 
@@ -10,9 +10,6 @@ New launches consume the exact immutable profile and provider configuration revi
 
 ## Launch
 
-```bash
-threadcells-server --host 127.0.0.1 --port 9889
-threadcells launch --agents developer --provider claude_code
-```
+In **Settings → Providers**, open **Claude Code**. Install the CLI if needed, sign in and check the connection. When the provider is ready, create a session with the built-in supervisor, developer or reviewer. For a mixed team, expand **Providers for delegated tasks** when selecting the supervisor and choose Claude Code for the desired role.
 
-If preflight is `not_configured`, install or authenticate the native CLI for the service account and rerun preflight. Missing live authentication is not an adapter defect: deterministic command, state, result, and error tests remain usable without external credentials.
+See [Providers](PROVIDERS.md) for per-user installation, operator access on a server and model selection.

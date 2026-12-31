@@ -23,9 +23,11 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import secrets
 import stat
 import struct
+import sys
 import time
 import uuid
 from dataclasses import dataclass
@@ -62,10 +64,12 @@ from cli_agent_orchestrator.clients.database import (
     get_terminal_execution_projection,
     get_terminal_metadata,
     get_terminal_workflow_projection,
+    get_workflow_provider_outcome_observation,
     get_workflow_provider_reconnect_runtime_ready,
     get_workflow_turn_provider_outcome_cursor_bootstrap,
     get_writable_work_context_by_request,
     has_admitted_workflow_turn,
+    is_nonretryable_provider_outcome,
     list_all_terminals,
     list_exited_terminal_provider_execution_candidates,
     mark_handoff_child_input_received,
@@ -77,6 +81,7 @@ from cli_agent_orchestrator.clients.database import (
     mark_terminal_runtime_recovery_required_with_workflow_ids,
     mark_terminal_runtime_running,
     mark_workflow_provider_reconnect_launch_dispatched,
+    observe_workflow_provider_outcome,
     persist_terminal_provider_last_response,
     persist_terminal_result_snapshot,
     promote_terminal_context_role_to_supervisor,
@@ -103,6 +108,7 @@ from cli_agent_orchestrator.clients.database import (
     validate_owner_launch_grant,
     workflow_turn_transport_fence,
 )
+from cli_agent_orchestrator.clients.terminal_types import matches_runtime_target
 from cli_agent_orchestrator.clients.tmux import (
     PaneDeliveryTarget,
     PaneTargetError,
@@ -112,6 +118,10 @@ from cli_agent_orchestrator.clients.tmux import (
 from cli_agent_orchestrator.constants import SESSION_PREFIX, TERMINAL_LOG_DIR
 from cli_agent_orchestrator.models.inbox import OrchestrationType
 from cli_agent_orchestrator.models.provider import ProviderTurnOutcome, ProviderType
+from cli_agent_orchestrator.models.provider_selection import (
+    InvalidProviderSelection,
+    LaunchSelection,
+)
 from cli_agent_orchestrator.models.terminal import Terminal, TerminalLifecycle, TerminalStatus
 from cli_agent_orchestrator.plugins import (
     PluginRegistry,
@@ -140,6 +150,7 @@ from cli_agent_orchestrator.services.terminal_render import (
     render_terminal_stream,
 )
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
+from cli_agent_orchestrator.utils.platform_files import open_regular, read_at
 from cli_agent_orchestrator.utils.skills import build_skill_catalog
 from cli_agent_orchestrator.utils.terminal import (
     generate_session_name,
@@ -159,29 +170,6 @@ class SessionRuntimeAuthorityProof:
     reason_code: str | None = None
     message: str | None = None
     inventory_uncertain: bool = False
-
-
-def _matches_runtime_target(terminal: Dict[str, Any], target: RuntimePaneTarget) -> bool:
-    durable_identity = (
-        terminal.get("runtime_pane_id"),
-        terminal.get("runtime_pane_pid"),
-        terminal.get("runtime_generation"),
-        terminal.get("runtime_process_start_ticks"),
-    )
-    observed_identity = (
-        target.pane_id,
-        target.pane_pid,
-        target.runtime_generation,
-        target.process_start_ticks,
-    )
-    origin = terminal.get("runtime_generation_origin")
-    return (
-        target.terminal_id == terminal.get("id")
-        and all(value not in (None, "") for value in durable_identity)
-        and durable_identity == observed_identity
-        and origin in {"launch", "reconciled"}
-        and ((origin == "launch") == bool(target.generation_inherited))
-    )
 
 
 def prove_live_session_runtime_authority(
@@ -313,7 +301,7 @@ def prove_live_session_runtime_authority(
                 "ThreadCells could not inventory the durable session's exact runtime authority",
                 inventory_uncertain=True,
             )
-        if not _matches_runtime_target(terminal, target):
+        if not matches_runtime_target(terminal, target):
             return SessionRuntimeAuthorityProof(
                 False,
                 "SESSION_RUNTIME_AUTHORITY_DIVERGED",
@@ -362,7 +350,12 @@ def reconcile_legacy_runtime_identities() -> int:
                 metadata.get("runtime_process_group_id"),
                 metadata.get("runtime_process_session_id"),
             )
-            if all(isinstance(value, int) and value > 1 for value in process_tree_fields):
+            if all(
+                isinstance(value, int) and value >= minimum
+                for value, minimum in zip(
+                    process_tree_fields, (2, 0 if sys.platform == "win32" else 2)
+                )
+            ):
                 continue
             if any(value is not None for value in process_tree_fields):
                 logger.warning(
@@ -547,6 +540,22 @@ def _open_durable_output(terminal_id: str) -> tuple[int, os.stat_result, bool]:
     """Open one authoritative regular output file without following symlinks."""
     if not terminal_id or terminal_id in {".", ".."} or "/" in terminal_id or "\\" in terminal_id:
         raise ValueError("Invalid terminal identifier")
+    if sys.platform == "win32":
+        if ":" in terminal_id:
+            raise ValueError("Invalid terminal identifier")
+        for suffix in (".log", ".log.gz"):
+            try:
+                fd = open_regular(TERMINAL_LOG_DIR / (terminal_id + suffix))
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise TerminalOutputUnavailable("Durable output is unavailable") from exc
+            try:
+                return fd, os.fstat(fd), suffix.endswith(".gz")
+            except BaseException:
+                os.close(fd)
+                raise
+        raise TerminalOutputUnavailable("Durable output is unavailable")
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
     file_flags = os.O_RDONLY | os.O_CLOEXEC
     if hasattr(os, "O_NOFOLLOW"):
@@ -587,7 +596,7 @@ def _bounded_suffix_bytes(
     candidate = max(0, before_offset - max(1, maximum_bytes - 4))
     probe_start = max(0, candidate - 3)
     requested = before_offset - probe_start
-    payload = os.pread(descriptor, requested, probe_start)
+    payload = read_at(descriptor, requested, probe_start)
     if len(payload) != requested:
         raise TerminalOutputCursorError(
             "Output source changed during the read", "OUTPUT_CURSOR_STALE"
@@ -954,7 +963,7 @@ def _bounded_output_render_context(descriptor: int, *, start_offset: int) -> tup
         return b"", False
     context_start = max(0, start_offset - OUTPUT_RENDER_CONTEXT_MAX_BYTES)
     requested = start_offset - context_start
-    context = os.pread(descriptor, requested, context_start)
+    context = read_at(descriptor, requested, context_start)
     if len(context) != requested:
         raise TerminalOutputCursorError(
             "Output source changed during the read", "OUTPUT_CURSOR_STALE"
@@ -1101,7 +1110,7 @@ def _output_range_is_line_isolated(
     if start_offset == 0:
         start_isolated = True
     else:
-        preceding = os.pread(descriptor, 1, start_offset - 1)
+        preceding = read_at(descriptor, 1, start_offset - 1)
         if len(preceding) != 1:
             raise TerminalOutputCursorError(
                 "Output source changed during the read", "OUTPUT_CURSOR_STALE"
@@ -1110,7 +1119,7 @@ def _output_range_is_line_isolated(
     if end_offset == snapshot_size:
         end_isolated = True
     elif end_offset > 0:
-        preceding = os.pread(descriptor, 1, end_offset - 1)
+        preceding = read_at(descriptor, 1, end_offset - 1)
         if len(preceding) != 1:
             raise TerminalOutputCursorError(
                 "Output source changed during the read", "OUTPUT_CURSOR_STALE"
@@ -1186,7 +1195,7 @@ def build_runtime_skill_prompt(
     return skill_prompt
 
 
-SHELL_COMMANDS = {"bash", "sh", "dash", "zsh", "fish"}
+SHELL_COMMANDS = {"bash", "sh", "dash", "zsh", "fish", "threadcells-idle"}
 EXIT_CONFIRMATION_TIMEOUT_SECONDS = 5.0
 EXIT_CONFIRMATION_POLL_SECONDS = 0.1
 _POSITIVE_RUNTIME_ABSENCE_REASONS = {
@@ -1262,6 +1271,8 @@ _PROVIDER_CLASS_NAMES = {
     ProviderType.KIRO_CLI.value: "KiroCliProvider",
     ProviderType.CLAUDE_CODE.value: "ClaudeCodeProvider",
     ProviderType.CODEX.value: "CodexProvider",
+    ProviderType.DEEPSEEK_API.value: "DeepSeekProvider",
+    ProviderType.DEEPSEEK_HARNESS.value: "DeepSeekProvider",
     ProviderType.COPILOT_CLI.value: "CopilotCliProvider",
     ProviderType.GEMINI_CLI.value: "GeminiCliProvider",
     ProviderType.KIMI_CLI.value: "KimiCliProvider",
@@ -1344,8 +1355,35 @@ def _retire_observed_dead_runtime(
     return _retire_recovery_runtime(metadata, proc_root=proc_root)
 
 
+def reconcile_native_startup() -> None:
+    """Settle only confirmed lost native jobs before queues resume.
+
+    An inaccessible inventory or a live host of the original generation must
+    not release writer ownership. In that case decline the second startup.
+    """
+    from cli_agent_orchestrator.services.recovery_takeover_service import (
+        _runtime_process_tree_absent,
+    )
+
+    lost: list[str] = []
+    for metadata in list_all_terminals():
+        if metadata.get("runtime_lifecycle") not in {"starting", "running", "exit_pending"}:
+            continue
+        if not re.fullmatch(r"[0-9a-f]{32}", str(metadata.get("runtime_pane_id") or "")):
+            continue
+        absent, reason = _runtime_process_tree_absent(metadata)
+        if not absent:
+            raise RuntimeError(f"Cannot verify previous terminal shutdown ({reason})")
+        lost.append(metadata["id"])
+
+    # Complete the inventory before any state mutation. The normal startup
+    # daemons resume queued work only after all stale owners are reconciled.
+    for terminal_id in lost:
+        reconcile_terminal_runtime(terminal_id, wake_queue=False)
+
+
 def reconcile_terminal_runtime(
-    terminal_id: str, provider=None, *, proc_root: Path = Path("/proc")
+    terminal_id: str, provider=None, *, proc_root: Path = Path("/proc"), wake_queue: bool = True
 ) -> bool | None:
     """Persist a positive runtime-death observation without deleting history."""
     metadata = get_terminal_metadata(terminal_id)
@@ -1432,7 +1470,8 @@ def reconcile_terminal_runtime(
         return None
     cancel_child_assignments_for_terminal(terminal_id)
     provider_manager.cleanup_provider(terminal_id)
-    _wake_queued_provider_execution()
+    if wake_queue:
+        _wake_queued_provider_execution()
     if cancelled_workflow_ids:
         try:
             from cli_agent_orchestrator.services.telegram_notification_service import (
@@ -2084,6 +2123,7 @@ def _create_terminal_after_admission(
             session_name=session_name,
             session_id=session_lifetime_id or f"legacy:{session_name}",
             agent_profile=agent_profile,
+            model=(launch_snapshot or {}).get("model"),
             status=TerminalStatus.IDLE,
             context_role=context_role,
             launch_worktree=launch_worktree,
@@ -2195,6 +2235,7 @@ def create_terminal(
     owner_grant_launch_id: str | None = None,
     session_lifetime_id: str | None = None,
     work_context_request_id: str | None = None,
+    selection: LaunchSelection | None = None,
 ) -> Terminal:
     """Create one terminal under the cross-process context admission fence."""
     # An explicit name for a new session is request admission data.  Normalize
@@ -2218,8 +2259,28 @@ def create_terminal(
         resolve_launch,
     )
 
+    if selection is not None and (
+        not registry_is_initialized() or (selection.team and not new_session)
+    ):
+        raise InvalidProviderSelection()
     if registry_is_initialized():
-        launch_resolution = resolve_launch(agent_profile, fallback_provider=provider)
+        if not new_session and session_lifetime_id and selection is None:
+            from cli_agent_orchestrator.services.control_plane_registry import team_selection
+
+            inherited = team_selection(session_lifetime_id, agent_profile)
+            if inherited is not None:
+                provider = inherited.provider
+                selection = LaunchSelection(provider_override=True, model=inherited.model)
+        if selection is not None:
+            launch_resolution = resolve_launch(
+                agent_profile, fallback_provider=provider, selection=selection
+            )
+            if allowed_tools is not None and not set(allowed_tools).issubset(
+                launch_resolution.profile.allowedTools or []
+            ):
+                raise InvalidProviderSelection()
+        else:
+            launch_resolution = resolve_launch(agent_profile, fallback_provider=provider)
         provider = launch_resolution.provider_adapter_id
         if allowed_tools is None:
             allowed_tools = list(launch_resolution.profile.allowedTools or [])
@@ -2252,6 +2313,7 @@ def create_terminal(
             session_name=str(duplicate["tmux_session"]),
             session_id=str(duplicate["session_id"]),
             agent_profile=duplicate.get("agent_profile"),
+            model=(duplicate.get("launch_snapshot") or {}).get("model"),
             status=TerminalStatus.IDLE,
             lifecycle=duplicate.get("runtime_lifecycle"),
             context_role=duplicate.get("context_role"),
@@ -2952,10 +3014,7 @@ def persist_provider_completed_response(
 
     descriptor = -1
     try:
-        descriptor = os.open(
-            resolved_transcript,
-            os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW,
-        )
+        descriptor = open_regular(resolved_transcript)
         source = os.fstat(descriptor)
         if not stat.S_ISREG(source.st_mode):
             raise RuntimeError("Codex completion transcript is not a regular file")
@@ -3056,6 +3115,25 @@ def request_provider_runtime_sidecar_reconnect(
     )
 
 
+def _ready_for_provider_release(terminal_id: str, turn_id: int, provider: Any) -> bool:
+    """Persist an exact provider rejection before unreceipted replay clears its cursor."""
+    observation = get_workflow_provider_outcome_observation(terminal_id, include_claimed=True)
+    if observation is None or observation["turn_id"] != turn_id:
+        return True
+    cursor = observation["cursor"]
+    outcome = provider_turn_outcome(terminal_id, cursor, provider)
+    if not isinstance(outcome, ProviderTurnOutcome) or not is_nonretryable_provider_outcome(
+        outcome.code, outcome.detail_code
+    ):
+        return True
+    # If an in-flight sender has yet to commit SENT and its Inbox delivery,
+    # leave its exact lease in place. The next status observation can finalize
+    # after the sender's CAS, never by taking ownership of that delivery.
+    return observe_workflow_provider_outcome(
+        terminal_id, turn_id, cursor, outcome.code, outcome.detail_code
+    )
+
+
 def get_terminal(terminal_id: str) -> Dict:
     """Get terminal data."""
     try:
@@ -3099,18 +3177,17 @@ def get_terminal(terminal_id: str) -> Dict:
                 refreshed = get_terminal_metadata(terminal_id)
                 lifecycle = (refreshed or metadata).get("runtime_lifecycle") or "running"
             # A reconstructed provider can briefly project its resident Codex
-            # session as Ready even though the exact provider-native task has
-            # not emitted task_complete. Preserve both the durable execution
+            # session as Ready, or render an API error, before the exact
+            # provider-native task emits task_complete. Preserve the execution
             # lease and capacity ownership until that stronger boundary says
             # the model turn settled. An unclassifiable bound runtime likewise
             # fails closed; a truly exited process was handled above.
-            if (
-                lifecycle
-                in {
-                    TerminalLifecycle.STARTING.value,
-                    TerminalLifecycle.RUNNING.value,
-                }
-                and status == TerminalStatus.IDLE.value
+            if lifecycle in {
+                TerminalLifecycle.STARTING.value,
+                TerminalLifecycle.RUNNING.value,
+            } and (
+                status == TerminalStatus.IDLE.value
+                or (status == TerminalStatus.ERROR.value and observed_execution_turn is not None)
             ):
                 provider_task_active = provider_turn_execution_active(terminal_id, provider)
                 if provider_task_active is not False:
@@ -3125,15 +3202,21 @@ def get_terminal(terminal_id: str) -> Dict:
             provider,
             completed=status == TerminalStatus.COMPLETED.value,
         )
-        if status in (
+        if observed_execution_turn is not None and status in (
             TerminalStatus.IDLE.value,
             TerminalStatus.COMPLETED.value,
             TerminalStatus.WAITING_USER_ANSWER.value,
             TerminalStatus.ERROR.value,
         ):
-            if observed_execution_turn is not None and release_provider_execution(
-                terminal_id, observed_execution_turn
+            if (
+                lifecycle == TerminalLifecycle.RUNNING.value
+                and provider is not None
+                and not _ready_for_provider_release(terminal_id, observed_execution_turn, provider)
             ):
+                # An unresolved transport must not look like a generic error
+                # to MCP while its sender is still committing delivery.
+                status = TerminalStatus.PROCESSING.value
+            elif release_provider_execution(terminal_id, observed_execution_turn):
                 # Startup never replays a SENT envelope while its durable
                 # execution lease survives. Only this exact settled-provider
                 # observation may requeue it, and a concurrent receipt or
@@ -3188,6 +3271,7 @@ def get_terminal(terminal_id: str) -> Dict:
             "session_name": metadata["tmux_session"],
             "session_id": metadata.get("session_id") or f"legacy:{metadata['tmux_session']}",
             "agent_profile": metadata["agent_profile"],
+            "model": (metadata.get("launch_snapshot") or {}).get("model"),
             "allowed_tools": metadata.get("allowed_tools"),
             "status": status,
             "execution_state": execution_state,
@@ -3385,6 +3469,14 @@ def send_input(
                     raise RuntimeError("provider outcome boundary lost workflow-turn ownership")
 
             def transport() -> None:
+                if (
+                    metadata.get("provider") == "claude_code"
+                    and provider is not None
+                    and provider.get_status() == TerminalStatus.WAITING_USER_ANSWER
+                ):
+                    raise RuntimeError(
+                        "Resolve the Claude Code permission request in the live terminal first"
+                    )
                 tmux_client.send_keys(
                     metadata["tmux_session"],
                     metadata["tmux_window"],
@@ -3617,7 +3709,13 @@ def _validate_exit_provider(metadata: Dict, provider) -> None:
     if (
         expected_class
         and provider_module.startswith("cli_agent_orchestrator.providers.")
-        and type(provider).__name__ != expected_class
+        and (
+            type(provider).__name__ != expected_class
+            or (
+                expected_class == "DeepSeekProvider"
+                and getattr(provider, "adapter_id", None) != provider_type
+            )
+        )
     ):
         mismatches.append("provider")
     if mismatches:
@@ -3745,7 +3843,7 @@ def exit_terminal(
                 target = tmux_client.exact_runtime_target(
                     metadata["tmux_session"], metadata["tmux_window"]
                 )
-                if not _matches_runtime_target(metadata, target):
+                if not matches_runtime_target(metadata, target):
                     raise ExitAuthorityError(
                         "EXIT_TERMINAL_AUTHORITY_STALE",
                         "The live pane no longer belongs to the completed handoff",

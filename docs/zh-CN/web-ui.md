@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:6419ba12b909e41fafc42e53180326b74ab5269274d5d156a45b64d790f9701a
+source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570ce29b54
 ---
 # 使用网页控制台
 
@@ -13,7 +13,7 @@ source_sha256: sha256:6419ba12b909e41fafc42e53180326b74ab5269274d5d156a45b64d790
 
 ## 查找或启动会话
 
-1. 在 **Home** 按名称搜索会话，或选择 **Create Session** 创建会话。选择项目、提供商和代理配置，确认提供商的命令行工具已就绪。
+1. 在 **Home** 查找会话或选择 **Create Session**。选择项目、配置、提供商和模型。使用主管时，可以分别指定开发和审核的提供商。请检查各项[连接](providers.md)。
 2. 选择会话标题、项目、日期或状态摘要，即可按添加顺序查看代理。对于大型团队，**First** 和 **Last** 分别标出最先和最后加入的代理。在 **Agents → Sessions** 中选择 **Add Agent** 可打开另一个终端。同名会话的历史记录互相独立。
 3. 打开 **Terminal → Workflow Composer** 给代理布置任务。在 **Home** 选择 **Needs attention** 查找等待你做决定的工作流。在代理卡片上查看原因，然后选择 **Continue workflow** 提交决定。
 4. 在 **Agents → Statuses** 中分别查看提供商的活动状态和工作流状态。即使代理显示 **Ready**，它仍可能有尚未结束的工作流。要按角色查找代理，请打开 **Profiles**。

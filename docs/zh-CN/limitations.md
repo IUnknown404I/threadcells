@@ -1,15 +1,16 @@
 ---
 slug: limitations
 source: docs/LIMITATIONS.md
-source_sha256: sha256:3456542efd4138cb1868100f5311749f297d32a65687a455d2a7b213ef89f050
+source_sha256: sha256:8ae4303267f9f3443cde1ba572427f260b6689854cbb7d58632ea792ab859da5
 ---
 # 当前限制
 
-ThreadCells 是一项技术预览，专注于在一台 Linux 主机上为编码代理提供可信赖的本地操作。这些边界是有意设定的产品事实，不是对尚未实现的企业功能的承诺。
+在 Windows 电脑（x64 预览版）、Linux 电脑或 Linux 服务器上运行编程智能体。
 
 ## 平台和规模
 
-- 支持的主机基线为 Ubuntu/Debian Linux。
+- ThreadCells 支持 Ubuntu 和 Debian。未签名的 Windows 11 x64 预览版使用 ConPTY 和本地固定磁盘。Windows 不支持托管的 Kimi MCP 和需要特权的 Linux 清理功能。
+- 关闭浏览器后，智能体会继续运行。在 Windows 上停止 ThreadCells 将结束智能体进程。历史记录会保留，未完成的任务不会自动重启。
 - 一个本地控制平面和 SQLite 数据库在一台主机上协调一个适度规模的代理群。
 - 容量限制会减少争用，但不会创建硬性的 CPU/内存容器，也不保证吞吐量。
 - 超大规模多主机、高可用或水平扩展的安装不在当前契约范围内。
@@ -30,6 +31,7 @@ ThreadCells 是一项技术预览，专注于在一台 Linux 主机上为编码�
 
 ## 提供商和遥测
 
+- DeepSeek API 与 DeepSeek Harness 共用一个 API 密钥，均无法执行 shell 命令。编辑文件需要具有写入权限的开发者或执行者配置及可写工作区。
 - 内置适配器的可用性因 CLI 安装、兼容性和提供商认证而异。
 - 某些提供商无法以非交互方式报告认证状态。
 - 仅在提供商提供真实遥测时才会有用量字段。

@@ -1,16 +1,34 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:5d93785692bca55bee1af1a4742f96bedcd3f45e1d21359397f3dd5d8b3a79a2
+source_sha256: sha256:a30531c4b8da8041f7dae6a2cc02c82e4c88afd68b2defbe0618f4ed18fd0896
 ---
 # Início rápido do ThreadCells
+
+## Prévia para Windows x64
+
+**[Baixar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+Versão prévia sem assinatura digital. Confira a soma antes de executar o instalador. Instale o Git for Windows. Salve o instalador e o arquivo de verificação na mesma pasta.
+
+Compare o SHA-256 de `Get-FileHash` com o primeiro valor do arquivo `.sha256`. Se forem diferentes, pare.
+
+1. Após a verificação, execute o instalador com sua conta do Windows. Escolha o idioma e uma pasta vazia em um disco local. Abra o ThreadCells pelo menu Iniciar. O instalador inclui Python e ConPTY. Não é preciso ter WSL, Docker ou Node.js para abrir o console.
+2. Em `http://127.0.0.1:9889`, abra **Configurações → Geral → Projetos**. Cadastre um repositório confiável pelo caminho local completo, como `D:\Projects\Storefront`.
+3. Em **Configurações → Provedores**, [conecte](providers.md) Codex, Claude Code, DeepSeek Harness ou DeepSeek API. Para instalar o Codex ou o Harness nessa tela, é preciso ter Node.js e npm. A API direta requer apenas uma chave da DeepSeek e dispensa a CLI.
+4. Ao criar uma sessão com `code_supervisor`, escolha o provedor e o modelo de cada função em **Provedores para tarefas delegadas**. O desenvolvedor e o revisor herdam as opções do supervisor até você alterá-las. Eles são iniciados ao receber uma tarefa.
+5. Inicie um agente. Os agentes continuam ativos ao fechar o navegador
+
+[Prévia para Windows x64](installation.md)
+
+## Computador ou servidor Linux
 
 Use uma conta comum em um servidor Ubuntu ou Debian de confiança. Instale Python 3.11 ou posterior, Git, tmux, [uv](https://docs.astral.sh/uv/getting-started/installation/) e [Node.js 24 com npm](https://nodejs.org/en/download). Você pode explorar o console antes de entrar na conta do provedor.
 
 ## Clone o repositório e inicie o servidor
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -38,6 +56,8 @@ O console não tem uma tela geral de login. Mantenha a porta restrita à interfa
 
 ## Execute um agente e retome o trabalho
 
-Instale a [CLI do provedor](providers.md) e entre com a conta que executa o ThreadCells. Em [Seu primeiro projeto e agente](first-agent.md), você vai pedir uma alteração em um README de teste e enviar as diferenças a outro agente para revisão. O [exemplo de delegação](../../examples/threadcells-starter/README.md) mostra como um supervisor pode distribuir as tarefas.
+No servidor, desbloqueie o acesso do operador antes de entrar ou trocar chaves. Sem operador configurado, o aplicativo do Windows pede confirmação.
+
+Em **Configurações > Provedores**, [conecte](providers.md) Codex, Claude Code, DeepSeek Harness ou DeepSeek API. Para uma equipe mista, escolha um provedor para cada função de supervisão, desenvolvimento e revisão. A API direta requer apenas uma chave da DeepSeek. Em [Seu primeiro projeto e agente](first-agent.md), você vai pedir uma alteração em um README de teste e enviar as diferenças a outro agente para revisão. O [exemplo de delegação](../../examples/threadcells-starter/README.md) mostra como um supervisor pode distribuir as tarefas.
 
 Pare o servidor com `Ctrl-C`. Execute `python3 scripts/quickstart.py` novamente para reutilizar a versão instalada. Em Agentes, verifique quais terminais continuam ativos no tmux. Por padrão, o banco de dados e o histórico ficam fora do repositório. Faça uma cópia de segurança antes de [atualizar](upgrading.md).

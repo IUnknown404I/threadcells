@@ -20,11 +20,13 @@ The provider detects the following terminal states:
 import logging
 import re
 import shlex
+import sys
 from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.constants import OPENCODE_CONFIG_DIR, OPENCODE_CONFIG_FILE
 from cli_agent_orchestrator.models.terminal import TerminalStatus
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.terminal import wait_for_shell, wait_until_status
 
@@ -137,11 +139,15 @@ class OpenCodeCliProvider(BaseProvider):
         Raises:
             TimeoutError: If shell or OpenCode doesn't reach IDLE/COMPLETED in time.
         """
-        if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
-            raise TimeoutError("Shell initialization timed out after 10 seconds")
-
-        command = self._build_launch_command()
-        tmux_client.send_keys(self.session_name, self.window_name, command)
+        if sys.platform == "win32":
+            args, env = self._launch_options()
+            tmux_client.launch_provider(
+                self.session_name, self.window_name, native_windows.provider_argv(args), env=env
+            )
+        else:
+            if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
+                raise TimeoutError("Shell initialization timed out after 10 seconds")
+            tmux_client.send_keys(self.session_name, self.window_name, self._build_launch_command())
 
         # 120s covers first-run npm install (5–30s) and concurrent multi-agent launches.
         if not wait_until_status(
@@ -156,22 +162,26 @@ class OpenCodeCliProvider(BaseProvider):
 
     def _build_launch_command(self) -> str:
         """Build the inline-env opencode launch command string."""
-        env_pairs = [
-            f"OPENCODE_CONFIG={OPENCODE_CONFIG_FILE}",
-            f"OPENCODE_CONFIG_DIR={OPENCODE_CONFIG_DIR}",
-            "OPENCODE_DISABLE_AUTOUPDATE=1",
-            "OPENCODE_DISABLE_MOUSE=1",
-            "OPENCODE_DISABLE_TERMINAL_TITLE=1",
-            "OPENCODE_CLIENT=cao",
-            "TERM=xterm-256color",
-        ]
+        args, env = self._launch_options()
+        assignments = [f"{name}={shlex.quote(value)}" for name, value in env.items()]
+        return " ".join([*assignments, shlex.join(args)])
+
+    def _launch_options(self) -> tuple[list[str], dict[str, str]]:
+        env = {
+            "OPENCODE_CONFIG": str(OPENCODE_CONFIG_FILE),
+            "OPENCODE_CONFIG_DIR": str(OPENCODE_CONFIG_DIR),
+            "OPENCODE_DISABLE_AUTOUPDATE": "1",
+            "OPENCODE_DISABLE_MOUSE": "1",
+            "OPENCODE_DISABLE_TERMINAL_TITLE": "1",
+            "OPENCODE_CLIENT": "cao",
+            "TERM": "xterm-256color",
+        }
         cmd_parts = ["opencode"]
         if self._agent_profile:
             cmd_parts += ["--agent", self._agent_profile]
         if self._model:
             cmd_parts += ["--model", self._model]
-        # env vars are shell words; join cmd parts with shlex for proper quoting
-        return " ".join(env_pairs) + " " + shlex.join(cmd_parts)
+        return cmd_parts, env
 
     def get_status(self, tail_lines: Optional[int] = None) -> TerminalStatus:
         """Detect current TUI state from the tmux capture buffer.

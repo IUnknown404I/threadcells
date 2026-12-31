@@ -1,5 +1,6 @@
 import os
 import stat
+import sys
 import time
 
 import pytest
@@ -9,6 +10,19 @@ from cli_agent_orchestrator.services import terminal_attachments
 PNG = b"\x89PNG\r\n\x1a\nfixture"
 JPEG = b"\xff\xd8\xfffixture"
 WEBP = b"RIFF\x00\x00\x00\x00WEBPfixture"
+
+
+def _assert_private(path):
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.utils.platform_files import open_regular
+        from cli_agent_orchestrator.utils.windows_files import directory_guard
+
+        with directory_guard(path.parent, owned=True):
+            os.close(open_regular(path, private=True))
+    else:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o640
+        assert stat.S_IMODE(path.parent.stat().st_mode) == 0o750
+        assert path.stat().st_uid == os.geteuid()
 
 
 @pytest.fixture(autouse=True)
@@ -29,9 +43,7 @@ def test_stores_matching_supported_image_in_private_terminal_directory(
     assert path.parent.name == "abcd1234"
     assert path.suffix == f".{extension}"
     assert path.read_bytes() == content
-    assert stat.S_IMODE(path.stat().st_mode) == 0o640
-    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o750
-    assert path.stat().st_uid == os.geteuid()
+    _assert_private(path)
 
 
 @pytest.mark.parametrize(
@@ -82,7 +94,7 @@ def test_stores_utf8_text_file_at_a_generated_private_path(filename):
     assert path.suffix == filename[filename.rfind(".") :]
     assert path.name != filename
     assert path.read_bytes() == content
-    assert stat.S_IMODE(path.stat().st_mode) == 0o640
+    _assert_private(path)
 
 
 def test_stores_zip_as_opaque_bytes_at_a_generated_private_path():
@@ -94,7 +106,7 @@ def test_stores_zip_as_opaque_bytes_at_a_generated_private_path():
     assert path.parent.name == "abcd1234"
     assert path.suffix == ".zip"
     assert path.read_bytes() == content
-    assert stat.S_IMODE(path.stat().st_mode) == 0o640
+    _assert_private(path)
 
 
 def test_accepts_zip_larger_than_ten_mebibytes_and_rejects_zip_larger_than_twenty_five():

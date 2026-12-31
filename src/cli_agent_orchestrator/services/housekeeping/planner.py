@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
-import grp
 import hashlib
 import json
 import os
-import pwd
 import re
 import shutil
 import stat
 import subprocess
+import sys
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from pathlib import Path
 from typing import Any, Callable, Mapping
+
+if sys.platform == "win32":
+    raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
+
+import grp
+import pwd
 
 from .models import (
     CandidateAction,
@@ -1827,7 +1832,7 @@ def _plan_retirement_cleanups(
         protection_reason = None
         if intent.get("managed"):
             launch_worktree = intent.get("launch_worktree")
-            if not isinstance(launch_worktree, str) or not launch_worktree.startswith("/"):
+            if not isinstance(launch_worktree, str) or not Path(launch_worktree).is_absolute():
                 protection_reason = "RETIREMENT_CLEANUP_IDENTITY_UNPROVEN"
             else:
                 worktree = Path(launch_worktree)

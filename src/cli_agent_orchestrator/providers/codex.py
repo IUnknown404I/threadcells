@@ -13,11 +13,13 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from cli_agent_orchestrator.clients.tmux import get_active_pane, tmux_client
+from cli_agent_orchestrator.clients.terminal_types import PaneTargetError, matches_runtime_target
+from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.constants import TERMINAL_LOG_DIR
 from cli_agent_orchestrator.models.provider import ProviderTurnOutcome
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.models.usage import UsageObservation
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.runtime_generation import (
     ACTIVE_RUNTIME_GENERATION,
@@ -29,6 +31,7 @@ from cli_agent_orchestrator.utils.mcp_runtime import (
     MCP_RUNTIME_ENV,
     canonicalize_cao_mcp_server_config,
 )
+from cli_agent_orchestrator.utils.platform_files import open_regular, read_at
 from cli_agent_orchestrator.utils.terminal import wait_for_shell
 
 logger = logging.getLogger(__name__)
@@ -39,7 +42,8 @@ ANSI_CODE_PATTERN = r"\x1b\[[0-9;]*m"
 # colour codes.  They are presentation noise, not a change to an assistant
 # response, so remove them before comparing completion candidates.
 ANSI_CONTROL_PATTERN = r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[()][0-2AB])"
-IDLE_PROMPT_PATTERN = r"(?:❯|›|codex>)"
+# Recent Codex releases use » for the composer and › for submitted prompts.
+IDLE_PROMPT_PATTERN = r"(?:❯|›|»|codex>)"
 # Number of lines from the bottom of capture to check for the idle prompt.
 # With --no-alt-screen, codex output is inline (scrollback contains history),
 # so we can't anchor to \Z. Instead, check the last few lines where the prompt
@@ -66,7 +70,7 @@ ASSISTANT_PREFIX_PATTERN = r"^(?:(?:assistant|codex|agent)\s*:|[^\S\n]*•)"
 USER_PREFIX_PATTERN = r"^(?:You\b|›[^\S\n]*\S)"
 # Strict idle prompt pattern for extraction: matches empty prompt lines only.
 # Distinguishes "› " (idle) from "› user message" (user input with text).
-IDLE_PROMPT_STRICT_PATTERN = r"^\s*(?:❯|›|codex>)\s*$"
+IDLE_PROMPT_STRICT_PATTERN = rf"^\s*{IDLE_PROMPT_PATTERN}\s*$"
 
 PROCESSING_PATTERN = r"\b(thinking|working|running|executing|processing|analyzing)\b"
 WAITING_PROMPT_PATTERN = r"^(?:Approve|Allow)\b.*\b(?:y/n|yes/no|yes|no)\b"
@@ -106,6 +110,14 @@ STARTUP_ERROR_PATTERN = (
     r"^(?:error:|Error:|ERROR:|Traceback \(most recent call last\):|panic:|"
     r"codex: command not found|command not found:)"
 )
+# Login may expire after preflight. Never treat the sign-in menu as the
+# workspace trust prompt or keep retrying an unauthenticated installation.
+STARTUP_LOGIN_MENU = re.compile(
+    r"^[ \t]*Welcome to Codex\b.{0,1000}?"
+    r"^[ \t]*[›>❯]?[ \t]*1\.\s+Sign in with ChatGPT\b.{0,1000}?"
+    r"^[ \t]*[›>❯]?[ \t]*[23]\.\s+Provide your own API key\b",
+    re.IGNORECASE | re.MULTILINE | re.DOTALL,
+)
 STARTUP_EVIDENCE_LIMIT = 12_000
 CODEX_LAST_RESPONSE_SCAN_MAX_BYTES = 8 * 1024 * 1024
 CODEX_LAST_RESPONSE_CACHE_MAX_BYTES = 256 * 1024
@@ -118,7 +130,10 @@ SIDECAR_RECONNECT_HISTORY_LINES = 2_000
 # Used to detect when the bottom lines contain TUI chrome rather than user input.
 # v0.110 and earlier: "? for shortcuts" and "N% context left"
 # v0.111+: "model · N% left · path" (PR #13202 restored draft footer hints)
-TUI_FOOTER_PATTERN = r"(?:\?\s+for shortcuts|context left|\d+%\s+left|·\s+[~/])"
+TUI_FOOTER_PATTERN = (
+    r"(?:\?\s+for shortcuts|context left|\d+%\s+left|"
+    r"·\s+(?:[~/]|[A-Za-z]:[\\/]|\\\\[^\\\s]+\\))"
+)
 # Codex TUI progress spinner: "• Working (0s • esc to interrupt)",
 # "• Thinking (2s ...)", "• Starting script creation (10s • esc to interrupt)".
 # The prefix text varies.  Codex shows seconds initially, then formats longer
@@ -183,6 +198,8 @@ CODEX_SESSION_ID_PATTERN = re.compile(
     re.IGNORECASE,
 )
 CODEX_PROVIDER_CONTENT_UNAVAILABLE = "PROVIDER_CONTENT_UNAVAILABLE"
+CODEX_PROVIDER_MODEL_UNAVAILABLE = "PROVIDER_MODEL_UNAVAILABLE"
+CODEX_API_ERROR_LIMIT = 16_384
 CODEX_CONTENT_UNAVAILABLE_ERROR_CODES = frozenset({"cyber_policy"})
 CODEX_OUTCOME_CURSOR_PATTERN = re.compile(
     r"^codex-jsonl-v1:(?P<device>[0-9a-f]+):(?P<inode>[0-9a-f]+):"
@@ -190,7 +207,7 @@ CODEX_OUTCOME_CURSOR_PATTERN = re.compile(
 )
 CODEX_OUTCOME_TRANSCRIPT_LIMIT_BYTES = 8 * 1024 * 1024
 CODEX_PANE_COMMAND_PATTERN = re.compile(r"^codex(?:[.-][A-Za-z0-9_-]+)?$")
-SHELL_PANE_COMMANDS = {"bash", "sh", "dash", "zsh", "fish"}
+SHELL_PANE_COMMANDS = {"bash", "sh", "dash", "zsh", "fish", "threadcells-idle"}
 # The active Codex interaction is rendered at the bottom of capture-pane. Keep
 # advisory recognition inside that bounded tail: a complete menu elsewhere is
 # transcript/history, not a prompt CAO may answer.
@@ -214,43 +231,60 @@ TRUST_PROMPT_PATTERN = (
 CODEX_WELCOME_PATTERN = r"OpenAI Codex"
 
 
-def _compute_tui_footer_cutoff(all_lines: list) -> int:
-    """Compute the character position where the TUI footer area starts.
+def _display_paths(path: Path) -> tuple[str, ...]:
+    home = Path.home()
+    if path.is_relative_to(home):
+        return str(path), str(Path("~") / path.relative_to(home))
+    return (str(path),)
 
-    Scans backward from the last line to find the TUI footer status bar
-    (matches TUI_FOOTER_PATTERN), then continues upward to include any
-    blank lines and the suggestion hint line (› with text) that appear
-    above the status bar as part of the footer area.
 
-    Returns the character position in the joined text (``'\\n'.join(all_lines)``)
-    where the footer starts. Returns ``len('\\n'.join(all_lines))`` if no
-    footer is found.
-    """
-    n = len(all_lines)
-    footer_start_idx = n
+def _matches_trust_menu(output: str, cwd: Path, project: Path) -> bool:
+    """Match a complete affirmative selection, including both displayed paths."""
+    rows = [line.strip() for line in output.splitlines() if line.strip()]
+    start = next(
+        (i for i, row in reversed(list(enumerate(rows))) if re.match(r"^(?:> )?You are ", row)),
+        None,
+    )
+    if start is None:
+        return False
+    rows = rows[start:]
+    rows[0] = rows[0].removeprefix("> ")
 
-    # Find the status bar line (last TUI_FOOTER_PATTERN match in the bottom area)
-    for i in range(n - 1, max(n - IDLE_PROMPT_TAIL_LINES - 1, -1), -1):
-        if re.search(TUI_FOOTER_PATTERN, all_lines[i]):
-            footer_start_idx = i
-            break
+    def matches(expected: str) -> bool:
+        # The UI can wrap a path at a space or in the middle of a word.
+        # Preserve spaces within rows instead of comparing whitespace-free paths.
+        for row in rows:
+            if not expected.startswith(row):
+                return False
+            expected = expected[len(row) :].removeprefix(" ")
+        return not expected
 
-    if footer_start_idx == n:
-        return len("\n".join(all_lines))
+    warnings = [""]
+    if project != cwd:
+        warnings = [
+            "Note: You’re in a subdirectory of a Git project. "
+            f"Trusting will apply to the repository root: {root} "
+            for root in _display_paths(project)
+        ]
+    for path in _display_paths(cwd):
+        # The older 'without asking for approval' menu changes command
+        # permissions. Only the current workspace trust menu is eligible.
+        for warning in warnings:
+            question = f"You are in {path} {warning}Do you trust the contents of this directory? "
+            caution = (
+                "Working with untrusted contents comes with higher risk of prompt injection. "
+                "Trusting the directory allows project-local config, hooks, and exec policies to load. "
+            )
+            actions = "› 1. Yes, continue 2. No, quit Press enter to continue"
+            if matches(question + caution + actions) or matches(question + actions):
+                return True
+    return False
 
-    # Scan upward from the status bar to include blank lines and the
-    # suggestion hint (› with text) that are part of the TUI footer chrome.
-    for j in range(footer_start_idx - 1, max(footer_start_idx - 4, -1), -1):
-        line = all_lines[j]
-        if not line.strip():
-            footer_start_idx = j
-        elif re.match(rf"\s*{IDLE_PROMPT_PATTERN}", line):
-            footer_start_idx = j
-            break
-        else:
-            break
 
-    return len("\n".join(all_lines[:footer_start_idx]))
+def _tui_footer_boundary(all_lines: list[str]) -> tuple[Optional[int], int]:
+    """Return the current footer row and character cutoff, or the end of the text."""
+    index = _find_active_footer_start(all_lines)
+    return index, len("\n".join(all_lines[:index]))
 
 
 def _find_active_footer_start(all_lines: list[str]) -> Optional[int]:
@@ -270,13 +304,16 @@ def _find_active_footer_start(all_lines: list[str]) -> Optional[int]:
             break
 
     if footer_start_idx is not None:
-        for index in range(footer_start_idx - 1, max(footer_start_idx - 4, -1), -1):
+        for index in range(footer_start_idx - 1, tail_start - 1, -1):
             line = all_lines[index]
             if not line.strip():
                 footer_start_idx = index
             elif re.match(rf"\s*{IDLE_PROMPT_PATTERN}", line):
                 footer_start_idx = index
                 break
+            elif re.search(TUI_FOOTER_PATTERN, line):
+                # Long Windows status bars can wrap path and context onto separate rows.
+                footer_start_idx = index
             else:
                 break
         return footer_start_idx
@@ -332,6 +369,8 @@ def _codex_wrapper_preapplies_hook_trust() -> bool:
     option when repeated. Only a small, readable ``exec <codex> <flag> "$@"``
     wrapper is accepted as equivalent; uncertainty keeps the provider flag.
     """
+    if sys.platform == "win32":
+        return False
     executable = shutil.which("codex")
     if not executable:
         return False
@@ -372,9 +411,16 @@ def _strip_terminal_noise(output: str) -> str:
 
 
 def _process_start_ticks(process_id: int, proc_root: Path = Path("/proc")) -> Optional[int]:
-    """Read Linux process start ticks without trusting a reusable PID alone."""
+    """Verify the process lifetime using the platform's sidecar registration clock."""
     if process_id <= 1:
         return None
+    if sys.platform == "win32" and proc_root == Path("/proc"):
+        import psutil
+
+        try:
+            return int(psutil.Process(process_id).create_time() * 1_000_000)
+        except (OSError, psutil.Error):
+            return None
     try:
         stat_text = (proc_root / str(process_id) / "stat").read_text(encoding="utf-8")
         suffix = stat_text[stat_text.rfind(")") + 2 :].split()
@@ -407,7 +453,7 @@ def _process_job_identity(
 def _root_rollout_identity(path: Path, working_directory: Path) -> Optional[str]:
     """Validate the bounded root ``session_meta`` row for one rollout."""
     try:
-        with path.open("rb") as handle:
+        with os.fdopen(open_regular(path), "rb") as handle:
             raw = handle.readline(4 * 1024 * 1024 + 1)
         if not raw.endswith(b"\n") or len(raw) > 4 * 1024 * 1024:
             return None
@@ -481,7 +527,7 @@ def _codex_outcome_cursor(path: Path) -> Optional[str]:
     """Capture an exact regular-file identity and byte offset."""
     descriptor = -1
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        descriptor = open_regular(path)
         file_stat = os.fstat(descriptor)
         if not stat.S_ISREG(file_stat.st_mode):
             return None
@@ -511,7 +557,7 @@ def _codex_turn_execution_active(path: Path) -> Optional[bool]:
     """
     descriptor = -1
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        descriptor = open_regular(path)
         file_stat = os.fstat(descriptor)
         if not stat.S_ISREG(file_stat.st_mode):
             return None
@@ -557,12 +603,12 @@ def _latest_completed_codex_response(path: Path) -> Optional[tuple[str, int]]:
     """Read one completed response and its durable line boundary from a bounded suffix."""
     descriptor = -1
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        descriptor = open_regular(path)
         source = os.fstat(descriptor)
         if not stat.S_ISREG(source.st_mode):
             return None
         start = max(0, source.st_size - CODEX_LAST_RESPONSE_SCAN_MAX_BYTES)
-        raw = os.pread(descriptor, source.st_size - start, start)
+        raw = read_at(descriptor, source.st_size - start, start)
     except OSError:
         return None
     finally:
@@ -595,21 +641,55 @@ def _latest_completed_codex_response(path: Path) -> Optional[tuple[str, int]]:
     return latest
 
 
+def _codex_api_error_code(message: object) -> Optional[str]:
+    """Accept only a complete Codex API error envelope, never free-form prose."""
+    if not isinstance(message, str) or len(message) > CODEX_API_ERROR_LIMIT:
+        return None
+    try:
+        event = json.loads(message)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(event, dict) or event.get("type") != "error":
+        return None
+    status, error = event.get("status"), event.get("error")
+    if not isinstance(status, int) or not 400 <= status <= 599 or not isinstance(error, dict):
+        return None
+    if not isinstance(error.get("type"), str) or not isinstance(error.get("message"), str):
+        return None
+    # Avoid passing arbitrary provider-owned content to a caller or a log.
+    if error.get("code") == "model_not_found":
+        return "model_not_found"
+    return "request_failed"
+
+
+def _current_tui_api_error(turn: str) -> Optional[str]:
+    """Check the last provider frame between the submitted prompt and the composer.
+
+    Codex indents user continuation rows by two spaces. Only a column-zero
+    square can start its error frame. The terminal can wrap JSON even inside
+    a field name, and the final frame must contain nothing after the JSON.
+    """
+    _, marker, frame = turn.rpartition("\n■")
+    if not marker or len(frame) > CODEX_API_ERROR_LIMIT:
+        return None
+    return _codex_api_error_code("".join(row.strip() for row in frame.splitlines()))
+
+
 def _latest_structured_codex_outcome(
     path: Path, after_cursor: str
 ) -> Optional[ProviderTurnOutcome]:
     """Classify one settled turn after its exact transport boundary.
 
-    Only a provider-native ``task_complete.error.codex_error_info`` value is
-    authoritative. Rendered interstitial prose and any unavailable response
-    body are deliberately ignored.
+    Only provider-native task_complete errors are authoritative. Codex
+    0.153 can put a structured API error in its generic error message.
+    Never promote TUI content, user input or assistant prose to an outcome.
     """
     cursor_match = CODEX_OUTCOME_CURSOR_PATTERN.fullmatch(after_cursor)
     if cursor_match is None:
         return None
     descriptor = -1
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        descriptor = open_regular(path)
         file_stat = os.fstat(descriptor)
         if not stat.S_ISREG(file_stat.st_mode):
             return None
@@ -674,9 +754,15 @@ def _latest_structured_codex_outcome(
         detail_code = error.get("codex_error_info") if isinstance(error, dict) else None
         if detail_code is not None and not isinstance(detail_code, str):
             return None
-        latest_outcome = detail_code if isinstance(detail_code, str) else None
+        latest_outcome = detail_code
+        if isinstance(error, dict) and detail_code == "other":
+            latest_outcome = _codex_api_error_code(error.get("message"))
         turn_started = False
 
+    if latest_outcome == "model_not_found":
+        return ProviderTurnOutcome(
+            code=CODEX_PROVIDER_MODEL_UNAVAILABLE, detail_code=latest_outcome
+        )
     if latest_outcome in CODEX_CONTENT_UNAVAILABLE_ERROR_CODES:
         return ProviderTurnOutcome(
             code=CODEX_PROVIDER_CONTENT_UNAVAILABLE,
@@ -925,7 +1011,7 @@ class CodexProvider(BaseProvider):
         provider_session_id: Optional[str] = None,
         after_cursor: Optional[str] = None,
     ) -> Optional[ProviderTurnOutcome]:
-        """Return one exact-session policy outcome after its send boundary."""
+        """Return a settled provider outcome after its exact-session send boundary."""
         if not provider_session_id or not after_cursor:
             return None
         working_directory_value = tmux_client.get_pane_working_directory(
@@ -1008,7 +1094,7 @@ class CodexProvider(BaseProvider):
         path = TERMINAL_LOG_DIR / f"{self.terminal_id}.log"
         descriptor = -1
         try:
-            descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            descriptor = open_regular(path)
             file_stat = os.fstat(descriptor)
             if not stat.S_ISREG(file_stat.st_mode):
                 raise OSError("terminal log is not a regular file")
@@ -1127,10 +1213,7 @@ class CodexProvider(BaseProvider):
                 self._runtime_sidecar_reconnect_pending = False
                 return
         path = TERMINAL_LOG_DIR / f"{self.terminal_id}.log"
-        descriptor = os.open(
-            path,
-            os.O_WRONLY | os.O_APPEND | os.O_CLOEXEC | os.O_NOFOLLOW,
-        )
+        descriptor = open_regular(path, append=True)
         try:
             file_stat = os.fstat(descriptor)
             if not stat.S_ISREG(file_stat.st_mode):
@@ -1197,21 +1280,27 @@ class CodexProvider(BaseProvider):
         pane_pid = tmux_client.get_pane_process_id(self.session_name, self.window_name)
         if pane_pid is None or pane_pid <= 0:
             raise ProviderError("Codex resume identity is unavailable from the pane process")
-        pane_job = _process_job_identity(pane_pid, proc_root)
-        provider_pid = pane_job and pane_job["foreground_process_group_id"]
-        provider_job = (
-            _process_job_identity(provider_pid, proc_root)
-            if isinstance(provider_pid, int) and provider_pid > 1
-            else None
-        )
-        if (
-            pane_job is None
-            or provider_job is None
-            or provider_pid == pane_pid
-            or provider_job["parent_process_id"] != pane_pid
-            or provider_job["process_group_id"] != provider_pid
-        ):
-            raise ProviderError("Codex resume identity process inventory is uncertain")
+        native_pane = sys.platform == "win32" and proc_root == Path("/proc")
+        if native_pane:
+            # ConPTY launches the native Codex executable without an intermediate shell.
+            provider_pid = pane_pid
+        else:
+            pane_job = _process_job_identity(pane_pid, proc_root)
+            if pane_job is None:
+                raise ProviderError("Codex resume identity process inventory is uncertain")
+            provider_pid = pane_job["foreground_process_group_id"]
+            provider_job = (
+                _process_job_identity(provider_pid, proc_root)
+                if isinstance(provider_pid, int) and provider_pid > 1
+                else None
+            )
+            if (
+                provider_job is None
+                or provider_pid == pane_pid
+                or provider_job["parent_process_id"] != pane_pid
+                or provider_job["process_group_id"] != provider_pid
+            ):
+                raise ProviderError("Codex resume identity process inventory is uncertain")
 
         working_directory_value = tmux_client.get_pane_working_directory(
             self.session_name, self.window_name
@@ -1235,38 +1324,48 @@ class CodexProvider(BaseProvider):
                     "Persisted Codex resume identity is stale or belongs elsewhere"
                 ) from exc
         identities: dict[str, set[Path]] = {}
-        try:
-            descriptors = list((proc_root / str(provider_pid) / "fd").iterdir())
-        except OSError as exc:
-            raise ProviderError("Codex resume identity descriptor inventory is uncertain") from exc
-        for descriptor in descriptors:
+        if native_pane:
+            rollouts = native_windows.open_codex_rollouts(provider_pid, session_root)
+            if tmux_client.get_pane_process_id(self.session_name, self.window_name) != provider_pid:
+                raise ProviderError("Codex pane changed during session binding")
+        else:
+            rollouts = set()
             try:
-                target_value = os.readlink(descriptor)
-                if target_value.endswith(" (deleted)"):
-                    continue
-                target = Path(target_value).resolve(strict=True)
-                target.relative_to(session_root)
-            except (FileNotFoundError, OSError, ValueError):
-                continue
-            match = CODEX_SESSION_ID_PATTERN.search(target.name)
-            if match is None:
-                continue
-            try:
-                fdinfo = (proc_root / str(provider_pid) / "fdinfo" / descriptor.name).read_text(
-                    encoding="ascii"
-                )
-                flags_line = next(
-                    line.partition(":")[2].strip()
-                    for line in fdinfo.splitlines()
-                    if line.startswith("flags:")
-                )
-                flags = int(flags_line, 8)
-            except (OSError, StopIteration, ValueError) as exc:
+                descriptors = list((proc_root / str(provider_pid) / "fd").iterdir())
+            except OSError as exc:
                 raise ProviderError(
                     "Codex resume identity descriptor inventory is uncertain"
                 ) from exc
-            if (flags & os.O_ACCMODE) not in {os.O_WRONLY, os.O_RDWR}:
-                continue
+            for descriptor in descriptors:
+                try:
+                    target_value = os.readlink(descriptor)
+                    if target_value.endswith(" (deleted)"):
+                        continue
+                    target = Path(target_value).resolve(strict=True)
+                    target.relative_to(session_root)
+                except (FileNotFoundError, OSError, ValueError):
+                    continue
+                match = CODEX_SESSION_ID_PATTERN.search(target.name)
+                if match is None:
+                    continue
+                try:
+                    fdinfo = (proc_root / str(provider_pid) / "fdinfo" / descriptor.name).read_text(
+                        encoding="ascii"
+                    )
+                    flags_line = next(
+                        line.partition(":")[2].strip()
+                        for line in fdinfo.splitlines()
+                        if line.startswith("flags:")
+                    )
+                    flags = int(flags_line, 8)
+                except (OSError, StopIteration, ValueError) as exc:
+                    raise ProviderError(
+                        "Codex resume identity descriptor inventory is uncertain"
+                    ) from exc
+                if (flags & (os.O_WRONLY | os.O_RDWR)) not in {os.O_WRONLY, os.O_RDWR}:
+                    continue
+                rollouts.add(target)
+        for target in rollouts:
             identity = _root_rollout_identity(target, working_directory)
             if identity is not None:
                 identities.setdefault(identity, set()).add(target)
@@ -1401,17 +1500,14 @@ class CodexProvider(BaseProvider):
             return
         if attempt_state != "reserved":
             raise ProviderError("Codex reconnect attempt state is invalid")
-        command = self._build_codex_command(
+        argv = self._build_codex_argv(
             resume_session_id=resume_identity,
             reconnect_attempt_token=attempt_token,
         )
+        if sys.platform == "win32":
+            argv = native_windows.provider_argv(argv)
         # The existing pane may still carry the endpoint of the previous API.
-        runtime_env = [
-            f"{name}={shlex.quote(os.environ[name])}"
-            for name in MCP_RUNTIME_ENV
-            if name in os.environ
-        ]
-        command = " ".join([*runtime_env, command])
+        runtime_env = {name: os.environ[name] for name in MCP_RUNTIME_ENV if name in os.environ}
         pane_command = tmux_client.get_pane_current_command(self.session_name, self.window_name)
         if pane_command is None:
             raise ProviderError("Codex pane command is unavailable during reconnect")
@@ -1440,12 +1536,24 @@ class CodexProvider(BaseProvider):
         launch_marker = (
             f"{SIDECAR_RECONNECT_LAUNCH_PREFIX}{ACTIVE_RUNTIME_GENERATION}_{attempt_token}__"
         )
-        launch_command = (
-            f"printf '\\n%s\\n%s\\n' {shlex.quote(marker)} {shlex.quote(launch_marker)}; "
-            f"{command}; codex_reconnect_status=$?; "
-            f"printf '\\n{self._startup_exit_marker}:%s\\n' \"$codex_reconnect_status\""
-        )
-        tmux_client.send_keys(self.session_name, self.window_name, launch_command)
+        if sys.platform == "win32":
+            tmux_client.launch_provider(
+                self.session_name,
+                self.window_name,
+                argv,
+                env={**runtime_env, **native_windows.codex_environment()},
+                exit_marker=self._startup_exit_marker,
+                startup_lines=(marker, launch_marker),
+            )
+        else:
+            assignments = [f"{key}={shlex.quote(value)}" for key, value in runtime_env.items()]
+            command = " ".join([*assignments, shlex.join(argv)])
+            launch_command = (
+                f"printf '\\n%s\\n%s\\n' {shlex.quote(marker)} {shlex.quote(launch_marker)}; "
+                f"{command}; codex_reconnect_status=$?; "
+                f"printf '\\n{self._startup_exit_marker}:%s\\n' \"$codex_reconnect_status\""
+            )
+            tmux_client.send_keys(self.session_name, self.window_name, launch_command)
         self._wait_for_reconnected_runtime(attempt_token, runtime_ready)
         if not side_effect_guard():
             raise ProviderError("Codex sidecar reconnect lost ownership before output boundary")
@@ -1551,7 +1659,7 @@ class CodexProvider(BaseProvider):
         return latest
 
     def _has_clean_codex_exit_to_shell(self, clean_output: str) -> bool:
-        """Whether this provider's Codex process ended normally at a shell prompt."""
+        """Whether Codex exited cleanly and handed the pane back to its host."""
         sentinel = self._startup_exit_match(clean_output)
         if not sentinel or sentinel.group(1) != "0":
             return False
@@ -1562,6 +1670,13 @@ class CodexProvider(BaseProvider):
         first_post_sentinel_line = next(
             (line for line in post_sentinel_lines if line.strip()), None
         )
+        if sys.platform == "win32" and first_post_sentinel_line is None:
+            # ConPTY has no intermediate shell to render a prompt. The host
+            # records the marker only after observing the child exit.
+            return (
+                tmux_client.get_pane_current_command(self.session_name, self.window_name)
+                == "threadcells-idle"
+            )
         return bool(
             first_post_sentinel_line
             and CAO_SHELL_PROMPT_PATTERN.fullmatch(first_post_sentinel_line)
@@ -1595,11 +1710,19 @@ class CodexProvider(BaseProvider):
         resume_session_id: str | None = None,
         reconnect_attempt_token: str | None = None,
     ) -> str:
-        """Build Codex command with agent profile if provided.
+        """Serialize the Codex arguments for a POSIX tmux shell."""
+        from cli_agent_orchestrator.providers.connections import managed_program
 
-        Returns properly escaped shell command string that can be safely sent via tmux.
-        Uses codex's -c developer_instructions flag to inject agent system prompts.
-        """
+        args = self._build_codex_argv(resume_session_id, reconnect_attempt_token)
+        executable = managed_program("codex")
+        return shlex.join([*executable, *args[1:]] if executable else args)
+
+    def _build_codex_argv(
+        self,
+        resume_session_id: str | None = None,
+        reconnect_attempt_token: str | None = None,
+    ) -> list[str]:
+        """Build the profile, MCP and hook arguments once, without shell quoting."""
         if self.relaunch_blocked_reason:
             raise ProviderError(self.relaunch_blocked_reason)
         # Profiles override these defaults below. Keep unattended sessions bounded.
@@ -1643,15 +1766,9 @@ class CodexProvider(BaseProvider):
                     system_prompt = SECURITY_PROMPT + tool_constraint + system_prompt
 
                 if system_prompt:
-                    # Codex accepts developer_instructions via -c config override.
-                    # This is injected as a developer role message before AGENTS.md content.
-                    # Escape backslashes, double quotes, and newlines for TOML basic string.
-                    # Newlines must become literal \n to prevent tmux send_keys from
-                    # splitting the command across multiple lines.
-                    escaped_prompt = (
-                        system_prompt.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+                    command_parts.extend(
+                        ["-c", _toml_override("developer_instructions", system_prompt)]
                     )
-                    command_parts.extend(["-c", f'developer_instructions="{escaped_prompt}"'])
 
                 # Add MCP servers via -c config overrides (per-session, no global config changes).
                 # Each server field is set via dotted path: mcp_servers.<name>.<field>=<value>
@@ -1663,6 +1780,14 @@ class CodexProvider(BaseProvider):
                         else:
                             cfg = server_config.model_dump(exclude_none=True)
                         cfg = canonicalize_cao_mcp_server_config(server_name, cfg)
+                        if (
+                            sys.platform == "win32"
+                            and server_name == "cao-mcp-server"
+                            and cfg.get("command") == "threadcells-mcp-server"
+                        ):
+                            sibling = Path(sys.executable).with_name("threadcells-mcp-server.exe")
+                            if sibling.is_file():
+                                cfg["command"] = str(sibling)
                         if "command" in cfg:
                             command_parts.extend(
                                 ["-c", f"{prefix}.command={_toml_scalar(cfg['command'])}"]
@@ -1678,6 +1803,18 @@ class CodexProvider(BaseProvider):
                                     ["-c", f"{prefix}.env.{env_key}={_toml_scalar(env_val)}"]
                                 )
                         if server_name == "cao-mcp-server":
+                            if sys.platform == "win32" and not any(
+                                key.split(".")[0] == "mcp_servers"
+                                for key in (profile.codexConfig or {})
+                            ):
+                                command_parts.extend(
+                                    native_windows.managed_mcp_options(
+                                        cfg.get("command", ""),
+                                        getattr(profile, "role", None),
+                                        (profile.codexConfig or {}).get("approval_policy"),
+                                        self._allowed_tools,
+                                    )
+                                )
                             # A Codex MCP subprocess can outlive an API service
                             # restart.  Bind it to the API generation that
                             # launched this terminal so its initial-handoff
@@ -1738,17 +1875,18 @@ class CodexProvider(BaseProvider):
         # boundary at which its exact native identity exists. Keep this CAO
         # override last so an agent profile cannot replace the managed binding
         # hook; failure returns ``continue: false`` before provider dispatch.
-        hook_command = shlex.join(
-            [sys.executable, "-m", "cli_agent_orchestrator.codex_session_hook"]
-        )
+        def hook(module: str) -> str:
+            if sys.platform == "win32":
+                return native_windows.codex_hook(module)
+            return shlex.join([sys.executable, "-m", f"cli_agent_orchestrator.{module}"])
+
+        hook_command = hook("codex_session_hook")
         hook_config = (
             'hooks.SessionStart=[{matcher="^(startup|resume|compact)$",hooks=[{type="command",'
             f"command={_toml_scalar(hook_command)},timeout=30}}]}}]"
         )
         command_parts.extend(["-c", hook_config])
-        completion_hook_command = shlex.join(
-            [sys.executable, "-m", "cli_agent_orchestrator.codex_completion_hook"]
-        )
+        completion_hook_command = hook("codex_completion_hook")
         completion_hook_config = (
             'hooks.Stop=[{hooks=[{type="command",'
             f"command={_toml_scalar(completion_hook_command)},timeout=30}}]}}]"
@@ -1757,7 +1895,7 @@ class CodexProvider(BaseProvider):
 
         if resume_session_id is not None:
             command_parts.extend(["resume", resume_session_id])
-        return shlex.join(command_parts)
+        return command_parts
 
     def _record_startup_output(self, output: str) -> str:
         """Retain a bounded, presentation-clean startup snapshot for failures."""
@@ -1778,6 +1916,12 @@ class CodexProvider(BaseProvider):
                 f"Codex exited during startup with status {exit_code}",
                 self._startup_evidence,
             )
+        if STARTUP_LOGIN_MENU.search(clean_output[-STARTUP_EVIDENCE_LIMIT:]):
+            raise CodexStartupError(
+                "Sign in to Codex from a terminal as the user running ThreadCells, "
+                "then start the agent again",
+                self._startup_evidence,
+            )
         if re.search(STARTUP_ERROR_PATTERN, clean_output, re.IGNORECASE | re.MULTILINE):
             raise CodexStartupError("Codex reported a startup error", self._startup_evidence)
 
@@ -1786,14 +1930,48 @@ class CodexProvider(BaseProvider):
         output = tmux_client.get_history(self.session_name, self.window_name)
         return self._record_startup_output(output) if output else ""
 
-    def _handle_trust_prompt(self, timeout: float = 20.0) -> None:
-        """Auto-accept the workspace trust prompt if it appears.
+    def _trust_menu_pane(self, output: str) -> str | None:
+        """Bind approval to the live pane, launch snapshot and current registry."""
+        from cli_agent_orchestrator.clients.database import get_project, get_terminal_metadata
 
-        Codex shows a folder approval dialog when opening a new directory.
-        This sends Enter to accept the default option (allow Codex to work).
-        CAO assumes the user trusts the working directory since they confirmed
-        workspace access during the launch command.
-        """
+        metadata = get_terminal_metadata(self.terminal_id)
+        if (
+            not metadata
+            or metadata.get("id") != self.terminal_id
+            or metadata.get("provider") != "codex"
+            or metadata.get("runtime_generation_origin") != "launch"
+            or metadata.get("tmux_session") != self.session_name
+            or metadata.get("tmux_window") != self.window_name
+            or not metadata.get("project_id")
+        ):
+            return None
+        project = get_project(metadata["project_id"])
+        directory = tmux_client.get_pane_working_directory(self.session_name, self.window_name)
+        if (
+            project is None
+            or project.path != metadata.get("project_path")
+            or not directory
+            or directory != metadata.get("launch_worktree")
+        ):
+            return None
+        cwd, root = Path(directory), Path(project.path)
+        if not cwd.is_absolute() or not root.is_absolute():
+            return None
+        if cwd != root and metadata.get("managed_worktree_kind") not in {
+            "supervisor",
+            "task",
+            "reviewer",
+        }:
+            return None
+        if not _matches_trust_menu(output, cwd, root):
+            return None
+        target = tmux_client.exact_runtime_target(self.session_name, self.window_name)
+        if not matches_runtime_target(metadata, target) or target.current_command != "codex":
+            return None
+        return target.pane_id
+
+    def _handle_trust_prompt(self, timeout: float = 20.0) -> None:
+        """Confirm only a live Codex menu for a registered launch project."""
         start_time = time.time()
         while time.time() - start_time < timeout:
             clean_output = self._capture_startup_output()
@@ -1803,14 +1981,32 @@ class CodexProvider(BaseProvider):
 
             self._raise_if_startup_failed(clean_output)
 
-            if re.search(TRUST_PROMPT_PATTERN, clean_output):
-                logger.info("Codex workspace trust prompt detected, auto-accepting")
-                pane = get_active_pane(tmux_client.server, self.session_name, self.window_name)
-                if pane is None:
+            tail = "\n".join(clean_output.rstrip().splitlines()[-ACTIVE_ADVISORY_TAIL_LINES:])
+            if (
+                re.search(TRUST_PROMPT_PATTERN, _normalized_tui_text(tail))
+                and _find_active_footer_start(tail.splitlines()) is None
+            ):
+                # Do not act on a partial redraw or an older menu after selection changed.
+                time.sleep(0.1)
+                if self._capture_startup_output().rstrip() != clean_output.rstrip():
+                    continue
+                try:
+                    pane_id = self._trust_menu_pane(tail)
+                    if pane_id is None:
+                        raise CodexStartupError(
+                            "Review the project folder and trust settings in Codex, then start "
+                            "the agent again. ThreadCells could not verify the selected project.",
+                            self._startup_evidence,
+                        )
+                    # Never route consent by a reusable window name.
+                    tmux_client.send_special_key(
+                        self.session_name, self.window_name, "Enter", pane_id=pane_id
+                    )
+                except PaneTargetError as exc:
                     raise CodexStartupError(
                         "Codex pane unavailable during workspace approval", self._startup_evidence
-                    )
-                pane.send_keys("", enter=True)
+                    ) from exc
+                logger.info("Confirmed the registered Codex workspace")
                 return
 
             # Check if Codex has fully started (welcome banner visible)
@@ -1844,34 +2040,33 @@ class CodexProvider(BaseProvider):
 
     def initialize(self) -> bool:
         """Initialize Codex provider by starting codex command."""
-        if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
-            raise TimeoutError("Shell initialization timed out after 10 seconds")
-
-        # Send a warm-up command before launching codex.
-        # Codex exits immediately in freshly-created tmux sessions where the shell
-        # has not yet processed a full interactive command cycle.
-        tmux_client.send_keys(self.session_name, self.window_name, "echo ready")
-        time.sleep(2.0)
-
-        # Build command with flags and agent profile (developer_instructions).
-        # --no-alt-screen: run in inline mode so output stays in normal scrollback,
-        #   making tmux capture-pane reliable.
-        # --disable shell_snapshot: avoid TTY input conflicts (SIGTTIN) in tmux
-        #   caused by the shell_snapshot subprocess inheriting stdin.
-        command = self._build_codex_command()
         self._startup_attempt += 1
         self._startup_evidence = ""
         self._startup_exit_marker = (
             f"__CAO_CODEX_STARTUP_EXIT_{self.terminal_id}_{self._startup_attempt}__"
         )
         self._process_exited = False
-        # A shell-level sentinel detects an early Codex exit even when the pane
-        # stays alive and would otherwise look like an endlessly processing TUI.
-        launch_command = (
-            f"{command}; codex_startup_status=$?; "
-            f"printf '\\n{self._startup_exit_marker}:%s\\n' \"$codex_startup_status\""
-        )
-        tmux_client.send_keys(self.session_name, self.window_name, launch_command)
+        if sys.platform == "win32":
+            tmux_client.launch_provider(
+                self.session_name,
+                self.window_name,
+                native_windows.provider_argv(self._build_codex_argv()),
+                env=native_windows.codex_environment(),
+                exit_marker=self._startup_exit_marker,
+            )
+        else:
+            if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
+                raise TimeoutError("Shell initialization timed out after 10 seconds")
+            # A freshly created tmux shell needs a full interactive command
+            # cycle before Codex takes over the terminal.
+            tmux_client.send_keys(self.session_name, self.window_name, "echo ready")
+            time.sleep(2.0)
+            command = self._build_codex_command()
+            launch_command = (
+                f"{command}; codex_startup_status=$?; "
+                f"printf '\\n{self._startup_exit_marker}:%s\\n' \"$codex_startup_status\""
+            )
+            tmux_client.send_keys(self.session_name, self.window_name, launch_command)
 
         # Handle workspace trust prompt if it appears (new/untrusted directories)
         self._handle_trust_prompt(timeout=20.0)
@@ -1892,6 +2087,8 @@ class CodexProvider(BaseProvider):
         self._refresh_runtime_reconnect_signal(clean_output)
         normalized_output = _normalize_terminal_suffix_blank_rows(clean_output)
         tail_output = "\n".join(normalized_output.splitlines()[-25:])
+        if not self._initialized and STARTUP_LOGIN_MENU.search(tail_output):
+            return TerminalStatus.ERROR
 
         # Codex owns this persisted reminder choice. Handle only the complete,
         # selected rate-limit model menu before generic prompt classification.
@@ -1939,17 +2136,8 @@ class CodexProvider(BaseProvider):
         # status bar "? for shortcuts / context left") can contain › followed by
         # suggestion text, which USER_PREFIX_PATTERN would incorrectly match as
         # user input, preventing COMPLETED detection.
-        # Only apply the cutoff when TUI footer indicators are actually present
-        # to avoid over-excluding in short outputs or test fixtures.
         all_lines = normalized_output.splitlines()
-        active_footer_start_idx = _find_active_footer_start(all_lines)
-        tui_footer_detected = any(
-            re.search(TUI_FOOTER_PATTERN, line) for line in all_lines[-IDLE_PROMPT_TAIL_LINES:]
-        )
-        if tui_footer_detected:
-            cutoff_pos = _compute_tui_footer_cutoff(all_lines)
-        else:
-            cutoff_pos = len(normalized_output)
+        active_footer_start_idx, cutoff_pos = _tui_footer_boundary(all_lines)
 
         last_user = None
         for match in re.finditer(
@@ -1972,21 +2160,20 @@ class CodexProvider(BaseProvider):
 
         # Check trust prompt early — the trust menu uses › which matches the idle prompt
         # pattern, and PROCESSING_PATTERN matches "running" in "You are running Codex in..."
-        if re.search(TRUST_PROMPT_PATTERN, normalized_output):
+        if active_footer_start_idx is None and re.search(
+            TRUST_PROMPT_PATTERN, _normalized_tui_text(tail_output)
+        ):
             return TerminalStatus.WAITING_USER_ANSWER
-
-        # Check bottom of captured output for idle prompt.
-        # With --no-alt-screen, scrollback contains history so we can't anchor
-        # to end-of-string. Instead, check only the last few lines.
-        bottom_lines = normalized_output.splitlines()[-IDLE_PROMPT_TAIL_LINES:]
-        has_idle_prompt_at_end = any(
-            re.match(IDLE_PROMPT_STRICT_PATTERN, line, re.IGNORECASE) for line in bottom_lines
-        )
 
         # Only treat ERROR/WAITING prompts as actionable if they appear after the last user message
         # and are not part of an assistant response.
         if last_user is not None:
             if not assistant_after_last_user:
+                if active_footer_start_idx is not None and _current_tui_api_error(
+                    normalized_output[last_user.start() : cutoff_pos]
+                ):
+                    self._reset_completion_candidate()
+                    return TerminalStatus.ERROR
                 if re.search(
                     WAITING_PROMPT_PATTERN,
                     output_after_last_user,
@@ -2004,14 +2191,11 @@ class CodexProvider(BaseProvider):
                 return TerminalStatus.WAITING_USER_ANSWER
             if re.search(ERROR_PATTERN, tail_output, re.IGNORECASE | re.MULTILINE):
                 return TerminalStatus.ERROR
-        has_idle_footer = has_idle_prompt_at_end or tui_footer_detected
-        if has_idle_footer:
+        if active_footer_start_idx is not None:
             # A live spinner is the complete current body frame immediately
             # before current footer chrome.  Do not search scrollback: final
             # reports and tool JSON can quote a historical spinner verbatim.
-            if active_footer_start_idx is not None and _has_current_tui_progress(
-                all_lines, active_footer_start_idx
-            ):
+            if _has_current_tui_progress(all_lines, active_footer_start_idx):
                 self._reset_completion_candidate()
                 return TerminalStatus.PROCESSING
 
@@ -2065,9 +2249,8 @@ class CodexProvider(BaseProvider):
                     # Footer chrome is volatile (context percentage, cursor and
                     # prompt hints), so it is deliberately excluded from the
                     # semantic candidate compared across polls.
-                    candidate_end = cutoff_pos if tui_footer_detected else len(normalized_output)
                     candidate = _semantic_completion_candidate(
-                        normalized_output[assistant_start:candidate_end]
+                        normalized_output[assistant_start:cutoff_pos]
                     )
                     user_line_end = normalized_output.find("\n", last_user.start())
                     if user_line_end == -1:
@@ -2295,13 +2478,7 @@ class CodexProvider(BaseProvider):
         # Primary: find last user message, extract response between it and idle prompt.
         # Exclude the Codex TUI footer from user-message matching when detected.
         all_lines = normalized_output.splitlines()
-        tui_footer_detected = any(
-            re.search(TUI_FOOTER_PATTERN, line) for line in all_lines[-IDLE_PROMPT_TAIL_LINES:]
-        )
-        if tui_footer_detected:
-            cutoff_pos = _compute_tui_footer_cutoff(all_lines)
-        else:
-            cutoff_pos = len(normalized_output)
+        _, cutoff_pos = _tui_footer_boundary(all_lines)
 
         user_matches = [
             m
@@ -2325,6 +2502,16 @@ class CodexProvider(BaseProvider):
             if asst_after_user:
                 response_start = last_user.start() + asst_after_user.start()
             else:
+                api_error = _current_tui_api_error(
+                    normalized_output[last_user.start() : cutoff_pos]
+                )
+                if api_error == "model_not_found":
+                    raise ValueError(
+                        "This model is unavailable to the current Codex account. "
+                        "Choose an available model and start the agent again."
+                    )
+                if api_error:
+                    raise ValueError("Codex rejected the request. Check the agent terminal.")
                 # No assistant marker found; fall back to skipping one line
                 user_line_end = normalized_output.find("\n", last_user.start())
                 if user_line_end == -1:
@@ -2341,10 +2528,8 @@ class CodexProvider(BaseProvider):
             )
             if idle_after:
                 end_pos = response_start + idle_after.start()
-            elif tui_footer_detected:
-                end_pos = cutoff_pos
             else:
-                end_pos = len(normalized_output)
+                end_pos = cutoff_pos
 
             response_text = _select_final_assistant_block(
                 normalized_output[response_start:end_pos]
@@ -2392,10 +2577,8 @@ class CodexProvider(BaseProvider):
         )
         if idle_after:
             end_pos = start_pos + idle_after.start()
-        elif tui_footer_detected:
-            end_pos = cutoff_pos
         else:
-            end_pos = len(normalized_output)
+            end_pos = cutoff_pos
 
         final_answer = _select_final_assistant_block(normalized_output[start_pos:end_pos]).strip()
 

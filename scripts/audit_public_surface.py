@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_FILES = (
     "README.md",
     "QUICK_SETUP.md",
+    "downloads.json",
     "SECURITY.md",
     "SUPPORT.md",
     "OWNER_DECISIONS.md",

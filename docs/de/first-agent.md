@@ -1,15 +1,34 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:a7a3cfd2096f3621be520c79ebdeb158984162f3a09a5a93d03f3e0350bd63c3
+source_sha256: sha256:e156e85c4de979b557424643e9816615b49377ed0d5e47f0da0d871fc7a33bfd
 ---
 # Dein erstes Projekt und dein erster Agent
 
-Lass einen Agenten eine Beispiel-README bearbeiten und prüfe die Änderung. Lass den Server nach der [Schnelleinrichtung](getting-started.md) laufen. Installiere die [Anbieter-CLI](providers.md) unter dem Benutzerkonto, das ThreadCells ausführt, und melde dich an.
+Lass ThreadCells nach dem [Schnellstart](getting-started.md) laufen und [verbinde einen Anbieter](providers.md). Lass einen Entwickler die Beispiel-README bearbeiten und anschließend einen Reviewer die Änderungen prüfen. Beim Anbieter können Kosten entstehen.
 
 ## Test-Repository anlegen
 
-Führe diese Befehle in einem zweiten Terminal auf dem Server aus. Bewahre den absoluten Pfad aus der letzten Zeile auf. Name und E-Mail-Adresse gelten nur für diesen Beispiel-Commit.
+Öffne ein zweites Terminal auf dem Rechner, auf dem ThreadCells läuft. Führe nur den Block für dein System aus und notiere den absoluten Pfad aus der letzten Zeile. Name und E-Mail-Adresse gelten nur für diesen Beispiel-Commit.
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $project = Join-Path $env:USERPROFILE ("threadcells-first-" + [guid]::NewGuid().ToString("N"))
+  git init -q $project
+  if ($LASTEXITCODE) { throw "git init failed" }
+  $readme = Join-Path $project "README.md"
+  Set-Content -LiteralPath $readme -Value "# First project" -Encoding Ascii -ErrorAction Stop
+  git -C $project add README.md
+  if ($LASTEXITCODE) { throw "git add failed" }
+  git -C $project -c user.name=Demo -c user.email=demo@example.invalid commit -qm "First project"
+  if ($LASTEXITCODE) { throw "git commit failed" }
+  $project
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 (
@@ -23,12 +42,20 @@ Führe diese Befehle in einem zweiten Terminal auf dem Server aus. Bewahre den a
 )
 ```
 
+## Rolle und Modell auswählen
+
+Nutze `developer` zum Bearbeiten und anschließend `reviewer` zum Prüfen. Wähle ein Modell, auf das dein Konto Zugriff hat. Bei DeepSeek wählst du es aus der Liste. DeepSeek-Agenten können keine Shell-Befehle ausführen. Führe die Git-Prüfung selbst aus.
+
+Beim Erstellen einer Sitzung mit `code_supervisor` kannst du unter **Anbieter für delegierte Aufgaben** je Rolle Anbieter und Modell wählen. Entwicklung und Review übernehmen zunächst die Auswahl der Koordination und starten erst bei einer Zuweisung.
+
+Registriere nur vertrauenswürdige Repositories. Codex kann deren Einstellungen laden und Hooks ausführen. Unter Windows genehmigt ThreadCells bei `approval_policy = "never"` nur ausgewählte Werkzeuge des mitgelieferten lokalen MCP-Servers automatisch, abhängig von der Rolle des Agenten.
+
 ## Projekt registrieren und Sitzung starten
 
 Öffne `http://127.0.0.1:9889`. Richte bei einem entfernten Server zuerst den [SSH-Tunnel](remote-access.md) ein.
 
 1. Wähle unter **Settings → General → Projects** die Option **Register New Project**. Gib einen Namen ein und füge den Pfad ein. Lass die Option zum Anlegen des Verzeichnisses deaktiviert. Klicke auf **Register project**, prüfe den Pfad und bestätige ihn.
-2. Wähle **Home → Create Session**. Wähle einen verfügbaren Anbieter und ein passendes [Profil](profiles.md). Nutze beispielsweise `developer_terra_medium`, wenn dein Codex-Konto Zugriff auf das zugehörige Modell hat.
+2. Wähle **Home → Create Session**. Wähle einen verfügbaren Anbieter und ein passendes [Profil](profiles.md).
 3. Wähle unter **Project** das Testprojekt und prüfe den Pfad. Klicke einmal auf **Create Session**, um das Terminal zu starten. Die Aufgabe sendest du im nächsten Schritt.
 
 ## Aufgabe senden
@@ -38,7 +65,7 @@ Klappe die neue Sitzung unter **Agents → Sessions** auf, falls sie noch geschl
 ```text
 Add a two-line Usage section to README.md. Change only that file.
 Leave the change uncommitted. Do not push or deploy.
-Run git diff --check and report the working directory and result.
+Report what you changed. I will run the Git checks myself.
 ```
 
 Verfolge die Antwort im Terminal. Falls der Agent nicht startet, prüfe **Settings → Providers** und die [verfügbare Kapazität](resource-model.md). Bleibt die Aufgabe in der Warteschlange, hilft die [Fehlerbehebung](troubleshooting.md).
@@ -47,11 +74,25 @@ Verfolge die Antwort im Terminal. Falls der Agent nicht startet, prüfe **Settin
 
 Öffne auf der Agentenkarte **History** und wechsle zum Reiter **History**. Unter **Show details** findest du die Aufgabe und ein eventuell gespeichertes Ergebnis. Vergleiche den Bericht mit den Dateien, bevor du die Sitzung löschst.
 
-Gehe zurück zur Agentenkarte und wähle **Copy workspace path** neben **Isolated managed workspace**. Ersetze den Beispielpfad und führe die Befehle auf dem Server aus. Im ursprünglichen Repository sind möglicherweise keine Änderungen zu sehen.
+Gehe zurück zur Agentenkarte und wähle **Copy workspace path** neben **Isolated managed workspace**. Füge in PowerShell den Pfad auf Nachfrage ein. Ersetze in Bash vor dem Ausführen den Beispielpfad. Im ursprünglichen Repository sind möglicherweise keine Änderungen zu sehen.
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $workspace = Read-Host "Workspace path"
+  git -C $workspace status --short
+  git -C $workspace diff --check
+  git -C $workspace diff HEAD -- README.md
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 workspace="/replace/with/the/agent/worktree"
 git -C "$workspace" status --short
+git -C "$workspace" diff --check
 git -C "$workspace" diff HEAD -- README.md
 ```
 

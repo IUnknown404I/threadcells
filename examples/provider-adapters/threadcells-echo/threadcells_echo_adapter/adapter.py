@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shlex
 import shutil
+import sys
 from typing import Literal, Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
@@ -41,8 +42,11 @@ class EchoProvider(BaseProvider):
     def initialize(self) -> bool:
         # The executable is selected by trusted adapter code. Configuration can
         # only select the validated enum above and cannot inject shell text.
-        command = shlex.join(["threadcells-echo-agent", "--model", self.settings.model])
-        tmux_client.send_keys(self.session_name, self.window_name, command)
+        argv = ["threadcells-echo-agent", "--model", self.settings.model]
+        if sys.platform == "win32":
+            tmux_client.launch_provider(self.session_name, self.window_name, argv)
+        else:
+            tmux_client.send_keys(self.session_name, self.window_name, shlex.join(argv))
         return True
 
     def get_status(self, tail_lines: Optional[int] = None) -> TerminalStatus:

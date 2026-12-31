@@ -1,7 +1,7 @@
 ---
 slug: operator-authorization
 source: docs/OPERATOR_AUTHORIZATION.md
-source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d0025d4b1
+source_sha256: sha256:88a2eb3b00bb6f98e0d137f930a92e27e061f6fb9905eb1db876dac092d88dab
 ---
 # 操作员授权
 
@@ -11,7 +11,7 @@ source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d00
 
 ## 工作方式
 
-ThreadCells 存储从密钥派生的验证器，绝不存储明文密钥。服务器在启动时加载该验证器。输入正确密钥会创建短时有效且安全的操作员会话；它过期后受保护的变更会再次锁定。
+ThreadCells 保存由密钥生成的验证器。解锁受保护设置时，服务器会检查验证器。密钥正确便会创建短期操作员会话。会话过期后，设置会重新锁定。
 
 ```text
 Verifier configured
@@ -27,7 +27,7 @@ Locked again
 
 操作员密钥的最小长度严格为 **5 个字符**。四个字符会被拒绝。强烈建议使用更长、随机生成的密钥。
 
-## 创建验证器
+## 在 Linux 上创建验证器
 
 以管理用户身份在任意可读工作目录中运行独立命令：
 
@@ -47,6 +47,22 @@ sudo chmod 0640 /etc/threadcells/operator-verifier.json
 请将组名调整为你的安装所用服务账户。路径中的每个父目录也必须可信：ThreadCells 会拒绝经由服务拥有或组/全局可写目录访问的验证器。
 
 不要将密钥或验证器 JSON 放入仓库、数据库、日志、浏览器存储、遥测，或解锁操作之外的 API 请求中。
+
+## 在 Windows 上配置操作员访问权限（可选）
+
+桌面安装程序默认不配置操作员访问权限。无需验证器即可打开项目、启动普通代理和使用控制台。请使用标准用户账户运行应用和服务器。
+
+若要修改受保护设置，请让管理员通过可信的 ThreadCells CLI 创建验证器。选择本地固定磁盘上已有的受保护文件夹，例如 `%ProgramFiles%\ThreadCells`。管理员可以在 PowerShell 中运行以下命令。
+
+```powershell
+threadcells operator create-verifier --output "$env:ProgramFiles\ThreadCells\operator-verifier.json"
+```
+
+在**属性 → 安全 → 高级**中检查文件及所有上级文件夹。仅允许 SYSTEM、Administrators 或 TrustedInstaller 拥有、修改、替换这些项目或更改权限。为桌面账户授予读取权限。仅设置只读属性并不足够。使用仅有一个硬链接的普通文件，路径中不能包含符号链接或目录联接。
+
+在标准用户的环境中设置 `THREADCELLS_OPERATOR_VERIFIER_FILE`，填写含盘符的完整路径，例如 `C:\Program Files\ThreadCells\operator-verifier.json`。重新启动应用，并按下文检查状态。服务器以管理员权限运行或无法确认路径权限时，将拒绝解锁。
+
+即使解锁设置，Windows 仍无法使用包括 Full Cleanup 在内的 Linux 主机维护功能。
 
 ## 配置服务器
 

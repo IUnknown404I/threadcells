@@ -43,6 +43,7 @@ class Terminal(BaseModel):
     session_id: Optional[str] = Field(
         default=None, description="Canonical durable session lifetime identifier"
     )
+    model: Optional[str] = None
     agent_profile: Optional[str] = Field(default=None, description="Agent profile")
     allowed_tools: Optional[List[str]] = Field(default=None, description="Allowed CAO tools")
     status: Optional[TerminalStatus] = Field(

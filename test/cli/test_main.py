@@ -63,13 +63,21 @@ class TestCliMain:
     @pytest.mark.parametrize("version, supported", [((3, 10, 15), False), ((3, 11, 0), True)])
     def test_doctor_requires_python_311(self, monkeypatch, version, supported):
         monkeypatch.setattr(
-            "cli_agent_orchestrator.cli.commands.doctor.sys", SimpleNamespace(version_info=version)
+            "cli_agent_orchestrator.cli.commands.doctor.sys",
+            SimpleNamespace(**{**vars(sys), "version_info": version}),
         )
         report = doctor_report()
         python = next(check for check in report["checks"] if check["name"] == "python")
         assert python["ok"] is supported
 
     def test_doctor_requires_codex_and_labels_missing_tools_consistently(self, monkeypatch):
+        monkeypatch.setattr(
+            "cli_agent_orchestrator.cli.commands.doctor.platform.system", lambda: "Linux"
+        )
+        monkeypatch.setattr(
+            "cli_agent_orchestrator.cli.commands.doctor.sys",
+            SimpleNamespace(version_info=sys.version_info, platform="linux"),
+        )
         monkeypatch.setattr(
             "cli_agent_orchestrator.cli.commands.doctor.shutil.which",
             lambda command: "/usr/bin/git" if command == "git" else None,

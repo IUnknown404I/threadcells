@@ -45,6 +45,12 @@ try {
   const canonical = await discoveryPage.locator('link[rel="canonical"]').getAttribute('href')
   assert.equal(new URL(canonical).href, 'https://iunknown404i.github.io/threadcells/', 'landing canonical is the public Pages URL')
   const sitemapResponse = await fetch(`${server.origin}/sitemap.xml`)
+  const release = await (await fetch(`${server.origin}/downloads.json`)).json()
+  const index = await (await fetch(`${server.origin}/llms.txt`)).text()
+  for (const target of [
+    ...['docs/installation/', 'docs/providers/', 'downloads.json'].map(path => new URL(path, canonical).href),
+    release.release_url, release.windows.url, release.linux.url, release.windows.sha256_url, release.linux.sha256_url,
+  ]) assert(index.includes(`(${target})`), `llms.txt includes ${target}`)
   assert.equal(sitemapResponse.status, 200, 'sitemap returns 200')
   const sitemap = await sitemapResponse.text()
   const sitemapUrls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
@@ -79,15 +85,23 @@ try {
     const productImage = page.locator('img[alt^="ThreadCells Home showing"]')
     const previewName = viewport.width <= 560 ? '/threadcells-home-small.webp' : '/media/screenshots/threadcells-home.webp'
     assert(await productImage.evaluate((image, suffix) => image.complete && image.naturalWidth > 0 && image.currentSrc.endsWith(suffix), previewName), `${viewport.name} loads the expected preview`)
-    assert.equal(await page.getByRole('link', { name: 'Quick setup', exact: true }).getAttribute('href'), `${basePath}/docs/getting-started`)
+    assert.equal(await page.locator('.hero .button-primary').getAttribute('href'), '#get-started')
     assert.equal(await page.getByRole('link', { name: 'Watch demo' }).getAttribute('href'), '#demo')
     assert.equal(await page.locator('.product-shot').count(), 8)
     assert.equal(await page.locator('.product-shot figcaption').filter({ hasText: 'Sample data' }).count(), 2)
     assert.match(await page.locator('.experience .split-heading p').innerText(), /sample data/)
     assert.equal(await page.locator('#how-it-works a').getAttribute('href'), `${basePath}/docs/first-agent`)
+    const platforms = page.locator('.platform-picker input')
+    assert(await platforms.first().isChecked())
+    await platforms.first().focus()
+    await page.keyboard.press('ArrowRight')
+    assert(await page.locator('.linux-download').isVisible())
+    assert.equal(await page.locator('.host-check a').getAttribute('href'), `${basePath}/docs/getting-started`)
     const startupCommands = await page.locator('#get-started pre code').textContent()
     assert.match(startupCommands, /scripts\/quickstart\.py --check &&\npython3 scripts\/quickstart\.py$/)
     assert(await page.locator('#get-started pre').evaluate(pre => pre.scrollWidth <= pre.clientWidth), 'startup commands fit without horizontal scrolling')
+    await page.keyboard.press('ArrowLeft')
+    assert(await page.locator('.windows-download').isVisible())
     const demo = page.locator('#demo video')
     const demoState = await demo.evaluate(video => ({
       autoplay: video.autoplay,

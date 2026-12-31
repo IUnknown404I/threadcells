@@ -234,6 +234,7 @@ const REASON_KEYS: Record<string, ErrorKeyPair> = {
   TERMINAL_WORKTREE_PROTECTED: ['error.operationUnavailable', 'error.conflict.body'],
   SESSION_RUNTIME_ACTIVE: ['error.operationUnavailable', 'error.conflict.body'],
   SESSION_RUNTIME_AUTHORITY_UNPROVEN: ['error.operationUnavailable', 'error.conflict.body'],
+  INVALID_PROVIDER_SELECTION: ['launch.invalidTitle', 'launch.invalidBody'],
   EXIT_PANE_AMBIGUOUS: ['error.exitPaneAmbiguous.title', 'error.exitPaneAmbiguous.body'],
 }
 
@@ -425,6 +426,7 @@ export interface SessionDeletionPreflight {
 export type TerminalLifecycle = 'starting' | 'running' | 'recovery_required' | 'exit_pending' | 'exited' | 'recovery_fenced'
 
 export interface AgentSummary {
+  model?: string | null
   created_at?: string | null
   workspace?: WorkspaceSummary | null
   id: string
@@ -528,6 +530,7 @@ export interface InteractionPage {
 
 export interface Terminal {
   id: string
+  model?: string | null
   session_id?: string | null
   name: string
   provider: string
@@ -573,6 +576,7 @@ export interface SessionDetail {
 
 export interface TerminalMeta {
   id: string
+  model?: string | null
   tmux_session: string
   tmux_window: string
   provider: string
@@ -587,6 +591,9 @@ export interface TerminalMeta {
 export interface AgentProfileInfo {
   name: string
   description: string
+  provider?: string | null
+  provider_config_id?: string | null
+  model?: string | null
   source: 'built-in' | 'custom' | 'local' | 'kiro' | 'q_cli'
   enabled?: boolean
   built_in?: boolean
@@ -632,7 +639,7 @@ export interface OrchestrationCapacity {
   heavy_executions: { active: number; limit: number; available: number; draining?: boolean; waiting: number | null }
   memory: { available_mib: number; swap_total_mib: number; swap_free_mib: number }
   root_disk: { state?: 'GREEN' | 'YELLOW' | 'RED' | 'CRITICAL'; used_percent: number; free_gib: number }
-  memory_pressure: { some_avg10: number; full_avg10: number }
+  memory_pressure: { supported?: boolean; some_avg10: number; full_avg10: number }
   cpu_load: { one_minute: number; cpu_count: number }
   housekeeping: { ok?: boolean; warnings?: string[] } | null
 }
@@ -728,6 +735,38 @@ export interface ProviderInfo extends ProviderRuntimeInfo {
   capabilities?: Record<string, string>
 }
 
+export const CONNECTION_IDS = ['codex', 'claude_code', 'deepseek_harness', 'deepseek_api'] as const
+export type ConnectionId = typeof CONNECTION_IDS[number]
+export interface ProviderConnection {
+  adapter_id: ConnectionId
+  display_name: string
+  runtime: ProviderRuntimeInfo
+  models: Array<{ id: string; label?: string | null }>
+  default_model?: string | null
+  instructions: {
+    install_url?: string | null
+    install_command?: string | null
+    login_command?: string | null
+    login_url?: string | null
+  }
+  api_key_configured?: boolean
+  key_source?: 'environment' | 'local' | 'none'
+  permissions?: 'ask' | 'workspace' | null
+  limits?: { currency: string; balance: string } | null
+  can_install: boolean
+  can_login: boolean
+}
+export interface ProviderConnections {
+  platform: 'windows' | 'linux' | 'other'
+  desktop_confirmation: boolean
+  providers: ProviderConnection[]
+}
+
+export type TeamRole = 'developer' | 'reviewer'
+export type TeamMember = { provider: ConnectionId; model?: string }
+export type AgentLaunchOptions = { provider_override: true; model?: string }
+export type SessionLaunchOptions = AgentLaunchOptions & { team?: Partial<Record<TeamRole, TeamMember>> }
+
 export interface RegistryRecord {
   profile_id?: string
   config_id?: string
@@ -751,6 +790,7 @@ export interface ProviderSettings {
 }
 
 export interface HousekeepingSettings {
+  supported?: boolean
   schema_version: 1
   policy: Record<string, Record<string, boolean | number>>
   schedule: Record<'frequent' | 'weekly' | 'pressure', string>
@@ -930,6 +970,15 @@ export interface UsageStatistics {
   profiles: UsageAggregate[]
 }
 
+function launchRequest(ownerGrant: OwnerLaunchGrant | undefined, selection?: SessionLaunchOptions): FetchJsonOptions {
+  if (ownerGrant) {
+    return { method: 'POST', headers: { 'X-ThreadCells-Owner-Grant': ownerGrant.grant } }
+  }
+  return selection
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selection) }
+    : { method: 'POST' }
+}
+
 export const api = {
   // Agent Profiles & Providers
   listProfiles: () => fetchJSON<AgentProfileInfo[]>('/agents/profiles'),
@@ -965,6 +1014,16 @@ export const api = {
   setProfileEnabled: (profileId: string, enabled: boolean) => fetchJSON<RegistryRecord>(`/api/v1/profiles/${encodeURIComponent(profileId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) }),
   getProfileAiPrompt: () => fetchJSON<{ prompt: string }>('/api/v1/profiles/ai-prompt'),
   getProviderSettings: () => fetchJSON<ProviderSettings>('/api/v1/providers'),
+  getProviderConnections: () => fetchJSON<ProviderConnections>('/api/v1/provider-connections', { cache: 'no-store' }),
+  runProviderAction: (adapter: ConnectionId, action: 'check' | 'login' | 'install') =>
+    fetchJSON<ProviderConnection>(`/api/v1/provider-connections/${adapter}/${action}`, { method: 'POST', timeoutMs: null }),
+  saveProviderKey: (adapter: ConnectionId, key: string) =>
+    fetchJSON<ProviderConnection>(`/api/v1/provider-connections/${adapter}/key`, {
+      method: 'PUT', timeoutMs: null, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: key }),
+    }),
+  deleteProviderKey: (adapter: ConnectionId) =>
+    fetchJSON<ProviderConnection>(`/api/v1/provider-connections/${adapter}/key`, { method: 'DELETE', timeoutMs: null }),
   preflightProvider: (configId: string) => fetchJSON<Record<string, any>>(`/api/v1/providers/${encodeURIComponent(configId)}/preflight`, { method: 'POST' }),
   exportProvider: (configId: string) => fetchJSON<{ document: Record<string, unknown>; redacted: boolean }>(`/api/v1/providers/${encodeURIComponent(configId)}/export`),
   importProvider: (document: Record<string, unknown>) => fetchJSON<RegistryRecord>('/api/v1/providers/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document }) }),
@@ -1063,11 +1122,11 @@ export const api = {
   getSession: (name: string) => fetchJSON<SessionDetail>(`/sessions/${encodeURIComponent(name)}`),
   getSessionWorkingDirectory: (name: string) =>
     fetchJSON<{ working_directory: string | null }>(`/sessions/${encodeURIComponent(name)}/working-directory`),
-  createSession: (provider: string, agentProfile: string, sessionName?: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant, workContextRequestId?: string) =>
+  createSession: (provider: string, agentProfile: string, sessionName?: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant, workContextRequestId?: string, selection?: SessionLaunchOptions) =>
     // Session startup can outlive a browser request. Keep this request owned by
     // the UI until it settles so the backend cancellation reconciliation only
     // runs for genuine caller cancellation (navigation, disconnect, etc.).
-    fetchJSON<Terminal>(`/sessions?provider=${encodeURIComponent(provider)}&agent_profile=${encodeURIComponent(agentProfile)}${sessionName ? `&session_name=${encodeURIComponent(sessionName)}` : ''}${workingDirectory ? `&working_directory=${encodeURIComponent(workingDirectory)}` : ''}${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}${ownerGrant ? `&owner_grant_launch_id=${encodeURIComponent(ownerGrant.launch_id)}` : ''}${workContextRequestId ? `&workContextRequestId=${encodeURIComponent(workContextRequestId)}` : ''}`, { method: 'POST', headers: ownerGrant ? { 'X-ThreadCells-Owner-Grant': ownerGrant.grant } : undefined, timeoutMs: null }),
+    fetchJSON<Terminal>(`/sessions?provider=${encodeURIComponent(provider)}&agent_profile=${encodeURIComponent(agentProfile)}${sessionName ? `&session_name=${encodeURIComponent(sessionName)}` : ''}${workingDirectory ? `&working_directory=${encodeURIComponent(workingDirectory)}` : ''}${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}${ownerGrant ? `&owner_grant_launch_id=${encodeURIComponent(ownerGrant.launch_id)}` : ''}${workContextRequestId ? `&workContextRequestId=${encodeURIComponent(workContextRequestId)}` : ''}`, { ...launchRequest(ownerGrant, selection), timeoutMs: null }),
   getSessionDeletionPreflight: (name: string) => fetchJSON<SessionDeletionPreflight>(`/sessions/${encodeURIComponent(name)}/deletion-preflight`),
   deleteSession: (name: string, confirmDirtyWorkspace = false, cancelUnresolvedWork = false, cancellationPlanToken?: string | null, retireHistoricalIndeterminate = false, preserveProtectedWorkspace = false) => {
     const search = new URLSearchParams({
@@ -1144,8 +1203,8 @@ export const api = {
     }),
   createRecoveryTakeover: (id: string, data: { request_id: string; expected_authority_generation: string; expected_runtime_generation: string; agent_profile: string; provider: string; owner_grant_launch_id: string }, ownerGrant: OwnerLaunchGrant) =>
     fetchJSON<RecoveryTakeover>(`/terminals/${id}/recovery-takeover`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ThreadCells-Owner-Grant': ownerGrant.grant }, body: JSON.stringify(data), timeoutMs: null }),
-  addTerminalToSession: (sessionName: string, provider: string, agentProfile: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant) =>
-    fetchJSON<Terminal>(`/sessions/${encodeURIComponent(sessionName)}/terminals?provider=${encodeURIComponent(provider)}&agent_profile=${encodeURIComponent(agentProfile)}${workingDirectory ? `&working_directory=${encodeURIComponent(workingDirectory)}` : ''}${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}${ownerGrant ? `&owner_grant_launch_id=${encodeURIComponent(ownerGrant.launch_id)}` : ''}`, { method: 'POST', headers: ownerGrant ? { 'X-ThreadCells-Owner-Grant': ownerGrant.grant } : undefined, timeoutMs: 90000 }),
+  addTerminalToSession: (sessionName: string, provider: string, agentProfile: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant, selection?: AgentLaunchOptions) =>
+    fetchJSON<Terminal>(`/sessions/${encodeURIComponent(sessionName)}/terminals?provider=${encodeURIComponent(provider)}&agent_profile=${encodeURIComponent(agentProfile)}${workingDirectory ? `&working_directory=${encodeURIComponent(workingDirectory)}` : ''}${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}${ownerGrant ? `&owner_grant_launch_id=${encodeURIComponent(ownerGrant.launch_id)}` : ''}`, { ...launchRequest(ownerGrant, selection), timeoutMs: 90000 }),
 
   // Projects
   listProjects: () => fetchJSON<Project[]>('/projects'),

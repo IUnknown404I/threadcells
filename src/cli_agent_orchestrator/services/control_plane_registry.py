@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from importlib import resources
-from typing import Any, Mapping, Optional, cast
+from typing import Any, Literal, Mapping, Optional, cast
 
 from pydantic import ValidationError
 from sqlalchemy import func
@@ -20,6 +20,12 @@ from cli_agent_orchestrator.models.agent_profile import (
     AgentProfile,
     ProfileAuthority,
     ProfileDefinition,
+)
+from cli_agent_orchestrator.models.provider_selection import (
+    PORTABLE_PROFILES,
+    AgentChoice,
+    InvalidProviderSelection,
+    LaunchSelection,
 )
 from cli_agent_orchestrator.providers.contracts import (
     ProviderConfiguration,
@@ -614,7 +620,32 @@ def restore_runtime_profile(revision_id: str, profile_id: str, adapter_id: str) 
     return _runtime_profile(definition, adapter_id)
 
 
-def resolve_launch(profile_id: str, fallback_provider: str) -> LaunchResolution:
+def team_selection(session_id: str, profile_id: str) -> AgentChoice | None:
+    """Read the coordinator's launch choices for this durable session, never a reused name."""
+    if profile_id not in {"developer", "reviewer"}:
+        return None
+    with database.SessionLocal() as db:
+        terminal = database.TerminalModel
+        row = (
+            db.query(terminal.launch_snapshot_json)
+            .filter(
+                terminal.session_id == session_id,
+                terminal.context_role == "supervisor",
+                terminal.agent_profile == "code_supervisor",
+            )
+            .one_or_none()
+        )
+    if row is None or not row[0]:
+        return None
+    snapshot = json.loads(row[0])
+    if not snapshot.get("provider_override"):
+        return None
+    return AgentChoice.model_validate(snapshot["team"][profile_id])
+
+
+def resolve_launch(
+    profile_id: str, fallback_provider: str, *, selection: LaunchSelection | None = None
+) -> LaunchResolution:
     if not registry_is_initialized():
         initialize_control_plane_registries()
     profile_record = get_profile(profile_id)
@@ -631,6 +662,50 @@ def resolve_launch(profile_id: str, fallback_provider: str) -> LaunchResolution:
     provider_record = get_provider_configuration(definition.provider_config_id)
     if not provider_record["enabled"]:
         raise RegistryConflictError("provider configuration is disabled")
+    route: dict[str, Any] = {}
+    if selection is not None:
+        # Only these generic, unpinned shipped profiles can switch. Never rebind
+        # an imported profile, its authority, or a profile requiring owner consent.
+        if (
+            not profile_record["built_in"]
+            or PORTABLE_PROFILES.get(profile_id) != definition.role
+            or definition.provider_config_id != "builtin-codex"
+            or definition.model is not None
+            or (selection.team and profile_id != "code_supervisor")
+        ):
+            raise InvalidProviderSelection()
+        try:
+            chosen = selection.choice(fallback_provider)
+            provider_record = get_provider_configuration("builtin-" + chosen.provider)
+            if (
+                not provider_record["enabled"]
+                or provider_record["document"]["adapter_id"] != chosen.provider
+            ):
+                raise InvalidProviderSelection()
+            route["provider_override"] = True
+            if profile_id == "code_supervisor":
+                route["team"] = {}
+                role: Literal["developer", "reviewer"]
+                for role in ("developer", "reviewer"):
+                    member = selection.team.get(role, chosen)
+                    selected = get_provider_configuration("builtin-" + member.provider)
+                    if (
+                        not selected["enabled"]
+                        or selected["document"]["adapter_id"] != member.provider
+                    ):
+                        raise InvalidProviderSelection()
+                    route["team"][role] = {
+                        "provider": member.provider,
+                        "model": member.effective_model,
+                    }
+            definition = definition.model_copy(
+                update={
+                    "model": chosen.effective_model,
+                    "provider_config_id": "builtin-" + chosen.provider,
+                }
+            )
+        except (ValidationError, RegistryNotFoundError):
+            raise InvalidProviderSelection() from None
     provider_document = dict(provider_record["document"])
     adapter_id = str(provider_document.get("adapter_id") or fallback_provider)
     runtime_profile = _runtime_profile(definition, adapter_id)
@@ -639,7 +714,10 @@ def resolve_launch(profile_id: str, fallback_provider: str) -> LaunchResolution:
     owner_grant_required = requires_owner_launch_grant(
         definition, trusted_builtin=bool(profile_record["built_in"])
     )
+    if selection is not None and owner_grant_required:
+        raise InvalidProviderSelection()
     snapshot = {
+        **route,
         "schema_version": 1,
         "profile_id": definition.profile_id,
         "profile_revision_id": profile_record["revision_id"],

@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:6419ba12b909e41fafc42e53180326b74ab5269274d5d156a45b64d790f9701a
+source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570ce29b54
 ---
 # Como usar a interface web
 
@@ -13,7 +13,7 @@ O anel mostra a proporção de agentes ativos. Selecione um número para abrir a
 
 ## Como encontrar ou iniciar uma sessão
 
-1. Em **Home**, procure uma sessão pelo nome ou selecione **Create Session**. Escolha o projeto, o provedor e o perfil do agente. Verifique se a CLI do provedor está pronta.
+1. Em **Home**, encontre uma sessão ou escolha **Create Session**. Selecione projeto, perfil, provedor e modelo. Com um supervisor, você pode indicar provedores diferentes para desenvolvimento e revisão. Verifique as [conexões](providers.md).
 2. Selecione o título da sessão, o projeto, a data ou o resumo de status para ver os agentes em ordem de criação. Em equipes grandes, **First** e **Last** indicam o primeiro e o último agente adicionados. Use **Add Agent** em **Agents → Sessions** para abrir outro terminal. Sessões com o mesmo nome mantêm históricos separados.
 3. Abra **Terminal → Workflow Composer** para passar uma tarefa ao agente. Selecione **Needs attention** em **Home** para encontrar fluxos que aguardam sua decisão. Leia o motivo no cartão do agente e use **Continue workflow**.
 4. Em **Agents → Statuses**, confira separadamente a atividade do provedor e o estado do fluxo. Um agente com status **Ready** ainda pode ter um fluxo aberto. Em **Profiles**, encontre os agentes com uma função específica.

@@ -116,6 +116,10 @@ function rewriteLinks(markdown: string, source: string, slugs: Map<string, strin
     if (/^(?:https?:\/\/|mailto:|#)/.test(target)) return whole
     const [location, fragment] = target.split('#', 2)
     const resolved = path.resolve(path.dirname(source), location)
+    if (['windows-installer.png', 'provider-connections.png'].some(name => resolved === path.join(productRoot, 'docs', 'assets', name))) {
+      return `](/media/${path.basename(resolved)})`
+    }
+    if (resolved === path.join(productRoot, 'downloads.json')) return '](/downloads.json)'
     if (path.dirname(resolved) === path.join(productRoot, 'web/public/media/screenshots') && path.extname(resolved) === '.webp') {
       const media = path.join(productRoot, 'website/public/media/screenshots', path.basename(resolved))
       if (!fs.existsSync(media)) throw new Error('Missing public documentation media: ' + target)

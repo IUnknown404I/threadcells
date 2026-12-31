@@ -1,15 +1,16 @@
 ---
 slug: limitations
 source: docs/LIMITATIONS.md
-source_sha256: sha256:3456542efd4138cb1868100f5311749f297d32a65687a455d2a7b213ef89f050
+source_sha256: sha256:8ae4303267f9f3443cde1ba572427f260b6689854cbb7d58632ea792ab859da5
 ---
 # Aktuelle Einschränkungen
 
-ThreadCells ist eine technische Vorschau, die sich auf vertrauenswürdige lokale Abläufe für Coding-Agents auf einem Linux-Host konzentriert. Diese Grenzen sind absichtliche Produktfakten, keine Versprechen über nicht implementierte Enterprise-Funktionen.
+Starte Agenten auf einem Windows-PC (x64-Vorschau), einem Linux-Rechner oder einem Linux-Server.
 
 ## Plattform und Umfang
 
-- Die unterstützte Host-Basis ist Ubuntu/Debian Linux.
+- ThreadCells läuft unter Ubuntu und Debian. Die unsignierte Vorschau für Windows 11 x64 verwendet ConPTY und lokale Festplatten. Verwaltetes MCP für Kimi und die privilegierte Linux-Bereinigung sind unter Windows nicht verfügbar.
+- Beim Schließen des Browsers laufen die Agenten weiter. Das Beenden von ThreadCells unter Windows stoppt ihre Prozesse. Der Verlauf bleibt erhalten. Offene Aufgaben starten nicht automatisch neu.
 - Eine lokale Control Plane und SQLite-Datenbank koordinieren eine überschaubare Flotte auf einem Host.
 - Kapazitätsgrenzen verringern Contention, schaffen jedoch keine harten CPU-/Speicher-Container und garantieren keinen Durchsatz.
 - Sehr große Installationen über mehrere Hosts, mit hoher Verfügbarkeit oder horizontaler Skalierung liegen außerhalb des aktuellen Vertrags.
@@ -30,6 +31,7 @@ ThreadCells ist eine technische Vorschau, die sich auf vertrauenswürdige lokale
 
 ## Provider und Telemetrie
 
+- DeepSeek API und DeepSeek Harness verwenden denselben API-Schlüssel und können keine Shell-Befehle ausführen. Dateiänderungen erfordern ein Entwickler- oder Worker-Profil mit Schreibrecht sowie einen beschreibbaren Arbeitsbereich.
 - Die Verfügbarkeit eingebauter Adapter hängt von CLI-Installation, Kompatibilität und Providerauthentifizierung ab.
 - Einige Provider können den Authentifizierungszustand nicht nicht-interaktiv melden.
 - Nutzungsfelder sind nur vorhanden, wenn der Provider wahrheitsgemäße Telemetrie liefert.

@@ -83,7 +83,7 @@ describe('Settings orchestration capacity', () => {
     expect(screen.getByText('2048 MiB')).toBeInTheDocument()
     expect(screen.getByText('42.5% used')).toBeInTheDocument()
     expect(screen.getByText('1.75 / 8 CPUs')).toBeInTheDocument()
-    expect(screen.getByText('1m Linux load average')).toBeInTheDocument()
+    expect(screen.getByText('1m load average')).toBeInTheDocument()
     const profiles = screen.getByRole('button', { name: /^Profiles$/ })
     const finalRow = screen.getByText('CPU load').parentElement?.parentElement
     expect(finalRow).toContainElement(profiles)

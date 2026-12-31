@@ -50,6 +50,7 @@ from cli_agent_orchestrator.clients.database import (
 )
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.constants import SESSION_PREFIX
+from cli_agent_orchestrator.models.provider_selection import LaunchSelection, selection_args
 from cli_agent_orchestrator.models.terminal import Terminal
 from cli_agent_orchestrator.plugins import (
     PluginRegistry,
@@ -183,6 +184,7 @@ def create_session(
     owner_grant_token: str | None = None,
     owner_grant_launch_id: str | None = None,
     work_context_request_id: str | None = None,
+    selection: LaunchSelection | None = None,
 ) -> Terminal:
     """Create a new session by creating its initial terminal."""
 
@@ -198,6 +200,7 @@ def create_session(
         owner_grant_token=owner_grant_token,
         owner_grant_launch_id=owner_grant_launch_id,
         work_context_request_id=work_context_request_id,
+        **selection_args(selection),
     )
     dispatch_plugin_event(
         registry,

@@ -1,10 +1,11 @@
 # Current limitations
 
-ThreadCells is a technical preview focused on trustworthy local operations for coding agents on one Linux host. These boundaries are intentional product facts, not promises about unimplemented enterprise features.
+ThreadCells coordinates coding agents on a single trusted computer. These boundaries are intentional product facts, not promises about unimplemented enterprise features.
 
 ## Platform and scale
 
-- The supported host baseline is Ubuntu/Debian Linux.
+- ThreadCells runs on Ubuntu and Debian. The unsigned Windows 11 x64 preview uses ConPTY and local fixed drives. Managed MCP for Kimi and privileged Linux cleanup are unavailable on Windows.
+- Closing the browser leaves agents running. Stopping ThreadCells on Windows ends their processes. History persists. Unfinished tasks do not restart automatically.
 - One local control plane and SQLite database coordinate a modest fleet on one host.
 - Capacity limits reduce contention but do not create hard CPU/memory containers or guarantee throughput.
 - Very large multi-host, highly available, or horizontally scaled installations are outside the current contract.
@@ -25,6 +26,7 @@ ThreadCells is a technical preview focused on trustworthy local operations for c
 
 ## Providers and telemetry
 
+- DeepSeek API and DeepSeek Harness share one API key. Neither can run shell commands. File edits require a write-enabled developer or worker profile and a writable workspace.
 - Built-in adapter availability varies with CLI installation, compatibility, and provider authentication.
 - Some providers cannot report authentication state non-interactively.
 - Usage fields exist only when the provider supplies truthful telemetry.
@@ -32,7 +34,7 @@ ThreadCells is a technical preview focused on trustworthy local operations for c
 
 ## Recovery and automation
 
-- Recovery reconciles durable state with external tmux/provider processes but cannot make a non-idempotent external command reversible.
+- Recovery reconciles durable state with terminal and provider processes but cannot make a non-idempotent external command reversible.
 - Backups and restore require operator discipline and should be rehearsed.
 - Housekeeping intentionally leaves ambiguous artifacts in place.
 - Full Cleanup is maximum proven-safe reclaim, not a guarantee that every large file is disposable. It requires all agents to be idle, may retain ambiguous tools/backups/worktrees, and deliberately leaves no local release rollback after successful inactive-release cleanup.

@@ -12,11 +12,23 @@ from urllib.parse import quote
 
 import mcp.types as mcp_types
 import requests
+
+# Embedded Python has no guarantee of a populated Windows shell profile.
+# Keep FastMCP caches out of the repository (and disable update lookups).
+if os.name == "nt":
+    state_root = Path(
+        os.environ.get("CAO_HOME_DIR", str(Path.home() / ".aws" / "cli-agent-orchestrator"))
+    )
+    os.environ["FASTMCP_HOME"] = str((state_root / "runtime" / "fastmcp").resolve())
+    os.environ["FASTMCP_CHECK_FOR_UPDATES"] = "off"
+
 from fastmcp import FastMCP
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from pydantic import Field
 
 from cli_agent_orchestrator.clients.database import (
+    PROVIDER_CONTENT_UNAVAILABLE,
+    PROVIDER_MODEL_UNAVAILABLE,
     ActiveChildCompletionBarrier,
     acknowledge_child_assignment_result_outcome,
     acknowledge_handoff_child_result_direct,
@@ -54,6 +66,7 @@ from cli_agent_orchestrator.clients.database import (
     has_admitted_workflow_turn,
     is_delegated_child_terminal,
     is_managed_structured_handoff_child,
+    is_nonretryable_provider_outcome,
     issue_workflow_input_binding,
     managed_attempt_fence_caller_is_authorized,
     managed_attempt_fence_identity_matches,
@@ -136,7 +149,11 @@ def _runtime_reconnect_required_message(detail: str) -> str:
 
 
 def _current_process_start_ticks(proc_root: Path = Path("/proc")) -> Optional[int]:
-    """Return this sidecar's Linux process-start identity."""
+    """Return the launch identity used by the host's process inventory."""
+    if os.name == "nt":
+        import psutil
+
+        return int(psutil.Process().create_time() * 1_000_000)
     process_id = os.getpid()
     try:
         stat_text = (proc_root / str(process_id) / "stat").read_text(encoding="utf-8")
@@ -480,9 +497,11 @@ def _delegation_effect_outcome(result: HandoffResult | dict[str, object]) -> str
         # bounded observation expired; the independently durable child and
         # result lifecycles remain live.
         return "wait_timeout"
-    if terminal_id is not None and reason_code == "PROVIDER_CONTENT_UNAVAILABLE":
-        # Provider content recovery is a known retryable observation outcome,
-        # not evidence that the child launch itself is indeterminate.
+    if terminal_id is not None and reason_code in (
+        PROVIDER_CONTENT_UNAVAILABLE,
+        PROVIDER_MODEL_UNAVAILABLE,
+    ):
+        # Only the wait can be resumed. Do not purchase another child launch.
         return "wait_retryable"
     if (
         terminal_id is None
@@ -1202,29 +1221,36 @@ def _waiting_handoff_result(terminal_id: str, timeout: float, reason: str) -> Ha
     )
 
 
-def _provider_content_unavailable_handoff_result(terminal_id: str) -> HandoffResult:
+def _provider_rejection_handoff_result(terminal_id: str) -> HandoffResult | None:
     """Retain a live handoff for deliberate continuation without false success."""
+    outcome = get_workflow_provider_outcome(terminal_id)
+    if not isinstance(outcome, dict):
+        return None
+    code = outcome.get("code")
+    if not isinstance(code, str) or not is_nonretryable_provider_outcome(
+        code, outcome.get("detail_code")
+    ):
+        return None
+    message = (
+        "Provider model unavailable; workflow state is preserved. "
+        "Do not retry or launch a replacement automatically. "
+        "Ask the operator to check model access and the selected profile."
+        if code == PROVIDER_MODEL_UNAVAILABLE
+        else "Provider response unavailable; workflow state is preserved. "
+        "Continue the child through its normal workflow input where permitted, "
+        "then call await_handoff with this terminal_id and the returned "
+        "next_wait_slice_id to resume."
+    )
     return HandoffResult(
         success=False,
-        message=(
-            "Provider response unavailable; workflow state is preserved. "
-            "Continue the child through its normal workflow input where permitted, "
-            "then call await_handoff with this terminal_id and the returned "
-            "next_wait_slice_id to resume."
-        ),
+        message=message,
         output=None,
         terminal_id=terminal_id,
-        reason_code="PROVIDER_CONTENT_UNAVAILABLE",
+        reason_code=code,
         workflow_state=get_workflow_status(terminal_id),
         state=HandoffState.WAITING,
         next_wait_slice_id=0,
     )
-
-
-def _has_provider_content_unavailable_outcome(terminal_id: str) -> bool:
-    """Recognize only the canonical normalized outcome, never a truthy mock/value."""
-    outcome = get_workflow_provider_outcome(terminal_id)
-    return isinstance(outcome, dict) and outcome.get("code") == "PROVIDER_CONTENT_UNAVAILABLE"
 
 
 def _runtime_reconnect_handoff_result(terminal_id: Optional[str]) -> HandoffResult:
@@ -1472,6 +1498,14 @@ async def _await_handoff_impl(terminal_id: str, timeout: float = 600) -> Handoff
                     reason_code="HANDOFF_NOT_RESUMABLE",
                     state=HandoffState.FAILED,
                 )
+            if lifecycle == _LIVE_TERMINAL_LIFECYCLE and terminal_status in (
+                TerminalStatus.IDLE.value,
+                TerminalStatus.ERROR.value,
+                TerminalStatus.WAITING_USER_ANSWER.value,
+            ):
+                rejection = _provider_rejection_handoff_result(terminal_id)
+                if rejection is not None:
+                    return rejection
             if terminal_status == TerminalStatus.ERROR.value:
                 cancel_child_assignments_for_terminal(terminal_id)
                 return HandoffResult(
@@ -1519,8 +1553,8 @@ async def _await_handoff_impl(terminal_id: str, timeout: float = 600) -> Handoff
                         guard_reason = (
                             "direct-handoff staged result is not claimable by this parent"
                         )
-                    elif _has_provider_content_unavailable_outcome(terminal_id):
-                        return _provider_content_unavailable_handoff_result(terminal_id)
+                    elif (rejection := _provider_rejection_handoff_result(terminal_id)) is not None:
+                        return rejection
                     elif is_managed_structured_handoff_child(terminal_id):
                         # New managed handoffs possess an injected V1
                         # capability. Provider terminal prose is evidence of
@@ -3213,6 +3247,13 @@ async def load_skill(
 
 def main():
     """Main entry point for the MCP server."""
+    if os.name == "nt":
+        # requests also consults the Windows registry. Keep private MCP traffic
+        # on loopback even when Internet access needs a system proxy.
+        bypass = os.environ.get("NO_PROXY", "").split(",")
+        os.environ["NO_PROXY"] = ",".join(
+            dict.fromkeys([*filter(None, bypass), "localhost", "127.0.0.1", "::1"])
+        )
     mcp.run()
 
 

@@ -1,39 +1,53 @@
 # Providers
 
-A provider is the native coding-agent CLI that actually runs the model turn. ThreadCells supplies an adapter around that CLI so launches, terminal status, cancellation, capability reporting, and available usage telemetry have a common shape.
+Open **Settings → Providers** and choose one connection. Codex, Claude Code and DeepSeek Harness run a CLI on the ThreadCells host. The built-in [DeepSeek API](https://api-docs.deepseek.com/) client calls DeepSeek directly and needs no CLI.
 
-For your first session, install just one CLI. For example, follow the [Codex CLI installation guide](https://developers.openai.com/codex/cli/) and [sign-in instructions](https://developers.openai.com/codex/auth/) on the server. Use the same account as ThreadCells. If installation changes `PATH`, restart ThreadCells from a shell that can find the command.
+On a server, unlock [operator access](OPERATOR_AUTHORIZATION.md) to install, sign in, verify a connection or change a key. Windows Desktop without a configured operator asks for confirmation in a Windows dialog. You can read the instructions without unlocking.
 
-## Three different facts
+![Provider setup in ThreadCells](assets/provider-connections.png)
 
-The provider screens deliberately separate three facts that are easy to confuse:
+## Install a CLI and sign in
 
-| Fact | Meaning |
-| --- | --- |
-| Built-in adapter | This ThreadCells build contains reviewed integration code for the provider. |
-| CLI installed | The required executable is on the runtime user's `PATH`. |
-| Ready | Preflight considers the installed CLI compatible and authenticated, or the CLI cannot safely expose authentication state. |
+**Install from official source** downloads a pinned release into private ThreadCells storage on supported hosts. Installing Codex or Harness this way requires Node.js and npm. For an existing CLI on `PATH`, use the same operating system account as ThreadCells.
 
-Settings → Providers lists adapters, including ones whose external command is absent. Spawn Agent uses the same canonical preflight and disables providers proven unavailable.
+For [Codex](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/setup), open the sign-in window if offered. Otherwise run the command shown on the host, typically `codex login` ([sign-in guide](https://developers.openai.com/codex/auth/)) or `claude auth login`. Finish signing in, then select **Check connection**. Claude Code prompts for actions that require approval.
 
-For example, **Built-in adapter · CLI not installed** is not contradictory. It means ThreadCells knows how to operate the provider but the host does not currently have that provider's program.
+## DeepSeek connections and permissions
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`deepseek_harness`) is a preview. It requires `@deepseek-ai/dsh` version `0.4.0-rc.2`. The embedded adapter (`deepseek_api`) runs independently of Harness.
+
+Both use one [DeepSeek API key](https://platform.deepseek.com/api_keys). Saving a key or choosing **Check key and balance** queries DeepSeek for available models and, when provided, the balance. This does not send a chat request. The key is never shown again. Replacing or removing it affects both connections for future launches.
+
+ThreadCells remembers a successful DeepSeek check for five minutes. If the status returns to **Not checked**, check again to refresh the list of models.
+
+ThreadCells protects the local key with DPAPI on Windows. On Linux it stores the key in a file with mode `0600`. A key supplied by `THREADCELLS_DEEPSEEK_API_KEY` or `DEEPSEEK_API_KEY` takes precedence and must be changed in the host environment.
+
+Neither DeepSeek connection exposes a shell. Only `developer` and `worker` roles with workspace write access and permission to use `fs_write` can edit files, within their worktree.
+
+## Choose a provider and model by role
+
+When creating a session or adding an agent, select a built-in `code_supervisor`, `developer` or `reviewer` profile. Choose a provider and model for that agent. Other profiles retain their configured settings.
+
+For a new supervisor session, open **Providers for delegated tasks**. For example, keep the supervisor on Codex, choose DeepSeek API for development and Claude Code for review. Unchanged roles inherit both supervisor choices. Agents start when work is delegated.
+
+Codex and Claude Code accept a model ID from your account or the CLI default. For DeepSeek choose a listed model. Check the connection and refresh the launch list after a change. A ready connection does not guarantee access to every model.
 
 ## Built-in providers
 
-The current build registers these adapters:
+Expand **Other providers and adapter settings** to inspect the full list. Commands below identify the external CLI, if any. The shell checks later in this guide apply to installations on `PATH`.
 
-| Provider | Canonical command |
+| Provider | CLI or built-in client |
 | --- | --- |
 | Amazon Q Developer | `q` |
 | Claude Code | `claude` |
 | Codex | `codex` |
+| DeepSeek API | Built-in HTTP client |
+| DeepSeek Harness | `dsh` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
 | Kiro CLI | `kiro-cli` |
 | OpenCode CLI | `opencode` |
-
-Registration is factual product support, not an instruction to install every CLI. Install only providers you intend to use, using that provider's official instructions and authentication workflow.
 
 ## Compatibility matrix
 
@@ -43,6 +57,8 @@ This matrix describes the adapter contract in this release, not a promise that e
 | --- | --- | --- | --- | --- | --- | --- |
 | Codex | Supported | Conditional resume; supported persistence | Conditional | Supported provider-native token fields | Supported | Command, version, and authentication |
 | Claude Code | Supported | Conditional | Conditional | Conditional provider-native fields | Model selection supported; other controls adapter-dependent | Command, version, and authentication |
+| DeepSeek API | Supported | Unsupported | Conditional | Conditional | Model selection | Key check |
+| DeepSeek Harness | Supported | Unsupported | Conditional | Conditional | Model selection | DSH version and key check |
 | Amazon Q Developer | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
 | Gemini CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
 | GitHub Copilot CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
@@ -51,6 +67,8 @@ This matrix describes the adapter contract in this release, not a promise that e
 | OpenCode CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
 
 Codex is the reference and release-acceptance provider. Other built-in adapters remain usable when their public preflight is launchable, but provider-native behavior and authentication can vary. The live Settings capability view is authoritative for an installed build.
+
+Tests use synthetic model responses to check routing without spending account credit. They cannot confirm that a live account has a particular model or sufficient balance.
 
 ## Availability labels
 
@@ -65,6 +83,23 @@ ThreadCells normalizes preflight into five operator-facing states:
 An unverified provider can remain launchable when its command is installed, compatible, and the only unknown is authentication state. A launch can still fail with a provider-native login prompt; inspect its terminal and complete provider authentication outside ThreadCells.
 
 ## Check the runtime user's view
+
+### Windows (PowerShell)
+
+Use the same Windows account as ThreadCells. In PowerShell, check the path, version and sign-in status of your provider. For Codex, run the following commands.
+
+```powershell
+& {
+  $codex = Get-Command codex -CommandType Application -ErrorAction Stop
+  $codex.Source
+  & $codex.Source --version
+  & $codex.Source login status
+}
+```
+
+ThreadCells starts the native executable directly. For an npm installation of Codex, it locates the bundled executable next to the `codex.cmd` launcher. Shell aliases alone do not work. Managed MCP for Kimi requires Linux.
+
+### Linux (Bash)
 
 Provider availability depends on the account that runs ThreadCells. After Quick Setup, keep the server running and open a second shell in the cloned repository under that account. Check the providers and local tools with the installed CLI.
 
@@ -86,12 +121,6 @@ If the two paths differ or the second check fails, make the CLI available in the
 
 Use the provider's own status command where one exists. Do not copy personal provider credential directories into the service account. Authenticate that account using the provider's supported workflow.
 
-## Settings and Spawn Agent
-
-Settings → Providers is the inventory and diagnostics view. It shows adapter identity, configuration, capabilities, command presence, version, authentication state, and a public-safe preflight message.
-
-Spawn Agent is the launch view. It derives its enabled/disabled state from the same preflight result. If the two views disagree after a refresh, treat that as a product defect rather than guessing which label is correct.
-
 ## Capabilities are provider-specific
 
 Adapters declare whether resume, structured completion, model selection, reasoning control, session persistence, and usage are supported, conditional, or unsupported. ThreadCells does not simulate an unsupported feature.
@@ -108,7 +137,7 @@ Opaque `secret_refs` can name a secret resolved by trusted adapter code. Public 
 
 ### Provider shows CLI not installed
 
-Run `command -v` as the service account and compare its `PATH` with your shell. Install the canonical provider command only if you intend to use it, then restart or refresh preflight.
+On Windows use `Get-Command` in PowerShell. On Linux use `command -v` in Bash. Check the `PATH` of the account running ThreadCells. Restart ThreadCells after changing the search path.
 
 ### Installed but authentication required
 

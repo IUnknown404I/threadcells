@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:199fea204e697d9a613f5e01950f32f4348b2ded5745850f5b69d7b4ce370c25
+source_sha256: sha256:5db5a18959af4657747cd5fc758e14e8d8ae900f14db98c6eefd9efa7b5e01c7
 ---
 # Release-Prozess
 
@@ -45,5 +45,6 @@ Python-Pakete verwenden `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3.3a0
 - `v0.3.3-alpha` ergänzt die authentifizierte Oberfläche um Englisch/Russisch und führt einen einzigen kanonischen, sprachgeordneten Docs-Bestand für App und öffentliche Website ein.
 - `v0.4.0-alpha` stimmt den dauerhaften Zustand von Workflow, Recovery, Löschung und Housekeeping mit authentifizierter Oberfläche, öffentlichen Docs und Release-Medien ab.
 - `v1.0.0-beta` setzt eine erfolgreiche `mypy`-Prüfung des gesamten Ordners `src` im Job Code Quality voraus.
+- `v1.1.0-beta` enthält das Installationsprogramm für Windows x64, Anbieterverbindungen und gemischte Teams. Bauen Sie beide Varianten aus demselben Commit. Prüfen Sie vor der Veröffentlichung Dateien und Prüfsummen anhand von [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.1.0-beta/downloads.json).
 
 Verschieben Sie niemals ein bestehendes Tag. Änderungen allein an der Repository-Governance lösen weder eine Versionsänderung noch ein Release aus. Aktualisieren Sie alle kanonischen versionstragenden Oberflächen gemeinsam erst dann, wenn der nächste wesentliche Implementierungs-Umriss für die Veröffentlichung bereit ist.

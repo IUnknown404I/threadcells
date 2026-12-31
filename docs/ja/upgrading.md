@@ -1,9 +1,15 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d4336164b
+source_sha256: sha256:1970cdce239f040a7c0d6e37a5c71c2391ee35a15bee0ac27e85dc4557881e56
 ---
 # ThreadCells のアップグレード
+
+## Windows での更新
+
+タスクを終了し、スタートメニューの **Stop ThreadCells** を選択します。データフォルダーとプロジェクトをバックアップし、インストーラーを検証して元のフォルダーにインストールします。起動後、履歴と接続を確認します。元に戻す場合は旧バージョンと対応するバックアップを復元します。以下は Linux の手順です。
+
+## Linux
 
 アップグレードとは、検証済みのロールバックを伴う、制御された候補の昇格です。現在実行中のファイルをその場で上書きすることではありません。
 

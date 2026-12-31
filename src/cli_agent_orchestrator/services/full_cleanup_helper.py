@@ -9,11 +9,9 @@ terminal report before answering the transport.
 from __future__ import annotations
 
 import errno
-import fcntl
 import hashlib
 import json
 import os
-import pwd
 import re
 import secrets
 import shutil
@@ -29,6 +27,12 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
+
+if sys.platform == "win32":
+    raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
+
+import fcntl
+import pwd
 
 _DEFAULT_SOCKET = Path("/run/threadcells/full-cleanup.sock")
 _MAX_REQUEST_BYTES = 64 * 1024

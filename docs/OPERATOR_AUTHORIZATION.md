@@ -6,7 +6,7 @@ This feature is not remote-user authentication. Keep ThreadCells loopback-only a
 
 ## How it works
 
-ThreadCells stores a verifier derived from the secret, never the plaintext secret. The server loads that verifier at startup. Entering the correct secret creates a short-lived, secure operator session; protected mutations remain locked after it expires.
+ThreadCells stores a verifier derived from the secret. The server checks the verifier when you unlock protected settings. Entering the correct secret creates a short-lived operator session. Protected changes lock again when the session expires.
 
 ```text
 Verifier configured
@@ -22,7 +22,7 @@ Locked again
 
 The minimum operator secret length is exactly **5 characters**. Four characters are rejected. A longer, randomly generated secret is strongly recommended.
 
-## Create a verifier
+## Create a verifier on Linux
 
 Run the standalone command as an administrative user from any readable working directory:
 
@@ -43,9 +43,25 @@ Adapt the group name to the service account used by your installation. Every par
 
 Do not put the secret or verifier JSON in the repository, database, logs, browser storage, telemetry, or an API request outside the unlock operation.
 
+## Optional operator access on Windows
+
+The desktop installer leaves operator access unconfigured. You can open projects, start ordinary agents and use the console without a verifier. Keep the desktop app and server running as a standard user.
+
+If you need protected settings, ask the machine administrator to create the verifier with a trusted administrative installation of the ThreadCells CLI. Use a protected folder on a local fixed drive, for example `%ProgramFiles%\ThreadCells`. The folder must already exist. The administrator can run this command in PowerShell.
+
+```powershell
+threadcells operator create-verifier --output "$env:ProgramFiles\ThreadCells\operator-verifier.json"
+```
+
+Check the file and its parent folders in **Properties → Security → Advanced**. The owner must be SYSTEM, Administrators or TrustedInstaller. Grant the desktop account read access. Only those trusted principals may modify or replace the file or change permissions on its path. The read-only file attribute alone does not establish this protection. Use a regular file with a single link and a direct path without junctions or symbolic links.
+
+Set `THREADCELLS_OPERATOR_VERIFIER_FILE` in the environment of the **standard user** running ThreadCells. Use the expanded path with its drive letter, for example `C:\Program Files\ThreadCells\operator-verifier.json`. Restart the desktop app and check the operator status below. ThreadCells refuses to unlock settings if the server has administrator privileges or the path permissions cannot be verified.
+
+Linux host maintenance, including Full Cleanup, stays unavailable on Windows even when settings are unlocked.
+
 ## Configure the server
 
-Set the absolute verifier reference in the server environment:
+On Linux, set the absolute verifier reference in the server environment:
 
 ```bash
 THREADCELLS_OPERATOR_VERIFIER_FILE=/etc/threadcells/operator-verifier.json

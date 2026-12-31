@@ -1,18 +1,16 @@
 """Single FastAPI entry point for all HTTP routes."""
 
 import asyncio
-import fcntl
 import hashlib
 import hmac
 import json
 import logging
 import os
-import pty
 import re
 import signal
 import struct
 import subprocess
-import termios
+import sys
 from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import partial
@@ -37,7 +35,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, field_validator
 from starlette.concurrency import run_in_threadpool
 from watchdog.observers.polling import PollingObserver
 
@@ -91,9 +89,15 @@ from cli_agent_orchestrator.constants import (
 from cli_agent_orchestrator.models.flow import Flow
 from cli_agent_orchestrator.models.inbox import MessageStatus, OrchestrationType
 from cli_agent_orchestrator.models.project import Project, UpdateProject
+from cli_agent_orchestrator.models.provider_selection import (
+    InvalidProviderSelection,
+    LaunchSelection,
+    selection_args,
+)
 from cli_agent_orchestrator.models.result import HandoffResultDocumentV1
 from cli_agent_orchestrator.models.terminal import Terminal, TerminalId, TerminalLifecycle
 from cli_agent_orchestrator.plugins import PluginRegistry
+from cli_agent_orchestrator.providers.connections import ConnectionFailure
 from cli_agent_orchestrator.providers.contracts import (
     classify_provider_preflight,
     provider_preflight_is_launchable,
@@ -111,6 +115,7 @@ from cli_agent_orchestrator.services import (
     managed_attempt_service,
     managed_worktree_service,
     project_service,
+    provider_connections,
     recovery_takeover_service,
     result_service,
     session_service,
@@ -688,6 +693,26 @@ def _resolve_launch_project(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """A native terminal inventory has a single Windows process owner."""
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.clients.windows_terminal import native_terminals
+        from cli_agent_orchestrator.utils.platform_locks import lock_exclusive, open_lock
+
+        CAO_HOME_DIR.mkdir(parents=True, exist_ok=True)
+        with open_lock(CAO_HOME_DIR / "desktop-runtime.lock") as lock:
+            lock_exclusive(lock)
+            try:
+                async with _serving(app):
+                    yield
+            finally:
+                await asyncio.to_thread(native_terminals.shutdown)
+    else:
+        async with _serving(app):
+            yield
+
+
+@asynccontextmanager
+async def _serving(app: FastAPI):
     """Application lifespan events."""
     logger.info("Starting CLI Agent Orchestrator server...")
     setup_logging()
@@ -702,6 +727,8 @@ async def lifespan(app: FastAPI):
             "Terminalized %s interrupted Full Cleanup operations at startup",
             cleanup_recovery["terminalized"],
         )
+    if sys.platform == "win32":
+        terminal_service.reconcile_native_startup()
     # This durable barrier precedes API availability and every startup queue
     # replay. A resident Codex process retains the hook matcher parsed by its
     # launch release; it must be reconnected before current code can restore
@@ -783,6 +810,10 @@ app = FastAPI(
 @app.exception_handler(RequestValidationError)
 async def safe_request_validation_error(request: Request, exc: RequestValidationError):
     """Never echo sensitive payloads from a framework validation error."""
+    if request.url.path.startswith("/api/v1/provider-connections/"):
+        return JSONResponse(
+            status_code=422, content={"detail": {"reason_code": "DEEPSEEK_KEY_INVALID"}}
+        )
     if request.method == "POST" and request.url.path.endswith(
         ("/input", "/workflow-input", "/inbox/messages")
     ):
@@ -859,6 +890,7 @@ def _list_providers() -> List[Dict]:
     legacy_binaries = {
         "kiro_cli": "kiro-cli",
         "claude_code": "claude",
+        "deepseek_harness": "dsh",
         "q_cli": "q",
         "codex": "codex",
         "gemini_cli": "gemini",
@@ -1337,8 +1369,73 @@ def _registry_http_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
+class ConnectionKey(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: SecretStr = Field(min_length=15, max_length=259)
+
+
+@app.get("/api/v1/provider-connections")
+async def provider_connections_endpoint(response: Response) -> Dict:
+    response.headers["Cache-Control"] = "no-store"
+    return await _run_operational_io(provider_connections.catalog)
+
+
+async def _connection_action(
+    request: Request, provider_id: str, action: str, key: SecretStr | None = None
+) -> JSONResponse:
+    desktop = provider_connections.desktop_confirmation()
+    if desktop:
+        # A local desktop prompt authorizes only this action. It never issues an operator session.
+        expected = f"http://127.0.0.1:{os.environ.get('CAO_API_PORT')}"
+        if (
+            request.headers.get("origin") != expected
+            or str(request.base_url).rstrip("/") != expected
+            or not request.client
+            or request.client.host != "127.0.0.1"
+        ):
+            raise HTTPException(403, detail={"reason_code": "PROVIDER_ACTION_UNAVAILABLE"})
+    else:
+        _require_operator(request, request.headers.get("authorization"))
+    try:
+        record = await run_in_threadpool(
+            provider_connections.perform,
+            provider_id,
+            action,
+            key=key.get_secret_value() if key else None,
+            desktop=desktop,
+        )
+        return JSONResponse(record, headers={"Cache-Control": "no-store"})
+    except ConnectionFailure as exc:
+        raise HTTPException(
+            409 if exc.code == "PROVIDER_ACTION_BUSY" else 400, detail={"reason_code": exc.code}
+        ) from None
+
+
+@app.post("/api/v1/provider-connections/{provider_id}/{action}")
+async def provider_connection_action(
+    request: Request, provider_id: str, action: Literal["check", "install", "login"]
+) -> JSONResponse:
+    return await _connection_action(request, provider_id, action)
+
+
+@app.put("/api/v1/provider-connections/{provider_id}/key")
+async def provider_connection_key(
+    request: Request, provider_id: str, body: ConnectionKey
+) -> JSONResponse:
+    return await _connection_action(request, provider_id, "save", body.api_key)
+
+
+@app.delete("/api/v1/provider-connections/{provider_id}/key")
+async def remove_provider_connection_key(request: Request, provider_id: str) -> JSONResponse:
+    return await _connection_action(request, provider_id, "remove")
+
+
 @app.get("/api/v1/providers")
 async def list_provider_settings_endpoint() -> Dict:
+    return await _run_operational_io(_list_provider_settings)
+
+
+def _list_provider_settings() -> Dict:
     from cli_agent_orchestrator.services.control_plane_registry import (
         list_provider_configurations,
     )
@@ -1559,7 +1656,10 @@ async def get_housekeeping_settings_endpoint() -> Dict:
         get_housekeeping_settings,
     )
 
-    return get_housekeeping_settings()
+    settings = get_housekeeping_settings()
+    if sys.platform == "win32":
+        return {**settings, "supported": False}
+    return settings
 
 
 @app.put("/api/v1/housekeeping")
@@ -1610,6 +1710,11 @@ async def run_housekeeping_endpoint(
     request: Request,
     authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
+    if sys.platform == "win32":
+        raise HTTPException(
+            status_code=501, detail={"reason_code": "HOUSEKEEPING_UNSUPPORTED_PLATFORM"}
+        )
+
     from starlette.concurrency import run_in_threadpool
 
     from cli_agent_orchestrator.services.housekeeping_service import run_housekeeping
@@ -1672,6 +1777,11 @@ async def run_full_cleanup_endpoint(
     request: Request,
     authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
+    if sys.platform == "win32":
+        raise HTTPException(
+            status_code=501, detail={"reason_code": "HOUSEKEEPING_UNSUPPORTED_PLATFORM"}
+        )
+
     from starlette.concurrency import run_in_threadpool
 
     from cli_agent_orchestrator.services.full_cleanup_helper import (
@@ -2089,6 +2199,7 @@ async def create_session(
     provider: str,
     agent_profile: str,
     session_name: Optional[str] = None,
+    selection: LaunchSelection | None = None,
     working_directory: Optional[str] = None,
     project_id: Optional[str] = Query(default=None, alias="projectId"),
     work_context_request_id: Optional[str] = Query(default=None, alias="workContextRequestId"),
@@ -2121,6 +2232,7 @@ async def create_session(
                 owner_grant_token=owner_grant,
                 owner_grant_launch_id=owner_grant_launch_id,
                 work_context_request_id=work_context_request_id,
+                **selection_args(selection),
             )
         )
         return await asyncio.shield(creation_task)
@@ -2134,6 +2246,8 @@ async def create_session(
         raise
     except AdmissionDenied as e:
         raise _admission_http_exception(e)
+    except InvalidProviderSelection as e:
+        raise HTTPException(422, detail={"reason_code": "INVALID_PROVIDER_SELECTION"}) from e
     except (ValueError, ProjectResolutionError) as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
@@ -2373,12 +2487,17 @@ async def create_terminal_in_session(
     project_id: Optional[str] = Query(default=None, alias="projectId"),
     allowed_tools: Optional[str] = None,
     managed_worktree_kind: Optional[str] = None,
+    selection: LaunchSelection | None = None,
     owner_grant_launch_id: Optional[str] = None,
     owner_grant: Annotated[Optional[str], Header(alias="X-ThreadCells-Owner-Grant")] = None,
 ) -> Terminal:
     """Create additional terminal in existing session."""
     try:
-        resolved_provider = resolve_provider(agent_profile, fallback_provider=provider)
+        resolved_provider = (
+            provider
+            if selection is not None and selection.provider_override
+            else resolve_provider(agent_profile, fallback_provider=provider)
+        )
 
         # Parse comma-separated allowed_tools string into list
         allowed_tools_list = allowed_tools.split(",") if allowed_tools else None
@@ -2405,11 +2524,14 @@ async def create_terminal_in_session(
             allowed_tools=allowed_tools_list,
             registry=get_plugin_registry(request),
             managed_worktree_kind=managed_worktree_kind,
+            **selection_args(selection),
             project_context=project_context,
             owner_grant_token=owner_grant,
             owner_grant_launch_id=owner_grant_launch_id,
         )
         return result
+    except InvalidProviderSelection as e:
+        raise HTTPException(422, detail={"reason_code": "INVALID_PROVIDER_SELECTION"}) from e
     except AdmissionDenied as e:
         raise _admission_http_exception(e)
     except ProjectResolutionError as e:
@@ -3591,6 +3713,13 @@ async def terminal_ws(websocket: WebSocket, terminal_id: str):
         await websocket.close(code=4003, reason="WebSocket access is restricted to localhost")
         return
 
+    if sys.platform == "win32" and "origin" in websocket.headers:
+        origin = _canonical_http_origin(websocket.headers["origin"])
+        expected = _canonical_http_origin("http://" + websocket.headers.get("host", ""))
+        if not origin or origin != expected:
+            await websocket.close(code=4003, reason="Local terminal requires same origin")
+            return
+
     await websocket.accept()
 
     metadata = get_terminal_metadata(terminal_id)
@@ -3606,6 +3735,23 @@ async def terminal_ws(websocket: WebSocket, terminal_id: str):
 
     session_name = metadata["tmux_session"]
     window_name = metadata["tmux_window"]
+
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.clients.windows_terminal import serve_terminal
+
+        await serve_terminal(
+            websocket,
+            metadata,
+            terminal_id,
+            MAX_TERMINAL_WS_INPUT_BYTES,
+            acquire_terminal_runtime_transport,
+            release_terminal_runtime_operation,
+        )
+        return
+
+    import fcntl
+    import pty
+    import termios
 
     # Create PTY pair for tmux attach
     master_fd, slave_fd = pty.openpty()

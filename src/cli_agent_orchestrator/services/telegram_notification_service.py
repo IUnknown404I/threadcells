@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 import os
 import re
+import secrets
 import stat
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +28,10 @@ from cli_agent_orchestrator.clients.database import (
     update_telegram_settings as persist_telegram_settings,
 )
 from cli_agent_orchestrator.constants import CAO_HOME_DIR
+
+if sys.platform == "win32":
+    from cli_agent_orchestrator.utils import windows_files
+    from cli_agent_orchestrator.utils.platform_files import read_text
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +81,23 @@ def _ensure_secret_directory() -> None:
 
 def _write_token(token: str) -> None:
     value = _validate_token(token)
+    if sys.platform == "win32":
+        try:
+            with windows_files.directory_guard(TELEGRAM_SECRET_DIR, owned=True, create=True):
+                temporary = TELEGRAM_SECRET_DIR / f".telegram-token-{secrets.token_hex(16)}"
+                descriptor = windows_files.open_file(temporary, private=True, create=True)
+                try:
+                    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                        handle.write(value)
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                    os.replace(temporary, TELEGRAM_TOKEN_FILE)
+                except BaseException:
+                    windows_files.remove(temporary)
+                    raise
+        except OSError as exc:
+            raise TelegramSecretError("Telegram secret storage is unsafe") from exc
+        return
     _ensure_secret_directory()
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=".telegram-token-", dir=TELEGRAM_SECRET_DIR
@@ -100,6 +123,15 @@ def _write_token(token: str) -> None:
 
 def _clear_token() -> None:
     """Remove the configured credential without following an unsafe path."""
+    if sys.platform == "win32":
+        try:
+            with windows_files.directory_guard(TELEGRAM_SECRET_DIR, owned=True):
+                windows_files.remove(TELEGRAM_TOKEN_FILE)
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise TelegramSecretError("Telegram token storage is unsafe") from exc
+        return
     _ensure_secret_directory()
     try:
         metadata = TELEGRAM_TOKEN_FILE.lstat()
@@ -116,6 +148,14 @@ def _clear_token() -> None:
 
 
 def _load_token() -> str:
+    if sys.platform == "win32":
+        try:
+            with windows_files.directory_guard(TELEGRAM_SECRET_DIR, owned=True):
+                return _validate_token(read_text(TELEGRAM_TOKEN_FILE, private=True))
+        except FileNotFoundError as exc:
+            raise TelegramSecretError("Telegram bot token is not configured") from exc
+        except (OSError, UnicodeError, ValueError) as exc:
+            raise TelegramSecretError("Telegram bot token is unavailable") from exc
     try:
         metadata = TELEGRAM_TOKEN_FILE.lstat()
     except FileNotFoundError as exc:

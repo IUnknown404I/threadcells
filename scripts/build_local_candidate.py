@@ -35,11 +35,12 @@ METADATA_FILES = {
 # nested checksum file, such as brand/SHA256SUMS, is payload and must remain
 # covered by the root inventory and checksum chain.
 MANIFEST_EXCLUDED_PATHS = {Path("candidate-manifest.json"), Path("SHA256SUMS")}
-INSTALLER_FILES = {"install-threadcells.sh", "verify_local_candidate.py"}
+INSTALLER_FILES = {"download_release.py", "install-threadcells.sh", "verify_local_candidate.py"}
 PUBLIC_ROOT_FILES = {
     "README.md",
     "RELEASE_NOTES.md",
     "QUICK_SETUP.md",
+    "downloads.json",
     "SECURITY.md",
     "SUPPORT.md",
     "OWNER_DECISIONS.md",

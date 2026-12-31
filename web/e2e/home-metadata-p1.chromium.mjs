@@ -35,7 +35,7 @@ const terminals = {
 const capacity = { resource_state: 'GREEN', reasons: [], resident_supervisors: { active: 5, limit: 5, available: 0, certain: true }, provider_executions: { active: 2, limit: 3, available: 1, certain: true }, work_contexts: { active: 1, limit: 2, available: 1, certain: true }, heavy_executions: { active: 0, limit: 1, available: 1, waiting: null }, memory: { available_mib: 1024, swap_total_mib: 0, swap_free_mib: 0 }, root_disk: { used_percent: 1, free_gib: 100 }, memory_pressure: { some_avg10: 0, full_avg10: 0 }, cpu_load: { one_minute: 1.75, cpu_count: 8 }, housekeeping: { ok: true } }
 
 await mkdir(evidenceDir, { recursive: true })
-const vite = await createViteServer({ root: webRoot, configFile: false, define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify('1.0.0-beta') }, plugins: [(await import('@vitejs/plugin-react')).default()], appType: 'spa', server: { middlewareMode: true, hmr: false } })
+const vite = await createViteServer({ root: webRoot, configFile: false, define: { __THREADCELLS_REVISION__: JSON.stringify('synthetic-evidence'), __THREADCELLS_VERSION__: JSON.stringify('1.1.0-beta') }, plugins: [(await import('@vitejs/plugin-react')).default()], appType: 'spa', server: { middlewareMode: true, hmr: false } })
 const json = (response, value) => { response.writeHead(200, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
 const readSummary = sessionSummaries(sessions, terminals)
 const server = http.createServer((request, response) => {

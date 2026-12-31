@@ -16,6 +16,7 @@ from mcp.client.stdio import stdio_client
 from cli_agent_orchestrator.mcp_server.models import HandoffResult, HandoffState
 from cli_agent_orchestrator.mcp_server.server import (
     _await_handoff_impl,
+    _delegation_effect_outcome,
     _handoff_impl,
     _handoff_output_problem,
     await_handoff,
@@ -669,14 +670,17 @@ class TestResumableHandoffWait:
         mock_exit.assert_called_once_with("http://127.0.0.1:9889/terminals/child-staged/exit")
         mock_ack.assert_called_once_with("parent-staged", "child-staged")
 
-    @patch("cli_agent_orchestrator.mcp_server.server.is_managed_structured_handoff_child")
-    @patch(
-        "cli_agent_orchestrator.mcp_server.server.get_workflow_provider_outcome",
-        return_value={
-            "code": "PROVIDER_CONTENT_UNAVAILABLE",
-            "detail_code": "cyber_policy",
-        },
+    @pytest.mark.parametrize(
+        "status,code,detail",
+        [
+            ("completed", "PROVIDER_CONTENT_UNAVAILABLE", "cyber_policy"),
+            ("completed", "PROVIDER_MODEL_UNAVAILABLE", "model_not_found"),
+            ("idle", "PROVIDER_MODEL_UNAVAILABLE", "model_not_found"),
+            ("error", "PROVIDER_MODEL_UNAVAILABLE", "model_not_found"),
+        ],
     )
+    @patch("cli_agent_orchestrator.mcp_server.server.is_managed_structured_handoff_child")
+    @patch("cli_agent_orchestrator.mcp_server.server.get_workflow_provider_outcome")
     @patch(
         "cli_agent_orchestrator.mcp_server.server.get_workflow_status",
         return_value="open",
@@ -710,7 +714,7 @@ class TestResumableHandoffWait:
         return_value=("completed", "running"),
     )
     @patch.dict(os.environ, {"CAO_TERMINAL_ID": "parent-policy"})
-    def test_provider_content_unavailable_keeps_handoff_live_and_recoverable(
+    def test_provider_unavailable_keeps_handoff_live_and_recoverable(
         self,
         _mock_terminal,
         _mock_barrier,
@@ -722,15 +726,22 @@ class TestResumableHandoffWait:
         _mock_workflow_status,
         _mock_outcome,
         mock_managed,
+        status,
+        code,
+        detail,
     ):
+        _mock_terminal.return_value = (status, "running")
+        _mock_outcome.return_value = {"code": code, "detail_code": detail}
         result = asyncio.run(_await_handoff_impl("child-policy", timeout=1))
 
         assert result.state == HandoffState.WAITING
-        assert result.reason_code == "PROVIDER_CONTENT_UNAVAILABLE"
+        assert result.reason_code == code
+        assert _delegation_effect_outcome(result) == "wait_retryable"
         assert result.workflow_state == "open"
         assert result.output is None
         assert "workflow state is preserved" in result.message
-        mock_staged.assert_called_once_with("parent-policy", "child-policy")
+        if status == "completed":
+            mock_staged.assert_called_once_with("parent-policy", "child-policy")
         mock_managed.assert_not_called()
 
     @patch("cli_agent_orchestrator.mcp_server.server.cancel_child_assignments_for_terminal")
@@ -1176,12 +1187,20 @@ class TestResumableHandoffWait:
             state=HandoffState.WAITING,
         )
 
-        result = asyncio.run(_handoff_impl("developer", "Produce a final marker.", timeout=1))
+        # A stub terminal has no receiver. Do not leave an open workflow for
+        # unrelated queue-wakeup tests using the process-wide test database.
+        with patch(
+            "cli_agent_orchestrator.mcp_server.server.issue_workflow_input_binding",
+            return_value="handoff-binding",
+        ) as binding:
+            result = asyncio.run(_handoff_impl("developer", "Produce a final marker.", timeout=1))
 
         assert result.state == HandoffState.WAITING
         assert result.wait_slice_id is None
         assert result.next_wait_slice_id == 0
+        binding.assert_called_once()
         mock_send.assert_called_once()
+        assert mock_send.call_args.args[-1] == "handoff-binding"
         mock_await.assert_awaited_once()
 
 

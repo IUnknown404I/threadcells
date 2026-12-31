@@ -67,6 +67,11 @@ def rewrite_internal_links(markdown: str, source: Path, slugs: dict[Path, str]) 
         resolved = (source.parent / location).resolve()
         if resolved.parent == ROOT / "web/public/media/screenshots" and resolved.suffix == ".webp":
             return f"](/media/screenshots/{resolved.name})"
+        if resolved.parent == ROOT / "docs/assets" and resolved.name in {
+            "windows-installer.png",
+            "provider-connections.png",
+        }:
+            return f"](/media/screenshots/{resolved.name})"
         slug = slugs.get(resolved)
         if not slug:
             try:

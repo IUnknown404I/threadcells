@@ -118,6 +118,17 @@ describe('authenticated application locale contract', () => {
     expect(screen.getByTestId('raw-content').textContent).toBe(before)
   })
 
+  it('explains how to recover from an unavailable model without displaying provider payloads', () => {
+    for (const [locale, title] of [['en', 'Model unavailable for this account'], ['ru', 'Модель недоступна для этого аккаунта']]) {
+      localStorage.setItem(APP_LOCALE_STORAGE_KEY, locale)
+      const ui = render(<I18nProvider><ProviderOutcomeNotice code="PROVIDER_MODEL_UNAVAILABLE" /></I18nProvider>)
+      expect(screen.getByText(title)).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('Codex')
+      expect(screen.getByRole('link')).toHaveAttribute('href', '/docs/first-agent')
+      ui.unmount()
+    }
+  })
+
   it('localizes provider content-unavailable chrome without rendering provider detail', () => {
     const first = render(
       <I18nProvider>

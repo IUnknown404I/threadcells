@@ -357,7 +357,13 @@ def launch(
 
         # Attach to tmux session unless headless
         if not headless:
-            subprocess.run(["tmux", "attach-session", "-t", terminal["session_name"]])
+            if os.name == "nt":
+                import webbrowser
+
+                click.echo(f"Open the local console at {API_BASE_URL}")
+                webbrowser.open(API_BASE_URL)
+            else:
+                subprocess.run(["tmux", "attach-session", "-t", terminal["session_name"]])
         elif message:
             ready = wait_until_terminal_status(
                 terminal["id"],

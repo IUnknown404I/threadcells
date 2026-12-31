@@ -1,6 +1,7 @@
 """Native Telegram settings, secret, delivery, and lifecycle regressions."""
 
 import logging
+import sys
 from contextlib import contextmanager
 from unittest.mock import MagicMock
 
@@ -104,7 +105,12 @@ def test_secret_set_replace_persists_but_is_never_returned(telegram_state):
     assert first["token_configured"] is True
     assert "bot_token" not in first
     assert TOKEN_ONE not in repr(first)
-    assert telegram.TELEGRAM_TOKEN_FILE.stat().st_mode & 0o077 == 0
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.utils.platform_files import read_text
+
+        assert read_text(telegram.TELEGRAM_TOKEN_FILE, private=True) == TOKEN_ONE
+    else:
+        assert telegram.TELEGRAM_TOKEN_FILE.stat().st_mode & 0o077 == 0
 
     second = _configure(enabled=True, token=TOKEN_TWO)
     assert second["token_configured"] is True

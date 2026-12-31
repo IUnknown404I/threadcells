@@ -2,24 +2,29 @@
 
 from __future__ import annotations
 
-import fcntl
-import grp
 import gzip
 import hashlib
 import json
 import os
-import pwd
 import re
 import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
+
+if sys.platform == "win32":
+    raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
+
+import fcntl
+import grp
+import pwd
 
 from cli_agent_orchestrator.services.compressed_output_index import (
     precompute_compressed_output_index,

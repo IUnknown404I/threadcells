@@ -5,9 +5,12 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import secrets
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -213,6 +216,7 @@ class TerminalModel(Base):
     provider_config_revision_id: Mapped[str | None] = mapped_column(
         String, nullable=True, index=True
     )
+    provider_model: Mapped[str | None] = mapped_column(Text, nullable=True)
     launch_snapshot_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     launch_snapshot_status: Mapped[str | None] = mapped_column(String, nullable=True)
     # UTC registration times. Copy the first registration onto every member
@@ -1870,10 +1874,23 @@ def _ensure_control_plane_schema() -> None:
                 "profile_revision_id",
                 "provider_config_revision_id",
                 "launch_snapshot_json",
+                "provider_model",
                 "launch_snapshot_status",
             ):
                 if name not in terminal_columns:
                     connection.exec_driver_sql(f"ALTER TABLE terminals ADD COLUMN {name} TEXT")
+            if (
+                "provider_model" not in terminal_columns
+                and "launch_snapshot_json" in terminal_columns
+            ):
+                # Only the migration reads snapshots. Normal history queries stay bounded.
+                connection.exec_driver_sql(
+                    "UPDATE terminals SET provider_model = CASE "
+                    "WHEN json_valid(launch_snapshot_json) THEN CASE "
+                    "WHEN json_type(launch_snapshot_json, '$.model') = 'text' "
+                    "THEN json_extract(launch_snapshot_json, '$.model') END END "
+                    "WHERE launch_snapshot_json IS NOT NULL"
+                )
             connection.exec_driver_sql(
                 "UPDATE terminals SET launch_snapshot_status = 'legacy_unavailable' "
                 "WHERE launch_snapshot_status IS NULL"
@@ -2512,7 +2529,7 @@ def issue_owner_launch_grant(
         raise ValueError("owner grant ttl must be between 10 and 300 seconds")
     if not launch_id or len(launch_id) > 128:
         raise ValueError("launch_id is required")
-    if not canonical_worktree.startswith("/"):
+    if not Path(canonical_worktree).is_absolute():
         raise ValueError("owner grant worktree must be absolute")
     token = secrets.token_urlsafe(32)
     now = datetime.now()
@@ -6342,7 +6359,7 @@ def create_terminal(
     # Session identity is a launch-time fact and must exist before this row is
     # ever used to record provider completion.
     _ensure_usage_schema()
-    if write_enabled is True and (not launch_worktree or not launch_worktree.startswith("/")):
+    if write_enabled is True and (not launch_worktree or not Path(launch_worktree).is_absolute()):
         raise ValueError("write-enabled terminals require an absolute canonical worktree")
     if context_role not in {"supervisor", "work"}:
         raise ValueError("terminal context_role must be supervisor or work")
@@ -6610,6 +6627,11 @@ def create_terminal(
             owner_grant_id=owner_grant_id,
             profile_revision_id=profile_revision_id,
             provider_config_revision_id=provider_config_revision_id,
+            provider_model=(
+                launch_snapshot["model"]
+                if launch_snapshot and isinstance(launch_snapshot.get("model"), str)
+                else None
+            ),
             launch_snapshot_json=(
                 json.dumps(dict(launch_snapshot), sort_keys=True, separators=(",", ":"))
                 if launch_snapshot is not None
@@ -8913,6 +8935,7 @@ WITH selected_terminals AS MATERIALIZED (
            COALESCE(terminals.session_id, 'legacy:' || terminals.tmux_session)
              AS stable_session_id,
            terminals.agent_profile, terminals.runtime_lifecycle, terminals.context_role,
+           terminals.provider_model AS selected_model,
            terminals.launch_worktree, terminals.runtime_operation_kind,
            terminals.managed_worktree_kind, terminals.managed_worktree_commit,
            terminals.managed_worktree_branch, terminals.writable_work_context_id,
@@ -9015,7 +9038,7 @@ WITH selected_terminals AS MATERIALIZED (
 ), projected AS MATERIALIZED (
     SELECT t.id, t.tmux_window AS name, t.provider,
            t.tmux_session AS session_name, t.stable_session_id AS session_id,
-           t.agent_profile,
+           t.agent_profile, t.selected_model AS model,
            CASE
              WHEN COALESCE(t.runtime_lifecycle, 'starting') = 'recovery_fenced'
                   THEN 'recovery_fenced'
@@ -12052,7 +12075,7 @@ def bind_terminal_provider_resume_identity(
             if (
                 terminal.write_enabled is not True
                 or not terminal.launch_worktree
-                or not terminal.launch_worktree.startswith("/")
+                or not Path(terminal.launch_worktree).is_absolute()
             ):
                 db.rollback()
                 return False
@@ -12195,6 +12218,12 @@ def get_terminal_provider_last_response(
         return str(terminal.provider_last_response)
 
 
+def _valid_runtime_pane_id(pane_id: str) -> bool:
+    # Native panes use an unguessable per-host identifier. Linux names are
+    # numeric tmux handles. Never admit an identifier from the other backend.
+    return re.fullmatch(r"[0-9a-f]{32}" if os.name == "nt" else r"%[0-9]+", pane_id) is not None
+
+
 def replace_starting_terminal_runtime_identity(
     terminal_id: str,
     *,
@@ -12213,13 +12242,13 @@ def replace_starting_terminal_runtime_identity(
     """
     _ensure_terminal_worktree_authority_schema()
     if (
-        not re.fullmatch(r"%[0-9]+", pane_id)
+        not _valid_runtime_pane_id(pane_id)
         or pane_pid <= 1
         or process_start_ticks <= 0
         or process_group_id is None
         or process_group_id <= 1
         or process_session_id is None
-        or process_session_id <= 1
+        or process_session_id < (0 if os.name == "nt" else 2)
         or not runtime_generation
     ):
         return False
@@ -12263,13 +12292,13 @@ def reconcile_legacy_terminal_runtime_identity(
     """Persist a one-time exact-process fence for a pre-generation runtime."""
     _ensure_terminal_worktree_authority_schema()
     if (
-        not re.fullmatch(r"%[0-9]+", pane_id)
+        not _valid_runtime_pane_id(pane_id)
         or pane_pid <= 1
         or process_start_ticks <= 0
         or process_group_id is None
         or process_group_id <= 1
         or process_session_id is None
-        or process_session_id <= 1
+        or process_session_id < (0 if os.name == "nt" else 2)
         or not runtime_generation
     ):
         return False
@@ -12315,13 +12344,13 @@ def reconcile_terminal_runtime_process_identity(
     """Backfill process-tree fencing for an otherwise exact live runtime."""
     _ensure_terminal_worktree_authority_schema()
     if (
-        not re.fullmatch(r"%[0-9]+", pane_id)
+        not _valid_runtime_pane_id(pane_id)
         or pane_pid <= 1
         or process_start_ticks <= 0
         or process_group_id is None
         or process_group_id <= 1
         or process_session_id is None
-        or process_session_id <= 1
+        or process_session_id < (0 if os.name == "nt" else 2)
         or not runtime_generation
     ):
         return False
@@ -14792,6 +14821,7 @@ TURN_SENT = "sent"
 TURN_FINISHED = "finished"
 TURN_CANCELLED = "cancelled"
 PROVIDER_CONTENT_UNAVAILABLE = "PROVIDER_CONTENT_UNAVAILABLE"
+PROVIDER_MODEL_UNAVAILABLE = "PROVIDER_MODEL_UNAVAILABLE"
 WORKFLOW_EXECUTION_RESUME_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{40,64}$")
 WORKFLOW_EXECUTION_RESUME_NONCE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{40,64}$")
 # A provider-final observation for a turn whose receiver never admitted the
@@ -21019,8 +21049,14 @@ def get_workflow_turn_provider_outcome_cursor_bootstrap(
 
 def get_workflow_provider_outcome_observation(
     root_terminal_id: str,
+    *,
+    include_claimed: bool = False,
 ) -> Optional[Dict[str, Any]]:
-    """Return the active turn and its exact provider boundary, if transport-bound."""
+    """Read a transport boundary, optionally checking an in-flight sender before release.
+
+    A claim alone never grants permission to finalize. Only the transport owner
+    can commit its send and any associated Inbox delivery.
+    """
     _ensure_workflow_schema()
     with SessionLocal() as db:
         workflow = _open_workflow(db, root_terminal_id, create=False)
@@ -21030,11 +21066,22 @@ def get_workflow_provider_outcome_observation(
         if (
             turn is None
             or turn.workflow_id != workflow.id
-            or turn.state not in (TURN_SENT, TURN_FINISHED)
+            or not (
+                turn.state in (TURN_SENT, TURN_FINISHED)
+                or (include_claimed and turn.state == TURN_CLAIMED)
+            )
             or not turn.provider_outcome_cursor
+            or turn.provider_outcome_cursor_bootstrap_generation is not None
         ):
             return None
         return {"turn_id": int(turn.id), "cursor": str(turn.provider_outcome_cursor)}
+
+
+def is_nonretryable_provider_outcome(code: str, detail: Optional[str]) -> bool:
+    """Only explicitly supported provider decisions may stop automatic replay."""
+    return code == PROVIDER_CONTENT_UNAVAILABLE or (
+        code == PROVIDER_MODEL_UNAVAILABLE and detail == "model_not_found"
+    )
 
 
 def observe_workflow_provider_outcome(
@@ -21050,14 +21097,17 @@ def observe_workflow_provider_outcome(
     Unlike a generic provider final, this transition never manufactures an
     ``open_final`` successor. The workflow remains OPEN for a deliberate new
     external input, while the exact active turn retains the durable outcome.
-    A receipt is not required: policy can stop a model before it claims the
-    envelope, and the transition grants no privileged-effect authority.
+    A receipt is not required: a provider can reject the model or its content
+    before execution, and the transition grants no privileged-effect authority.
     """
-    if outcome_code != PROVIDER_CONTENT_UNAVAILABLE:
+    if not is_nonretryable_provider_outcome(outcome_code, detail_code):
         raise ValueError("unsupported provider outcome")
     if detail_code is not None and not re.fullmatch(r"[a-z0-9_]{1,64}", detail_code):
         raise ValueError("provider outcome detail is malformed")
+    if not expected_cursor:
+        return False
     _ensure_workflow_schema()
+    _ensure_managed_attempt_lifecycle_schema()
     now = now or datetime.now()
     with SessionLocal() as db:
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
@@ -21074,6 +21124,7 @@ def observe_workflow_provider_outcome(
             turn is None
             or turn.workflow_id != workflow.id
             or turn.provider_outcome_cursor != expected_cursor
+            or turn.provider_outcome_cursor_bootstrap_generation is not None
         ):
             db.rollback()
             return False
@@ -21114,6 +21165,20 @@ def observe_workflow_provider_outcome(
         turn.provider_outcome_observed_at = now
         turn.updated_at = now
         workflow.updated_at = now
+        # An explicit provider rejection is different from a lost delivery.
+        # Do not let the managed child's missing-receipt watchdog replay it
+        # later, or manufacture a receipt, result or acknowledged callback.
+        attempt = _managed_attempt_for_turn(db, root_terminal_id, expected_turn_id)
+        if (
+            attempt is not None
+            and attempt.child_workflow_id == workflow.id
+            and attempt.state
+            not in _MANAGED_ATTEMPT_TERMINAL_STATES | {"fence_claimed", "fence_pending"}
+        ):
+            attempt.reason_code = outcome_code
+            attempt.recovery_next_retry_at = None
+            attempt.recovery_deadline_at = None
+            attempt.updated_at = now
         db.commit()
         return True
 
@@ -24243,8 +24308,8 @@ def _exact_retirement_cleanup_intent(
         if (
             kind not in {"task", "reviewer"}
             or not all(isinstance(value, str) and value for value in values)
-            or not cast(str, terminal.launch_worktree).startswith("/")
-            or not cast(str, terminal.managed_worktree_source).startswith("/")
+            or not Path(cast(str, terminal.launch_worktree)).is_absolute()
+            or not Path(cast(str, terminal.managed_worktree_source)).is_absolute()
             or not re.fullmatch(r"[0-9a-f]{40}", cast(str, terminal.managed_worktree_commit))
         ):
             return None
@@ -26445,33 +26510,67 @@ def _terminal_is_reviewer(terminal: Optional[TerminalModel]) -> bool:
     return bool(isinstance(authority, dict) and authority.get("execution_mode") == "reviewer")
 
 
+def _review_git_output(root: Path, *args: str) -> bytes | None:
+    """Bound Git I/O while holding the review assignment transaction.
+
+    In a Windows stdio MCP server, the input pipe already has a reader.
+    Another process can also inherit a Git wrapper's output handles. In
+    either case communicate() can outlive its timeout waiting for EOF.
+    We need only a commit ID or a single indication of a dirty worktree.
+    """
+    if os.name == "nt":
+        # The MCP process can start in a checked-out project. Do not
+        # implicitly search that directory for a git.exe or git.cmd.
+        from cli_agent_orchestrator.providers.native_windows import resolve_program
+
+        program = resolve_program("git")
+        git = program[0] if program else None
+    else:
+        git = shutil.which("git")
+    if not git:
+        return None
+    env = os.environ.copy()
+    for key in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+    ):
+        env.pop(key, None)
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
+    with tempfile.TemporaryFile() as output:
+        result = subprocess.run(
+            [git, "-C", str(root), *args],
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.DEVNULL,
+            env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
+            timeout=5,
+        )
+        if result.returncode:
+            return None
+        output.seek(0)
+        return output.read(80)
+
+
 def _git_review_snapshot(worktree: str) -> Optional[tuple[str, bool]]:
     """Return exact HEAD and cleanliness for one server-owned review source."""
     try:
         root = Path(worktree).resolve(strict=True)
-        revision = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD^{commit}"],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if revision.returncode != 0:
+        revision = _review_git_output(root, "rev-parse", "--verify", "HEAD^{commit}")
+        if not revision:
             return None
-        exact = revision.stdout.strip().lower()
+        exact = revision.decode("ascii").strip().lower()
         if not _REVIEW_REVISION_PATTERN.fullmatch(exact):
             return None
-        status = subprocess.run(
-            ["git", "-C", str(root), "status", "--porcelain=v1", "--untracked-files=normal"],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if status.returncode != 0:
+        status = _review_git_output(root, "status", "--porcelain=v1", "--untracked-files=normal")
+        if status is None:
             return None
-        return exact, not bool(status.stdout)
-    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return exact, not bool(status)
+    except (OSError, RuntimeError, UnicodeError, subprocess.SubprocessError):
         return None
 
 
@@ -26481,16 +26580,10 @@ def _git_review_revision_available(worktree: str, revision: str) -> bool:
         return False
     try:
         root = Path(worktree).resolve(strict=True)
-        available = subprocess.run(
-            ["git", "-C", str(root), "cat-file", "-e", f"{revision}^{{commit}}"],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
+        available = _review_git_output(root, "cat-file", "-e", f"{revision}^{{commit}}")
     except (OSError, RuntimeError, subprocess.SubprocessError):
         return False
-    return available.returncode == 0
+    return available is not None
 
 
 def _review_subject_for_child(
@@ -26507,7 +26600,7 @@ def _review_subject_for_child(
         if child is not None and child.managed_worktree_kind == "reviewer"
         else child.launch_worktree if child is not None else None
     )
-    if not isinstance(source, str) or not source.startswith("/"):
+    if not isinstance(source, str) or not Path(source).is_absolute():
         return {"review_subject_kind": "unbound"}
     try:
         canonical_source = str(Path(source).resolve(strict=True))
@@ -27160,11 +27253,17 @@ def mark_managed_attempt_prompt_delivered(
         if lifecycle.prompt_delivery_acknowledged_at is None:
             lifecycle.prompt_delivery_acknowledged_at = now
             lifecycle.delivery_attempt_count = int(lifecycle.delivery_attempt_count) + 1
+        # The provider can reject a sent task before the sender returns.
+        # Preserve that outcome even when the delivery acknowledgement is late.
+        turn = db.get(WorkflowTurnModel, workflow_turn_id)
+        outcome = turn.provider_outcome_code if turn is not None else None
         lifecycle.state = "prompt_delivery_acknowledged"
-        lifecycle.reason_code = None
+        lifecycle.reason_code = outcome
         lifecycle.recovery_next_retry_at = None
-        lifecycle.recovery_deadline_at = now + timedelta(
-            seconds=_MANAGED_ATTEMPT_ADMISSION_DEADLINE_SECONDS
+        lifecycle.recovery_deadline_at = (
+            None
+            if outcome is not None
+            else now + timedelta(seconds=_MANAGED_ATTEMPT_ADMISSION_DEADLINE_SECONDS)
         )
         lifecycle.updated_at = now
         _managed_attempt_event(
@@ -27920,6 +28019,22 @@ def _review_input_authority_in_transaction(
     terminal = db.get(TerminalModel, child_terminal_id)
     source = terminal.managed_worktree_source if terminal is not None else None
     revision = assignment.review_subject_revision
+    # A blocking review has its own awaiting state. Admit only the matching
+    # dispatch kind and exact request/result relation, never recovery,
+    # completed, superseded or standby work on a reused terminal.
+    dispatch_kind = {
+        ChildAssignmentStatus.AWAITING_RESULT.value: "assign",
+        ChildAssignmentStatus.HANDOFF_AWAITING_RESULT.value: "handoff",
+    }.get(assignment.status)
+    request = (
+        db.get(WorkflowEffectModel, assignment.request_workflow_effect_id)
+        if assignment.request_workflow_effect_id is not None
+        else None
+    )
+    parent = db.get(WorkflowModel, request.workflow_id) if request is not None else None
+    result = (
+        db.query(DelegationResultModel).filter_by(child_assignment_id=assignment.id).one_or_none()
+    )
     valid = bool(
         terminal is not None
         and _terminal_is_reviewer(terminal)
@@ -27927,10 +28042,23 @@ def _review_input_authority_in_transaction(
         and terminal.managed_worktree_origin_terminal_id == child_terminal_id
         and terminal.managed_worktree_branch is None
         and isinstance(terminal.launch_worktree, str)
-        and terminal.launch_worktree.startswith("/")
+        and Path(terminal.launch_worktree).is_absolute()
         and isinstance(source, str)
-        and source.startswith("/")
-        and assignment.status == ChildAssignmentStatus.AWAITING_RESULT.value
+        and Path(source).is_absolute()
+        and dispatch_kind is not None
+        and request is not None
+        and request.effect_kind == dispatch_kind
+        and request.workflow_id == assignment.request_workflow_id
+        and request.workflow_turn_id == assignment.request_workflow_turn_id
+        and parent is not None
+        and parent.status == WORKFLOW_OPEN
+        and parent.root_terminal_id == assignment.parent_terminal_id
+        and result is not None
+        and result.delegation_kind == dispatch_kind
+        and result.status == DelegationResultStatus.AWAITING.value
+        and result.parent_workflow_id == parent.id
+        and result.parent_terminal_id == assignment.parent_terminal_id
+        and result.child_terminal_id == child_terminal_id
         and assignment.review_superseded_at is None
         and assignment.review_subject_kind == "git_commit"
         and isinstance(assignment.attempt_id, str)

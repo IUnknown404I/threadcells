@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api, OwnerLaunchGrant, Session, SessionDetail, TerminalMeta } from './api'
+import { api, SessionLaunchOptions, OwnerLaunchGrant, Session, SessionDetail, TerminalMeta } from './api'
 import { readStoredAppLocale, translate } from './i18n'
 
 const appText = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate(readStoredAppLocale(), key, params)
@@ -24,7 +24,7 @@ interface Store {
 
   fetchSessions: () => Promise<void>
   selectSession: (name: string | null) => Promise<void>
-  createSession: (provider: string, agentProfile: string, sessionName?: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant, workContextRequestId?: string) => Promise<string | undefined>
+  createSession: (provider: string, agentProfile: string, sessionName?: string, workingDirectory?: string, projectId?: string, ownerGrant?: OwnerLaunchGrant, workContextRequestId?: string, selection?: SessionLaunchOptions) => Promise<string | undefined>
   deleteSession: (name: string, confirmDirtyWorkspace?: boolean, cancelUnresolvedWork?: boolean, cancellationPlanToken?: string | null, retireHistoricalIndeterminate?: boolean, preserveProtectedWorkspace?: boolean) => Promise<boolean>
   showSnackbar: (snackbar: Snackbar) => void
   hideSnackbar: () => void
@@ -70,11 +70,13 @@ export const useStore = create<Store>((set, get) => ({
     }
   },
 
-  createSession: async (provider, agentProfile, sessionName, workingDirectory, projectId, ownerGrant, workContextRequestId) => {
+  createSession: async (provider, agentProfile, sessionName, workingDirectory, projectId, ownerGrant, workContextRequestId, selection) => {
     try {
       let created
       if (ownerGrant) {
         created = await api.createSession(provider, agentProfile, sessionName, workingDirectory, projectId, ownerGrant, workContextRequestId)
+      } else if (selection) {
+        created = await api.createSession(provider, agentProfile, sessionName, workingDirectory, projectId, undefined, workContextRequestId, selection)
       } else if (projectId) {
         created = await api.createSession(provider, agentProfile, sessionName, workingDirectory, projectId, undefined, workContextRequestId)
       } else {

@@ -6,12 +6,16 @@
 
 **Run coding agents as a system, not a pile of terminals**
 
-Run your coding agents on one Linux host. Keep the terminal, assignments and review results together for each project. When an agent needs a decision, open its session to read the question and reply.
+Run coding agents on your Windows PC, Linux workstation or Linux server. Keep the terminal, assignments and review results together for each project. When an agent needs a decision, open its session to read the question and reply.
 
 **[Website](https://iunknown404i.github.io/threadcells/)** ·
 **[Documentation](https://iunknown404i.github.io/threadcells/docs/)** ·
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[Quick Setup](QUICK_SETUP.md)**
+
+**v1.1.0-beta** · **[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256) · [Linux archive](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+
+Unsigned preview. Verify the checksum before running the installer. For setup agents and scripts · [downloads.json](downloads.json)
 
 ![Sessions and work needing a decision](launch-media/output/screenshots/threadcells-home.png)
 
@@ -19,10 +23,28 @@ The videos use the actual console with sample data. [Forward a review from Histo
 
 ## Start the console
 
+**[ThreadCells setup on Windows](docs/INSTALLATION.md)**
+
+Install Git for Windows. Download the installer and its checksum into the same folder. Compare the SHA-256 from `Get-FileHash` with the first value in the `.sha256` file. Stop if they differ.
+
+After verification, open the installer as your Windows user. Select a language and an empty folder on a local drive. Launch ThreadCells from Start. Python and ConPTY are included. You can open the console without WSL, Docker or Node.js.
+
+![ThreadCells setup on Windows](docs/assets/windows-installer.png)
+
+From the repository root, an agent can run `python scripts/download_release.py windows` or `python3 scripts/download_release.py linux`. The script checks SHA-256, saves the file and prints its path as JSON. It never starts the installer.
+
+In **Settings → Providers**, [connect](docs/PROVIDERS.md) Codex, Claude Code, DeepSeek Harness or DeepSeek API. Installing Codex or Harness from this screen requires Node.js and npm. The direct API needs a DeepSeek key and runs without a CLI. On a server, unlock operator access before signing in or changing keys. Windows Desktop prompts for confirmation if no operator is configured.
+
+When you create a session with `code_supervisor`, choose the provider and model for each role under **Providers for delegated tasks**. The developer and reviewer inherit the supervisor’s choices until you change them. They start when assigned work.
+
+![Provider connections](docs/assets/provider-connections.png)
+
+**Linux · Ubuntu / Debian**
+
 On Ubuntu or Debian, install Git, Python 3.11+, uv, Node.js 24 with npm and tmux. As a regular user, run these commands from the directory where you want to keep the project.
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -42,7 +64,7 @@ Leave the terminal open and visit `http://127.0.0.1:9889`. On a remote server, s
 ## Why ThreadCells
 
 - Give a supervisor one job. It can assign parts to workers and ask a reviewer to check their changes.
-- Watch progress in a tmux terminal. Use Inbox to check delivery and History to find a saved review by task or terminal ID.
+- Watch progress in a live terminal. Use Inbox to check delivery and History to find a saved review by task or terminal ID.
 - Set separate limits for provider runs, work contexts and heavy jobs. Preview which files Housekeeping can remove before starting cleanup.
 - Get Telegram notifications when a top-level task finishes, fails or needs your decision.
 
@@ -61,8 +83,8 @@ For a deliberately small first run, use the [safe starter example](examples/thre
 ```mermaid
 flowchart LR
   B[Browser] --> T[ThreadCells server]
-  T --> M[tmux]
-  M --> A[Native CLI agents]
+  T --> M[ConPTY on Windows or tmux on Linux]
+  M --> A[CLI and API agents]
   A --> W[Managed worktrees]
   T --> S[SQLite state]
   T --> R[Provider / Work / Heavy admission]
@@ -71,7 +93,7 @@ flowchart LR
 
 ## Safety and preview status
 
-The `1.0.0-beta` technical preview supports a single Ubuntu/Debian Linux host, loopback-first access, and a Codex-first setup. Native agents can execute powerful commands; worktrees are not a security sandbox. See [limitations](docs/LIMITATIONS.md) before evaluation.
+Keep the console on loopback. Agents can run commands with your account’s permissions. A Git worktree does not isolate them from the OS. Read the [limitations](docs/LIMITATIONS.md) before you start.
 
 The public `ghcr.io/iunknown404i/threadcells-release-bundle` OCI package carries verified release archives and evidence. It is a distribution artifact, not a Docker image or a supported container deployment mode; see the [release process](docs/RELEASE_PROCESS.md).
 
@@ -79,7 +101,7 @@ The public `ghcr.io/iunknown404i/threadcells-release-bundle` OCI package carries
 
 **Does ThreadCells publish or expose anything during setup?** Quickstart downloads dependencies on the first run. It builds and verifies the selected commit, then starts a loopback listener. It does not publish the project.
 
-**How do I check my environment?** After Quick Setup, run `.threadcells/venv/bin/threadcells doctor` in the project directory. It checks the platform, Python and local commands without installing anything.
+**How do I check my environment?** On Windows, open **Settings → Providers** and check the connection you plan to use. After Linux quick setup, run `.threadcells/venv/bin/threadcells doctor` in the project directory to check Python and local commands.
 
 **Can I access the UI remotely?** Yes, while keeping ThreadCells loopback-only. Use an SSH tunnel for occasional access or, after explicit host-owner approval of the access boundary, an authenticated Caddy/Authelia HTTPS proxy. Never expose the raw ThreadCells port to the public Internet; see [Remote access](docs/REMOTE_ACCESS.md).
 

@@ -8,7 +8,7 @@ The ring shows active agents as a share of all agents. Select any count to open 
 
 ## Find a session or start one
 
-1. On **Home**, search for a session by name or select **Create Session**. Choose the project, provider and agent profile. Check that the provider CLI is ready.
+1. On **Home**, search for a session or choose **Create Session**. Select a project, agent profile, provider and model. With a supervisor you can set different providers for development and review. Check each connection in [Providers](PROVIDERS.md).
 2. Select the session title, project, date or status summary to see the agents in creation order. For large teams, **First** and **Last** identify the agents added first and last. Use **Agents → Sessions → Add Agent** to open another terminal. Sessions with the same name have separate histories.
 3. Choose **Terminal → Workflow Composer** to give the agent a task. Select **Needs attention** on **Home** to find paused workflows. Read the reason on the agent’s card and choose **Continue workflow** to submit your decision.
 4. Use **Agents → Statuses** to check provider activity and workflow state separately. A **Ready** agent can still have an open workflow. Use **Profiles** to find the agents with a particular role.

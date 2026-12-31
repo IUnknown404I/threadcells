@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0-beta] - 2026-12-31
+
+### Added
+
+- A native Windows x64 preview with a per-user installer, seven installer languages, Start menu shortcuts and ConPTY terminals.
+- One connection panel for Codex, Claude Code, DeepSeek Harness and the built-in DeepSeek API client.
+- Separate provider and model choices for the supervisor, developer and reviewer. History retains the selected model for each run.
+- Direct Windows and Linux downloads, checksum links and a machine-readable download index for automation.
+
+### Changed
+
+- Claude Code uses interactive trust and approval prompts. Its user configuration stays under the account owner's control.
+- DeepSeek agents use workspace tools and role-specific handoffs. Only authorized writers can edit files.
+- CI exercises a mixed-provider review with the actual Harness SDK and local model responses on Windows and Linux.
+
+### Fixed
+
+- Reopening a Windows terminal no longer submits old display queries to the active prompt.
+- Workspace and process checks on Windows preserve session ownership across shutdown and restart.
+- Updated WebSocket, YAML, MCP and archive dependencies in the relevant lockfiles.
+
 ## [1.0.0-beta] - 2026-12-30
 
 ### Changed

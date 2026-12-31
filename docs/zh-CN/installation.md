@@ -1,15 +1,50 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f0c5d0d
+source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d872392f
 ---
 # 安装
 
 本指南说明受支持的本地安装路径，以及 ThreadCells 为何从经过验证的候选版本安装。若只需要命令，请使用[快速设置](getting-started.md)。
 
-## 受支持的基线
+## Windows x64 预览版
 
-当前技术预览支持单台 Ubuntu/Debian Linux 主机。ThreadCells 假定使用受信任的操作员账户和本地 Git 检出。其他 Linux 发行版可能可用，但不属于受支持的基线；macOS 和 Windows 可以远程访问 Web UI，但不是受支持的 ThreadCells 主机。
+**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+此预览版未签名。运行安装程序前请核对校验和。 安装 Git for Windows，将安装程序和校验文件下载到同一文件夹。
+
+在该文件夹中打开 PowerShell，运行下方命令。如有任何错误，请停止安装。校验和一致只能确认文件与发布时提供的校验和相符，不能验证发布者身份。请遵守设备的安全策略。
+
+```powershell
+& {
+  $file = "ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe"
+  $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
+  $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+  if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
+  "SHA-256 OK"
+}
+```
+
+![在 Windows 上安装 ThreadCells](../assets/windows-installer.png)
+
+1. 验证通过后，用当前 Windows 账户运行安装程序，选择语言和本地磁盘上的空文件夹。从开始菜单启动 ThreadCells。安装包包含 Python 和 ConPTY，打开控制台无需 WSL、Docker 或 Node.js。
+2. 打开 `http://127.0.0.1:9889`，进入**设置 → 常规 → 项目**，输入完整的本地路径（例如 `D:\Projects\Storefront`）注册可信仓库。
+3. 在**设置 → 提供商**中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。从此页面安装 Codex 或 Harness 需要 Node.js 和 npm。直接使用 API 只需要 DeepSeek 密钥，无需安装 CLI。
+4. 使用 `code_supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
+5. 启动智能体。关闭浏览器后智能体仍在运行
+
+### 数据和更新
+
+- 数据目录 `%LOCALAPPDATA%\ThreadCells\State`
+- 更新前请完成任务，在“开始”菜单中选择 Stop ThreadCells 并备份数据。将新版本安装到原文件夹
+- 使用 `/PORTABLE` 时，数据保存在 `app` 旁的 `ThreadCellsData` 中。安装程序不会创建快捷方式。用 `app\ThreadCells.exe` 启动，用 `app\ThreadCells.exe --stop` 停止。工作树仍使用绝对路径。
+- 卸载会保留历史记录。Windows 不支持 Linux 清理功能和 Kimi 托管 MCP
+- 请分别检查各服务商的 VPN 连接，仅允许本机访问控制台
+- 请选择本机磁盘上的文件夹，先用示例仓库测试
+
+## Linux 电脑或服务器
+
+请在本地电脑或服务器上使用 Ubuntu 或 Debian 和普通用户账户
 
 ## 前置条件
 
@@ -20,7 +55,7 @@ source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f
 - tmux；
 - [Node.js 24 和 npm](https://nodejs.org/en/download)，以及支持 `uv venv --relocatable` 的 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 - 发布和服务脚本使用的常见 POSIX 工具；
-- 只在启动智能体时需要提供商 CLI。请使用运行 ThreadCells 的账户登录。
+- 启动智能体前，请先连接至少一个提供商。内置的 DeepSeek API 客户端只需密钥，无需安装 CLI。
 
 检查重要命令：
 
@@ -58,6 +93,19 @@ ThreadCells 可以注册其 CLI 缺失的适配器。这不是安装失败；只
 候选版本是从一个精确的源修订构建出的、具备发布形态的目录。其清单和校验和让你能在触及安装之前验证将要运行的内容。暂存和提升随后可以保留旧候选版本用于回滚。
 
 这种方式比直接从持续变化的检出运行更审慎，但它可避免 Web UI、Python 代码、文档和构建标识悄然来自不同修订。
+
+## 使用 Linux 归档安装
+
+[Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+
+将两个文件下载到空文件夹。在该文件夹中打开 Bash 并执行以下检查。如有错误请停止。验证通过后，跳过构建步骤，在同一终端中继续预览安装。
+
+```bash
+candidate="$PWD/threadcells-1.1.0b0-local" &&
+sha256sum -c threadcells-1.1.0b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.1.0b0-local.tar.gz &&
+python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
+```
 
 ## 构建候选版本
 

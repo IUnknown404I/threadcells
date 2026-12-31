@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Optional
@@ -16,6 +17,7 @@ from libtmux.exc import LibTmuxException
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.mcp_runtime import managed_stdio_config
 from cli_agent_orchestrator.utils.terminal import wait_for_shell
@@ -100,11 +102,15 @@ class CopilotCliProvider(BaseProvider):
     def _supports_flag(self, flag: str) -> bool:
         if self._copilot_help_text_cache is None:
             try:
+                args = ["copilot", "--help"]
                 result = subprocess.run(
-                    ["copilot", "--help"],
+                    native_windows.provider_argv(args) if sys.platform == "win32" else args,
                     check=False,
                     capture_output=True,
-                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 self._copilot_help_text_cache = result.stdout or ""
             except (OSError, subprocess.SubprocessError):
@@ -133,6 +139,9 @@ class CopilotCliProvider(BaseProvider):
         return False
 
     def _command(self) -> str:
+        return shlex.join(self._argv())
+
+    def _argv(self) -> list[str]:
         config_dir = Path.home() / ".copilot"
 
         command_parts = ["copilot", "--allow-all"]
@@ -172,7 +181,7 @@ class CopilotCliProvider(BaseProvider):
 
         command_parts.append("--autopilot")
 
-        return shlex.join(command_parts)
+        return command_parts
 
     def _build_runtime_mcp_config(self) -> str:
         merged_servers: dict = {}
@@ -251,7 +260,7 @@ class CopilotCliProvider(BaseProvider):
 
     def initialize(self) -> bool:
         try:
-            shell_ready = wait_for_shell(
+            shell_ready = sys.platform == "win32" or wait_for_shell(
                 tmux_client, self.session_name, self.window_name, timeout=30.0
             )
         except Exception as exc:
@@ -266,7 +275,12 @@ class CopilotCliProvider(BaseProvider):
         if not shell_ready:
             raise TimeoutError("Shell initialization timed out after 30 seconds")
 
-        tmux_client.send_keys(self.session_name, self.window_name, self._command())
+        if sys.platform == "win32":
+            tmux_client.launch_provider(
+                self.session_name, self.window_name, native_windows.provider_argv(self._argv())
+            )
+        else:
+            tmux_client.send_keys(self.session_name, self.window_name, self._command())
 
         deadline = time.time() + 60.0
         self._accept_trust_prompts(timeout=10.0)

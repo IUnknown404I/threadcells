@@ -1,11 +1,11 @@
 ---
 slug: overview
 source: docs/OVERVIEW.md
-source_sha256: sha256:b0c23f920e298dc782a5cc1c364cb7b820531458c92379beff91d28c3416d7c0
+source_sha256: sha256:0b0a6b697f31dcdb99ca1f1d23a15e9753c320e08a31f870beac7af0f6117e0b
 ---
 # 从这里开始：ThreadCells 是什么？
 
-在自己的 Linux 服务器上运行编程智能体。每个会话集中展示项目、智能体终端、任务和结果。ThreadCells 管理 Git 工作树，并在模型多次回复之间跟踪任务。你可以设置资源上限和写入权限，批准受保护的更改并审核最终结果。
+在 Windows 电脑（x64 预览版）、Linux 电脑或 Linux 服务器上运行编程智能体。每个会话集中展示项目、智能体终端、任务和结果。ThreadCells 管理 Git 工作树，并在模型多次回复之间跟踪任务。你可以设置资源上限和写入权限，批准受保护的更改并审核最终结果。
 
 如果你会用 Git、SSH 和命令行编码智能体，就已经具备开始所需的背景知识。在启动有用的工作前，无需了解 ThreadCells 的内部架构。
 

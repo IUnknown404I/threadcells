@@ -15,7 +15,7 @@ type Bundle = {
 }
 
 const safeHref = (value: string) => /^(https?:\/\/|mailto:|#|\/docs(?:\/|$))/.test(value) ? value : '#'
-const safeImageSrc = (value: string) => /^\/media\/screenshots\/[a-z0-9-]+\.webp$/.test(value) ? value : ''
+const safeImageSrc = (value: string) => /^\/media\/screenshots\/(?:[a-z0-9-]+\.webp|(?:windows-installer|provider-connections)\.png)$/.test(value) ? value : ''
 const anchor = (value: string) => value.normalize('NFKD').toLowerCase().replace(/[^\p{Letter}\p{Number}_]+/gu, '-').replace(/(^-|-$)/g, '')
 
 const GROUP_KEYS: Record<string, TranslationKey> = {
@@ -33,7 +33,7 @@ function Inline({ value }: { value: string }) {
     const link = /^\[([^\]]+)\]\(([^)]*)\)$/.exec(node)
     if (link) return <a key={i} className="text-emerald-300 underline underline-offset-2" href={safeHref(link[2])} target={link[2].startsWith('http') ? '_blank' : undefined} rel={link[2].startsWith('http') ? 'noreferrer' : undefined}>{link[1]}</a>
     if (node.startsWith('`')) return <code key={i} className="break-words rounded bg-gray-800 px-1.5 py-0.5 text-emerald-200">{node.slice(1, -1)}</code>
-    if (node.startsWith('**')) return <strong key={i} className="font-semibold text-gray-100">{node.slice(2, -2)}</strong>
+    if (node.startsWith('**')) return <strong key={i} className="font-semibold text-gray-100"><Inline value={node.slice(2, -2)} /></strong>
     return node
   })}</>
 }
@@ -100,8 +100,8 @@ const Markdown = memo(function Markdown({ markdown }: { markdown: string }) {
     if (image) {
       const src = safeImageSrc(image[2])
       if (src) out.push(<a key={start} href={src} target="_blank" rel="noreferrer"
-        className="group relative my-5 block cursor-zoom-in rounded-xl" aria-label={t('docs.fullSize', { image: image[1] })}>
-        <img src={src} alt={image[1]} loading="lazy" width={1440} height={960} className="w-full rounded-xl border border-gray-700/70"/>
+        className="group relative my-5 block w-fit max-w-full cursor-zoom-in rounded-xl" aria-label={t('docs.fullSize', { image: image[1] })}>
+        <img src={src} alt={image[1]} loading="lazy" className="h-auto max-w-full rounded-xl border border-gray-700/70"/>
         <span className="absolute bottom-2 right-2 rounded-lg bg-gray-950/90 p-2 text-white group-hover:text-emerald-300"><ZoomIn aria-hidden="true" size={16}/></span>
       </a>)
       i++

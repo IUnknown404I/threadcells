@@ -1,9 +1,15 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d4336164b
+source_sha256: sha256:1970cdce239f040a7c0d6e37a5c71c2391ee35a15bee0ac27e85dc4557881e56
 ---
 # Atualizando o ThreadCells
+
+## Atualizar no Windows
+
+Conclua as tarefas e selecione **Stop ThreadCells** no menu Iniciar. Faça backup dos dados e projetos. Verifique o instalador e escolha a pasta original. Confira o histórico e as conexões ao abrir o ThreadCells. Se precisar voltar, restaure a versão anterior junto com o backup correspondente. As próximas etapas são para Linux.
+
+## Linux
 
 Uma atualização é uma promoção controlada de candidato com rollback verificado, não uma sobrescrita no local de quaisquer arquivos que estejam em execução.
 

@@ -416,7 +416,7 @@ export function SettingsPanel() {
                 <CapacityItem label={t('settings.capacity.providers')} value={`${capacity.provider_executions.active} / ${capacity.provider_executions.limit}`} detail={capacity.provider_executions.certain ? t('settings.capacity.providerDetail', { count: capacity.provider_executions.available, draining: capacity.provider_executions.draining ? t('settings.capacity.draining') : '' }) : t('settings.capacity.inventoryUnavailable')} />
                 <CapacityItem label={t('settings.capacity.contexts')} value={`${capacity.work_contexts.active} / ${capacity.work_contexts.limit}`} detail={capacity.work_contexts.certain ? t('settings.capacity.contextDetail', { count: capacity.work_contexts.available, draining: capacity.work_contexts.draining ? t('settings.capacity.draining') : '' }) : t('settings.capacity.inventoryUnavailable')} />
                 <CapacityItem label={t('settings.capacity.heavy')} value={`${capacity.heavy_executions.active} / ${capacity.heavy_executions.limit}`} detail={`${t('settings.capacity.available', { count: capacity.heavy_executions.available })}${capacity.heavy_executions.draining ? t('settings.capacity.draining') : ''}`} />
-                <CapacityItem label={t('settings.capacity.memory')} value={`${capacity.memory.available_mib} MiB`} detail={t('settings.capacity.pressure', { value: capacity.memory_pressure.some_avg10 })} />
+                <CapacityItem label={t('settings.capacity.memory')} value={`${capacity.memory.available_mib} MiB`} detail={capacity.memory_pressure.supported === false ? undefined : t('settings.capacity.pressure', { value: capacity.memory_pressure.some_avg10 })} />
                 <CapacityItem label={t('settings.capacity.disk')} value={t('settings.capacity.used', { percent: capacity.root_disk.used_percent })} detail={t('settings.capacity.free', { state: capacity.root_disk.state ? `${t(resourceStateTranslationKey(capacity.root_disk.state))} · ` : '', gib: capacity.root_disk.free_gib })} />
                 {capacity.heavy_executions.waiting !== null && (
                   <CapacityItem label={t('settings.capacity.waiting')} value={String(capacity.heavy_executions.waiting)} detail={t('settings.capacity.kernelQueue')} />
@@ -666,13 +666,13 @@ function capacityReasonLabel(reason: string, t: (key: TranslationKey) => string)
   return CAPACITY_REASON_LABELS[reason] ? t(CAPACITY_REASON_LABELS[reason]) : reason
 }
 
-function CapacityItem({ label, value, detail, standalone }: { label: string; value: string; detail: string; standalone?: boolean }) {
+function CapacityItem({ label, value, detail, standalone }: { label: string; value: string; detail?: string; standalone?: boolean }) {
   const Element = standalone ? 'dl' : 'div'
   return (
     <Element className="bg-gray-900/50 border border-gray-700/30 rounded-lg px-3 py-3">
       <dt className="text-xs text-gray-400">{label}</dt>
       <dd className="text-sm text-gray-200 font-medium mt-1">{value}</dd>
-      <dd className="text-xs text-gray-400 mt-0.5">{detail}</dd>
+      {detail && <dd className="text-xs text-gray-400 mt-0.5">{detail}</dd>}
     </Element>
   )
 }

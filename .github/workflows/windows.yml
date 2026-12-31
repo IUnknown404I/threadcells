@@ -34,7 +34,7 @@ jobs:
         run: uv run --locked mypy --platform win32 src/
       - name: Verify terminals, process ownership, file access and providers
         run: >
-          uv run --locked pytest -q --no-cov
+          uv run --locked python -I .github/scripts/windows_test.py -m pytest -q --no-cov
           test/windows test/providers/test_native_windows.py
           test/api/test_provider_connections.py test/providers/test_deepseek_api.py
           test/providers/test_deepseek_harness.py test/providers/test_claude_usage.py
@@ -49,18 +49,18 @@ jobs:
         run: uv run --locked python -I -B scripts/windows/build.py --output work/windows/artifacts
       - name: Verify seven installer languages, updates and removal
         timeout-minutes: 5
-        run: uv run --locked python -I -u -B test/windows/wizard_smoke.py --allow-headless
+        run: uv run --locked python -I .github/scripts/windows_test.py -I -u -B test/windows/wizard_smoke.py --allow-headless
       - name: Test install, startup, upgrade and removal
         run: |
           $setup = Get-ChildItem work/windows/artifacts -Filter '*-setup.exe' -File
           if (@($setup).Count -ne 1) { throw "Expected one installer" }
-          uv run --locked python -I -B test/windows/install_smoke.py $setup.FullName
+          uv run --locked python -I .github/scripts/windows_test.py -I -B test/windows/install_smoke.py $setup.FullName
       - name: Exercise two installed agents, MCP, terminal streaming, Inbox and History
         run: |
           $setup = Get-ChildItem work/windows/artifacts -Filter '*-setup.exe' -File
-          uv run --locked python test/e2e/offline_handoff.py --installer $setup.FullName
+          uv run --locked python -I .github/scripts/windows_test.py test/e2e/offline_handoff.py --installer $setup.FullName
       - name: Install Harness and verify mixed-provider handoff with local model responses
         timeout-minutes: 12
         run: |
           $setup = Get-ChildItem work/windows/artifacts -Filter '*-setup.exe' -File
-          uv run --locked python test/e2e/mixed_providers.py --install --installer $setup.FullName
+          uv run --locked python -I .github/scripts/windows_test.py test/e2e/mixed_providers.py --install --installer $setup.FullName

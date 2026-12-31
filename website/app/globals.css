@@ -36,23 +36,6 @@ img { display: block; max-width: 100%; }
 ::selection { color: #031107; background: var(--green); }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
 
-.consent-banner { position: fixed; right: 18px; bottom: 18px; z-index: 70; width: min(406px, calc(100vw - 36px)); max-height: 44dvh; overflow: auto; padding: 14px; border: 1px solid rgba(121,255,157,.36); border-radius: 12px; background: #090e0b; box-shadow: 0 20px 55px rgba(0,0,0,.48); }
-.consent-banner h2 { margin: 0 0 5px; font-size: 15px; letter-spacing: -.02em; }
-.consent-banner p, .privacy-dialog p { margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.55; }
-.consent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.consent-button, .consent-link, .privacy-settings { min-height: 44px; border: 1px solid rgba(121,255,157,.55); border-radius: 7px; padding: 0 12px; color: var(--green-ink); background: var(--green); cursor: pointer; font-size: 12px; font-weight: 650; }
-.consent-button-secondary { color: var(--ink); border-color: var(--line); background: transparent; }
-.consent-link { padding: 3px 0; border: 0; color: var(--ink-soft); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
-html:has(.consent-banner) { scroll-padding-bottom: min(44dvh, 240px); }
-.privacy-settings { display: block; width: 100%; min-height: 44px; border: 0; padding: 0; color: var(--muted); background: #000; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-.consent-banner + .privacy-settings { display: none; }
-.privacy-dialog { width: min(540px, calc(100vw - 36px)); border: 1px solid var(--line-bright); border-radius: 14px; padding: 0; color: var(--ink); background: var(--surface); box-shadow: 0 24px 80px rgba(0,0,0,.65); }
-.privacy-dialog::backdrop { background: rgba(0,0,0,.66); }
-.privacy-dialog > div { padding: 25px; }
-.privacy-dialog h2 { margin: 7px 0 12px; font-size: 24px; letter-spacing: -.04em; }
-.privacy-dialog p + p { margin-top: 10px; }
-.privacy-kicker { color: var(--green) !important; font: 600 10px/1 var(--mono) !important; letter-spacing: .14em; }
-
 .section-shell { width: min(calc(100% - 48px), var(--max)); margin-inline: auto; }
 .eyebrow {
   display: flex;
@@ -122,8 +105,8 @@ html:has(.consent-banner) { scroll-padding-bottom: min(44dvh, 240px); }
 }
 .landing > .hero {
   min-height: clamp(660px, 84svh, 800px);
-  padding-top: clamp(122px, 10vw, 158px);
-  padding-bottom: clamp(68px, 7vw, 96px);
+  padding-top: clamp(112px, 14svh, 152px);
+  padding-bottom: clamp(54px, 7svh, 92px);
 }
 .hero .eyebrow { color: var(--ink-soft); font-size: 12px; text-transform: none; letter-spacing: .035em; }
 .hero .eyebrow::before { display: none; }
@@ -135,6 +118,14 @@ html:has(.consent-banner) { scroll-padding-bottom: min(44dvh, 240px); }
 .landing:lang(ru) :is(h1, h2) { letter-spacing: -.028em; }
 .landing p:not(.eyebrow) { margin: 20px 0 0; color: var(--muted); font-size: 17px; line-height: 1.65; letter-spacing: -.008em; text-wrap: pretty; }
 .hero .hero-copy .hero-lede { font-size: clamp(17px, 1.35vw, 20px); color: var(--ink-soft); }
+@media (min-width: 901px) {
+  .landing:lang(ru) .hero-copy h1 { font-size: clamp(46px, 4.65vw, 67px); }
+}
+@media (min-width: 901px) and (max-height: 800px) {
+  .landing > .hero { padding-top: 96px; padding-bottom: 40px; }
+  .landing:lang(ru) .hero-copy h1 { font-size: clamp(44px, 4.45vw, 58px); }
+  .hero .hero-copy .hero-lede { font-size: 17px; }
+}
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 .button { display: inline-flex; min-height: 50px; align-items: center; justify-content: center; gap: 10px; padding: 0 19px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; font-weight: 600; transition: transform 180ms var(--ease), border-color 180ms ease, background 180ms ease; }
 .button:hover { transform: translateY(-2px); }
@@ -147,7 +138,6 @@ html:has(.consent-banner) { scroll-padding-bottom: min(44dvh, 240px); }
 .text-link svg { flex-shrink: 0; }
 
 .product-shot { position: relative; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
-.hero .product-shot { border-color: rgba(163,226,195,.28); box-shadow: 0 28px 75px rgba(0,0,0,.36), 0 0 84px rgba(38,163,126,.16); }
 .product-shot figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 18px; min-height: 52px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .product-shot figcaption strong, .product-shot figcaption a { color: var(--ink); font-size: 15px; font-weight: 550; }
 .product-shot figcaption a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
@@ -439,8 +429,10 @@ html:has(.consent-banner) { scroll-padding-bottom: min(44dvh, 240px); }
   .landing h2 { font-size: clamp(28px, 8vw, 38px); }
   .hero-copy h1 { margin-block: 16px; line-height: 1.1; font-size: clamp(34px, 10vw, 52px); }
   .landing > section { padding-block: 46px; }
-  .landing > .hero { padding-top: 100px; padding-bottom: 52px; }
-  .hero-actions { margin-top: 22px; gap: 8px; }
+  .landing > .hero { padding-top: 88px; padding-bottom: 38px; gap: 20px; }
+  .landing:lang(ru) .hero-copy h1 { font-size: clamp(29px, 8.45vw, 46px); margin-block: 13px; }
+  .hero .hero-copy .hero-lede { margin-top: 14px; font-size: 16px; line-height: 1.5; }
+  .hero-actions { margin-top: 18px; gap: 8px; }
   .hero-actions .button { font-size: 14px; padding: 0 12px; gap: 7px; flex-grow: 1; }
   .product-shot figcaption { padding-inline: 14px; }
   .screenshot-expand { font-size: 11px; right: 8px; bottom: 8px; padding: 6px 8px; }
@@ -456,9 +448,6 @@ html:has(.consent-banner) { scroll-padding-bottom: min(44dvh, 240px); }
   .brand-mark-compact .brand-name { font-size: 15px; }
   .header-actions, .header-inner { gap: 0; }
   .language-menu > div { right: -28px; }
-  .consent-banner { right: 10px; bottom: 10px; width: calc(100% - 20px); }
-  .consent-actions { gap: 6px; }
-  .consent-actions .consent-button { padding-inline: 10px; }
   .footer-top { grid-template-columns: 1fr; width: calc(100% - 28px); }
   .footer-top nav { align-items: flex-start; }
   .footer-top > p { grid-column: auto; grid-row: auto; }

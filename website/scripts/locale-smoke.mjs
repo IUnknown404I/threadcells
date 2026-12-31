@@ -83,6 +83,16 @@ try {
       const page = await context.newPage()
       try {
         await assertLocalizedPage(page, prefix, lang, `${locale} landing ${viewport.name}`)
+        const mesh = page.locator('.hero [data-mesh]')
+        await mesh.getByRole('button').waitFor()
+        const labelsFit = await mesh.evaluate(figure => {
+          const bounds = figure.getBoundingClientRect()
+          const boxes = [...figure.querySelectorAll('[data-node] > span, button')].map(item => item.getBoundingClientRect())
+          return boxes.every((a, i) => a.left >= bounds.left && a.right <= bounds.right &&
+            a.top >= bounds.top && a.bottom <= bounds.bottom &&
+            boxes.every((b, j) => i === j || a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom))
+        })
+        assert(labelsFit, `${locale} ${viewport.name} keeps agent labels and controls separate`)
         assert.equal(await page.locator('main').getAttribute('lang'), lang, `${locale} landing main language`)
         assert.equal(await page.locator('.language-menu [aria-current="page"]').getAttribute('hreflang'), lang, `${locale} landing selector state`)
         const docs = `${basePath}${prefix}/docs`

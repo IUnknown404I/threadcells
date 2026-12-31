@@ -15,6 +15,7 @@ import hmac
 import json
 import os
 import stat
+import sys
 import uuid
 from pathlib import Path
 from typing import Any, Mapping
@@ -91,6 +92,8 @@ def build_operator_verifier(secret: str, *, salt: bytes | None = None) -> dict[s
 
 
 def _read_operator_verifier_file(path: Path) -> tuple[bytes, os.stat_result]:
+    if sys.platform == "win32":
+        raise OperatorAuthUnavailable("Windows requires a pinned verifier and ACL check")
     flags = os.O_RDONLY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -127,6 +130,8 @@ def _validate_operator_verifier_parent_chain(path: Path) -> None:
     otherwise distinct-principal-owned) directory chain prevents replacement
     between authentication requests.
     """
+    if sys.platform == "win32":
+        raise OperatorAuthUnavailable("Windows requires a pinned verifier and ACL check")
     effective_uid = os.geteuid()
     for parent in (path.parent, *path.parent.parents):
         try:
@@ -152,7 +157,12 @@ def load_operator_verifier() -> dict[str, Any]:
     if not reference:
         raise OperatorAuthUnavailable("operator authentication is not configured")
     path = Path(reference)
-    if not path.is_absolute() or path.name == ".env" or path.suffix.lower() == ".pem":
+    if (
+        not path.is_absolute()
+        or path.name.lower() == ".env"
+        or path.suffix.lower() == ".pem"
+        or (sys.platform == "win32" and len(path.drive) != 2)
+    ):
         raise OperatorAuthUnavailable("operator verifier reference is invalid")
     try:
         resolved = path.resolve(strict=True)
@@ -160,8 +170,20 @@ def load_operator_verifier() -> dict[str, Any]:
         raise OperatorAuthUnavailable("operator verifier is unavailable") from exc
     if resolved != path:
         raise OperatorAuthUnavailable("operator verifier reference must be canonical")
-    _validate_operator_verifier_parent_chain(path)
-    payload, _metadata = _read_operator_verifier_file(path)
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.utils.windows_files import read_operator_verifier
+
+        try:
+            payload = read_operator_verifier(path)
+        except OSError as exc:
+            raise OperatorAuthUnavailable(
+                "operator verifier requires a protected OS-provisioned path"
+            ) from exc
+        if len(payload) > 4096:
+            raise OperatorAuthUnavailable("operator verifier is too large")
+    else:
+        _validate_operator_verifier_parent_chain(path)
+        payload, _metadata = _read_operator_verifier_file(path)
     try:
         document = json.loads(payload.decode("utf-8", "strict"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -222,7 +244,7 @@ def mint_xhigh_launch_grant(
         expected_confirmation or f"LAUNCH {agent_profile}"
     ):
         raise OperatorAuthenticationError("explicit XHigh confirmation is required")
-    if not canonical_worktree.startswith("/"):
+    if not Path(canonical_worktree).is_absolute():
         raise ValueError("canonical_worktree must be absolute")
     launch_id = uuid.uuid4().hex
     ttl_seconds = 60

@@ -1,12 +1,12 @@
 ---
 slug: overview
 source: docs/OVERVIEW.md
-source_sha256: sha256:b0c23f920e298dc782a5cc1c364cb7b820531458c92379beff91d28c3416d7c0
+source_sha256: sha256:0b0a6b697f31dcdb99ca1f1d23a15e9753c320e08a31f870beac7af0f6117e0b
 ---
 
 # Empieza aquí: ¿qué es ThreadCells?
 
-Ejecuta agentes de programación en tu servidor Linux. Cada sesión reúne el proyecto, los terminales de los agentes, las tareas y los resultados. ThreadCells gestiona los árboles de trabajo de Git y sigue las tareas entre respuestas del modelo. Tú controlas la capacidad, los permisos de escritura, los cambios protegidos y la revisión final.
+Ejecuta agentes en un PC con Windows (versión preliminar x64), un equipo Linux o un servidor Linux. Cada sesión reúne el proyecto, los terminales de los agentes, las tareas y los resultados. ThreadCells gestiona los árboles de trabajo de Git y sigue las tareas entre respuestas del modelo. Tú controlas la capacidad, los permisos de escritura, los cambios protegidos y la revisión final.
 
 Si sabes usar Git, SSH y un agente de programación de línea de comandos, ya tienes la base necesaria para empezar. No necesitas entender la arquitectura interna de ThreadCells antes de iniciar trabajo útil.
 

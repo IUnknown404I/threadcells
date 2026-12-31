@@ -34,6 +34,15 @@ def _package_version() -> str:
 
 
 def _command_check(name: str) -> PrerequisiteCheck:
+    if sys.platform == "win32" and name == "codex":
+        from cli_agent_orchestrator.providers.native_windows import resolve_program
+
+        ready = bool(resolve_program(name))
+        return {
+            "name": name,
+            "ok": ready,
+            "detail": "native CLI found" if ready else "native CLI not found",
+        }
     path = shutil.which(name)
     return {
         "name": name,
@@ -45,16 +54,29 @@ def _command_check(name: str) -> PrerequisiteCheck:
 def doctor_report() -> DoctorReport:
     """Return deterministic, non-mutating local prerequisite evidence."""
     checks: list[PrerequisiteCheck] = [
-        {"name": "platform", "ok": platform.system() == "Linux", "detail": platform.system()},
+        {
+            "name": "platform",
+            "ok": platform.system() in {"Linux", "Windows"},
+            "detail": platform.system(),
+        },
         {
             "name": "python",
             "ok": sys.version_info >= (3, 11),
             "detail": ".".join(map(str, sys.version_info[:3])),
         },
         _command_check("codex"),
-        _command_check("tmux"),
         _command_check("git"),
-        _command_check("uv"),
+        *(
+            [_command_check("tmux"), _command_check("uv")]
+            if platform.system() != "Windows"
+            else [
+                {
+                    "name": "ConPTY",
+                    "ok": sys.platform == "win32" and sys.getwindowsversion().build >= 17763,
+                    "detail": "Windows pseudoconsole",
+                }
+            ]
+        ),
     ]
     return {
         "product": "ThreadCells",

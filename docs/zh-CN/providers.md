@@ -1,44 +1,58 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:66e90fb8f4c291d5892d795239ed0db2aef1831661d2b59b02c51915f1d01983
+source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c72ffaf
 ---
 # 提供商
 
-提供商是实际运行模型回合的原生编码代理 CLI。ThreadCells 会在该 CLI 外提供适配器，使启动、终端状态、取消、能力报告及可用的用量遥测具有统一的形式。
+打开 **Settings → Providers**，选择一个连接。Codex、Claude Code 和 DeepSeek Harness 在运行 ThreadCells 的计算机上启动 CLI。内置的 [DeepSeek API](https://api-docs.deepseek.com/) 客户端直接连接 DeepSeek，无需安装 CLI。
 
-首次运行只需安装一个 CLI。例如，在服务器上按照[安装指南](https://developers.openai.com/codex/cli/)安装 Codex CLI 并[登录](https://developers.openai.com/codex/auth/)。使用运行 ThreadCells 的同一用户账户。如果安装更改了 `PATH`，请从能找到该命令的终端重新启动 ThreadCells。
+在服务器上，先解锁[操作员权限](operator-authorization.md)，再安装程序、打开登录窗口、检查连接或更改密钥。Windows 桌面版如果没有配置操作员，会弹出系统对话框请你确认。查看操作说明无需解锁。
 
-## 三个不同的事实
+![ThreadCells 提供商设置](../assets/provider-connections.png)
 
-提供商页面刻意区分了三个容易混淆的事实：
+## 安装 CLI 并登录
 
-| 事实 | 含义 |
-| --- | --- |
-| 内置适配器 | 此 ThreadCells 构建包含已审查的该提供商集成代码。 |
-| CLI 已安装 | 所需可执行文件位于运行时用户的 `PATH` 中。 |
-| 就绪 | 预检认为已安装的 CLI 兼容且已认证，或该 CLI 无法安全地公开认证状态。 |
+在受支持的系统中，选择 **Install from official source** 即可将固定版本下载到 ThreadCells 专用目录。用这种方式安装 Codex 或 Harness 需要 Node.js 和 npm。如果已有 CLI 位于 `PATH` 中，请使用运行 ThreadCells 的系统账号。
 
-Settings → Providers 会列出适配器，包括外部命令不存在的适配器。Spawn Agent 使用同一套权威预检，并禁用已确定不可用的提供商。
+对于 [Codex](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://code.claude.com/docs/en/setup)，可以点击按钮打开登录窗口。如果没有该按钮，请在 ThreadCells 所在的计算机上运行界面显示的命令，通常是 `codex login`（[登录指南](https://developers.openai.com/codex/auth/)）或 `claude auth login`。登录后点击 **Check connection**。Claude Code 在执行需要批准的操作前会请求确认。
 
-例如，**内置适配器 · CLI 未安装** 并不矛盾。这表示 ThreadCells 知道如何运行该提供商，但主机当前没有该提供商的程序。
+## DeepSeek 连接与权限
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`deepseek_harness`）为预览版，需要 `@deepseek-ai/dsh` 的 `0.4.0-rc.2` 版本。内置适配器 `deepseek_api` 可独立运行，无需 Harness。
+
+两种连接共用一个 [DeepSeek API 密钥](https://platform.deepseek.com/api_keys)。保存密钥或点击 **Check key and balance** 时，ThreadCells 会向 DeepSeek 查询可用模型和服务端提供的余额，不会发送聊天请求。密钥保存后不会再次显示。替换或删除密钥会在下次启动时影响两种连接。
+
+ThreadCells 会将 DeepSeek 验证成功的结果保留五分钟。如果状态重新变为 **Not checked**，请再次检查连接以更新模型列表。
+
+Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `0600` 的文件中。通过 `THREADCELLS_DEEPSEEK_API_KEY` 或 `DEEPSEEK_API_KEY` 指定的密钥优先，必须在服务器环境中修改。
+
+两种 DeepSeek 连接均不提供命令行 shell。只有拥有工作树写入权限且能使用 `fs_write` 的 `developer` 或 `worker` 角色可以修改文件，范围仅限于自己的工作树。
+
+## 按角色选择提供商和模型
+
+创建会话或添加智能体时，选择内置的 `code_supervisor`、`developer` 或 `reviewer` 配置，然后为该智能体选择提供商和模型。其他配置保留原有设置。
+
+新建主管会话时，展开 **Providers for delegated tasks**。例如，用 Codex 协调任务，用 DeepSeek API 开发，用 Claude Code 审查。未单独设置的角色继承主管的提供商和模型。委派任务时才会启动相应的智能体。
+
+使用 Codex 和 Claude Code 时，可以输入账号有权使用的模型 ID，也可以采用 CLI 默认值。使用 DeepSeek 时请从列表中选择模型。变更后，请检查连接并刷新启动表单中的列表。连接就绪并不表示账号有权使用所有模型。
 
 ## 内置提供商
 
-当前构建注册了以下适配器：
+打开 **Other providers and adapter settings** 查看完整列表。下表列出外部 CLI 的命令。后文的终端检查适用于 `PATH` 中的 CLI。
 
-| 提供商 | 规范命令 |
+| 提供商 | CLI 或内置客户端 |
 | --- | --- |
 | Amazon Q Developer | `q` |
 | Claude Code | `claude` |
 | Codex | `codex` |
+| DeepSeek API | 内置 HTTP 客户端 |
+| DeepSeek Harness | `dsh` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
 | Kiro CLI | `kiro-cli` |
 | OpenCode CLI | `opencode` |
-
-注册表示事实性的产品支持，并不要求安装所有 CLI。请仅按相应提供商的官方说明和认证流程安装你打算使用的提供商。
 
 ## 兼容性矩阵
 
@@ -48,6 +62,8 @@ Settings → Providers 会列出适配器，包括外部命令不存在的适配
 | --- | --- | --- | --- | --- | --- | --- |
 | Codex | 支持 | 有条件恢复；支持持久化 | 有条件支持 | 支持提供商原生 token 字段 | 支持 | 命令、版本和认证 |
 | Claude Code | 支持 | 有条件支持 | 有条件支持 | 有条件的提供商原生字段 | 支持模型选择；其他控制取决于适配器 | 命令、版本和认证 |
+| DeepSeek API | 支持 | 不支持 | 有条件支持 | 有条件支持 | 选择模型 | 检查密钥 |
+| DeepSeek Harness | 支持 | 不支持 | 有条件支持 | 有条件支持 | 选择模型 | 检查 DSH 版本和密钥 |
 | Amazon Q Developer | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
 | Gemini CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
 | GitHub Copilot CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
@@ -56,6 +72,8 @@ Settings → Providers 会列出适配器，包括外部命令不存在的适配
 | OpenCode CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
 
 Codex 是参考和发布验收提供商。其他内置适配器在其公开预检可启动时仍可使用，但提供商原生行为和认证可能不同。已安装构建的实时 Settings 能力视图具有权威性。
+
+测试通过模拟模型响应来检查角色分配，不消耗账号余额。测试无法确认真实账号的模型访问权限或余额是否充足。
 
 ## 可用性标签
 
@@ -70,6 +88,23 @@ ThreadCells 将预检规范化为五种面向操作员的状态：
 若提供商的命令已安装、兼容，且唯一未知项是认证状态，则即使未验证也可保持可启动。启动仍可能因提供商原生的登录提示而失败；请检查其终端并在 ThreadCells 外完成提供商认证。
 
 ## 检查运行时用户看到的环境
+
+### Windows (PowerShell)
+
+用运行 ThreadCells 的同一 Windows 账户打开 PowerShell。检查提供商 CLI 的路径、版本和登录状态。以 Codex 为例，执行以下命令。
+
+```powershell
+& {
+  $codex = Get-Command codex -CommandType Application -ErrorAction Stop
+  $codex.Source
+  & $codex.Source --version
+  & $codex.Source login status
+}
+```
+
+ThreadCells 直接启动原生可执行文件。如果通过 npm 安装了 Codex，ThreadCells 会在 `codex.cmd` 旁的包中查找该文件。仅设置命令别名无法启动。Kimi 的托管 MCP 需要 Linux。
+
+### Linux (Bash)
 
 可用的提供商取决于运行 ThreadCells 的账户。快速启动后，保持服务运行。用同一账户打开另一个终端，进入克隆的仓库，用已安装的 CLI 检查提供商和本地工具。
 
@@ -91,12 +126,6 @@ codex login status
 
 在提供商有自身状态命令时请使用它。不要将个人提供商凭据目录复制到服务账户。请使用提供商支持的流程认证该账户。
 
-## Settings 和 Spawn Agent
-
-Settings → Providers 是清单和诊断视图。它显示适配器标识、配置、能力、命令是否存在、版本、认证状态及可安全公开的预检消息。
-
-Spawn Agent 是启动视图。它从同一预检结果推导启用/禁用状态。若刷新后两个视图不一致，应将其视为产品缺陷，而不是猜测哪个标签正确。
-
 ## 能力因提供商而异
 
 适配器会声明是否支持恢复、结构化完成、模型选择、推理控制、会话持久化和用量，或者这些能力是有条件支持或不支持。ThreadCells 不会模拟不受支持的功能。
@@ -113,7 +142,7 @@ Codex 是参考适配器，并为受支持的 token 字段提供精确的累计�
 
 ### 提供商显示 CLI 未安装
 
-以服务账户身份运行 `command -v`，并将其 `PATH` 与你的 shell 比较。仅在你打算使用时安装规范的提供商命令，然后重启或刷新预检。
+在 Windows 的 PowerShell 中使用 `Get-Command`，在 Linux 的 Bash 中使用 `command -v`。检查运行 ThreadCells 的账户的 `PATH`，更改后重新启动 ThreadCells。
 
 ### 已安装但需要认证
 

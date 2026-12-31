@@ -1,7 +1,7 @@
 ---
 slug: operator-authorization
 source: docs/OPERATOR_AUTHORIZATION.md
-source_sha256: sha256:543fc9c31e1ffe8e120aa726c819f0e9180d0f6ca92b28c9b4ce549d0025d4b1
+source_sha256: sha256:88a2eb3b00bb6f98e0d137f930a92e27e061f6fb9905eb1db876dac092d88dab
 ---
 
 # Operatorautorisierung
@@ -12,7 +12,7 @@ Diese Funktion ist keine Remote-Benutzerauthentifizierung. Halten Sie ThreadCell
 
 ## Funktionsweise
 
-ThreadCells speichert einen aus dem Geheimnis abgeleiteten Verifier, niemals das Klartextgeheimnis. Der Server lädt diesen Verifier beim Start. Die Eingabe des korrekten Geheimnisses erstellt eine kurzlebige, sichere Operator-Sitzung; geschützte Mutationen bleiben nach ihrem Ablauf gesperrt.
+ThreadCells speichert einen aus dem Geheimnis abgeleiteten Prüfwert. Der Server prüft ihn beim Entsperren der geschützten Einstellungen. Das richtige Geheimnis eröffnet eine kurze Operatorsitzung. Danach werden Änderungen wieder gesperrt.
 
 ```text
 Verifier configured
@@ -28,7 +28,7 @@ Locked again
 
 Die Mindestlänge des Operatorgeheimnisses beträgt genau **5 Zeichen**. Vier Zeichen werden abgelehnt. Ein längeres, zufällig generiertes Geheimnis wird dringend empfohlen.
 
-## Einen Verifier erstellen
+## Einen Verifier unter Linux erstellen
 
 Führen Sie den eigenständigen Befehl als administrativer Benutzer aus einem beliebigen lesbaren Arbeitsverzeichnis aus:
 
@@ -48,6 +48,22 @@ sudo chmod 0640 /etc/threadcells/operator-verifier.json
 Passen Sie den Gruppennamen an das von Ihrer Installation verwendete Dienstkonto an. Jedes Elternverzeichnis im Pfad muss ebenfalls vertrauenswürdig sein: ThreadCells lehnt einen Verifier ab, der über ein dienstkontoeigenes oder für Gruppe/alle beschreibbares Verzeichnis erreicht wird.
 
 Legen Sie das Geheimnis oder Verifier-JSON nicht im Repository, in der Datenbank, in Logs, im Browserspeicher, in Telemetrie oder in einer API-Anfrage außerhalb der Entsperroperation ab.
+
+## Optionaler Operatorzugriff unter Windows
+
+Die Desktop-Installation richtet keinen Operatorzugriff ein. Projekte, normale Agenten und die Konsole funktionieren ohne Verifier. Starten Sie App und Server mit einem Standardkonto.
+
+Für geschützte Einstellungen erstellt die Systemadministration den Verifier mit einer vertrauenswürdig installierten ThreadCells-CLI. Das Ziel muss ein vorhandenes, geschütztes Verzeichnis auf einem lokalen Festplattenlaufwerk sein, etwa `%ProgramFiles%\ThreadCells`. Der Befehl für PowerShell lautet wie folgt.
+
+```powershell
+threadcells operator create-verifier --output "$env:ProgramFiles\ThreadCells\operator-verifier.json"
+```
+
+Prüfen Sie Datei und übergeordnete Ordner unter **Eigenschaften → Sicherheit → Erweitert**. Nur SYSTEM, die Administratorengruppe oder TrustedInstaller dürfen Eigentümer sein und Änderungen, Ersetzungen oder Berechtigungsänderungen vornehmen. Das Desktopkonto benötigt Lesezugriff. Schreibschutz allein genügt nicht. Verwenden Sie eine reguläre Datei ohne weitere Hardlinks, symbolische Links oder Verzeichnisverknüpfungen.
+
+Setzen Sie `THREADCELLS_OPERATOR_VERIFIER_FILE` in der Umgebung des Standardkontos auf den vollständigen Pfad mit Laufwerksbuchstaben, etwa `C:\Program Files\ThreadCells\operator-verifier.json`. Starten Sie die App neu und prüfen Sie den Status wie unten beschrieben. Der Server verweigert die Freigabe bei Administratorrechten oder nicht überprüfbaren Zugriffsrechten.
+
+Die Linux-Systemwartung einschließlich Full Cleanup bleibt unter Windows gesperrt, auch bei freigeschalteten Einstellungen.
 
 ## Den Server konfigurieren
 

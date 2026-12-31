@@ -24,6 +24,7 @@ from cli_agent_orchestrator.clients.database import (
     get_pending_workflow_provider_reconnect_root_terminal_ids,
     get_queued_workflow_root_terminal_ids,
     get_workflow_provider_outcome_observation,
+    is_nonretryable_provider_outcome,
     mark_workflow_turn_sent,
     observe_managed_attempt_provider_state,
     observe_workflow_final,
@@ -377,13 +378,29 @@ def _reconcile_root_workflow_with_admission(
             return False
         return False
 
-    outcome_observation = get_workflow_provider_outcome_observation(root_terminal_id)
+    # A status poll may already have persisted a rejection before releasing
+    # the provider slot. Do not depend on the rollout still being readable.
+    recorded_code = terminal.get("provider_outcome_code")
+    rejected = isinstance(recorded_code, str) and is_nonretryable_provider_outcome(
+        recorded_code, terminal.get("provider_outcome_detail")
+    )
+    if rejected and not terminal.get("queued_task_count"):
+        return False
+    # A separate user request can already be waiting behind the rejected turn.
+    # Keep its normal FIFO and transport fences without replaying the old one.
+    outcome_observation = (
+        None if rejected else get_workflow_provider_outcome_observation(root_terminal_id)
+    )
     provider_outcome = None
     if outcome_observation is not None:
         provider_outcome = terminal_service.provider_turn_outcome(
             root_terminal_id, outcome_observation["cursor"]
         )
-    if outcome_observation is not None and isinstance(provider_outcome, ProviderTurnOutcome):
+    if (
+        outcome_observation is not None
+        and isinstance(provider_outcome, ProviderTurnOutcome)
+        and is_nonretryable_provider_outcome(provider_outcome.code, provider_outcome.detail_code)
+    ):
         persisted = observe_workflow_provider_outcome(
             root_terminal_id,
             outcome_observation["turn_id"],
@@ -398,7 +415,7 @@ def _reconcile_root_workflow_with_admission(
             root_terminal_id,
             persisted,
         )
-        # A policy outcome never owns an automatic retry or an Inbox-driven
+        # A provider rejection never owns an automatic retry or an Inbox-driven
         # continuation. A deliberate external Composer input can supersede the
         # finished turn through the normal exactly-once admission contract.
         return False

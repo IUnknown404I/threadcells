@@ -39,3 +39,10 @@ def short_unix_socket_path():
 from cli_agent_orchestrator.clients.database import init_db  # noqa: E402
 
 init_db()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Release pooled SQLite handles before Windows removes the test directory."""
+    from cli_agent_orchestrator.clients.database import engine
+
+    engine.dispose()

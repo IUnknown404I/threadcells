@@ -1,15 +1,16 @@
 ---
 slug: limitations
 source: docs/LIMITATIONS.md
-source_sha256: sha256:3456542efd4138cb1868100f5311749f297d32a65687a455d2a7b213ef89f050
+source_sha256: sha256:8ae4303267f9f3443cde1ba572427f260b6689854cbb7d58632ea792ab859da5
 ---
 # Limitaciones actuales
 
-ThreadCells es una vista previa técnica centrada en operaciones locales fiables para agentes de programación en un host Linux. Estos límites son hechos intencionados del producto, no promesas sobre funciones empresariales sin implementar.
+Ejecuta agentes en un PC con Windows (versión preliminar x64), un equipo Linux o un servidor Linux.
 
 ## Plataforma y escala
 
-- La base de host compatible es Ubuntu/Debian Linux.
+- ThreadCells funciona en Ubuntu y Debian. La versión preliminar sin firma para Windows 11 x64 usa ConPTY y discos locales fijos. En Windows no se admiten MCP administrado para Kimi ni la limpieza privilegiada de Linux.
+- Cerrar el navegador deja a los agentes en ejecución. Detener ThreadCells en Windows finaliza sus procesos. El historial se conserva. Las tareas pendientes no se reinician automáticamente.
 - Un plano de control local y una base de datos SQLite coordinan una flota modesta en un solo host.
 - Los límites de capacidad reducen la contención, pero no crean contenedores estrictos de CPU/memoria ni garantizan rendimiento.
 - Las instalaciones muy grandes de varios hosts, de alta disponibilidad o con escalado horizontal quedan fuera del contrato actual.
@@ -30,6 +31,7 @@ ThreadCells es una vista previa técnica centrada en operaciones locales fiables
 
 ## Proveedores y telemetría
 
+- DeepSeek API y DeepSeek Harness comparten una clave de API y no pueden ejecutar comandos de shell. Para editar archivos se requiere un perfil de desarrollador o trabajador con permiso de escritura y un espacio de trabajo que admita cambios.
 - La disponibilidad de adaptadores integrados varía según la instalación de la CLI, la compatibilidad y la autenticación del proveedor.
 - Algunos proveedores no pueden informar del estado de autenticación de forma no interactiva.
 - Los campos de uso existen solo cuando el proveedor ofrece telemetría veraz.

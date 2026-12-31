@@ -134,6 +134,8 @@ class ProviderManager:
                 profile_revision, metadata["agent_profile"], metadata["provider"]
             )
             snapshot = metadata.get("launch_snapshot") or {}
+            if snapshot.get("provider_override"):
+                profile = profile.model_copy(update={"model": snapshot.get("model")})
             if allowed_tools is None:
                 allowed_tools = snapshot.get("tools", profile.allowedTools)
             project = None

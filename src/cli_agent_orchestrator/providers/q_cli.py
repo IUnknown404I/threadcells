@@ -3,10 +3,12 @@
 import logging
 import re
 import shlex
+import sys
 from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.terminal import wait_for_shell, wait_until_status
 
@@ -50,12 +52,15 @@ class QCliProvider(BaseProvider):
 
     def initialize(self) -> bool:
         """Initialize Q CLI provider by starting q chat command."""
-        # Wait for shell to be ready first
-        if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
-            raise TimeoutError("Shell initialization timed out after 10 seconds")
-
-        command = shlex.join(["q", "chat", "--agent", self._agent_profile])
-        tmux_client.send_keys(self.session_name, self.window_name, command)
+        argv = ["q", "chat", "--agent", self._agent_profile]
+        if sys.platform == "win32":
+            tmux_client.launch_provider(
+                self.session_name, self.window_name, native_windows.provider_argv(argv)
+            )
+        else:
+            if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
+                raise TimeoutError("Shell initialization timed out after 10 seconds")
+            tmux_client.send_keys(self.session_name, self.window_name, shlex.join(argv))
 
         if not wait_until_status(
             self, {TerminalStatus.IDLE, TerminalStatus.COMPLETED}, timeout=30.0

@@ -5,9 +5,9 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -15,11 +15,18 @@ import libtmux
 from libtmux._internal.query_list import ObjectDoesNotExist
 from libtmux.common import tmux_cmd
 
+from cli_agent_orchestrator.clients.terminal_types import (
+    PaneDeliveryTarget,
+    PaneTargetError,
+    RuntimePaneTarget,
+)
 from cli_agent_orchestrator.constants import TMUX_HISTORY_LINES
 from cli_agent_orchestrator.utils.mcp_runtime import MCP_RUNTIME_ENV
 
 logger = logging.getLogger(__name__)
 _OPERATOR_AUTH_REFERENCE_ENVS = {
+    "DEEPSEEK_API_KEY",
+    "THREADCELLS_DEEPSEEK_API_KEY",
     "THREADCELLS_OPERATOR_SECRET_FILE",
     "THREADCELLS_OPERATOR_VERIFIER_FILE",
     "THREADMESH_OPERATOR_SECRET_FILE",
@@ -130,37 +137,6 @@ def _window_index(window: libtmux.Window) -> int:
     if index is None:
         raise ValueError("Cannot determine the initial tmux window without its index")
     return int(index)
-
-
-@dataclass(frozen=True)
-class PaneDeliveryTarget:
-    """One positively identified tmux pane suitable for control delivery."""
-
-    pane_id: str
-    current_command: str
-
-
-@dataclass(frozen=True)
-class RuntimePaneTarget:
-    """Exact process-backed pane identity used only for runtime retirement."""
-
-    pane_id: str
-    pane_pid: int
-    current_command: str
-    terminal_id: str
-    runtime_generation: str
-    process_start_ticks: int
-    generation_inherited: bool = True
-    process_group_id: int | None = None
-    process_session_id: int | None = None
-
-
-class PaneTargetError(RuntimeError):
-    """A fail-closed exact-pane inventory result."""
-
-    def __init__(self, reason_code: str, message: str):
-        super().__init__(message)
-        self.reason_code = reason_code
 
 
 class TmuxClient:
@@ -1254,4 +1230,7 @@ class TmuxClient:
 
 
 # Module-level singleton
-tmux_client = TmuxClient()
+if sys.platform == "win32":
+    from cli_agent_orchestrator.clients.windows_terminal import native_terminals as tmux_client
+else:
+    tmux_client = TmuxClient()

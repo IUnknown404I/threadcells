@@ -1,9 +1,15 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d4336164b
+source_sha256: sha256:1970cdce239f040a7c0d6e37a5c71c2391ee35a15bee0ac27e85dc4557881e56
 ---
 # ThreadCells aktualisieren
+
+## Windows aktualisieren
+
+Beenden Sie laufende Aufgaben und wählen Sie **Stop ThreadCells** im Startmenü. Sichern Sie den Datenordner und Ihre Projekte. Prüfen Sie das Installationsprogramm und wählen Sie den bisherigen Ordner. Kontrollieren Sie danach Verlauf und Verbindungen. Stellen Sie bei einer Rückkehr die alte Version samt passender Sicherung wieder her. Die folgenden Schritte gelten für Linux.
+
+## Linux
 
 Ein Upgrade ist eine kontrollierte Kandidatenpromotion mit geprüftem Rollback, kein In-Place-Überschreiben beliebiger laufender Dateien.
 

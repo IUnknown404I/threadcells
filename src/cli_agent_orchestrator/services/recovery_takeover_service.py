@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -66,6 +67,31 @@ def _runtime_process_tree_absent(
     start_ticks = metadata.get("runtime_process_start_ticks")
     process_group_id = metadata.get("runtime_process_group_id")
     process_session_id = metadata.get("runtime_process_session_id")
+    if sys.platform == "win32":
+        import psutil
+
+        # Every host and its descendants belong to one kill-on-close Job.
+        # The desktop session ID is shared by unrelated apps and is not a
+        # process group. Validate the private host's lifetime instead.
+        if not (
+            isinstance(pane_pid, int)
+            and pane_pid > 1
+            and process_group_id == pane_pid
+            and isinstance(start_ticks, int)
+            and start_ticks > 0
+            and isinstance(process_session_id, int)
+            and process_session_id >= 0
+        ):
+            return False, "RECOVERY_RUNTIME_AUTHORITY_AMBIGUOUS"
+        try:
+            observed = int(psutil.Process(pane_pid).create_time() * 1_000_000)
+        except psutil.NoSuchProcess:
+            return True, None
+        except psutil.Error:
+            return False, "RECOVERY_RUNTIME_INVENTORY_UNAVAILABLE"
+        if observed == start_ticks:
+            return False, "RECOVERY_RUNTIME_PROCESS_TREE_ACTIVE"
+        return True, None
     if not all(
         isinstance(value, int) and value > 1
         for value in (pane_pid, start_ticks, process_group_id, process_session_id)
@@ -242,7 +268,7 @@ def _worktree_snapshot(metadata: Mapping[str, Any]) -> dict[str, Any]:
             "reason_code": None,
         }
     path = metadata.get("launch_worktree")
-    if not isinstance(path, str) or not path.startswith("/"):
+    if not isinstance(path, str) or not Path(path).is_absolute():
         return {
             "state": "unknown",
             "dirty": None,

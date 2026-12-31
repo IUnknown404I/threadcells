@@ -32,12 +32,14 @@ import logging
 import os
 import re
 import shlex
+import sys
 import time
 from pathlib import Path
 from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
 from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_NAME, managed_stdio_config
@@ -190,29 +192,10 @@ class GeminiCliProvider(BaseProvider):
         self._policy_path: Optional[str] = None
 
     def _build_gemini_command(self) -> str:
-        """Build Gemini CLI command with appropriate flags.
+        return shlex.join(self._build_gemini_argv())
 
-        Returns properly escaped shell command string for tmux send_keys.
-        Uses shlex.join() for safe escaping of all arguments.
-
-        Command structure:
-            gemini --yolo --sandbox false [-i "system prompt"]
-
-        The --yolo flag auto-approves all tool actions, which is required for
-        non-interactive operation in CAO-managed tmux sessions.
-
-        System prompt injection uses the ``-i`` (``--prompt-interactive``) flag,
-        which sends the system prompt as the first user message and continues in
-        interactive mode. This is the primary injection method because Gemini CLI
-        treats ``-i`` text as a direct instruction the model strongly adopts.
-
-        GEMINI.md is written as supplementary project context (the model sees it
-        as background documentation). On its own, GEMINI.md is too weak — the
-        model responds "I am an interactive CLI agent" instead of adopting the
-        supervisor role. The ``-i`` flag solves this (lesson #12).
-
-        MCP servers are configured by writing directly to ``~/.gemini/settings.json``.
-        """
+    def _build_gemini_argv(self) -> list[str]:
+        """Build provider options and optional project context before launch."""
         command_parts = ["gemini", "--yolo", "--sandbox", "false"]
 
         if self._agent_profile is not None:
@@ -247,7 +230,7 @@ class GeminiCliProvider(BaseProvider):
                         if os.path.exists(gemini_md_path):
                             os.rename(gemini_md_path, backup_path)
                             self._gemini_md_backup_path = backup_path
-                        with open(gemini_md_path, "w") as f:
+                        with open(gemini_md_path, "x", encoding="utf-8") as f:
                             f.write(system_prompt)
                         self._gemini_md_path = gemini_md_path
 
@@ -283,7 +266,7 @@ class GeminiCliProvider(BaseProvider):
         if self._allowed_tools and "*" not in self._allowed_tools:
             self._write_policy_deny_rules(self._allowed_tools)
 
-        return shlex.join(command_parts)
+        return command_parts
 
     def _write_policy_deny_rules(self, allowed_tools: list[str]) -> None:
         """Write Policy Engine TOML deny rules to ~/.gemini/policies/.
@@ -323,7 +306,7 @@ class GeminiCliProvider(BaseProvider):
                 ]
             )
 
-        policy_path.write_text("\n".join(lines))
+        policy_path.write_text("\n".join(lines), encoding="utf-8")
         self._policy_path = str(policy_path)
 
     def _remove_policy_deny_rules(self) -> None:
@@ -354,7 +337,7 @@ class GeminiCliProvider(BaseProvider):
 
         # Read existing settings (or start fresh)
         if settings_path.exists():
-            with open(settings_path) as f:
+            with open(settings_path, encoding="utf-8") as f:
                 settings = json.load(f)
         else:
             settings_path.parent.mkdir(parents=True, exist_ok=True)
@@ -384,7 +367,7 @@ class GeminiCliProvider(BaseProvider):
             settings["mcpServers"][server_name] = entry
             self._mcp_server_names.append(server_name)
 
-        with open(settings_path, "w") as f:
+        with open(settings_path, "w", encoding="utf-8") as f:
             json.dump(settings, f, indent=2)
 
     def _unregister_mcp_servers(self) -> None:
@@ -403,14 +386,14 @@ class GeminiCliProvider(BaseProvider):
             return
 
         try:
-            with open(settings_path) as f:
+            with open(settings_path, encoding="utf-8") as f:
                 settings = json.load(f)
 
             mcp_servers = settings.get("mcpServers", {})
             for server_name in self._mcp_server_names:
                 mcp_servers.pop(server_name, None)
 
-            with open(settings_path, "w") as f:
+            with open(settings_path, "w", encoding="utf-8") as f:
                 json.dump(settings, f, indent=2)
         except Exception as e:
             logger.warning(f"Failed to unregister MCP servers from settings.json: {e}")
@@ -431,41 +414,50 @@ class GeminiCliProvider(BaseProvider):
         Raises:
             TimeoutError: If shell or Gemini CLI doesn't start within timeout
         """
-        # Wait for shell prompt to appear in the tmux window
-        if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
-            raise TimeoutError("Shell initialization timed out after 10 seconds")
-
-        # Send a warm-up command before launching Gemini.
-        # Gemini's Ink TUI exits silently in freshly-created tmux sessions where
-        # the shell environment (PATH, node, nvm, homebrew) is not fully loaded.
-        # wait_for_shell() returns when the prompt text stabilizes, but slow
-        # shell init scripts (.zshrc, brew shellenv) may still be running.
-        # An echo round-trip with output verification ensures the shell has
-        # fully processed its init before we launch gemini.
-        warmup_marker = "CAO_SHELL_READY"
-        tmux_client.send_keys(self.session_name, self.window_name, f"echo {warmup_marker}")
-        warmup_start = time.time()
-        warmup_timeout = 15.0
-        while time.time() - warmup_start < warmup_timeout:
-            output = tmux_client.get_history(self.session_name, self.window_name)
-            if output and warmup_marker in output:
-                break
-            time.sleep(0.5)
+        if sys.platform == "win32":
+            tmux_client.launch_provider(
+                self.session_name,
+                self.window_name,
+                native_windows.provider_argv(self._build_gemini_argv()),
+            )
         else:
-            logger.warning("Shell warm-up marker not detected within timeout, proceeding anyway")
+            # Wait for shell prompt to appear in the tmux window
+            if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
+                raise TimeoutError("Shell initialization timed out after 10 seconds")
 
-        # Allow the shell to fully render the post-echo prompt before sending
-        # the next paste. Without this delay, zsh may still be processing the
-        # previous command's output when the bracketed paste arrives, causing
-        # the gemini command to be silently dropped. 2 seconds is sufficient
-        # for prompt rendering + any .zshrc hooks.
-        time.sleep(2)
+            # Send a warm-up command before launching Gemini.
+            # Gemini's Ink TUI exits silently in freshly-created tmux sessions where
+            # the shell environment (PATH, node, nvm, homebrew) is not fully loaded.
+            # wait_for_shell() returns when the prompt text stabilizes, but slow
+            # shell init scripts (.zshrc, brew shellenv) may still be running.
+            # An echo round-trip with output verification ensures the shell has
+            # fully processed its init before we launch gemini.
+            warmup_marker = "CAO_SHELL_READY"
+            tmux_client.send_keys(self.session_name, self.window_name, f"echo {warmup_marker}")
+            warmup_start = time.time()
+            warmup_timeout = 15.0
+            while time.time() - warmup_start < warmup_timeout:
+                output = tmux_client.get_history(self.session_name, self.window_name)
+                if output and warmup_marker in output:
+                    break
+                time.sleep(0.5)
+            else:
+                logger.warning(
+                    "Shell warm-up marker not detected within timeout, proceeding anyway"
+                )
 
-        # Build properly escaped command string
-        command = self._build_gemini_command()
+            # Allow the shell to fully render the post-echo prompt before sending
+            # the next paste. Without this delay, zsh may still be processing the
+            # previous command's output when the bracketed paste arrives, causing
+            # the gemini command to be silently dropped. 2 seconds is sufficient
+            # for prompt rendering + any .zshrc hooks.
+            time.sleep(2)
 
-        # Send Gemini command to the tmux window
-        tmux_client.send_keys(self.session_name, self.window_name, command)
+            # Build properly escaped command string
+            command = self._build_gemini_command()
+
+            # Send Gemini command to the tmux window
+            tmux_client.send_keys(self.session_name, self.window_name, command)
 
         # Wait for Gemini CLI to finish initialization.
         # Gemini takes 10-15+ seconds to load due to Node.js/Ink startup.

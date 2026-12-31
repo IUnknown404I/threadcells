@@ -7,7 +7,9 @@ import json
 import os
 import re
 import selectors
+import stat
 import subprocess
+import sys
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -38,6 +40,8 @@ def _git(*args: str, cwd: Path, check: bool = True) -> subprocess.CompletedProce
         check=check,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="surrogateescape",
         timeout=30,
     )
 
@@ -96,6 +100,25 @@ def _managed_path(source: Path, identity: str, kind: str) -> Path:
     return MANAGED_WORKTREE_DIR / repository_key / f"{kind}-{identity}"
 
 
+def _redirected(path: Path) -> bool:
+    """Junctions and other reparse points do not establish workspace authority."""
+    if sys.platform == "win32":
+        try:
+            return bool(path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        except FileNotFoundError:
+            return False
+    return path.is_symlink()
+
+
+def _safe_windows_target(target: Path) -> bool:
+    root = MANAGED_WORKTREE_DIR.absolute()
+    return (
+        target.absolute().parent.parent == root
+        and target.absolute() == target.resolve(strict=False)
+        and not any(_redirected(part) for part in (root, target.parent, target))
+    )
+
+
 def _repository_root(path: Path) -> Path | None:
     completed = _git("rev-parse", "--show-toplevel", cwd=path, check=False)
     if completed.returncode != 0:
@@ -123,33 +146,54 @@ def _bounded_git_output(
         process.kill()
         process.wait()
         raise ManagedWorktreeError("MANAGED_WORKTREE_INVENTORY_UNAVAILABLE")
-    selector = selectors.DefaultSelector()
-    selector.register(process.stdout, selectors.EVENT_READ)
     output = bytearray()
     deadline = time.monotonic() + 30
     try:
-        while selector.get_map():
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired(process.args, 30)
-            events = selector.select(remaining)
-            if not events:
-                raise subprocess.TimeoutExpired(process.args, 30)
-            for key, _mask in events:
-                chunk = os.read(key.fd, min(65536, maximum_bytes + 1 - len(output)))
-                if not chunk:
-                    selector.unregister(key.fileobj)
+        fd = process.stdout.fileno()
+        if sys.platform == "win32":
+            import msvcrt
+
+            import pywintypes
+            import win32pipe
+            import winerror
+
+            # Windows select() supports sockets only. Peek before each bounded
+            # read so a silent child can never block the deadline check.
+            pipe = msvcrt.get_osfhandle(fd)
+            while True:
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(process.args, 30)
+                try:
+                    _, available, _ = win32pipe.PeekNamedPipe(pipe, 0)
+                except pywintypes.error as exc:
+                    if exc.winerror == winerror.ERROR_BROKEN_PIPE:
+                        break
+                    raise ManagedWorktreeError("MANAGED_WORKTREE_INVENTORY_UNAVAILABLE") from exc
+                if not available:
+                    time.sleep(0.005)
                     continue
-                output.extend(chunk)
+                output.extend(os.read(fd, min(65536, available, maximum_bytes + 1 - len(output))))
                 if len(output) > maximum_bytes:
                     raise ManagedWorktreeError("MANAGED_WORKTREE_INVENTORY_LIMIT")
+        else:
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not selector.select(remaining):
+                        raise subprocess.TimeoutExpired(process.args, 30)
+                    chunk = os.read(fd, min(65536, maximum_bytes + 1 - len(output)))
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+                    if len(output) > maximum_bytes:
+                        raise ManagedWorktreeError("MANAGED_WORKTREE_INVENTORY_LIMIT")
         return_code = process.wait(timeout=max(0.0, deadline - time.monotonic()))
     except BaseException:
         process.kill()
         process.wait()
         raise
     finally:
-        selector.close()
         process.stdout.close()
     decoded = output.decode("utf-8", "surrogateescape")
     if return_code != 0:
@@ -203,14 +247,14 @@ def _worktree_registration_link_matches(path: Path, git_dir: Path) -> bool:
     marker = path / ".git"
     backlink = git_dir / "gitdir"
     try:
-        if marker.is_symlink() or backlink.is_symlink():
+        if _redirected(marker) or _redirected(backlink):
             return False
         marker_stat = marker.stat()
         backlink_stat = backlink.stat()
         if marker_stat.st_size > 4096 or backlink_stat.st_size > 4096:
             return False
-        marker_value = marker.read_text(errors="surrogateescape").strip()
-        backlink_value = backlink.read_text(errors="surrogateescape").strip()
+        marker_value = marker.read_text(encoding="utf-8", errors="surrogateescape").strip()
+        backlink_value = backlink.read_text(encoding="utf-8", errors="surrogateescape").strip()
         prefix = "gitdir: "
         if not marker_value.startswith(prefix):
             return False
@@ -234,7 +278,7 @@ def _load_worktree_inventory(source: Path) -> dict[str, Any]:
         maximum_bytes=_MAX_WORKTREE_INVENTORY_BYTES,
     )
     row_count = 0
-    for block in listing.split("\n\n"):
+    for block in listing.replace("\r\n", "\n").split("\n\n"):
         fields: dict[str, str | bool] = {}
         for line in block.splitlines():
             key, _separator, value = line.partition(" ")
@@ -288,6 +332,8 @@ def plan_managed_worktree(source_worktree: str, identity: str, kind: str) -> Man
     if not commit:
         raise ManagedWorktreeError("source repository HEAD is unavailable")
     target = _managed_path(repository, identity, kind)
+    if sys.platform == "win32" and not _safe_windows_target(target):
+        raise ManagedWorktreeError("MANAGED_WORKTREE_IDENTITY_MISMATCH")
     branch = _branch_for(kind, identity)
     return ManagedWorktree(
         kind=kind,
@@ -387,7 +433,7 @@ def managed_worktree_status(
     source = Path(source_value)
     if not source.exists():
         return {"managed": True, "safe": False, "reason_code": "MANAGED_WORKTREE_MISSING"}
-    if path.is_symlink():
+    if _redirected(path) or (sys.platform == "win32" and not _safe_windows_target(path)):
         return {
             "managed": True,
             "safe": False,

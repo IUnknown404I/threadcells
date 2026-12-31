@@ -7,14 +7,14 @@ import { Bot, Copy, Send, Play, Trash2, ChevronRight, Terminal as TermIcon, Moni
 import { useDialogFocus } from './useDialogFocus'
 import { ConfirmModal } from './ConfirmModal'
 import { InboxPanel, inboxTarget, type InboxTarget } from './InboxPanel'
-import { CustomSelect, SelectOption } from './CustomSelect'
+import { allowsProviderChoice, useAgentLaunch } from './AgentProviderFields'
 import { StatusBadge, lifecycleBadgeStatus, sessionStatusTranslationKey, statusTranslationKey } from './StatusBadge'
 import { OutputViewer } from './OutputViewer'
 import { ProfilePicker } from './ProfilePicker'
 import { ProjectPicker } from './ProjectPicker'
 import { AgentViewMode, AgentFilterState, type HomeAgentFilter, applyAgentFilterState, parseAgentFilterState } from '../agentFilters'
 import { sessionDisplayName } from '../sessionDisplayName'
-import { providerIsAvailable, providerSelectOption } from '../providerAvailability'
+import { useProviderConnections } from '../providerConnections'
 import { useAgentSummaryFeed, useNearViewport, useDebouncedSearch, useSessionSummaryFeed } from '../uiReadModels'
 import { AgentViewControls, type AgentViewLayout } from './AgentViewControls'
 import { useI18n, type TranslationKey } from '../i18n'
@@ -30,12 +30,6 @@ import { SessionDeletionDialog } from './SessionDeletionDialog'
 const TerminalView = lazy(() => import('./TerminalView').then(module => ({ default: module.TerminalView })))
 
 const FALLBACK_PROVIDERS = ['kiro_cli', 'claude_code', 'q_cli', 'codex', 'gemini_cli', 'kimi_cli', 'copilot_cli']
-
-function defaultProvider(providers: ProviderInfo[]): string {
-  return providers.find(provider => provider.name === 'codex' && providerIsAvailable(provider))?.name
-    || providers.find(providerIsAvailable)?.name
-    || 'codex'
-}
 
 const UNAVAILABLE_PROVIDER_FALLBACK = FALLBACK_PROVIDERS.map(name => ({
   name,
@@ -122,7 +116,6 @@ export function AgentPanel({
   const { createSession, showSnackbar } = useStore()
   const { t } = useI18n()
   const [activeSession, setActiveSession] = useState<string | null>(null)
-  const [provider, setProvider] = useState('codex')
   const [profile, setProfile] = useState('')
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
@@ -138,12 +131,7 @@ export function AgentPanel({
 
   useEffect(() => {
     api.listProviders()
-      .then(p => {
-        setProviders(p)
-        const preferredProvider = defaultProvider(p)
-        setProvider(preferredProvider)
-        setAddProvider(preferredProvider)
-      })
+      .then(setProviders)
       .catch(() => {})
   }, [])
   const [pendingClose, setPendingClose] = useState<TerminalMeta | null>(null)
@@ -164,7 +152,6 @@ export function AgentPanel({
   const [projectAttempt, setProjectAttempt] = useState(0)
   const [sessionRootWorkDir, setSessionRootWorkDir] = useState<string | null>(null)
   const [showAddAgent, setShowAddAgent] = useState(false)
-  const [addProvider, setAddProvider] = useState('codex')
   const [addProfile, setAddProfile] = useState('')
   const [addProjectId, setAddProjectId] = useState('')
   const [addOwnerConfirmed, setAddOwnerConfirmed] = useState(false)
@@ -176,6 +163,20 @@ export function AgentPanel({
   const [exitingTerminal, setExitingTerminal] = useState<string | null>(null)
   const [outputTerminalId, setOutputTerminalId] = useState<string | null>(null)
   const [showSpawnModal, setShowSpawnModal] = useState(false)
+  const connections = useProviderConnections(showSpawnModal || showAddAgent)
+  const launchProviders = providers.length ? providers : UNAVAILABLE_PROVIDER_FALLBACK
+  const selectedSpawnProfile = profiles.find(item => item.name === profile.trim())
+  const selectedAddProfile = profiles.find(item => item.name === addProfile.trim())
+  const spawn = useAgentLaunch(selectedSpawnProfile, launchProviders, connections, true)
+  const add = useAgentLaunch(selectedAddProfile, launchProviders, connections, false)
+  const provider = spawn.provider
+  const addProvider = add.provider
+  const chooseProfile = (name: string) => {
+    if (name !== profile) spawn.reset(true)
+    setProfile(name)
+    setSpawnError(null)
+  }
+  const profileBox = useRef<HTMLDivElement>(null)
   const spawnDialog = useRef<HTMLDivElement>(null)
   const spawnClose = useRef<HTMLButtonElement>(null)
   const [sessionName, setSessionName] = useState('')
@@ -346,14 +347,14 @@ export function AgentPanel({
   ) : null
 
   const handleCreate = async () => {
-    if (projectState !== 'ready' || !profile.trim() || creatingRef.current) return
+    if (spawnDisabled || creatingRef.current) return
     creatingRef.current = true
     setSpawnError(null)
     setCreating(true)
     try {
       const selectedSessionName = sessionName.trim().replace(/\./g, '_') || undefined
       const workContextRequestKey = projectId
-        ? JSON.stringify([projectId, provider, profile.trim(), selectedSessionName || ''])
+        ? JSON.stringify([projectId, provider, profile.trim(), selectedSessionName || '', spawn.selection])
         : null
       if (
         workContextRequestKey
@@ -386,6 +387,8 @@ export function AgentPanel({
       let createdId
       if (ownerGrant) {
         createdId = await createSession(provider, profile.trim(), selectedSessionName, undefined, projectId, ownerGrant, workContextRequestId)
+      } else if (spawn.selection) {
+        createdId = await createSession(provider, profile.trim(), selectedSessionName, undefined, projectId || undefined, undefined, workContextRequestId, spawn.selection)
       } else if (projectId) {
         createdId = await createSession(provider, profile.trim(), selectedSessionName, undefined, projectId, undefined, workContextRequestId)
       } else {
@@ -415,6 +418,7 @@ export function AgentPanel({
   }
 
   const openSpawnModal = () => {
+    spawn.reset()
     setProjectChoice(null)
     setSpawnError(null)
     setShowSpawnModal(true)
@@ -434,9 +438,8 @@ export function AgentPanel({
   }, [navigationIntent, onNavigationIntentConsumed])
 
   const selectedSpawnProject = projects.find(project => project.projectId === projectId)
-  const selectedSpawnProfile = profiles.find(item => item.name === profile.trim())
   const privilegedSpawn = selectedSpawnProfile?.owner_authorization_required === true
-  const spawnDisabled = projectState !== 'ready' || !profile.trim() || creating || (privilegedSpawn && (!ownerConfirmed || !operatorSecret))
+  const spawnDisabled = spawn.blocked || projectState !== 'ready' || !profile.trim() || creating || (privilegedSpawn && (!ownerConfirmed || !operatorSecret))
 
   const openTerminal = (terminal: AgentSummary, composer = true) => {
     setFocusComposer(composer)
@@ -444,7 +447,6 @@ export function AgentPanel({
   }
 
   const currentSessionWorkingDirectory = sessionRootWorkDir || ''
-  const selectedAddProfile = profiles.find(item => item.name === addProfile.trim())
   const selectedAddProject = projects.find(item => item.projectId === addProjectId)
   const resolvedAddWorkingDirectory = selectedAddProject?.path || currentSessionWorkingDirectory
   const privilegedAdd = selectedAddProfile?.owner_authorization_required === true
@@ -456,7 +458,7 @@ export function AgentPanel({
   }
 
   const openAddAgent = () => {
-    setAddProvider(defaultProvider(providers))
+    add.reset()
     setAddProfile('')
     // Add Agent inherits server-side session/cwd context unless the user
     // deliberately picks a project.  A global default is not an explicit
@@ -480,7 +482,7 @@ export function AgentPanel({
   }, [showAddAgent, activeSessionIdentifier])
 
   const handleAddAgent = async () => {
-    if (addingRef.current || projectState !== 'ready' || !addProfile.trim() || !activeSessionIdentifier || activeSessionRecord?.status !== 'active') return
+    if (addingRef.current || add.blocked || projectState !== 'ready' || !addProfile.trim() || !activeSessionIdentifier || activeSessionRecord?.status !== 'active') return
     addingRef.current = true
     setAddingAgent(true)
     setAddError(null)
@@ -498,6 +500,8 @@ export function AgentPanel({
       const ownerGrant = authorization ? await authorization : undefined
       if (ownerGrant) {
         await api.addTerminalToSession(activeSessionIdentifier, addProvider, addProfile.trim(), resolvedAddWorkingDirectory || undefined, addProjectId || undefined, ownerGrant)
+      } else if (add.selection) {
+        await api.addTerminalToSession(activeSessionIdentifier, addProvider, addProfile.trim(), resolvedAddWorkingDirectory || undefined, addProjectId || undefined, undefined, add.selection)
       } else if (addProjectId) {
         await api.addTerminalToSession(activeSessionIdentifier, addProvider, addProfile.trim(), resolvedAddWorkingDirectory || undefined, addProjectId)
       } else {
@@ -520,14 +524,7 @@ export function AgentPanel({
     }
   }
 
-  // Group profiles by source
-  const profilesBySource = profiles.reduce<Record<string, AgentProfileInfo[]>>((acc, p) => {
-    const key = p.source || 'unknown'
-    if (!acc[key]) acc[key] = []
-    acc[key].push(p)
-    return acc
-  }, {})
-
+  const quickProfiles = connections.data ? profiles.filter(allowsProviderChoice) : profiles.slice(0, 12)
   const providerStatusChoices = filteredAgentFeed.latestPage?.facets.activities || []
   const workflowStatusChoices = filteredAgentFeed.latestPage?.facets.workflow_states || []
   const canonicalProfileNames = filteredAgentFeed.latestPage?.facets.profiles || profiles.map(item => item.name)
@@ -562,6 +559,7 @@ export function AgentPanel({
           <span className="text-sm font-mono text-gray-300 truncate min-w-0 max-w-full" data-tip={terminal.id}>{terminal.id}</span>
           <StatusBadge status={terminalBadgeStatus(terminal)} />
           <span className="text-xs text-gray-500 truncate max-w-full" data-tip={terminal.provider}>{terminal.provider}</span>
+          {terminal.model && <span className="max-w-full truncate text-xs text-gray-400" data-tip={terminal.model}>{terminal.model}</span>}
           {terminal.agent_profile && <span className="text-xs text-emerald-400 truncate max-w-full" data-tip={terminal.agent_profile}>{terminal.agent_profile}</span>}
           {sessionName && <span className="text-xs text-gray-600 truncate max-w-full" data-tip={sessionDisplayName(sessionName)}>{t('agents.sessionLabel', { name: sessionDisplayName(sessionName) })}</span>}
         </div>
@@ -644,22 +642,13 @@ export function AgentPanel({
           <p className="text-xs text-gray-500">
             {t('agents.addAgentHelp')}
           </p>
-          <div className="flex gap-3 items-end flex-wrap">
-            <div className="w-full sm:w-auto sm:min-w-[160px]">
-              <label className="block text-xs text-gray-500 mb-1">{t('common.provider')}</label>
-              <CustomSelect
-                value={addProvider}
-                onChange={value => { setAddProvider(value); resetAddAuthorization() }}
-                placeholder={t('common.selectProvider')}
-                options={(providers.length > 0 ? providers : UNAVAILABLE_PROVIDER_FALLBACK).map(item => providerSelectOption(item, t))}
-              />
-            </div>
-            <div className="w-full min-w-0 sm:flex-1 sm:min-w-[180px]">
+          <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+            <div className="min-w-0">
               <label className="block text-xs text-gray-500 mb-1">{t('agents.agentProfile')}</label>
               {profiles.length > 0 ? (
                 <ProfilePicker
                   value={addProfile}
-                  onChange={value => { setAddProfile(value); resetAddAuthorization() }}
+                  onChange={value => { if (value !== addProfile) add.reset(true); setAddProfile(value); resetAddAuthorization() }}
                   profiles={profiles}
                 />
               ) : (
@@ -667,20 +656,13 @@ export function AgentPanel({
                   type="text"
                   aria-label={t('agents.agentProfile')}
                   value={addProfile}
-                  onChange={e => { setAddProfile(e.target.value); resetAddAuthorization() }}
+                  onChange={e => { add.reset(true); setAddProfile(e.target.value); resetAddAuthorization() }}
                   placeholder={t('agents.profileExample')}
                   className="w-full bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none"
                 />
               )}
             </div>
-            <button
-              onClick={handleAddAgent}
-              disabled={projectState !== 'ready' || !addProfile.trim() || addingAgent || (privilegedAdd && (!addOwnerConfirmed || !addOperatorSecret))}
-              className="flex min-h-11 items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors"
-            >
-              <Plus size={14} />
-              {addingAgent ? t('agents.adding') : t('common.add')}
-            </button>
+            {add.fields}
           </div>
           {privilegedAdd && (
             <XHighAuthorizationBlock confirmed={addOwnerConfirmed} operatorSecret={addOperatorSecret} onConfirmedChange={setAddOwnerConfirmed} onOperatorSecretChange={setAddOperatorSecret}/>
@@ -691,6 +673,12 @@ export function AgentPanel({
             {projectNotice || (projects.length === 0 && <p aria-live="polite" className="mt-1 text-xs text-amber-400">{t('agents.noProjectsLegacy')}</p>)}
             <p data-testid="add-agent-resolved-working-directory" className="mt-1 min-w-0 break-all font-mono text-xs text-gray-500">{resolvedAddWorkingDirectory || t('agents.serverDefault')}</p>
           </div>
+          <button type="button" onClick={handleAddAgent}
+            disabled={add.blocked || projectState !== 'ready' || !addProfile.trim() || addingAgent || (privilegedAdd && (!addOwnerConfirmed || !addOperatorSecret))}
+            className="ml-auto flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40">
+            <Plus size={14} aria-hidden="true" />
+            {addingAgent ? t('agents.adding') : t('common.add')}
+          </button>
           {addError && <div role="alert" className="whitespace-pre-line rounded-lg border border-red-700/50 bg-red-950/40 px-3 py-2 text-sm text-red-300">{addError}</div>}
         </fieldset>
       )}
@@ -941,6 +929,7 @@ export function AgentPanel({
           terminalId={liveTerminal.id}
           focusComposer={focusComposer}
           provider={liveTerminal.provider}
+          model={liveTerminal.model}
           agentProfile={liveTerminal.agent_profile} inbox={inboxTarget(liveTerminal)}
           onClose={() => setLiveTerminal(null)}
         />
@@ -1010,7 +999,7 @@ export function AgentPanel({
             aria-modal="true"
             aria-labelledby="spawn-title"
             aria-busy={creating}
-            className="relative mx-2 flex max-h-[calc(100dvh-1rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-gray-700 bg-gray-800 shadow-2xl sm:mx-4 sm:max-h-[92dvh]"
+            className="relative mx-2 flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-gray-700 bg-gray-800 shadow-2xl sm:mx-4 sm:max-h-[92dvh]"
           >
             <div className="min-h-0 overflow-y-auto overscroll-contain">
             {/* Modal header */}
@@ -1018,7 +1007,7 @@ export function AgentPanel({
               <div>
                 <h2 id="spawn-title" className="text-base font-semibold text-gray-200">{t('agents.createSession')}</h2>
                 <p className="text-xs text-gray-500 mt-1">
-                  {t('agents.createDescription')}
+                  {t(connections.data ? 'launch.chooseProfile' : 'agents.createDescription')}
                 </p>
               </div>
               <button
@@ -1034,24 +1023,15 @@ export function AgentPanel({
 
             {/* Modal body */}
             <fieldset disabled={creating} className="min-w-0 space-y-4 p-3 sm:p-5">
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">{t('common.provider')}</label>
-                <CustomSelect
-                  value={provider}
-                  onChange={setProvider}
-                  placeholder={t('common.selectProvider')}
-                  options={(providers.length > 0 ? providers : UNAVAILABLE_PROVIDER_FALLBACK).map(item => providerSelectOption(item, t))}
-                />
-              </div>
 
-              <div>
+              <div ref={profileBox}>
                 <label className="block text-xs text-gray-500 mb-1">{t('agents.agentProfile')}</label>
                 {loadingProfiles ? (
                   <div className="bg-gray-900 border border-gray-700 text-gray-500 text-sm rounded-lg px-3 py-2.5">{t('agents.loadingProfiles')}</div>
                 ) : profiles.length > 0 ? (
                   <ProfilePicker
                     value={profile}
-                    onChange={setProfile}
+                    onChange={chooseProfile}
                     profiles={profiles}
                   />
                 ) : (
@@ -1059,12 +1039,29 @@ export function AgentPanel({
                     type="text"
                     aria-label={t('agents.agentProfile')}
                     value={profile}
-                    onChange={e => setProfile(e.target.value)}
+                    onChange={e => chooseProfile(e.target.value)}
                     placeholder={t('agents.profileExample')}
                     className="w-full bg-gray-900 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none"
                   />
                 )}
               </div>
+
+              {connections.data && !profile && quickProfiles.length > 0 && (
+                <div role="group" aria-label={t('launch.quick')} className="grid gap-1.5 sm:grid-cols-3">
+                  {quickProfiles.map(entry => (
+                    <button type="button" key={entry.name}
+                      className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-gray-600 bg-gray-900/40 px-2.5 py-2 text-left text-sm font-medium text-emerald-300 hover:border-emerald-500 sm:flex-col sm:items-start sm:gap-1"
+                      onClick={() => {
+                        chooseProfile(entry.name)
+                        profileBox.current?.querySelector('button')?.focus()
+                      }}>
+                      {t(entry.name === 'code_supervisor' ? 'launch.supervisor' : entry.name === 'developer' ? 'launch.developer' : 'launch.reviewer')}
+                      <code className="text-xs text-gray-400">{entry.name}</code>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {spawn.fields}
 
               {privilegedSpawn && (
                 <div role="alert" className="rounded-lg border border-amber-500/50 bg-amber-950/30 p-3 text-sm text-amber-100">
@@ -1109,14 +1106,14 @@ export function AgentPanel({
               </div>
 
               {/* Quick-pick profiles */}
-              {profiles.length > 0 && (
+              {!connections.data && connections.state !== 'loading' && quickProfiles.length > 0 && (
                 <div>
                   <label className="block text-xs text-gray-500 mb-2">{t('agents.quickPick')}</label>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {profiles.slice(0, 12).map(p => (
+                    {quickProfiles.map(p => (
                       <button
                         key={`${p.source}-${p.name}`}
-                        onClick={() => setProfile(p.name)}
+                        onClick={() => chooseProfile(p.name)}
                         aria-pressed={profile === p.name}
                         className={`text-left [overflow-wrap:anywhere] px-2.5 py-2 rounded-lg border text-xs transition-all ${
                           profile === p.name

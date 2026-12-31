@@ -22,6 +22,7 @@ import { translate, useI18n, type TranslationKey } from '../i18n'
 interface TerminalViewProps {
   terminalId: string
   provider?: string
+  model?: string | null
   agentProfile?: string | null
   inbox?: InboxTarget
   focusComposer?: boolean
@@ -52,7 +53,7 @@ function newWorkflowRequestId(): string {
   })
 }
 
-export function TerminalView({ terminalId, provider, agentProfile, inbox, focusComposer = true, onClose }: TerminalViewProps) {
+export function TerminalView({ terminalId, provider, model, agentProfile, inbox, focusComposer = true, onClose }: TerminalViewProps) {
   const { locale, t } = useI18n()
   const localeRef = useRef(locale)
   localeRef.current = locale
@@ -181,7 +182,7 @@ export function TerminalView({ terminalId, provider, agentProfile, inbox, focusC
         const attachment = supportedTerminalImage([file])
           ? await api.uploadTerminalImage(terminalId, file)
           : await api.uploadTerminalFile(terminalId, file)
-        if (!attachment.path.startsWith('/')) throw new Error('Terminal attachment path must be absolute')
+        if (!/^(?:\/|[a-zA-Z]:[\\/])/.test(attachment.path)) throw new Error('Terminal attachment path must be absolute')
         if (disposed) return
         if (ws.readyState !== WebSocket.OPEN) throw new Error('Terminal connection closed')
         // Deliberately no newline/Enter: the terminal editor remains in control of submission.
@@ -366,7 +367,7 @@ export function TerminalView({ terminalId, provider, agentProfile, inbox, focusC
       const attachment = supportedTerminalImage([file])
         ? await api.uploadTerminalImage(terminalId, file)
         : await api.uploadTerminalFile(terminalId, file)
-      if (!attachment.path.startsWith('/')) throw new Error('Terminal attachment path must be absolute')
+      if (!/^(?:\/|[a-zA-Z]:[\\/])/.test(attachment.path)) throw new Error('Terminal attachment path must be absolute')
       setAttachments(current => [...current, {
         id: attachment.path,
         name: file.name,
@@ -487,6 +488,7 @@ export function TerminalView({ terminalId, provider, agentProfile, inbox, focusC
           </div>
           {(provider || agentProfile) && <div className="flex min-w-0 items-center gap-2 text-xs text-gray-300">
             {provider && <span className="max-w-[40%] truncate" data-tip={provider}>{provider}</span>}
+            {model && <span className="truncate" data-tip={model}>{model}</span>}
             {agentProfile && <span data-tip={agentProfile} className="truncate text-emerald-300">{agentProfile}</span>}
           </div>}
         </div>

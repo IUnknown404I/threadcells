@@ -5,11 +5,15 @@ from __future__ import annotations
 import os
 import re
 import stat
+import sys
 from pathlib import Path
 from typing import Any, Sequence
 
 from cli_agent_orchestrator.constants import TERMINAL_LOG_DIR
 from cli_agent_orchestrator.services.terminal_attachments import TERMINAL_ATTACHMENTS_DIR
+
+if sys.platform == "win32":
+    from cli_agent_orchestrator.utils import windows_files
 
 _TERMINAL_ID_RE = re.compile(r"^[a-f0-9]{8}$")
 _LOG_FILE_RE = re.compile(r"^([a-f0-9]{8})\.log(?:\.gz|\.tci|\.tcd|\.output-index\.lock)?$")
@@ -28,6 +32,8 @@ class TerminalArtifactCleanupError(RuntimeError):
 
 
 def _open_owned_directory(path: Path, *, absent_ok: bool) -> int | None:
+    if sys.platform == "win32":
+        raise TerminalArtifactCleanupError("TERMINAL_ARTIFACT_IDENTITY_INVALID")
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -47,6 +53,8 @@ def _open_owned_directory(path: Path, *, absent_ok: bool) -> int | None:
 
 
 def _terminal_log_owner(name: str, terminal_ids: set[str]) -> str | None:
+    if sys.platform == "win32":
+        name = name.lower()
     match = (
         _LOG_FILE_RE.fullmatch(name)
         or _INDEX_TEMP_RE.fullmatch(name)
@@ -55,7 +63,72 @@ def _terminal_log_owner(name: str, terminal_ids: set[str]) -> str | None:
     return match.group(1) if match is not None and match.group(1) in terminal_ids else None
 
 
+if sys.platform == "win32":
+
+    def _purge_windows_artifacts(terminal_ids: set[str], counts: dict[str, dict[str, int]]) -> None:
+        """Pin both roots and request deletion by verified handle only."""
+        try:
+            with windows_files.directory_guard(TERMINAL_LOG_DIR, owned=True) as logs:
+                names = os.listdir(logs)
+                if len(names) > _LOG_INVENTORY_LIMIT:
+                    raise TerminalArtifactCleanupError("TERMINAL_LOG_INVENTORY_UNBOUNDED")
+                for name in names:
+                    owner = _terminal_log_owner(name, terminal_ids)
+                    if owner is None:
+                        continue
+                    try:
+                        windows_files.remove(logs / name)
+                    except FileNotFoundError:
+                        continue
+                    except OSError as exc:
+                        raise TerminalArtifactCleanupError("TERMINAL_LOG_IDENTITY_UNSAFE") from exc
+                    counts[owner]["logs_removed"] += 1
+                if any(_terminal_log_owner(name, terminal_ids) for name in os.listdir(logs)):
+                    raise TerminalArtifactCleanupError("TERMINAL_LOG_CLEANUP_UNPROVEN")
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            raise TerminalArtifactCleanupError("TERMINAL_ARTIFACT_ROOT_UNSAFE") from exc
+
+        try:
+            with windows_files.directory_guard(TERMINAL_ATTACHMENTS_DIR, owned=True) as root:
+                for owner in sorted(terminal_ids):
+                    path = root / owner
+                    try:
+                        with windows_files.directory_guard(path, owned=True):
+                            files = os.listdir(path)
+                            if len(files) > _ATTACHMENT_INVENTORY_LIMIT:
+                                raise TerminalArtifactCleanupError(
+                                    "TERMINAL_ATTACHMENT_INVENTORY_UNBOUNDED"
+                                )
+                            for name in files:
+                                try:
+                                    windows_files.remove(path / name, allow_symlink=True)
+                                except FileNotFoundError:
+                                    continue
+                                except OSError as exc:
+                                    raise TerminalArtifactCleanupError(
+                                        "TERMINAL_ATTACHMENT_IDENTITY_UNSAFE"
+                                    ) from exc
+                                counts[owner]["attachments_removed"] += 1
+                        windows_files.remove(path, directory=True)
+                    except FileNotFoundError:
+                        continue
+                    except OSError as exc:
+                        raise TerminalArtifactCleanupError(
+                            "TERMINAL_ATTACHMENT_DIRECTORY_UNSAFE"
+                        ) from exc
+                if any(name.lower() in terminal_ids for name in os.listdir(root)):
+                    raise TerminalArtifactCleanupError("TERMINAL_ATTACHMENT_CLEANUP_UNPROVEN")
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            raise TerminalArtifactCleanupError("TERMINAL_ARTIFACT_ROOT_UNSAFE") from exc
+
+
 def _purge_logs(terminal_ids: set[str], counts: dict[str, dict[str, int]]) -> None:
+    if sys.platform == "win32":
+        raise TerminalArtifactCleanupError("TERMINAL_ARTIFACT_IDENTITY_INVALID")
     descriptor = _open_owned_directory(TERMINAL_LOG_DIR, absent_ok=True)
     if descriptor is None:
         return
@@ -84,6 +157,8 @@ def _purge_logs(terminal_ids: set[str], counts: dict[str, dict[str, int]]) -> No
 
 
 def _purge_attachments(terminal_ids: set[str], counts: dict[str, dict[str, int]]) -> None:
+    if sys.platform == "win32":
+        raise TerminalArtifactCleanupError("TERMINAL_ARTIFACT_IDENTITY_INVALID")
     root_descriptor = _open_owned_directory(TERMINAL_ATTACHMENTS_DIR, absent_ok=True)
     if root_descriptor is None:
         return
@@ -158,8 +233,11 @@ def purge_session_terminal_artifacts(terminal_ids: Sequence[str]) -> dict[str, A
         terminal_id: {"logs_removed": 0, "attachments_removed": 0} for terminal_id in normalized
     }
     try:
-        _purge_logs(normalized, counts)
-        _purge_attachments(normalized, counts)
+        if sys.platform == "win32":
+            _purge_windows_artifacts(normalized, counts)
+        else:
+            _purge_logs(normalized, counts)
+            _purge_attachments(normalized, counts)
     except TerminalArtifactCleanupError:
         raise
     except OSError as exc:

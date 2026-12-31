@@ -1,6 +1,8 @@
 import { publicMetadata } from '@/lib/metadata'
 import type { Metadata } from 'next'
-import { ArrowRight, ArrowUpRight, Github, Play, Terminal } from '@/components/Icons'
+import { ArrowRight, ArrowUpRight, Download, Github, Monitor, Play, Terminal } from '@/components/Icons'
+import { ZoomableImage } from '@/components/ZoomableImage'
+import release from '../../downloads.json'
 import { CodeBlock } from '@/components/CodeBlock'
 import { ProductDemo } from '@/components/ProductDemo'
 import { ProductShot } from '@/components/ProductShot'
@@ -46,13 +48,17 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
     '@type': 'SoftwareApplication',
     name: site.name,
     applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Linux',
+    operatingSystem: ['Linux', 'Windows 11 x64'],
+    softwareVersion: release.version,
+    downloadUrl: [release.windows.url, release.linux.url],
+    releaseNotes: release.release_url,
+    screenshot: [canonicalUrl('/media/windows-installer.png'), canonicalUrl('/media/provider-connections.png')],
     description: copy.description,
     license: 'https://www.apache.org/licenses/LICENSE-2.0',
     inLanguage: copy.htmlLang,
     url: canonicalUrl(locale === 'en' ? '/' : `/${locale}`),
     codeRepository: site.githubUrl,
-    featureList: [t.history, ...gallery.map(({ label }) => label)],
+    featureList: [t.teamTitle, t.history, ...gallery.map(({ label }) => label)],
   }
 
   return (
@@ -62,15 +68,56 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
       <main id="top" className="landing" lang={copy.htmlLang}>
         <section className="hero section-shell" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <p className="eyebrow"><Terminal /> Linux · Apache 2.0 · Beta</p>
+            <p className="eyebrow"><Terminal /> ThreadCells · Apache 2.0 · Beta</p>
             <h1 id="hero-title">{t.hero}<em>{t.heroAccent}</em></h1>
             <p className="hero-lede">{copy.description}</p>
             <div className="hero-actions">
-              <a className="button button-primary" href={guide('getting-started')}>{t.start} <ArrowRight /></a>
+              <a className="button button-primary" href="#get-started"><Download /> {t.start}</a>
               <a className="button button-secondary" href="#demo"><Play /> {t.watch}</a>
             </div>
           </div>
           <ProductShot name={t.home} src={screenshot('home')} alt={t.homeAlt} locale={locale} eager />
+        </section>
+
+        <section id="get-started" className="downloads section-shell" aria-labelledby="native-title">
+          <div className="download-heading">
+            <h2 id="native-title">{t.native} <span>{t.nativeAccent}</span></h2>
+            <a className="text-link" href={release.release_url}>{release.tag} <ArrowUpRight /></a>
+          </div>
+          <fieldset className="platform-picker" aria-labelledby="native-title">
+            <label><input type="radio" name="platform" value="windows" defaultChecked /><Monitor /> Windows 11 x64</label>
+            <label><input type="radio" name="platform" value="linux" /><Terminal /> {t.linux}</label>
+          </fieldset>
+          <div className="native windows-download">
+            <div>
+              <h3>{t.setupTitle}</h3>
+              <p>{t.windowsText}</p>
+              <div className="download-actions">
+                <a className="button button-primary" href={release.windows.url}><Download /> {t.setupDownload}</a>
+                <a href={release.windows.sha256_url}>SHA-256</a>
+              </div>
+              <p className="download-note">{t.unsigned}</p>
+              <a className="text-link" href={guide('installation')}>{t.windowsGuide} <ArrowRight /></a>
+            </div>
+            <ZoomableImage className="setup-shot" src={assetPath('/media/windows-installer.png')} alt={t.installerAlt} width={585} height={442} locale={locale} />
+          </div>
+          <div className="native linux-download">
+            <div>
+              <h3>{t.checkHost}</h3>
+              <p>{t.nativeText}</p>
+              <div className="download-actions">
+                <a className="button button-primary" href={release.linux.url}><Download /> {t.archive}</a>
+                <a href={release.linux.sha256_url}>SHA-256</a>
+              </div>
+              <a className="text-link" href={guide('installation')}>{t.installation} <ArrowRight /></a>
+            </div>
+            <div className="host-check">
+              <h3>{t.fromSource}</h3>
+              <CodeBlock code={setup} language="bash" locale={locale} />
+              <p>{t.checkText}</p>
+              <a className="text-link" href={guide('getting-started')}>{t.quickSetup} <ArrowRight /></a>
+            </div>
+          </div>
         </section>
 
         <ProductDemo copy={{
@@ -129,18 +176,14 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
           </div>
         </section>
 
-        <section id="get-started" className="native section-shell" aria-labelledby="native-title">
+        <section className="native team-section section-shell" aria-labelledby="team-title">
           <div>
-            <p className="eyebrow">{t.start}</p>
-            <h2 id="native-title">{t.native} <span>{t.nativeAccent}</span></h2>
-            <p>{t.nativeText}</p>
+            <p className="eyebrow">{t.providers}</p>
+            <h2 id="team-title">{t.teamTitle}</h2>
+            <p>{t.teamText}</p>
+            <a className="text-link" href={guide('providers')}>{t.compatibility} <ArrowRight /></a>
           </div>
-          <div className="host-check">
-            <h3>{t.checkHost}</h3>
-            <CodeBlock code={setup} language="bash" locale={locale} />
-            <p>{t.checkText}</p>
-            <a className="text-link" href={guide('getting-started')}>{t.quickSetup} <ArrowRight /></a>
-          </div>
+          <ZoomableImage className="provider-shot" src={assetPath('/media/provider-connections.png')} alt={t.providerAlt} width={1232} height={540} locale={locale} />
         </section>
 
         <section className="preview section-shell" aria-labelledby="preview-title">
@@ -173,7 +216,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
         <section className="final-cta section-shell" aria-labelledby="cta-title">
           <img src={assetPath('/threadcells-symbol.webp')} alt="" width="80" height="80" loading="lazy" />
           <h2 id="cta-title">{t.cta}</h2>
-          <a className="button button-primary" href={guide('getting-started')}>{t.quickSetup} <ArrowRight /></a>
+          <a className="button button-primary" href="#get-started">{t.start} <Download /></a>
         </section>
       </main>
       <SiteFooter locale={locale} />

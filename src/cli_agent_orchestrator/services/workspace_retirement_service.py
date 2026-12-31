@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import stat
+import sys
+import time
 from pathlib import Path
 from typing import Any, Literal, Mapping
 
@@ -25,6 +29,28 @@ def _tree_size(path: Path) -> int:
     """Measure reclaimable bytes with the host's bounded filesystem walker."""
     if not path.exists() or path.is_symlink():
         return 0
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.utils.windows_files import directory_guard
+
+        deadline = time.monotonic() + 30
+        pending = [path]
+        total = 0
+        try:
+            while pending:
+                with directory_guard(pending.pop()) as folder, os.scandir(folder) as items:
+                    for item in items:
+                        if time.monotonic() > deadline:
+                            raise RuntimeError("WORKTREE_MEASUREMENT_FAILED")
+                        metadata = item.stat(follow_symlinks=False)
+                        if metadata.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                            continue
+                        if stat.S_ISDIR(metadata.st_mode):
+                            pending.append(Path(item.path))
+                        elif stat.S_ISREG(metadata.st_mode):
+                            total += metadata.st_size
+            return total
+        except OSError as exc:
+            raise RuntimeError("WORKTREE_MEASUREMENT_FAILED") from exc
     import subprocess
 
     measured = subprocess.run(

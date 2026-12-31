@@ -14,6 +14,8 @@ class ProviderType(str, Enum):
     GEMINI_CLI = "gemini_cli"
     COPILOT_CLI = "copilot_cli"
     OPENCODE_CLI = "opencode_cli"
+    DEEPSEEK_API = "deepseek_api"
+    DEEPSEEK_HARNESS = "deepseek_harness"
 
 
 @dataclass(frozen=True)

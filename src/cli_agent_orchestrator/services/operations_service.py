@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -18,8 +17,18 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Sequence, cast
 
+from cli_agent_orchestrator.utils.platform_locks import lock_exclusive, open_lock, unlock
+
+if sys.platform == "win32":
+    import psutil
+
+    from cli_agent_orchestrator.constants import CAO_HOME_DIR
+
+    SYSTEM_CONFIG = CAO_HOME_DIR / "cao-operations.json"
+else:
+    SYSTEM_CONFIG = Path("/etc/agent-control/cao-operations.json")
+
 PACKAGE_CONFIG = Path(__file__).parents[1] / "config" / "cao-operations.json"
-SYSTEM_CONFIG = Path("/etc/agent-control/cao-operations.json")
 _ROOT_DISK_PRESSURE_REASON = "ROOT_DISK_PRESSURE"
 _DISK_CRITICAL_REASON = "DISK_CRITICAL"
 _ROOT_FREE_BELOW_GREEN_REASON = "root_free_below_green"
@@ -61,6 +70,8 @@ def _load_legacy_operations_config(path: Path | None = None) -> dict[str, Any]:
         if not selected.is_file():
             selected = PACKAGE_CONFIG
     data = cast(dict[str, Any], json.loads(PACKAGE_CONFIG.read_text(encoding="utf-8")))
+    if sys.platform == "win32":
+        data.update(root=str(CAO_HOME_DIR), lock_dir=str(CAO_HOME_DIR / "runtime" / "locks"))
     if selected != PACKAGE_CONFIG:
         override_data = _canonical_capacity_config(
             cast(dict[str, Any], json.loads(selected.read_text(encoding="utf-8")))
@@ -152,10 +163,59 @@ def _parse_loadavg(text: str) -> float:
 
 def _available_cpu_count() -> int:
     """Return CPUs available to this process, respecting Linux affinity when present."""
-    try:
+    if sys.platform == "win32":
+        try:
+            return len(psutil.Process().cpu_affinity()) or 1
+        except (psutil.Error, OSError):
+            return os.cpu_count() or 1
+    if hasattr(os, "sched_getaffinity"):
         return len(os.sched_getaffinity(0))
-    except AttributeError:
-        return os.cpu_count() or 1
+    return os.cpu_count() or 1
+
+
+def _context_is_active(terminal: Mapping[str, Any]) -> bool | None:
+    session = str(terminal["tmux_session"])
+    window = str(terminal["tmux_window"])
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.clients.tmux import tmux_client
+
+        if tmux_client.window_exists(session, window):
+            command = tmux_client.get_pane_current_command(session, window)
+            if not command:
+                return None
+            return command != "threadcells-idle"
+        # The standalone CLI has no access to the server's in-memory panes.
+        # PID alone is not evidence that a process still owns its context.
+        pid = terminal.get("runtime_pane_pid")
+        ticks = terminal.get("runtime_process_start_ticks")
+        if not isinstance(pid, int) or pid <= 1 or not isinstance(ticks, int) or ticks <= 0:
+            return None
+        try:
+            return int(psutil.Process(pid).create_time() * 1_000_000) == ticks
+        except psutil.NoSuchProcess:
+            return False
+        except (psutil.Error, OSError, ValueError, OverflowError):
+            return None
+    completed = subprocess.run(
+        [
+            "tmux",
+            "list-panes",
+            "-t",
+            f"{session}:{window}",
+            "-F",
+            "#{pane_dead} #{pane_current_command}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    return completed.returncode == 0 and any(
+        len(parts := line.split(maxsplit=1)) == 2
+        and parts[0] == "0"
+        and parts[1].strip() not in {"bash", "sh", "dash", "zsh", "fish"}
+        for line in completed.stdout.splitlines()
+    )
 
 
 def _active_contexts() -> list[dict[str, str]] | None:
@@ -181,21 +241,10 @@ def _active_contexts() -> list[dict[str, str]] | None:
             "recovery_required",
         }:
             continue
-        target = f"{terminal['tmux_session']}:{terminal['tmux_window']}"
-        completed = subprocess.run(
-            ["tmux", "list-panes", "-t", target, "-F", "#{pane_dead} #{pane_current_command}"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-        live_agent = any(
-            len(parts := line.split(maxsplit=1)) == 2
-            and parts[0] == "0"
-            and parts[1].strip() not in {"bash", "sh", "dash", "zsh", "fish"}
-            for line in completed.stdout.splitlines()
-        )
-        if completed.returncode == 0 and live_agent:
+        live_agent = _context_is_active(terminal)
+        if live_agent is None:
+            return None
+        if live_agent:
             role = terminal.get("context_role")
             active.append(
                 {
@@ -226,14 +275,24 @@ def _heavy_utilization(config: Mapping[str, Any]) -> tuple[int, int]:
                 slots.add(slot)
     active = 0
     for slot in sorted(slots):
-        with (lock_dir / f"heavy-{slot}.lock").open("a+") as handle:
+        with open_lock(lock_dir / f"heavy-{slot}.lock") as handle:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_exclusive(handle)
             except BlockingIOError:
                 active += 1
             else:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                unlock(handle)
     return active, limit
+
+
+def _runtime_disk_usage(config: Mapping[str, Any]) -> shutil._ntuple_diskusage:
+    if sys.platform != "win32":
+        return shutil.disk_usage("/")
+    else:
+        root = Path(str(config.get("root") or CAO_HOME_DIR)).absolute()
+        while not root.exists() and root.parent != root:
+            root = root.parent
+        return shutil.disk_usage(root)
 
 
 def _root_disk_status(
@@ -242,7 +301,7 @@ def _root_disk_status(
     disk_usage: shutil._ntuple_diskusage | None = None,
 ) -> dict[str, Any]:
     """Return the canonical rounded root-disk health projection."""
-    disk = disk_usage or shutil.disk_usage("/")
+    disk = disk_usage or _runtime_disk_usage(config)
     used_percent = round((disk.used * 100 / disk.total) if disk.total else 100.0, 1)
     state = (
         "CRITICAL"
@@ -281,18 +340,29 @@ def get_resource_status(
 ) -> dict[str, Any]:
     """Return the single machine-readable operational truth projection."""
     cfg = _canonical_capacity_config(config or load_operations_config())
-    if meminfo_text is None:
-        meminfo_text = Path("/proc/meminfo").read_text(encoding="utf-8")
-    if pressure_text is None:
+    if sys.platform == "win32" and meminfo_text is None:
+        swap = psutil.swap_memory()
+        memory = {
+            "MemAvailable": int(psutil.virtual_memory().available),
+            "SwapTotal": int(swap.total),
+            "SwapFree": int(swap.free),
+        }
+    else:
+        if meminfo_text is None:
+            meminfo_text = Path("/proc/meminfo").read_text(encoding="utf-8")
+        memory = _parse_meminfo(meminfo_text)
+    if pressure_text is None and sys.platform != "win32":
         pressure_path = Path("/proc/pressure/memory")
         pressure_text = pressure_path.read_text(encoding="utf-8") if pressure_path.exists() else ""
-    if loadavg_text is None:
-        loadavg_text = Path("/proc/loadavg").read_text(encoding="utf-8")
-    memory = _parse_meminfo(meminfo_text)
-    pressure = _parse_pressure(pressure_text)
-    one_minute_load = _parse_loadavg(loadavg_text)
+    pressure = _parse_pressure(pressure_text or "")
+    if loadavg_text is None and sys.platform == "win32":
+        one_minute_load = float(psutil.getloadavg()[0])
+    else:
+        if loadavg_text is None:
+            loadavg_text = Path("/proc/loadavg").read_text(encoding="utf-8")
+        one_minute_load = _parse_loadavg(loadavg_text)
     available_cpus = cpu_count if cpu_count is not None else _available_cpu_count()
-    disk = disk_usage or shutil.disk_usage("/")
+    disk = disk_usage or _runtime_disk_usage(cfg)
     mem_available_mib = memory.get("MemAvailable", 0) // (1024 * 1024)
     root_disk = _root_disk_status(cfg, disk_usage=disk)
     root_used_percent = float(root_disk["used_percent"])
@@ -417,7 +487,11 @@ def get_resource_status(
             "used_percent": root_used_percent,
             "free_gib": root_free_gib,
         },
-        "memory_pressure": {"some_avg10": some_avg10, "full_avg10": full_avg10},
+        "memory_pressure": {
+            "some_avg10": some_avg10,
+            "full_avg10": full_avg10,
+            "supported": bool(pressure),
+        },
         "cpu_load": {"one_minute": one_minute_load, "cpu_count": available_cpus},
         "housekeeping": housekeeping,
         "capacity_settings": {
@@ -440,6 +514,10 @@ def get_resource_status(
 
 def _attempt_pressure_recovery(config: Mapping[str, Any]) -> None:
     """Run one recovery attempt without allowing it to pin an admission fence."""
+    if sys.platform == "win32":
+        # Host cleanup requires Linux process, mount and ownership evidence.
+        # Keep the mandatory resource recheck and reject if still under pressure.
+        return
     temporary: Path | None = None
     try:
         lock_dir = Path(str(config["lock_dir"]))
@@ -519,7 +597,7 @@ def _lock_with_timeout(handle: Any, timeout_seconds: float) -> None:
     deadline = time.monotonic() + timeout_seconds
     while True:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_exclusive(handle)
             return
         except BlockingIOError:
             if time.monotonic() >= deadline:
@@ -543,10 +621,10 @@ def context_lifecycle_fence(
     cfg = _canonical_capacity_config(config or load_operations_config())
     lock_dir = Path(str(cfg["lock_dir"]))
     lock_dir.mkdir(parents=True, exist_ok=True)
-    with (lock_dir / "context-launch.lock").open("a+") as handle:
+    with open_lock(lock_dir / "context-launch.lock") as handle:
         if nonblocking:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_exclusive(handle)
             except BlockingIOError:
                 yield False
                 return
@@ -582,10 +660,10 @@ def workflow_execution_admission_fence(
     cfg = _canonical_capacity_config(config or load_operations_config())
     lock_dir = Path(str(cfg["lock_dir"]))
     lock_dir.mkdir(parents=True, exist_ok=True)
-    with (lock_dir / "workflow-execution-admission.lock").open("a+") as handle:
+    with open_lock(lock_dir / "workflow-execution-admission.lock") as handle:
         if nonblocking:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_exclusive(handle)
             except BlockingIOError:
                 yield False
                 return
@@ -633,7 +711,7 @@ def context_launch_admission(
     cfg = _canonical_capacity_config(config or load_operations_config())
     lock_dir = Path(str(cfg["lock_dir"]))
     lock_dir.mkdir(parents=True, exist_ok=True)
-    with (lock_dir / "context-launch.lock").open("a+") as handle:
+    with open_lock(lock_dir / "context-launch.lock") as handle:
         _lock_with_timeout(handle, float(cfg["context_launch_lock_timeout_seconds"]))
         if config is None:
             cfg = _canonical_capacity_config(load_operations_config())
@@ -671,7 +749,7 @@ def acquire_provider_execution_slot(
 
     lock_dir = Path(str(cfg["lock_dir"]))
     lock_dir.mkdir(parents=True, exist_ok=True)
-    with (lock_dir / "provider-execution-admission.lock").open("a+") as handle:
+    with open_lock(lock_dir / "provider-execution-admission.lock") as handle:
         _lock_with_timeout(handle, float(cfg["context_launch_lock_timeout_seconds"]))
         from cli_agent_orchestrator.services.full_cleanup_operation_service import (
             require_no_active_full_cleanup_operation,
@@ -706,8 +784,8 @@ def set_capacity_settings(values: Mapping[str, Any], *, actor: str) -> dict[str,
     lock_dir = Path(str(cfg["lock_dir"]))
     lock_dir.mkdir(parents=True, exist_ok=True)
     with (
-        (lock_dir / "context-launch.lock").open("a+") as context_handle,
-        (lock_dir / "heavy-admission.lock").open("a+") as heavy_handle,
+        open_lock(lock_dir / "context-launch.lock") as context_handle,
+        open_lock(lock_dir / "heavy-admission.lock") as heavy_handle,
     ):
         _lock_with_timeout(context_handle, float(cfg["context_launch_lock_timeout_seconds"]))
         _lock_with_timeout(heavy_handle, float(cfg["context_launch_lock_timeout_seconds"]))
@@ -764,7 +842,7 @@ def acquire_heavy_slot(
                 _recovery_safe_heavy_status(cfg)
             else:
                 require_resource_admission(cfg)
-            with (lock_dir / "heavy-admission.lock").open("a+") as admission_handle:
+            with open_lock(lock_dir / "heavy-admission.lock") as admission_handle:
                 _lock_with_timeout(
                     admission_handle, float(cfg["context_launch_lock_timeout_seconds"])
                 )
@@ -786,12 +864,10 @@ def acquire_heavy_slot(
                 # limit.  While draining, do not reuse a low slot merely
                 # because one happens to be free.
                 if heavy.get("active", 0) < limit:
-                    handles = [
-                        (lock_dir / f"heavy-{slot}.lock").open("a+") for slot in range(limit)
-                    ]
+                    handles = [open_lock(lock_dir / f"heavy-{slot}.lock") for slot in range(limit)]
                     for slot, handle in enumerate(handles):
                         try:
-                            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            lock_exclusive(handle)
                         except BlockingIOError:
                             continue
                         acquired = (slot, handle)
@@ -808,7 +884,7 @@ def acquire_heavy_slot(
         yield acquired[0]
     finally:
         if acquired is not None:
-            fcntl.flock(acquired[1], fcntl.LOCK_UN)
+            unlock(acquired[1])
         for handle in handles:
             handle.close()
 
@@ -863,6 +939,11 @@ def heavy_run_main(argv: Sequence[str] | None = None) -> int:
     if not command:
         parser.error("a command is required after --")
     try:
+        if sys.platform == "win32":
+            # exec on Windows launches a new process. The supervising process
+            # must retain its own byte-range lock until the command exits.
+            with acquire_heavy_slot(recovery_safe=args.recovery_safe):
+                return subprocess.run(command, check=False).returncode
         # Keep the flock descriptor inherited while replacing the wrapper.
         # The command therefore owns the slot until its own exit/crash and the
         # kernel releases it without a cleanup callback or surviving wrapper.

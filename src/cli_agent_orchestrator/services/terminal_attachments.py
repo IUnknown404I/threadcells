@@ -5,10 +5,14 @@ import os
 import re
 import secrets
 import stat
+import sys
 import time
 from pathlib import Path
 
 from cli_agent_orchestrator.constants import CAO_HOME_DIR
+
+if sys.platform == "win32":
+    from cli_agent_orchestrator.utils import windows_files
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 25 * 1024 * 1024
@@ -39,6 +43,14 @@ class UnsupportedTerminalFile(ValueError):
 
 def _ensure_owned_directory(path: Path) -> None:
     """Create a private runtime directory without following a symlink."""
+    if sys.platform == "win32":
+        try:
+            with windows_files.directory_guard(path, owned=True, create=True):
+                return
+        except OSError as exc:
+            raise RuntimeError(
+                "Attachment runtime path is not a directory owned by the CAO user"
+            ) from exc
     path.mkdir(mode=0o750, parents=True, exist_ok=True)
     metadata = path.lstat()
     if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
@@ -100,6 +112,28 @@ def validate_terminal_file(filename: str, content: bytes) -> str:
 
 def cleanup_expired_terminal_attachments(now: float | None = None) -> int:
     """Best-effort removal of regular attachment files older than 24 hours."""
+    cutoff = (time.time() if now is None else now) - ATTACHMENT_MAX_AGE_SECONDS
+    if sys.platform == "win32":
+        deleted = 0
+        try:
+            with windows_files.directory_guard(TERMINAL_ATTACHMENTS_DIR, owned=True) as root:
+                for terminal_dir in root.iterdir():
+                    if not _TERMINAL_ID_RE.fullmatch(terminal_dir.name):
+                        continue
+                    try:
+                        with windows_files.directory_guard(terminal_dir, owned=True):
+                            for candidate in terminal_dir.iterdir():
+                                try:
+                                    if windows_files.remove(candidate, older_than=cutoff):
+                                        deleted += 1
+                                except OSError:
+                                    continue
+                        windows_files.remove(terminal_dir, directory=True)
+                    except OSError:
+                        continue
+        except OSError:
+            pass
+        return deleted
     if not TERMINAL_ATTACHMENTS_DIR.exists():
         return 0
 
@@ -107,7 +141,6 @@ def cleanup_expired_terminal_attachments(now: float | None = None) -> int:
     if not stat.S_ISDIR(root_metadata.st_mode) or stat.S_ISLNK(root_metadata.st_mode):
         return 0
 
-    cutoff = (time.time() if now is None else now) - ATTACHMENT_MAX_AGE_SECONDS
     deleted = 0
     for terminal_dir in TERMINAL_ATTACHMENTS_DIR.iterdir():
         try:
@@ -142,31 +175,7 @@ def store_terminal_image(terminal_id: str, mime_type: str, content: bytes) -> Pa
         raise ValueError("Invalid terminal identifier")
     _, extension = validate_terminal_image(mime_type, content)
 
-    _ensure_owned_directory(TERMINAL_ATTACHMENTS_DIR)
-    cleanup_expired_terminal_attachments()
-    terminal_dir = TERMINAL_ATTACHMENTS_DIR / terminal_id
-    _ensure_owned_directory(terminal_dir)
-
-    while True:
-        destination = terminal_dir / f"{secrets.token_urlsafe(18)}.{extension}"
-        try:
-            fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
-            break
-        except FileExistsError:
-            continue
-
-    try:
-        with os.fdopen(fd, "wb") as attachment:
-            attachment.write(content)
-        os.chmod(destination, 0o640)
-    except Exception:
-        try:
-            destination.unlink()
-        except FileNotFoundError:
-            pass
-        raise
-
-    return destination.resolve()
+    return _store_attachment(terminal_id, f".{extension}", content)
 
 
 def store_terminal_file(terminal_id: str, filename: str, content: bytes) -> Path:
@@ -175,6 +184,10 @@ def store_terminal_file(terminal_id: str, filename: str, content: bytes) -> Path
         raise ValueError("Invalid terminal identifier")
     extension = validate_terminal_file(filename, content)
 
+    return _store_attachment(terminal_id, extension, content)
+
+
+def _store_attachment(terminal_id: str, extension: str, content: bytes) -> Path:
     _ensure_owned_directory(TERMINAL_ATTACHMENTS_DIR)
     cleanup_expired_terminal_attachments()
     terminal_dir = TERMINAL_ATTACHMENTS_DIR / terminal_id
@@ -183,7 +196,10 @@ def store_terminal_file(terminal_id: str, filename: str, content: bytes) -> Path
     while True:
         destination = terminal_dir / f"{secrets.token_urlsafe(18)}{extension}"
         try:
-            fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
+            if sys.platform == "win32":
+                fd = windows_files.open_file(destination, create=True, private=True)
+            else:
+                fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
             break
         except FileExistsError:
             continue
@@ -191,10 +207,14 @@ def store_terminal_file(terminal_id: str, filename: str, content: bytes) -> Path
     try:
         with os.fdopen(fd, "wb") as attachment:
             attachment.write(content)
-        os.chmod(destination, 0o640)
+        if sys.platform != "win32":
+            os.chmod(destination, 0o640)
     except Exception:
         try:
-            destination.unlink()
+            if sys.platform == "win32":
+                windows_files.remove(destination)
+            else:
+                destination.unlink()
         except FileNotFoundError:
             pass
         raise

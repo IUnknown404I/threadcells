@@ -1,9 +1,15 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:a6242e123120098ce2fceabdb3dc4499fce625b12bdb499f86da2f7d4336164b
+source_sha256: sha256:1970cdce239f040a7c0d6e37a5c71c2391ee35a15bee0ac27e85dc4557881e56
 ---
 # 升级 ThreadCells
+
+## 在 Windows 上更新
+
+结束任务后，在开始菜单中选择 **Stop ThreadCells**。备份数据文件夹和项目，验证安装程序并选择原安装目录。重新打开 ThreadCells，检查历史记录和连接。若要回退，请恢复旧版本及其对应的备份。下文适用于 Linux。
+
+## Linux
 
 升级是带有已验证回滚的受控候选版本提升，而不是原地覆盖碰巧正在运行的任何文件。
 

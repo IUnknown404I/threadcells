@@ -23,7 +23,7 @@ const viewportDefinitions = [
   { name: 'desktop', width: 1440, height: 960 },
 ]
 const selectedViewport = process.env.WEBSITE_LOCALE_VIEWPORT
-const guideSlugs = ['getting-started', 'first-agent', 'installation', 'housekeeping']
+const guideSlugs = ['getting-started', 'first-agent', 'installation', 'providers', 'housekeeping']
 
 if (!selectedViewport) {
   for (const viewport of viewportDefinitions) {
@@ -42,6 +42,7 @@ assert.equal(viewports.length, 1, `unknown viewport: ${selectedViewport}`)
 
 await mkdir(evidenceDir, { recursive: true })
 const server = await startStaticServer({ basePath })
+const downloads = await (await fetch(server.origin + '/downloads.json')).json()
 let browser
 
 async function assertLocalizedPage(page, route, lang, label) {
@@ -72,14 +73,31 @@ try {
         assert.equal(await page.locator('main').getAttribute('lang'), lang, `${locale} landing main language`)
         assert.equal(await page.locator('.language-menu [aria-current="page"]').getAttribute('hreflang'), lang, `${locale} landing selector state`)
         const docs = `${basePath}${prefix}/docs`
-        assert.equal(await page.locator('.hero .button-primary').getAttribute('href'), `${docs}/getting-started`)
+        assert.equal(await page.locator('.hero .button-primary').getAttribute('href'), '#get-started')
         assert.equal(await page.locator('#how-it-works a').getAttribute('href'), `${docs}/first-agent`)
+        const platforms = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent()).operatingSystem
+        assert.deepEqual(platforms, ['Linux', 'Windows 11 x64'])
+        assert.match(await page.locator('.hero-lede').innerText(), /Windows x64/)
+        const windowsGuide = page.locator('#get-started a').filter({ hasText: 'Windows x64' })
+        assert.equal(await windowsGuide.getAttribute('href'), `${docs}/installation`)
+        for (const platform of ['windows', 'linux']) {
+          await page.locator(`.platform-picker input[value="${platform}"]`).check()
+          const panel = page.locator(`.${platform}-download`)
+          assert(await panel.isVisible())
+          assert.equal(await panel.locator('.button').getAttribute('href'), downloads[platform].url)
+          assert.equal(await panel.locator('.download-actions a').last().getAttribute('href'), downloads[platform].sha256_url)
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+        }
+        assert.match(await page.locator('.linux-download h3').first().innerText(), /Linux/)
+        assert.equal(await page.locator('#get-started .host-check a').getAttribute('href'), `${docs}/getting-started`)
         const startupCommands = await page.locator('#get-started pre code').textContent()
         assert.match(startupCommands, /python3 scripts\/quickstart\.py$/)
         const headings = await page.locator('main h1, main h2, main h3, .workflow-steps li').allTextContents()
         for (const heading of headings) assert.doesNotMatch(heading.trim(), /(?:[.。]$|—|^0\d\s)/, `${locale}: ${heading}`)
         const footerLogo = page.locator('.footer-brand img')
         assert((await footerLogo.getAttribute('src'))?.endsWith('/threadcells-logo-horizontal-true-black.webp'), `${locale} footer uses true-black asset`)
+        await page.locator('.platform-picker input[value="windows"]').check()
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
         await page.screenshot({ path: path.join(evidenceDir, `${locale}-landing-${viewport.name}.png`), animations: 'disabled' })
         await footerLogo.scrollIntoViewIfNeeded()
         await footerLogo.evaluate(image => image.decode())
@@ -89,12 +107,30 @@ try {
         for (const slug of guideSlugs) {
           const route = `${prefix}/docs/${slug}`
           await assertLocalizedPage(page, route, lang, `${locale} ${slug} ${viewport.name}`)
+          if (slug === 'installation' || slug === 'providers') {
+            const name = slug === 'installation' ? 'windows-installer.png' : 'provider-connections.png'
+            const capture = page.locator(`.docs-article img[src="${basePath}/media/${name}"]`)
+            assert.equal(await capture.count(), 1, `${locale} ${slug} includes ${name}`)
+            await capture.scrollIntoViewIfNeeded()
+            await capture.evaluate(image => image.decode())
+            assert(await capture.evaluate(image => image.naturalWidth === Number(image.getAttribute('width'))))
+          }
           if (slug === 'getting-started') {
             assert.equal(await page.locator('.docs-article pre code').first().textContent(), startupCommands)
             assert.equal(await page.locator('.docs-pagination a').last().getAttribute('href'), `${docs}/first-agent`)
           }
+          if (slug === 'installation') {
+            const article = await page.locator('.docs-article').innerText()
+            assert.match(article, /Windows 11 x64/)
+            assert.match(article, /Git [^\n]{2,6} Windows/)
+            assert.match(article, /PowerShell/)
+          }
           if (slug === 'first-agent') {
             const article = await page.locator('.docs-article').innerText()
+            const commands = await page.locator('.docs-article code[data-language="powershell"]').allTextContents()
+            assert.equal(commands.length, 2)
+            assert.match(commands[0], /git init -q \$project/)
+            assert.match(commands[1], /Read-Host "Workspace path"/)
             assert(article.includes(locale === 'ru' ? 'Скопировать путь к рабочей папке' : 'Copy workspace path'))
             assert(article.includes(locale === 'ru' ? 'Переслать результат' : 'Forward result'))
             assert(article.includes('Assign') && article.includes('Handoff'))

@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import sys
 import tempfile
 from importlib import resources
 from pathlib import Path
@@ -157,7 +158,8 @@ def _replace_text_atomically(
     temporary = Path(temporary_name)
     try:
         try:
-            os.fchmod(descriptor, mode)
+            if sys.platform != "win32":
+                os.fchmod(descriptor, mode)
         except BaseException:
             os.close(descriptor)
             raise
@@ -168,6 +170,8 @@ def _replace_text_atomically(
         if _file_identity(path) != expected_identity:
             return False
         os.replace(temporary, path)
+        if sys.platform == "win32":
+            return True
         directory_descriptor = os.open(path.parent, os.O_RDONLY)
         try:
             os.fsync(directory_descriptor)

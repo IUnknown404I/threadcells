@@ -91,6 +91,7 @@ from cli_agent_orchestrator.models.provider import ProviderTurnOutcome
 from cli_agent_orchestrator.models.result import HandoffResultDocumentV1
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.plugins import PluginRegistry
+from cli_agent_orchestrator.providers import codex
 from cli_agent_orchestrator.providers.codex import CodexProvider
 from cli_agent_orchestrator.runtime_generation import ACTIVE_RUNTIME_GENERATION
 from cli_agent_orchestrator.services import (
@@ -1650,6 +1651,163 @@ def test_f13_no_child_open_final_queues_one_safe_continuation(workflow_db):
     assert claimed is not None and claimed["kind"] == "open_final"
     with database.SessionLocal() as db:
         assert db.query(WorkflowTurnModel).count() == 2
+
+
+def _settled_provider(monkeypatch, status=TerminalStatus.IDLE):
+    provider = MagicMock()
+    provider.get_status.return_value = status
+    monkeypatch.setattr(terminal_service.provider_manager, "get_provider", lambda _: provider)
+    monkeypatch.setattr(terminal_service, "reconcile_terminal_runtime", lambda *_: False)
+    monkeypatch.setattr(terminal_service, "provider_turn_execution_active", lambda *_: False)
+    monkeypatch.setattr(terminal_service, "_wake_queued_provider_execution", lambda: None)
+    monkeypatch.setattr(
+        "cli_agent_orchestrator.services.usage_service.observe_provider_usage", MagicMock()
+    )
+    return provider
+
+
+@pytest.mark.parametrize(
+    "status,receipt",
+    [
+        (TerminalStatus.IDLE, False),
+        (TerminalStatus.COMPLETED, True),
+        (TerminalStatus.ERROR, False),
+    ],
+)
+def test_model_not_found_is_observed_before_provider_release(
+    workflow_db, tmp_path, monkeypatch, status, receipt
+):
+    root = "root-model-unavailable"
+    _ensure_running_test_terminal(root)
+    prepared = database.prepare_workflow_input(
+        root, "one intentional request", request_id="model-test", require_live_terminal=True
+    )
+    turn_id = prepared["turn_id"]
+    assert database.acquire_provider_execution(root, turn_id, 3)
+    rollout = tmp_path / "turn.jsonl"
+    rollout.write_bytes(b'{"type":"session_meta"}\n')
+    cursor = codex._codex_outcome_cursor(rollout)
+    assert cursor and bind_workflow_turn_provider_outcome_cursor(root, turn_id, cursor)
+    if receipt:
+        assert claim_workflow_turn_receipt(root, turn_id)
+    # Codex can report this failure as a generic error with an API envelope
+    # serialized inside its message. Only the normalized codes may survive.
+    api_error = json.dumps(
+        {
+            "type": "error",
+            "status": 400,
+            "error": {
+                "type": "invalid_request_error",
+                "code": "model_not_found",
+                "message": "synthetic provider diagnostic",
+            },
+        }
+    )
+    with rollout.open("ab") as log:
+        for payload in (
+            {"type": "task_started"},
+            {"type": "task_complete", "error": {"codex_error_info": "other", "message": api_error}},
+        ):
+            log.write((json.dumps({"type": "event_msg", "payload": payload}) + "\n").encode())
+    provider = _settled_provider(monkeypatch, status)
+    provider.get_turn_outcome.side_effect = lambda **kw: codex._latest_structured_codex_outcome(
+        rollout, kw["after_cursor"]
+    )
+
+    if status == TerminalStatus.ERROR:
+        # The TUI can surface an error frame before the provider has flushed
+        # the task_complete event that authorizes an outcome.
+        with patch.object(terminal_service, "provider_turn_execution_active", return_value=True):
+            assert terminal_service.get_terminal(root)["status"] == TerminalStatus.PROCESSING.value
+        assert database.get_provider_execution_turn(root) == turn_id
+        provider.get_turn_outcome.assert_not_called()
+    terminal = terminal_service.get_terminal(root)
+    assert terminal["provider_outcome_code"] == "PROVIDER_MODEL_UNAVAILABLE"
+    assert terminal["provider_outcome_detail"] == "model_not_found"
+    assert terminal["workflow_state"] == "recoverable"
+    assert database.get_provider_execution_turn(root) is None
+    assert not claim_workflow_turn_receipt(root, turn_id)
+    assert not requeue_unadmitted_workflow_turns_for_restart()
+    assert not workflow_service.reconcile_root_workflow(root)
+    assert not claim_workflow_turn(root)
+    with database.SessionLocal() as db:
+        turn = db.query(WorkflowTurnModel).one()
+        assert turn.state == "finished" and turn.provider_outcome_cursor == cursor
+        assert db.query(WorkflowTurnReceiptModel).count() == int(receipt)
+        assert not db.query(WorkflowEffectModel).count()
+    deliberate = database.prepare_workflow_input(
+        root, "one new request", request_id="model-test-next", require_live_terminal=True
+    )
+    assert deliberate["turn_id"] != turn_id
+    assert not get_workflow_provider_outcome(root)
+
+
+@pytest.mark.parametrize("missing", ["cursor", "generation", "detail", "event"])
+def test_unproven_model_rejection_preserves_unreceipted_replay(workflow_db, monkeypatch, missing):
+    root = "missing-" + missing
+    _ensure_running_test_terminal(root)
+    turn_id = database.prepare_workflow_input(root, "keep this request")["turn_id"]
+    assert database.acquire_provider_execution(root, turn_id, 3)
+    if missing != "cursor":
+        _bind_policy_cursor(root, turn_id)
+    if missing == "generation":
+        with database.SessionLocal() as db:
+            db.get(TerminalModel, root).provider_resume_runtime_generation = "other"
+            db.commit()
+    provider = _settled_provider(monkeypatch)
+    provider.get_turn_outcome.return_value = (
+        None
+        if missing == "event"
+        else ProviderTurnOutcome(
+            code="PROVIDER_MODEL_UNAVAILABLE",
+            detail_code=None if missing == "detail" else "model_not_found",
+        )
+    )
+    assert terminal_service.get_terminal(root)["provider_outcome_code"] is None
+    if missing in {"cursor", "generation"}:
+        provider.get_turn_outcome.assert_not_called()
+    with database.SessionLocal() as db:
+        turn = db.query(WorkflowTurnModel).one()
+        assert turn.id == turn_id and turn.state == "queued"
+        assert turn.payload == "keep this request"
+        assert not turn.provider_outcome_cursor
+
+
+def test_early_model_rejection_waits_for_claim_and_preserves_next_request(workflow_db, monkeypatch):
+    root = "root-model-interleave"
+    _ensure_running_test_terminal(root)
+    turn_id = database.prepare_workflow_input(root, "first")["turn_id"]
+    assert database.queue_workflow_input_for_provider(root, turn_id, "first")
+    claim = claim_workflow_turn(root)
+    assert claim["id"] == turn_id
+    assert activate_workflow_turn(root, turn_id)
+    assert database.acquire_provider_execution(root, turn_id, 3)
+    _bind_policy_cursor(root, turn_id)
+    queued = database.prepare_workflow_input(root, "separate request", request_id="second")
+    assert queued["queued"]
+    provider = _settled_provider(monkeypatch, TerminalStatus.ERROR)
+    provider.get_turn_outcome.return_value = ProviderTurnOutcome(
+        code="PROVIDER_MODEL_UNAVAILABLE", detail_code="model_not_found"
+    )
+    before_send = terminal_service.get_terminal(root)
+    assert before_send["status"] == TerminalStatus.PROCESSING.value
+    assert before_send["provider_outcome_code"] is None
+    assert database.get_provider_execution_turn(root) == turn_id
+    assert mark_workflow_turn_sent(turn_id, claim["claim_token"], claim["claim_generation"])
+    assert (
+        terminal_service.get_terminal(root)["provider_outcome_code"] == "PROVIDER_MODEL_UNAVAILABLE"
+    )
+    assert database.get_provider_execution_turn(root) is None
+    provider.get_status.return_value = TerminalStatus.IDLE
+    with patch.object(terminal_service, "send_input") as send:
+        assert workflow_service.reconcile_root_workflow(root)
+        assert not workflow_service.reconcile_root_workflow(root)
+        send.assert_called_once()
+        assert send.call_args.kwargs["logical_turn_id"] == queued["turn_id"]
+        assert send.call_args.args[1].endswith("separate request")
+    with database.SessionLocal() as db:
+        assert db.get(WorkflowTurnModel, turn_id).state == "finished"
+        assert db.get(WorkflowTurnModel, queued["turn_id"]).state == "sent"
 
 
 def test_f13_provider_content_unavailable_is_durable_without_automatic_successor(workflow_db):

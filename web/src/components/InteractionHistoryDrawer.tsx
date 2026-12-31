@@ -1,5 +1,6 @@
 import { ForwardResult, type ForwardDraft } from './ForwardResult'
 import { ChoiceField } from './ChoiceField'
+import { ProviderOutcomeNotice } from './ProviderOutcomeNotice'
 import { type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Forward, AlertTriangle, ArrowRight, ChevronDown, ChevronUp, CircleCheck, Copy, History as HistoryIcon, Search, ListTodo, Loader2, RefreshCw, X } from 'lucide-react'
 import { api, type DelegationResult, type InteractionItem, type InteractionMode } from '../api'
@@ -374,7 +375,9 @@ function InteractionCard({
         <p>{[item.task_type, item.queue.state, item.queue.wait_reason, item.final_disposition, item.delivery.status, item.result.status].filter(Boolean).join(' · ')}</p>
         {item.workflow.effect_state && <p>{item.workflow.effect_kind} · {item.workflow.effect_state}</p>}
         {item.workflow.effect_reason_code && <p>{item.workflow.effect_reason_code}</p>}
-        {item.workflow.provider_outcome_code && <p>{t('interactions.providerOutcome')} · {item.workflow.provider_outcome_code}</p>}
+        {item.workflow.provider_outcome_code === 'PROVIDER_MODEL_UNAVAILABLE'
+          ? <ProviderOutcomeNotice code={item.workflow.provider_outcome_code} />
+          : item.workflow.provider_outcome_code && <p>{t('interactions.providerOutcome')} · {item.workflow.provider_outcome_code}</p>}
         {attempt.reason_code && <p>{attempt.reason_code}</p>}
       </details>
     </div>}

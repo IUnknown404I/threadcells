@@ -6,11 +6,13 @@ import shlex
 import sys
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 import pytest
 
 from cli_agent_orchestrator.clients.database import parse_v1_result_capture
+from cli_agent_orchestrator.models.provider import ProviderTurnOutcome
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.providers.codex import (
     CodexProvider,
@@ -19,8 +21,10 @@ from cli_agent_orchestrator.providers.codex import (
     CodexStartupError,
     CodexStartupNoReadyError,
     ProviderError,
+    _codex_outcome_cursor,
     _codex_wrapper_preapplies_hook_trust,
     _latest_completed_codex_response,
+    _latest_structured_codex_outcome,
 )
 from cli_agent_orchestrator.runtime_generation import (
     ACTIVE_RUNTIME_GENERATION,
@@ -2399,6 +2403,118 @@ class TestCodexV0111FooterFormat:
         assert status == TerminalStatus.PROCESSING
 
 
+class TestCodexV0153ProviderErrors:
+    """0.153.4 draws a ready composer even after a failed API request."""
+
+    api_error = json.dumps(
+        {
+            "type": "error",
+            "status": 400,
+            "error": {
+                "type": "invalid_request_error",
+                "message": "The chosen model is not supported by this account.",
+                "code": "model_not_found",
+                "subreason": "model_not_in_accessible_catalog",
+            },
+        },
+        separators=(",", ":"),
+    )
+    request = "› [CAO workflow input: logical-turn=1]\n  Review this project.\n\n"
+    footer = (
+        "\n\n» Ask Codex to do anything\n\n"
+        "  example ultra · ~\\AppData\\Local\\demo · Ready · never · Context 100% left · weekly 2% left\n"
+    )
+
+    @pytest.mark.parametrize("width", [11, 47, 80, 1000])
+    @patch("cli_agent_orchestrator.providers.codex.tmux_client")
+    def test_model_error_remains_an_error_under_ready_composer(self, mock_tmux, width):
+        chunks = [self.api_error[i : i + width] for i in range(0, len(self.api_error), width)]
+        frame = "\x1b[31m■ " + "\n  ".join(chunks) + "\x1b[0m"
+        mock_tmux.get_history.return_value = self.request + frame + self.footer
+        provider = CodexProvider("test1234", "session", "agent")
+        for _ in range(2):
+            assert provider.get_status() == TerminalStatus.ERROR
+        with pytest.raises(ValueError, match="Choose an available model"):
+            provider.extract_last_message_from_script(mock_tmux.get_history.return_value)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "› Explain ■ {error}",
+            "› Here is an example:\n  ■ {error}",
+            "■ {error}",
+            "› First prompt\n\n■ {error}\n\n› Try again",
+            "› Example\n\n■ {error} is an example",
+            '› Example\n\n■ {{"code":"model_not_found"}}',
+            "› Example\n\n■ malformed",
+        ],
+    )
+    @patch("cli_agent_orchestrator.providers.codex.tmux_client")
+    def test_error_like_text_outside_current_frame_is_not_an_error(self, mock_tmux, body):
+        mock_tmux.get_history.return_value = body.format(error=self.api_error) + self.footer
+        assert CodexProvider("test1234", "session", "agent").get_status() == TerminalStatus.IDLE
+
+    @patch("cli_agent_orchestrator.providers.codex.tmux_client")
+    def test_assistant_quoting_a_provider_error_completes_normally(self, mock_tmux):
+        mock_tmux.get_history.return_value = (
+            self.request + "• Example:\n■ " + self.api_error + self.footer
+        )
+        assert_stably_completed(CodexProvider("test1234", "session", "agent"))
+
+    @pytest.mark.parametrize("path", [r"C:\Work Files\demo", "D:/demo", r"\\host\share\demo"])
+    @patch("cli_agent_orchestrator.providers.codex.tmux_client")
+    def test_windows_path_footer_without_percentage(self, mock_tmux, path):
+        footer = f"\n» Ask Codex to do anything\n\n  example high · {path}\n"
+        mock_tmux.get_history.return_value = "OpenAI Codex (v0.153.4)\n" + footer
+        provider = CodexProvider("test1234", "session", "agent")
+        assert provider.get_status() == TerminalStatus.IDLE
+        mock_tmux.get_history.return_value = (
+            self.request + "• Working (2s • esc to interrupt)" + footer + "   Context 98% left\n"
+        )
+        assert provider.get_status() == TerminalStatus.PROCESSING
+        mock_tmux.get_history.return_value = self.request + "• Done" + footer
+        assert_stably_completed(provider)
+        assert (
+            provider.extract_last_message_from_script(mock_tmux.get_history.return_value)
+            == "• Done"
+        )
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            {"codex_error_info": "model_not_found"},
+            {"codex_error_info": "other", "message": api_error},
+        ],
+    )
+    def test_only_the_final_settled_failure_after_the_cursor_is_an_outcome(self, tmp_path, error):
+        rollout = tmp_path / "example.jsonl"
+        rollout.touch()
+
+        def append(kind, **fields):
+            row = {"type": "event_msg", "payload": {"type": kind, **fields}}
+            with rollout.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(row) + "\n")
+
+        append("task_started")
+        append("task_complete", error=error)
+        cursor = _codex_outcome_cursor(rollout)
+        assert cursor is not None
+        assert _latest_structured_codex_outcome(rollout, cursor) is None
+        append("task_started")
+        append("user_message", message=self.api_error)
+        append("task_complete", error={"codex_error_info": "other", "message": "model_not_found"})
+        assert _latest_structured_codex_outcome(rollout, cursor) is None
+        append("task_started")
+        append("task_complete", error=error)
+        assert _latest_structured_codex_outcome(rollout, cursor) == ProviderTurnOutcome(
+            code="PROVIDER_MODEL_UNAVAILABLE", detail_code="model_not_found"
+        )
+        append("task_started")
+        assert _latest_structured_codex_outcome(rollout, cursor) is None
+        append("task_complete")
+        assert _latest_structured_codex_outcome(rollout, cursor) is None
+
+
 class TestCodexV0146FooterAndPromptRegressions:
     """Regression coverage for the 2026-08-07 Codex 0.146.0 captures."""
 
@@ -3450,27 +3566,152 @@ class TestCodexProviderMisc:
 class TestCodexProviderTrustPrompt:
     """Tests for Codex workspace trust prompt handling."""
 
-    @pytest.mark.parametrize("missing", ["session", "window", "pane"])
+    @pytest.fixture(autouse=True)
+    def registered_launch(self, tmp_path, monkeypatch):
+        from cli_agent_orchestrator.clients import database
+        from cli_agent_orchestrator.providers import codex
+
+        self.root = tmp_path / "ThreadCells Demo" / "Pilot"
+        self.root.mkdir(parents=True)
+        from cli_agent_orchestrator.clients.terminal_types import RuntimePaneTarget
+
+        self.pane = RuntimePaneTarget("%17", 502, "codex", "test1234", "launch-id", 36)
+        self.metadata = {
+            "id": "test1234",
+            "runtime_pane_id": self.pane.pane_id,
+            "runtime_pane_pid": self.pane.pane_pid,
+            "runtime_process_start_ticks": self.pane.process_start_ticks,
+            "runtime_generation": self.pane.runtime_generation,
+            "runtime_generation_origin": "launch",
+            "provider": "codex",
+            "tmux_session": "test-session",
+            "tmux_window": "window-0",
+            "project_id": "example",
+            "project_path": str(self.root),
+            "launch_worktree": str(self.root),
+        }
+        self.menu = (
+            f"> You are in {self.root}\n"
+            "Do you trust the contents of this directory?\n"
+            "› 1. Yes, continue\n"
+            "  2. No, quit\n"
+            "Press enter to continue\n"
+        )
+        monkeypatch.setattr(database, "get_terminal_metadata", lambda _: self.metadata)
+        monkeypatch.setattr(database, "get_project", lambda _: SimpleNamespace(path=str(self.root)))
+        monkeypatch.setattr(
+            codex, "sys", SimpleNamespace(platform="linux", executable=sys.executable)
+        )
+
+    @pytest.mark.parametrize(
+        "fault",
+        [
+            "",
+            "root",
+            "cwd",
+            "marker",
+            "selected_no",
+            "sandbox",
+            "stale",
+            "registry",
+            "unregistered",
+            "runtime_pane_id",
+            "runtime_generation",
+            "runtime_pane_pid",
+            "runtime_process_start_ticks",
+            "runtime_generation_origin",
+            "wrong_terminal",
+            "idle_shell",
+        ],
+    )
     @patch("cli_agent_orchestrator.providers.codex.tmux_client")
-    def test_missing_workspace_target_aborts_startup(self, mock_tmux, missing):
-        mock_tmux.get_history.return_value = "Do you trust the contents of this directory?"
-        sessions = mock_tmux.server.sessions
-        if missing == "session":
-            sessions.get.return_value = None
-        elif missing == "window":
-            sessions.get.return_value.windows.get.return_value = None
+    def test_windows_managed_trust_requires_current_registered_paths(
+        self, mock_tmux, fault, monkeypatch
+    ):
+        from cli_agent_orchestrator.providers import codex
+
+        monkeypatch.setattr(codex, "sys", SimpleNamespace(platform="win32"))
+        monkeypatch.setattr(Path, "home", lambda: self.root.parent.parent)
+        worktree = Path.home() / "worktrees" / "example" / "supervisor-test1234"
+        worktree.mkdir(parents=True)
+        self.metadata.update(launch_worktree=str(worktree), managed_worktree_kind="supervisor")
+        mock_tmux.get_pane_working_directory.return_value = str(worktree)
+        display = str(Path("~") / worktree.relative_to(Path.home()))
+        output = (
+            f"> You are in {display}\n"
+            "Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository root: "
+            + str(self.root).replace("ThreadCells Demo", "ThreadCells\n  Demo")
+            + "\nDo you trust the contents of this directory? Working with untrusted contents comes with higher risk of prompt\n"
+            "  injection. Trusting the directory allows project-local config, hooks, and exec policies to load.\n"
+            "\x1b[36m› 1. Yes, continue\x1b[0m\n  2. No, quit\nPress enter to continue\n"
+        ).replace("supervisor-", "supervi\n  sor-")
+        from dataclasses import replace
+
+        mock_tmux.exact_runtime_target.return_value = self.pane
+        if fault.startswith("runtime_"):
+            self.metadata[fault] = "different"
+        elif fault == "wrong_terminal":
+            mock_tmux.exact_runtime_target.return_value = replace(self.pane, terminal_id="other")
+        elif fault == "idle_shell":
+            mock_tmux.exact_runtime_target.return_value = replace(self.pane, current_command="bash")
+        elif fault == "registry":
+            self.metadata["project_path"] = str(worktree)
+        elif fault == "unregistered":
+            self.metadata["project_id"] = None
+        elif fault == "cwd":
+            mock_tmux.get_pane_working_directory.return_value = str(self.root)
+        elif fault == "root":
+            output = output.replace("Pilot", "PilotOther")
+        elif fault == "marker":
+            output = output.replace("› ", "")
+        elif fault == "selected_no":
+            output = output.replace("› ", "").replace("  2.", "› 2.")
+        elif fault == "sandbox":
+            output = output.rstrip() + " and create a sandbox..."
+        elif fault == "stale":
+            output += "› 1. Unrelated action"
+        mock_tmux.get_history.return_value = output
+        provider = CodexProvider("test1234", "test-session", "window-0")
+        if fault:
+            with pytest.raises(CodexStartupError, match="Review the project folder"):
+                provider._handle_trust_prompt(timeout=1)
+            mock_tmux.send_special_key.assert_not_called()
+            mock_tmux.send_raw_keys.assert_not_called()
         else:
-            sessions.get.return_value.windows.get.return_value.active_pane = None
+            provider._handle_trust_prompt(timeout=1)
+            mock_tmux.send_special_key.assert_called_once_with(
+                "test-session", "window-0", "Enter", pane_id=self.pane.pane_id
+            )
+
+    @pytest.mark.parametrize("replaced", [False, True])
+    @patch("cli_agent_orchestrator.providers.codex.tmux_client")
+    def test_missing_workspace_target_aborts_startup(self, mock_tmux, replaced):
+        from cli_agent_orchestrator.clients.terminal_types import PaneTargetError
+
+        mock_tmux.get_history.return_value = self.menu
+        mock_tmux.get_pane_working_directory.return_value = str(self.root)
+        missing = PaneTargetError("EXIT_PANE_MISSING", "Pane unavailable")
+        if replaced:
+            mock_tmux.exact_runtime_target.return_value = self.pane
+            mock_tmux.send_special_key.side_effect = missing
+        else:
+            mock_tmux.exact_runtime_target.side_effect = missing
         provider = CodexProvider("test1234", "test-session", "window-0")
         with pytest.raises(CodexStartupError, match="pane unavailable"):
             provider._handle_trust_prompt(timeout=2.0)
-        mock_tmux.send_keys.assert_not_called()
+        if replaced:
+            mock_tmux.send_special_key.assert_called_once_with(
+                "test-session", "window-0", "Enter", pane_id=self.pane.pane_id
+            )
+        else:
+            mock_tmux.send_special_key.assert_not_called()
+        mock_tmux.send_raw_keys.assert_not_called()
 
     @patch("cli_agent_orchestrator.providers.codex.tmux_client")
-    def test_handle_trust_prompt_detected_and_accepted(self, mock_tmux):
-        """Test that trust prompt is detected and auto-accepted."""
+    def test_legacy_permission_prompt_requires_manual_approval(self, mock_tmux):
+        """Trusting a project does not authorize a change in command permissions."""
         mock_tmux.get_history.return_value = (
-            "> You are running Codex in /Users/test/project\n"
+            f"> You are running Codex in {self.root}\n"
             "\n"
             "  Since this folder is version controlled, you may wish to "
             "allow Codex to work in this folder without asking for approval.\n"
@@ -3478,17 +3719,13 @@ class TestCodexProviderTrustPrompt:
             "› 1. Yes, allow Codex to work in this folder without asking for approval\n"
             "  2. No, ask me to approve edits and commands\n"
         )
-        mock_session = MagicMock()
-        mock_window = MagicMock()
-        mock_pane = MagicMock()
-        mock_tmux.server.sessions.get.return_value = mock_session
-        mock_session.windows.get.return_value = mock_window
-        mock_window.active_pane = mock_pane
+        mock_tmux.get_pane_working_directory.return_value = str(self.root)
+        mock_tmux.exact_runtime_target.return_value = self.pane
 
         provider = CodexProvider("test1234", "test-session", "window-0")
-        provider._handle_trust_prompt(timeout=2.0)
-
-        mock_pane.send_keys.assert_called_once_with("", enter=True)
+        with pytest.raises(CodexStartupError, match="Review the project folder"):
+            provider._handle_trust_prompt(timeout=2.0)
+        mock_tmux.send_special_key.assert_not_called()
 
     @patch("cli_agent_orchestrator.providers.codex.tmux_client")
     def test_handle_trust_prompt_not_needed(self, mock_tmux):
@@ -3503,24 +3740,16 @@ class TestCodexProviderTrustPrompt:
     @patch("cli_agent_orchestrator.providers.codex.tmux_client")
     def test_handle_current_codex_trust_prompt(self, mock_tmux):
         """Codex 0.146 uses a concise trust screen rather than the old wording."""
-        mock_tmux.get_history.return_value = (
-            "You are in /srv/agent-control/smoke/autonomy-recovery\n"
-            "Do you trust the contents of this directory?\n"
-            "1. Yes, continue\n"
-            "2. No, quit\n"
-            "Press enter to continue\n"
-        )
-        mock_session = MagicMock()
-        mock_window = MagicMock()
-        mock_pane = MagicMock()
-        mock_tmux.server.sessions.get.return_value = mock_session
-        mock_session.windows.get.return_value = mock_window
-        mock_window.active_pane = mock_pane
+        mock_tmux.get_history.return_value = self.menu
+        mock_tmux.get_pane_working_directory.return_value = str(self.root)
+        mock_tmux.exact_runtime_target.return_value = self.pane
 
         provider = CodexProvider("test1234", "test-session", "window-0")
         provider._handle_trust_prompt(timeout=2.0)
 
-        mock_pane.send_keys.assert_called_once_with("", enter=True)
+        mock_tmux.send_special_key.assert_called_once_with(
+            "test-session", "window-0", "Enter", pane_id=self.pane.pane_id
+        )
 
     @patch("cli_agent_orchestrator.providers.codex.tmux_client")
     def test_get_status_trust_prompt_is_waiting_user_answer(self, mock_tmux):
@@ -3546,18 +3775,14 @@ class TestCodexProviderTrustPrompt:
     ):
         """Test that initialize handles trust prompt during startup."""
         mock_wait_shell.return_value = True
-        mock_tmux.get_history.return_value = (
-            "allow Codex to work in this folder without asking for approval.\n"
-        )
-        mock_session = MagicMock()
-        mock_window = MagicMock()
-        mock_pane = MagicMock()
-        mock_tmux.server.sessions.get.return_value = mock_session
-        mock_session.windows.get.return_value = mock_window
-        mock_window.active_pane = mock_pane
+        mock_tmux.get_history.return_value = self.menu
+        mock_tmux.get_pane_working_directory.return_value = str(self.root)
+        mock_tmux.exact_runtime_target.return_value = self.pane
 
         provider = CodexProvider("test1234", "test-session", "window-0")
         result = provider.initialize()
 
         assert result is True
-        mock_pane.send_keys.assert_called_with("", enter=True)
+        mock_tmux.send_special_key.assert_called_once_with(
+            "test-session", "window-0", "Enter", pane_id=self.pane.pane_id
+        )

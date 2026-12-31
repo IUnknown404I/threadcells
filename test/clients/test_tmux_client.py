@@ -241,6 +241,8 @@ class TestCreateWindow:
         assert env["CAO_HOME_DIR"] == str(tmp_path)
         assert result == "agent-window"
         assert tmux.server.cmd.call_args_list == [
+            call("set-environment", "-t", "ses", "-u", "DEEPSEEK_API_KEY"),
+            call("set-environment", "-t", "ses", "-u", "THREADCELLS_DEEPSEEK_API_KEY"),
             call("set-environment", "-t", "ses", "-u", "THREADCELLS_OPERATOR_SECRET_FILE"),
             call("set-environment", "-t", "ses", "-u", "THREADCELLS_OPERATOR_VERIFIER_FILE"),
             call("set-environment", "-t", "ses", "-u", "THREADMESH_OPERATOR_SECRET_FILE"),

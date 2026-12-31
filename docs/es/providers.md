@@ -1,45 +1,59 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:66e90fb8f4c291d5892d795239ed0db2aef1831661d2b59b02c51915f1d01983
+source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c72ffaf
 ---
 
 # Proveedores
 
-Para la primera sesión basta con una CLI. Por ejemplo, sigue las guías de [instalación de Codex CLI](https://developers.openai.com/codex/cli/) e [inicio de sesión](https://developers.openai.com/codex/auth/) en el servidor. Usa la misma cuenta que ejecuta ThreadCells. Si cambia `PATH`, reinicia ThreadCells desde un terminal que reconozca el comando.
+Abre **Settings → Providers** y elige una conexión. Codex, Claude Code y DeepSeek Harness ejecutan una CLI en el equipo donde funciona ThreadCells. El cliente integrado de [DeepSeek API](https://api-docs.deepseek.com/) se conecta directamente a DeepSeek sin instalar una CLI.
 
-Un proveedor es la CLI nativa de agente de programación que realmente ejecuta el turno del modelo. ThreadCells proporciona un adaptador alrededor de esa CLI para que los lanzamientos, el estado de los terminales, la cancelación, el informe de capacidades y la telemetría de uso disponible tengan una forma común.
+En un servidor, desbloquea el [acceso de operador](operator-authorization.md) para instalar, iniciar sesión, verificar una conexión o cambiar la clave. En la aplicación de escritorio de Windows sin operador configurado, confirma la acción en el cuadro de diálogo de Windows. Las instrucciones siempre están disponibles.
 
-## Tres datos distintos
+![Configuración de proveedores de ThreadCells](../assets/provider-connections.png)
 
-Las pantallas de proveedores separan deliberadamente tres datos fáciles de confundir:
+## Instalación de la CLI e inicio de sesión
 
-| Dato | Significado |
-| --- | --- |
-| Adaptador integrado | Esta compilación de ThreadCells contiene código de integración revisado para el proveedor. |
-| CLI instalada | El ejecutable requerido está en el `PATH` del usuario de runtime. |
-| Lista | El preflight considera que la CLI instalada es compatible y está autenticada, o la CLI no puede exponer de forma segura el estado de autenticación. |
+**Install from official source** descarga una versión concreta en el directorio privado de ThreadCells en equipos compatibles. Este método requiere Node.js y npm para Codex y Harness. Si la CLI ya está en `PATH`, usa la misma cuenta del sistema que ejecuta ThreadCells.
 
-Settings → Providers muestra los adaptadores, incluso aquellos cuyo comando externo está ausente. Spawn Agent usa el mismo preflight canónico y deshabilita los proveedores cuya indisponibilidad está comprobada.
+Para [Codex](https://developers.openai.com/codex/cli/) o [Claude Code](https://code.claude.com/docs/en/setup), abre la ventana de inicio de sesión si está disponible. Si no, ejecuta el comando indicado en el equipo donde se ejecuta ThreadCells, normalmente `codex login` ([guía de acceso](https://developers.openai.com/codex/auth/)) o `claude auth login`. Al terminar, pulsa **Check connection**. Claude Code pide confirmación para las acciones que requieren autorización.
 
-Por ejemplo, **Adaptador integrado · CLI no instalada** no es contradictorio. Significa que ThreadCells sabe operar el proveedor, pero el host no cuenta actualmente con el programa de ese proveedor.
+## Conexiones y permisos de DeepSeek
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`deepseek_harness`) es una versión preliminar y requiere `@deepseek-ai/dsh` versión `0.4.0-rc.2`. El adaptador integrado `deepseek_api` funciona independientemente de Harness.
+
+Ambas conexiones comparten una [clave de API de DeepSeek](https://platform.deepseek.com/api_keys). Al guardar la clave o pulsar **Check key and balance**, ThreadCells consulta los modelos disponibles y el saldo, si se proporciona. No envía mensajes al chat. La clave guardada no vuelve a mostrarse. Reemplazarla o eliminarla afecta a los próximos inicios de ambas conexiones.
+
+ThreadCells conserva la verificación de DeepSeek durante cinco minutos. Si vuelve a aparecer **Not checked**, repite la comprobación para actualizar la lista de modelos.
+
+En Windows, DPAPI protege la clave local. En Linux se guarda en un archivo con permisos `0600`. Una clave definida en `THREADCELLS_DEEPSEEK_API_KEY` o `DEEPSEEK_API_KEY` tiene prioridad y debe cambiarse en el entorno del servidor.
+
+Ninguna de las conexiones de DeepSeek permite ejecutar comandos de shell. Solo los roles `developer` y `worker` con permiso de escritura y acceso a `fs_write` pueden editar archivos dentro de su árbol de trabajo.
+
+## Proveedor y modelo por rol
+
+Al crear una sesión o añadir un agente, selecciona el perfil integrado `code_supervisor`, `developer` o `reviewer`. Elige el proveedor y el modelo para ese agente. Los demás perfiles conservan su configuración.
+
+Al iniciar una sesión de supervisor, abre **Providers for delegated tasks**. Por ejemplo, mantén Codex para supervisar, elige DeepSeek API para desarrollar y Claude Code para revisar. Los roles sin cambios heredan el proveedor y el modelo del supervisor. Los agentes se inician al delegar el trabajo.
+
+Para Codex y Claude Code, indica el ID de un modelo de tu cuenta o usa el predeterminado de la CLI. Para DeepSeek, elige un modelo de la lista. Tras un cambio, comprueba la conexión y actualiza la lista del formulario. Una conexión lista no garantiza acceso a todos los modelos.
 
 ## Proveedores integrados
 
-La compilación actual registra estos adaptadores:
+Abre **Other providers and adapter settings** para ver la lista completa. La tabla identifica los comandos de las CLI externas. Las comprobaciones de terminal que aparecen más adelante se aplican a instalaciones en `PATH`.
 
-| Proveedor | Comando canónico |
+| Proveedor | CLI o cliente integrado |
 | --- | --- |
 | Amazon Q Developer | `q` |
 | Claude Code | `claude` |
 | Codex | `codex` |
+| DeepSeek API | Cliente HTTP integrado |
+| DeepSeek Harness | `dsh` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
 | Kiro CLI | `kiro-cli` |
 | OpenCode CLI | `opencode` |
-
-El registro es compatibilidad factual del producto, no una instrucción para instalar todas las CLI. Instala solo los proveedores que vayas a usar, siguiendo las instrucciones oficiales y el flujo de autenticación de cada proveedor.
 
 ## Matriz de compatibilidad
 
@@ -49,6 +63,8 @@ Esta matriz describe el contrato del adaptador en esta versión, no promete que 
 | --- | --- | --- | --- | --- | --- | --- |
 | Codex | Compatible | Reanudación condicional; persistencia compatible | Condicional | Campos de tokens nativos del proveedor compatibles | Compatible | Comando, versión y autenticación |
 | Claude Code | Compatible | Condicional | Condicional | Campos nativos del proveedor condicionales | Selección de modelo compatible; otros controles dependen del adaptador | Comando, versión y autenticación |
+| DeepSeek API | Compatible | No compatible | Condicional | Condicional | Selección de modelo | Comprobación de la clave |
+| DeepSeek Harness | Compatible | No compatible | Condicional | Condicional | Selección de modelo | Versión de DSH y comprobación de la clave |
 | Amazon Q Developer | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
 | Gemini CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
 | GitHub Copilot CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
@@ -57,6 +73,8 @@ Esta matriz describe el contrato del adaptador en esta versión, no promete que 
 | OpenCode CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
 
 Codex es el proveedor de referencia y de aceptación de la versión. Los demás adaptadores integrados siguen siendo utilizables cuando su preflight público permite el lanzamiento, pero el comportamiento nativo y la autenticación pueden variar según el proveedor. La vista activa de capacidades en Settings es la autoridad para una compilación instalada.
+
+Las pruebas simulan las respuestas de los modelos para comprobar la asignación de roles sin consumir saldo. No confirman la disponibilidad de un modelo ni el saldo de una cuenta real.
 
 ## Etiquetas de disponibilidad
 
@@ -71,6 +89,23 @@ ThreadCells normaliza el preflight en cinco estados orientados al operador:
 Un proveedor sin verificar puede seguir siendo lanzable cuando su comando está instalado, es compatible y la única incógnita es el estado de autenticación. Un lanzamiento aún puede fallar con un prompt de inicio de sesión propio del proveedor; inspecciona su terminal y completa la autenticación fuera de ThreadCells.
 
 ## Comprueba la perspectiva del usuario de runtime
+
+### Windows (PowerShell)
+
+Abre PowerShell con la misma cuenta de Windows que ejecuta ThreadCells. Comprueba la ruta, la versión y el estado de inicio de sesión de la CLI. Para Codex, ejecuta los siguientes comandos.
+
+```powershell
+& {
+  $codex = Get-Command codex -CommandType Application -ErrorAction Stop
+  $codex.Source
+  & $codex.Source --version
+  & $codex.Source login status
+}
+```
+
+ThreadCells inicia directamente el ejecutable nativo. Si instalaste Codex con npm, busca el ejecutable en el paquete junto a `codex.cmd`. Un alias de la terminal no basta. El MCP administrado para Kimi requiere Linux.
+
+### Linux (Bash)
 
 Los proveedores disponibles dependen de la cuenta que ejecuta ThreadCells. Tras el inicio rápido, deja el servidor en marcha y abre otra terminal en el repositorio clonado con la misma cuenta. Comprueba los proveedores y las herramientas locales con la CLI instalada.
 
@@ -92,12 +127,6 @@ Si las rutas difieren o falla la segunda comprobación, asegúrate de que la she
 
 Usa el comando de estado propio del proveedor cuando exista. No copies directorios de credenciales personales del proveedor a la cuenta de servicio. Autentica esa cuenta mediante el flujo admitido por el proveedor.
 
-## Settings y Spawn Agent
-
-Settings → Providers es la vista de inventario y diagnóstico. Muestra la identidad del adaptador, la configuración, las capacidades, la presencia del comando, la versión, el estado de autenticación y un mensaje de preflight seguro para uso público.
-
-Spawn Agent es la vista de lanzamiento. Deriva su estado habilitado/deshabilitado del mismo resultado de preflight. Si las dos vistas discrepan después de actualizarse, trátalo como un defecto del producto en lugar de adivinar qué etiqueta es correcta.
-
 ## Las capacidades son específicas de cada proveedor
 
 Los adaptadores declaran si se admiten, son condicionales o no se admiten la reanudación, la finalización estructurada, la selección de modelo, el control de razonamiento, la persistencia de sesión y el uso. ThreadCells no simula una función no admitida.
@@ -114,7 +143,7 @@ Las `secret_refs` opacas pueden nombrar un secreto que resuelve código de adapt
 
 ### El proveedor muestra CLI no instalada
 
-Ejecuta `command -v` como cuenta de servicio y compara su `PATH` con el de tu shell. Instala el comando canónico del proveedor solo si pretendes usarlo; después reinicia o actualiza el preflight.
+En Windows, usa `Get-Command` en PowerShell. En Linux, usa `command -v` en Bash. Comprueba el `PATH` de la cuenta que ejecuta ThreadCells. Si cambias la ruta de búsqueda, reinicia ThreadCells.
 
 ### Instalada, pero se requiere autenticación
 

@@ -25,6 +25,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -129,10 +130,20 @@ def _get_log_tail(terminal_id: str, lines: int = 100) -> str:
 
     Default of 100 lines covers full-screen TUI providers where the idle
     prompt sits mid-screen with 30+ padding lines below it.
-    Reading 100 lines via tail is still sub-millisecond.
+    Native Windows reads only a bounded suffix, even without Unix tools.
     """
     log_path = TERMINAL_LOG_DIR / f"{terminal_id}.log"
     try:
+        if sys.platform == "win32":
+            from cli_agent_orchestrator.utils.platform_files import open_regular, read_at
+
+            if lines < 1 or log_path.parent != TERMINAL_LOG_DIR:
+                return ""
+            with os.fdopen(open_regular(log_path, owned=True), "rb") as log:
+                size = os.fstat(log.fileno()).st_size
+                start = max(0, size - 512 * 1024)
+                suffix = read_at(log.fileno(), size - start, start)
+            return "".join(suffix.decode("utf-8", "replace").splitlines(keepends=True)[-lines:])
         result = subprocess.run(
             ["tail", "-n", str(lines), str(log_path)], capture_output=True, text=True, timeout=1
         )

@@ -8,8 +8,6 @@ import os
 import re
 import subprocess
 import sys
-import termios
-import tty
 from pathlib import Path
 
 TASK = "Review README.md"
@@ -104,8 +102,19 @@ async def handle(session, turn, text):
 def main():
     if sys.argv[1:] != ["--model", "echo-v1"] or not os.environ.get("CAO_TERMINAL_ID"):
         raise SystemExit("Run through the offline handoff test")
-    original = termios.tcgetattr(sys.stdin)
-    tty.setcbreak(sys.stdin, termios.TCSANOW)
+    if sys.platform == "win32":
+        import win32console
+
+        console = win32console.GetStdHandle(win32console.STD_INPUT_HANDLE)
+        original = console.GetConsoleMode()
+        # Virtual terminal input, no line buffering or local echo.
+        console.SetConsoleMode((original & ~7) | 0x0200)
+    else:
+        import termios
+        import tty
+
+        original = termios.tcgetattr(sys.stdin)
+        tty.setcbreak(sys.stdin, termios.TCSANOW)
     try:
         message("\033[?2004hConnecting to ThreadCells MCP")
         asyncio.run(process())
@@ -115,7 +124,10 @@ def main():
         message("Offline check failed: " + type(error).__name__)
         raise SystemExit(1) from None
     finally:
-        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, original)
+        if sys.platform == "win32":
+            console.SetConsoleMode(original)
+        else:
+            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, original)
 
 
 def frames():
@@ -145,7 +157,10 @@ async def process():
     from mcp.client.stdio import stdio_client
 
     sidecar = Path(os.environ["THREADCELLS_MCP_SERVER_COMMAND"])
-    if not sidecar.is_absolute() or sidecar.name != "threadcells-mcp-server":
+    if not sidecar.is_absolute() or sidecar.name not in (
+        "threadcells-mcp-server",
+        "threadcells-mcp-server.exe",
+    ):
         raise ValueError("Quick Setup must supply the installed MCP command")
     command = StdioServerParameters(command=str(sidecar), env=dict(os.environ))
     with open(os.devnull, "w") as stderr:

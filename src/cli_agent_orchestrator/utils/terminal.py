@@ -151,7 +151,14 @@ def wait_until_terminal_status(
     start_time = time.time()
     while time.time() - start_time < timeout:
         try:
-            response = httpx.get(f"{API_BASE_URL}/terminals/{terminal_id}", timeout=10.0)
+            # Local readiness polls must not be routed via a system HTTP proxy.
+            # Preserve proxy policy for remote API deployments and providers.
+            from urllib.parse import urlsplit
+
+            local = urlsplit(API_BASE_URL).hostname in {"127.0.0.1", "localhost", "::1"}
+            response = httpx.get(
+                f"{API_BASE_URL}/terminals/{terminal_id}", timeout=10.0, trust_env=not local
+            )
             logger.info(response)
             if response.status_code == 200:
                 terminal_data = response.json()

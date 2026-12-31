@@ -1,16 +1,34 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:5d93785692bca55bee1af1a4742f96bedcd3f45e1d21359397f3dd5d8b3a79a2
+source_sha256: sha256:a30531c4b8da8041f7dae6a2cc02c82e4c88afd68b2defbe0618f4ed18fd0896
 ---
 # Быстрый запуск ThreadCells
+
+## Windows x64, предварительная версия
+
+**[Скачать для Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+Предварительная версия без цифровой подписи. Перед запуском проверьте контрольную сумму. Установите Git for Windows. Скачайте установщик и файл контрольной суммы в одну папку.
+
+Сравните SHA-256 из `Get-FileHash` с первым значением в файле `.sha256`. При несовпадении остановитесь.
+
+1. После проверки запустите установщик под своей учётной записью Windows. Выберите язык и пустую папку на локальном диске. Откройте ThreadCells через меню «Пуск». В комплект входят Python и ConPTY. Для запуска консоли не нужны WSL, Docker и Node.js.
+2. В консоли `http://127.0.0.1:9889` откройте **Настройки → Общие → Проекты**. Зарегистрируйте доверенный репозиторий по полному локальному пути, например `D:\Projects\Storefront`.
+3. В разделе **Настройки → Провайдеры** [подключите](providers.md) Codex, Claude Code, DeepSeek Harness или DeepSeek API. Для установки Codex или Harness из этого раздела нужны Node.js и npm. Для прямого доступа по API достаточно ключа DeepSeek.
+4. При создании сессии с `code_supervisor` откройте раздел **Провайдеры для делегированных задач**. По умолчанию разработчик и ревьюер наследуют провайдера и модель координатора. Вы можете изменить их для каждой роли. Агенты запустятся, когда получат задание.
+5. Запустите агента. Закрытие браузера оставляет его в работе
+
+[Windows x64, предварительная версия](installation.md)
+
+## Компьютер или сервер с Linux
 
 Используйте обычную учётную запись на доверенном сервере Ubuntu или Debian. Установите Python 3.11 или новее, Git, tmux, [uv](https://docs.astral.sh/uv/getting-started/installation/) и [Node.js 24 с npm](https://nodejs.org/en/download). Интерфейс можно изучить до входа в аккаунт провайдера.
 
 ## Скачайте проект и запустите сервер
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -38,6 +56,8 @@ curl -fsS http://127.0.0.1:9889/health
 
 ## Запустите агента и вернитесь к работе
 
-Установите [CLI провайдера](providers.md) и войдите под учётной записью, от которой запущен ThreadCells. В инструкции [Первый проект и агент](first-agent.md) вы поручите агенту поправить учебный README и отправите изменения второму агенту на проверку. В [примере с делегированием](../../examples/threadcells-starter/README.md) задачи распределяет сам координатор.
+Для входа или замены ключа на сервере разблокируйте доступ оператора. Если оператор не настроен, приложение Windows запросит подтверждение в отдельном окне.
+
+В разделе «Настройки» → «Провайдеры» [подключите](providers.md) Codex, Claude Code, DeepSeek Harness или DeepSeek API. Для смешанной команды выберите провайдера отдельно для координатора, разработчика и ревьюера. Для прямого доступа к API достаточно ключа DeepSeek. В инструкции [Первый проект и агент](first-agent.md) вы поручите агенту поправить учебный README и отправите изменения второму агенту на проверку. В [примере с делегированием](../../examples/threadcells-starter/README.md) задачи распределяет сам координатор.
 
 Чтобы остановить сервер, нажмите `Ctrl-C`. Команда `python3 scripts/quickstart.py` повторно запустит установленную сборку. В разделе «Агенты» проверьте, какие терминалы продолжают работать в tmux. По умолчанию база данных и история хранятся за пределами репозитория. Перед [обновлением](upgrading.md) сделайте резервную копию.

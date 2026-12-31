@@ -171,10 +171,12 @@ jobs:
       - name: Audit the locked Python dependencies
         run: uv audit --locked
 
-      - name: Audit both npm dependency trees
+      - name: Audit the Web UI, website and managed CLI dependencies
         run: |
           npm --prefix web audit --package-lock-only
           npm --prefix website audit --package-lock-only
+          npm --prefix src/cli_agent_orchestrator/providers/tool_packages/dsh audit --package-lock-only
+          npm --prefix src/cli_agent_orchestrator/providers/tool_packages/codex audit --package-lock-only
 
       - name: Generate requirements.txt for scanning
         run: |

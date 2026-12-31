@@ -20,6 +20,8 @@ def main() -> None:
         "command": CAO_MCP_SERVER_COMMAND,
         "env": {name: os.environ[name] for name in names if name in os.environ},
     }
+    if not hasattr(os, "memfd_create"):
+        raise RuntimeError("Managed Kimi MCP requires an anonymous Linux descriptor")
     fd = os.memfd_create("threadcells-kimi-mcp")
     with os.fdopen(fd, "w+", encoding="utf-8") as config:
         json.dump({"mcpServers": {CAO_MCP_SERVER_NAME: server}}, config)

@@ -311,7 +311,7 @@ def test_custom_privileged_revision_gets_server_owned_launch_policy(registry_db)
 
 
 @pytest.mark.parametrize("consumed", [False, True])
-def test_recreated_owner_profile_requires_its_consumed_grant(registry_db, consumed):
+def test_recreated_owner_profile_requires_its_consumed_grant(registry_db, consumed, tmp_path):
     from cli_agent_orchestrator.providers.codex import ProviderError
     from cli_agent_orchestrator.providers.manager import ProviderManager
 
@@ -332,7 +332,7 @@ def test_recreated_owner_profile_requires_its_consumed_grant(registry_db, consum
         launch_id="owner-launch",
         agent_profile="custom-owner",
         provider="codex",
-        canonical_worktree="/project",
+        canonical_worktree=str(tmp_path),
         requested_session_name=None,
     )
     database.create_terminal(
@@ -348,7 +348,7 @@ def test_recreated_owner_profile_requires_its_consumed_grant(registry_db, consum
         privileged_launch=consumed,
         owner_grant_token=grant if consumed else None,
         owner_grant_launch_id="owner-launch" if consumed else None,
-        owner_grant_canonical_worktree="/project",
+        owner_grant_canonical_worktree=str(tmp_path),
     )
     restored = ProviderManager().get_provider("owner-terminal")
     if consumed:
@@ -518,3 +518,78 @@ def test_concurrent_identical_imports_converge_on_one_revision(registry_db):
     assert len(set(outcomes)) == 1
     with registry_db() as db:
         assert db.query(database.ProfileRevisionModel).count() == 1
+
+
+def test_mixed_launch_preserves_profile_and_session_authority(registry_db):
+    from cli_agent_orchestrator.models.provider_selection import LaunchSelection
+    from cli_agent_orchestrator.providers.manager import ProviderManager
+
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    original = registry_service.resolve_launch("code_supervisor", "codex")
+    selection = LaunchSelection.model_validate(
+        {
+            "provider_override": True,
+            "model": "sonnet",
+            "team": {
+                "reviewer": {"provider": "deepseek_harness"},
+                "developer": {"provider": "codex", "model": "local-choice"},
+            },
+        }
+    )
+    launch = registry_service.resolve_launch("code_supervisor", "claude_code", selection=selection)
+    assert launch.provider_adapter_id == "claude_code"
+    assert launch.profile.model == "sonnet"
+    assert launch.snapshot["team"]["reviewer"]["model"] == "deepseek-flash"
+    assert launch.snapshot["authority"] == original.snapshot["authority"]
+    assert launch.profile_revision_id == original.profile_revision_id
+    assert launch.provider_config_revision_id != original.provider_config_revision_id
+    database.create_terminal(
+        "new-mixed",
+        "session",
+        "w",
+        "claude_code",
+        "code_supervisor",
+        context_role="supervisor",
+        profile_revision_id=launch.profile_revision_id,
+        provider_config_revision_id=launch.provider_config_revision_id,
+        launch_snapshot=launch.snapshot,
+    )
+    data = database.get_terminal_metadata("new-mixed")
+    assert (
+        registry_service.team_selection(data["session_id"], "reviewer").provider
+        == "deepseek_harness"
+    )
+    assert registry_service.team_selection(data["session_id"], "developer").model == "local-choice"
+    assert registry_service.team_selection("different", "reviewer") is None
+    assert (
+        registry_service.resolve_launch("code_supervisor", "claude_code").provider_adapter_id
+        == "codex"
+    )
+    assert "sonnet" in ProviderManager().get_provider("new-mixed")._build_claude_argv()
+
+
+@pytest.mark.parametrize(
+    ("profile", "adapter", "model"),
+    [
+        ("critical_sol_xhigh_owner", "claude_code", "opus"),
+        ("developer_sol_medium", "deepseek_api", None),
+        ("reviewer", "deepseek_api", "gpt-unknown"),
+        ("reviewer", "claude_code", "--forbidden"),
+        ("developer", "unregistered", None),
+    ],
+)
+def test_per_launch_selection_fails_closed(registry_db, profile, adapter, model):
+    from cli_agent_orchestrator.models.provider_selection import (
+        InvalidProviderSelection,
+        LaunchSelection,
+    )
+
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    with pytest.raises(InvalidProviderSelection):
+        registry_service.resolve_launch(
+            profile, adapter, selection=LaunchSelection(provider_override=True, model=model)
+        )

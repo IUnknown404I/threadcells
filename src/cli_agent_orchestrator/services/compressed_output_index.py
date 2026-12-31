@@ -7,16 +7,24 @@ it never inflates historical gzip content or starts background indexing work.
 
 from __future__ import annotations
 
-import fcntl
 import gzip
 import os
 import secrets
 import stat
 import struct
+import sys
 import threading
 import zlib
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator, Literal
+
+from cli_agent_orchestrator.utils.platform_files import read_at, write_at
+from cli_agent_orchestrator.utils.platform_locks import lock_exclusive
+
+if sys.platform == "win32":
+    from cli_agent_orchestrator.utils import windows_files
 
 CHUNK_BYTES = 256 * 1024
 MAX_INDEXED_RAW_BYTES = 8 * 1024 * 1024 * 1024
@@ -58,7 +66,7 @@ class CompressedOutputIndex:
     def _entry(self, number: int) -> tuple[int, int, int, int]:
         if not 0 <= number < self.chunk_count:
             raise ValueError("compressed output chunk is outside the index")
-        payload = os.pread(self.index_descriptor, _ENTRY.size, _HEADER.size + number * _ENTRY.size)
+        payload = read_at(self.index_descriptor, _ENTRY.size, _HEADER.size + number * _ENTRY.size)
         if len(payload) != _ENTRY.size:
             raise OSError("compressed output index entry is incomplete")
         raw_start, data_start, compressed_size, raw_size = _ENTRY.unpack(payload)
@@ -84,7 +92,7 @@ class CompressedOutputIndex:
         output = bytearray()
         for number in range(first, last + 1):
             raw_start, data_start, compressed_size, raw_size = self._entry(number)
-            compressed = os.pread(self.data_descriptor, compressed_size, data_start)
+            compressed = read_at(self.data_descriptor, compressed_size, data_start)
             if len(compressed) != compressed_size:
                 raise OSError("compressed output data is incomplete")
             inflater = zlib.decompressobj()
@@ -112,11 +120,53 @@ def _source_identity(source: os.stat_result) -> tuple[int, int, int, int]:
     return source.st_dev, source.st_ino, source.st_size, source.st_mtime_ns
 
 
-def _open_regular(directory_fd: int, name: str) -> tuple[int, os.stat_result]:
-    flags = os.O_RDONLY | os.O_CLOEXEC
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
-    descriptor = os.open(name, flags, dir_fd=directory_fd)
+@dataclass(frozen=True)
+class _IndexDirectory:
+    path: Path
+    fd: int | None
+
+    def open(self, name: str, mode: Literal["read", "create", "lock"] = "read") -> int:
+        if not name or Path(name).name != name or name in (".", ".."):
+            raise ValueError("Invalid compressed terminal history filename")
+        if sys.platform == "win32":
+            return windows_files.open_file(
+                self.path / name, create=mode == "create", lock=mode == "lock", owned=True
+            )
+        flags = {
+            "read": os.O_RDONLY,
+            "create": os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            "lock": os.O_RDWR | os.O_CREAT,
+        }[mode]
+        return os.open(name, flags | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600, dir_fd=self.fd)
+
+    def publish(self, temporary: str, name: str) -> None:
+        if sys.platform == "win32":
+            os.replace(self.path / temporary, self.path / name)
+        else:
+            os.replace(temporary, name, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+
+    def remove(self, name: str) -> None:
+        if sys.platform == "win32":
+            windows_files.remove(self.path / name)
+        else:
+            os.unlink(name, dir_fd=self.fd)
+
+
+@contextmanager
+def _index_directory(path: Path) -> Iterator[_IndexDirectory]:
+    if sys.platform == "win32":
+        with windows_files.directory_guard(path, owned=True) as pinned:
+            yield _IndexDirectory(pinned, None)
+        return
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        yield _IndexDirectory(path, fd)
+    finally:
+        os.close(fd)
+
+
+def _open_regular(directory: _IndexDirectory, name: str) -> tuple[int, os.stat_result]:
+    descriptor = directory.open(name)
     metadata = os.fstat(descriptor)
     if not stat.S_ISREG(metadata.st_mode):
         os.close(descriptor)
@@ -125,15 +175,15 @@ def _open_regular(directory_fd: int, name: str) -> tuple[int, os.stat_result]:
 
 
 def _open_valid(
-    directory_fd: int,
+    directory: _IndexDirectory,
     terminal_id: str,
     source: os.stat_result,
 ) -> CompressedOutputIndex | None:
     index_descriptor = data_descriptor = -1
     try:
-        index_descriptor, index_stat = _open_regular(directory_fd, f"{terminal_id}.log.tci")
-        data_descriptor, data_stat = _open_regular(directory_fd, f"{terminal_id}.log.tcd")
-        payload = os.pread(index_descriptor, _HEADER.size, 0)
+        index_descriptor, index_stat = _open_regular(directory, f"{terminal_id}.log.tci")
+        data_descriptor, data_stat = _open_regular(directory, f"{terminal_id}.log.tcd")
+        payload = read_at(index_descriptor, _HEADER.size, 0)
         if len(payload) != _HEADER.size:
             return None
         (
@@ -158,7 +208,7 @@ def _open_valid(
         ):
             return None
         if chunk_count:
-            last_payload = os.pread(
+            last_payload = read_at(
                 index_descriptor,
                 _ENTRY.size,
                 _HEADER.size + (chunk_count - 1) * _ENTRY.size,
@@ -183,7 +233,7 @@ def _open_valid(
 
 
 def _build(
-    directory_fd: int,
+    directory: _IndexDirectory,
     terminal_id: str,
     source_descriptor: int,
     source: os.stat_result,
@@ -192,13 +242,10 @@ def _build(
     token = secrets.token_hex(8)
     index_temp = f".{terminal_id}.{token}.tci"
     data_temp = f".{terminal_id}.{token}.tcd"
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
     index_descriptor = data_descriptor = -1
     try:
-        index_descriptor = os.open(index_temp, flags, 0o600, dir_fd=directory_fd)
-        data_descriptor = os.open(data_temp, flags, 0o600, dir_fd=directory_fd)
+        index_descriptor = directory.open(index_temp, "create")
+        data_descriptor = directory.open(data_temp, "create")
         _write_all(index_descriptor, bytes(_HEADER.size))
         duplicate = os.dup(source_descriptor)
         raw_offset = data_offset = chunk_count = 0
@@ -233,10 +280,12 @@ def _build(
             CHUNK_BYTES,
             chunk_count,
         )
-        if os.pwrite(index_descriptor, header, 0) != len(header):
+        if write_at(index_descriptor, header, 0) != len(header):
             raise OSError("compressed output index header write was incomplete")
-        for descriptor in (data_descriptor, index_descriptor):
-            os.utime(descriptor, ns=(source.st_atime_ns, source.st_mtime_ns))
+        for descriptor, name in ((data_descriptor, data_temp), (index_descriptor, index_temp)):
+            # On Windows the open handles deny renames until publication.
+            target = directory.path / name if sys.platform == "win32" else descriptor
+            os.utime(target, ns=(source.st_atime_ns, source.st_mtime_ns))
         os.fsync(data_descriptor)
         os.fsync(index_descriptor)
         os.close(data_descriptor)
@@ -246,13 +295,10 @@ def _build(
         # The index is the publication boundary. Rebuilding the data first is
         # safe because every generation is deterministic and bound to the same
         # exact immutable source identity.
-        os.replace(
-            data_temp, f"{terminal_id}.log.tcd", src_dir_fd=directory_fd, dst_dir_fd=directory_fd
-        )
-        os.replace(
-            index_temp, f"{terminal_id}.log.tci", src_dir_fd=directory_fd, dst_dir_fd=directory_fd
-        )
-        os.fsync(directory_fd)
+        directory.publish(data_temp, f"{terminal_id}.log.tcd")
+        directory.publish(index_temp, f"{terminal_id}.log.tci")
+        if directory.fd is not None:
+            os.fsync(directory.fd)
     finally:
         if data_descriptor >= 0:
             os.close(data_descriptor)
@@ -260,7 +306,7 @@ def _build(
             os.close(index_descriptor)
         for name in (data_temp, index_temp):
             try:
-                os.unlink(name, dir_fd=directory_fd)
+                directory.remove(name)
             except FileNotFoundError:
                 pass
 
@@ -273,17 +319,11 @@ def open_compressed_output_index(
 ) -> CompressedOutputIndex:
     """Open a precomputed page index without doing source-sized work."""
     del source_descriptor  # The caller-owned descriptor only binds ``source``.
-    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
-    if hasattr(os, "O_NOFOLLOW"):
-        directory_flags |= os.O_NOFOLLOW
-    directory_fd = os.open(directory, directory_flags)
-    try:
-        opened = _open_valid(directory_fd, terminal_id, source)
+    with _index_directory(directory) as pinned:
+        opened = _open_valid(pinned, terminal_id, source)
         if opened is None:
             raise OSError("compressed output index has not been precomputed")
         return opened
-    finally:
-        os.close(directory_fd)
 
 
 def precompute_compressed_output_index(
@@ -299,32 +339,15 @@ def precompute_compressed_output_index(
     if not terminal_id or "/" in terminal_id or terminal_id in {".", ".."}:
         raise ValueError("compressed terminal history has an invalid identity")
 
-    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
-    source_flags = os.O_RDONLY | os.O_CLOEXEC
-    if hasattr(os, "O_NOFOLLOW"):
-        directory_flags |= os.O_NOFOLLOW
-        source_flags |= os.O_NOFOLLOW
-    with _lock_for(terminal_id):
-        directory_fd = os.open(source_path.parent, directory_flags)
+    with _lock_for(terminal_id), _index_directory(source_path.parent) as pinned:
         source_descriptor = lock_descriptor = -1
         try:
-            source_descriptor = os.open(source_path.name, source_flags, dir_fd=directory_fd)
-            source = os.fstat(source_descriptor)
-            if not stat.S_ISREG(source.st_mode):
-                raise OSError("compressed terminal output is not a regular file")
-            lock_flags = os.O_RDWR | os.O_CREAT | os.O_CLOEXEC
-            if hasattr(os, "O_NOFOLLOW"):
-                lock_flags |= os.O_NOFOLLOW
-            lock_descriptor = os.open(
-                f"{terminal_id}.log.output-index.lock",
-                lock_flags,
-                0o600,
-                dir_fd=directory_fd,
-            )
+            source_descriptor, source = _open_regular(pinned, source_path.name)
+            lock_descriptor = pinned.open(f"{terminal_id}.log.output-index.lock", "lock")
             if not stat.S_ISREG(os.fstat(lock_descriptor).st_mode):
                 raise OSError("compressed output index lock is not a regular file")
-            fcntl.flock(lock_descriptor, fcntl.LOCK_EX)
-            opened = _open_valid(directory_fd, terminal_id, source)
+            lock_exclusive(lock_descriptor, blocking=True)
+            opened = _open_valid(pinned, terminal_id, source)
             if opened is not None:
                 try:
                     if opened.raw_size != expected_raw_size:
@@ -335,13 +358,13 @@ def precompute_compressed_output_index(
                     opened.close()
             else:
                 _build(
-                    directory_fd,
+                    pinned,
                     terminal_id,
                     source_descriptor,
                     source,
                     expected_raw_size,
                 )
-                opened = _open_valid(directory_fd, terminal_id, source)
+                opened = _open_valid(pinned, terminal_id, source)
                 if opened is None:
                     raise OSError("compressed output index publication failed")
                 opened.close()
@@ -354,4 +377,3 @@ def precompute_compressed_output_index(
                 os.close(lock_descriptor)
             if source_descriptor >= 0:
                 os.close(source_descriptor)
-            os.close(directory_fd)

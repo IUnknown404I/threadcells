@@ -5,3 +5,7 @@ playwright-report/
 test-results/
 lighthouse-report.*
 *.tsbuildinfo
+# Derived from the root release manifest and canonical docs captures.
+public/downloads.json
+public/media/windows-installer.png
+public/media/provider-connections.png

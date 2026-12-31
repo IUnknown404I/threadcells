@@ -1,16 +1,34 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:5d93785692bca55bee1af1a4742f96bedcd3f45e1d21359397f3dd5d8b3a79a2
+source_sha256: sha256:a30531c4b8da8041f7dae6a2cc02c82e4c88afd68b2defbe0618f4ed18fd0896
 ---
 # 快速启动 ThreadCells
+
+## Windows x64 预览版
+
+**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+此预览版未签名。运行安装程序前请核对校验和。 安装 Git for Windows，将安装程序和校验文件下载到同一文件夹。
+
+用 `Get-FileHash` 计算 SHA-256，并与 `.sha256` 文件中的第一个值对比。不一致时请停止。
+
+1. 验证通过后，用当前 Windows 账户运行安装程序，选择语言和本地磁盘上的空文件夹。从开始菜单启动 ThreadCells。安装包包含 Python 和 ConPTY，打开控制台无需 WSL、Docker 或 Node.js。
+2. 打开 `http://127.0.0.1:9889`，进入**设置 → 常规 → 项目**，输入完整的本地路径（例如 `D:\Projects\Storefront`）注册可信仓库。
+3. 在**设置 → 提供商**中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。从此页面安装 Codex 或 Harness 需要 Node.js 和 npm。直接使用 API 只需要 DeepSeek 密钥，无需安装 CLI。
+4. 使用 `code_supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
+5. 启动智能体。关闭浏览器后智能体仍在运行
+
+[Windows x64 预览版](installation.md)
+
+## Linux 电脑或服务器
 
 请在可信的 Ubuntu 或 Debian 服务器上使用普通用户账户。安装 Python 3.11 或更高版本、Git、tmux、[uv](https://docs.astral.sh/uv/getting-started/installation/) 和 [Node.js 24 及 npm](https://nodejs.org/en/download)。无需登录提供商账户即可先浏览控制台。
 
 ## 克隆仓库并启动
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -38,6 +56,8 @@ curl -fsS http://127.0.0.1:9889/health
 
 ## 启动智能体并恢复工作
 
-使用运行 ThreadCells 的账户安装并登录[提供商 CLI](providers.md)。按照[第一个项目和智能体](first-agent.md)的步骤让智能体修改一个示例 README，再把差异发给另一个智能体审核。[委派示例](../../examples/threadcells-starter/README.md)演示了由主管智能体分配任务的另一种做法。
+在服务器上登录或更改密钥前，请先解锁操作员权限。若未配置操作员，Windows 桌面应用将弹窗确认。
+
+在“设置”→“提供商”中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。组建混合团队时，可分别为主管、开发和审核角色选择提供商。直连 API 只需 DeepSeek 密钥。按照[第一个项目和智能体](first-agent.md)的步骤让智能体修改一个示例 README，再把差异发给另一个智能体审核。[委派示例](../../examples/threadcells-starter/README.md)演示了由主管智能体分配任务的另一种做法。
 
 按 `Ctrl-C` 停止服务器。再次运行 `python3 scripts/quickstart.py` 即可复用已安装的版本。在“智能体”中检查仍在 tmux 内运行的终端。数据库和历史记录默认保存在仓库之外。[升级](upgrading.md)前请先备份。

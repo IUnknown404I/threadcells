@@ -7,6 +7,8 @@ import { BUILD_IDENTITY } from '../buildIdentity'
 import { buildSafeDiagnosticReport, copyDiagnosticReport, downloadDiagnosticReport } from '../diagnosticReport'
 import { useStore } from '../store'
 import { providerRuntimeLabel } from '../providerAvailability'
+import { useProviderConnections } from '../providerConnections'
+import { ProviderSetup } from './ProviderSetup'
 import { type OperatorAccess, OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
 import { ConfirmModal } from './ConfirmModal'
 import { SettingsDialog, SettingsPanel } from './SettingsPanel'
@@ -216,16 +218,39 @@ function ProfilesSettings() {
 function ProvidersSettings() {
   const { t } = useI18n()
   const access = useOperatorAccess()
+  const connections = useProviderConnections()
+  const [showRegistry, setShowRegistry] = useState(false)
+  const connected = Boolean(connections.data?.providers.length)
+  const modern = connected || connections.state === 'loading'
+  return <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]" aria-labelledby="providers-settings-heading">
+    <div>
+      <h1 id="providers-settings-heading" className="text-xl font-semibold text-white">{t(modern ? 'connections.title' : 'providers.title')}</h1>
+      <p className="mt-1 text-sm text-gray-400">{t(modern ? 'connections.help' : 'providers.help')}</p>
+    </div>
+    {connected ? <>
+      <ProviderSetup connections={connections} access={access} />
+      <button type="button" aria-expanded={showRegistry} onClick={() => setShowRegistry(value => !value)}
+        className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-gray-700/60 px-4 py-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800">
+        {t('connections.other')}<span aria-hidden="true">{showRegistry ? '−' : '+'}</span>
+      </button>
+    </> : connections.state === 'loading'
+      ? <p role="status" className="text-sm text-gray-400">{t('settings.loading')}</p>
+      : <p role="status" className="text-sm text-amber-200">
+        {t('connections.refreshFailed')} <button type="button" className="min-h-11 underline" onClick={() => void connections.reload()}>{t('common.retry')}</button>
+      </p>}
+    {(connected ? showRegistry : connections.state === 'error') &&
+      <ProviderRegistry access={access} showAccess={!connected || Boolean(connections.data?.desktop_confirmation)} />}
+  </section>
+}
+
+function ProviderRegistry({ access, showAccess }: { access: OperatorAccess; showAccess: boolean }) {
+  const { t } = useI18n()
   const { data: settings, busy, state, act, notice, feedback } = useRegistry<ProviderSettings | null>(() => api.getProviderSettings(), null, access, 'providers.operationFailed')
   const [document, setDocument] = useState('')
   const [advanced, setAdvanced] = useState(false)
   return (
-    <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]" aria-labelledby="providers-settings-heading">
-      <div>
-        <h1 id="providers-settings-heading" className="text-xl font-semibold text-white">{t('providers.title')}</h1>
-        <p className="mt-1 text-sm text-gray-400">{t('providers.help')}</p>
-      </div>
-      <OperatorAccessCard access={access} compact />
+    <div className="min-w-0 space-y-4">
+      {showAccess && <OperatorAccessCard access={access} compact />}
       {notice}
       {state === 'ready' && !settings?.configurations.length && <p role="status" className="rounded-xl border border-dashed border-gray-700 p-5 text-sm text-gray-300">{t('settings.emptyProviders')}</p>}
       <fieldset disabled={busy} aria-busy={busy} className="min-w-0 space-y-4">
@@ -281,7 +306,7 @@ function ProvidersSettings() {
       </section>
       </fieldset>
       {feedback}
-    </section>
+    </div>
   )
 }
 
@@ -653,6 +678,12 @@ function HousekeepingSettingsPage() {
   }
   const updatePolicy = (category: string, key: string, value: boolean | number) => { if (!settings) return; setSettings({ ...settings, policy: { ...settings.policy, [category]: { ...settings.policy[category], [key]: value } } }) }
   if (!settings) return error ? <LoadFailure retry={load} /> : <p role="status" className="text-gray-400">{t('housekeeping.loading')}</p>
+  if (settings.supported === false) {
+    return <section className="rounded-xl border border-gray-700/60 bg-gray-800/50 p-5">
+      <h2 className="font-semibold text-gray-100">{t('housekeeping.title')}</h2>
+      <p className="mt-2 text-sm text-gray-300">{t('housekeeping.windows')}</p>
+    </section>
+  }
   const used = capacity?.root_disk.used_percent ?? 0
   const diskState = capacity?.root_disk.state || (used >= 92 ? 'CRITICAL' : used >= 85 ? 'RED' : used >= 70 ? 'YELLOW' : 'GREEN')
   const planCandidates = Array.isArray(plan?.candidates) ? plan.candidates : []

@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import gzip
 import json
 import os
-import pwd
 import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager, nullcontext
@@ -24,6 +23,7 @@ from cli_agent_orchestrator.services.operations_service import (
     _root_disk_status,
     load_operations_config,
 )
+from cli_agent_orchestrator.utils.platform_locks import lock_exclusive, open_lock, unlock
 
 if TYPE_CHECKING:
     from cli_agent_orchestrator.services.housekeeping.models import HousekeepingPlan
@@ -107,6 +107,8 @@ def _open_paths_inventory(
     entries to be readable would make an unprivileged production Housekeeping
     service permanently preserve every candidate on a normal multi-user host.
     """
+    if sys.platform == "win32":
+        return set(), False
     result: set[Path] = set()
     owner_uid = os.geteuid() if runtime_uid is None else runtime_uid
     try:
@@ -171,7 +173,11 @@ def _runtime_open_paths_inventory(
     config: Mapping[str, Any], proc_root: Path = Path("/proc")
 ) -> tuple[set[Path], bool]:
     """Inventory the configured runtime owner, independent of caller identity."""
+    if sys.platform == "win32":
+        return set(), False
     try:
+        import pwd
+
         runtime_uid = pwd.getpwnam(str(config["runtime_user"])).pw_uid
     except (KeyError, TypeError):
         return set(), False
@@ -350,6 +356,8 @@ def _cleanup_ephemeral_dirs(
 
 
 def _process_start_epoch(process: Path, proc_root: Path = Path("/proc")) -> float | None:
+    if sys.platform == "win32":
+        return None
     try:
         fields = (process / "stat").read_text(encoding="utf-8").split()
         ticks = int(fields[21])
@@ -375,7 +383,11 @@ def _cleanup_marked_orphan_browsers(
     sleeper: Callable[[float], None] = time.sleep,
 ) -> None:
     """Terminate only expired, marker-owned Playwright process groups."""
+    if sys.platform == "win32":
+        raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
     try:
+        import pwd
+
         runtime_uid = pwd.getpwnam(str(config["runtime_user"])).pw_uid
     except KeyError:
         return
@@ -535,7 +547,8 @@ def _reconcile_writer_leases(
         if exists and lease.get("runtime_lifecycle") != "starting":
             command = tmux_client.get_pane_current_command(session_name, window_name)
             positively_dead = isinstance(command, str) and (
-                command == "" or command in {"bash", "sh", "dash", "zsh", "fish"}
+                command == ""
+                or command in {"bash", "sh", "dash", "zsh", "fish", "threadcells-idle"}
             )
         if not positively_dead:
             continue
@@ -987,9 +1000,9 @@ def _scheduled_effective_mode(
 @contextmanager
 def _housekeeping_execution_lock(lock_dir: Path):
     """Own the canonical Housekeeping mutation boundary for one operation."""
-    with (lock_dir / "housekeeping.lock").open("a+") as handle:
+    with open_lock(lock_dir / "housekeeping.lock") as handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_exclusive(handle)
         except BlockingIOError as exc:
             raise RuntimeError("HOUSEKEEPING_BUSY") from exc
         yield
@@ -1017,17 +1030,21 @@ def _full_cleanup_execution_fence(config: Mapping[str, Any]):
             "provider-execution-admission.lock",
             "heavy-admission.lock",
         ):
-            handle = (lock_dir / name).open("a+")
-            handles.append(handle)
+            handle = open_lock(lock_dir / name)
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_exclusive(handle)
             except BlockingIOError as exc:
+                handle.close()
                 raise RuntimeError("FULL_CLEANUP_ADMISSION_BUSY") from exc
+            except BaseException:
+                handle.close()
+                raise
+            handles.append(handle)
         yield
     finally:
         for handle in reversed(handles):
             try:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                unlock(handle)
             finally:
                 handle.close()
 
@@ -1036,6 +1053,14 @@ def full_cleanup_idle_gate(
     config: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return fail-closed lifecycle truth for the destructive idle boundary."""
+    if sys.platform == "win32":
+        return {
+            "eligible": False,
+            "reason_code": "HOUSEKEEPING_UNSUPPORTED_PLATFORM",
+            "blockers": [],
+            "ready_agents": 0,
+            "exited_agents": 0,
+        }
     cfg = dict(config or load_operations_config())
     blockers: list[dict[str, str]] = []
     try:
@@ -1184,13 +1209,25 @@ def plan_housekeeping(
     proc_root: Path = Path("/proc"),
 ) -> HousekeepingPlan:
     from cli_agent_orchestrator.services.housekeeping.models import HousekeepingMode
-    from cli_agent_orchestrator.services.housekeeping.planner import build_plan
 
     if mode not in {"frequent", "weekly", "pressure", "full"}:
         raise ValueError("invalid housekeeping mode")
     cfg = dict(config or load_operations_config())
-    settings = get_housekeeping_settings(cfg)
     current = time.time() if now is None else now
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.services.housekeeping.models import finalize_plan
+
+        # A missing Linux process inventory never makes a file eligible for removal.
+        return finalize_plan(
+            generated_at=current,
+            mode=cast(HousekeepingMode, mode),
+            root=Path(str(cfg["root"])),
+            candidates=[],
+            warnings=["HOUSEKEEPING_UNSUPPORTED_PLATFORM"],
+        )
+    from cli_agent_orchestrator.services.housekeeping.planner import build_plan
+
+    settings = get_housekeeping_settings(cfg)
     return build_plan(
         root=Path(str(cfg["root"])),
         config=cfg,
@@ -1226,7 +1263,10 @@ def _full_cleanup_release_state(plan) -> dict[str, Any]:
         if item.protection_reason == "ACTIVE_RELEASE" or roles.get(item.path) == "ACTIVE_RELEASE"
     ]
     rollback_roles = {"CANONICAL_ROLLBACK_RELEASE", "RECOVERY_RELEASE"}
-    metadata_certain = "release_metadata_inventory_uncertain" not in plan.warnings
+    metadata_certain = not {
+        "release_metadata_inventory_uncertain",
+        "HOUSEKEEPING_UNSUPPORTED_PLATFORM",
+    }.intersection(plan.warnings)
     protected_non_active = sum(
         item.action == "preserve" and item.path not in active for item in releases
     )
@@ -1316,6 +1356,8 @@ def run_pressure_recovery(
     proc_root: Path = Path("/proc"),
 ) -> HousekeepingSummary:
     """Build and execute one content-bound automatic disk-pressure plan."""
+    if sys.platform == "win32":
+        raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
     cfg = dict(config or load_operations_config())
     if not cfg.get("_housekeeping_heavy_slot"):
         from cli_agent_orchestrator.services.operations_service import acquire_heavy_slot
@@ -1693,6 +1735,18 @@ def run_housekeeping(
 ) -> HousekeepingSummary:
     """Run maintenance and persist exactly one bounded non-preview history row."""
     started = time.time() if now is None else now
+    if sys.platform == "win32":
+        if not dry_run and not scheduled:
+            raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
+        plan = plan_housekeeping(config=config, mode=mode, now=started, proc_root=proc_root)
+        return HousekeepingSummary(
+            dry_run=dry_run,
+            mode=mode,
+            full_cleanup=mode == "full",
+            plan_id=plan.plan_id,
+            warnings=list(plan.warnings),
+            final_status="skipped",
+        )
     try:
         summary = _run_housekeeping_impl(
             config=config,
@@ -1760,6 +1814,9 @@ def housekeeping_main(argv: Sequence[str] | None = None) -> int:
         help="honour the canonical persisted schedule before running",
     )
     args = parser.parse_args(argv)
+    if sys.platform == "win32" and not args.dry_run:
+        print("HOUSEKEEPING_SKIPPED reason=HOUSEKEEPING_UNSUPPORTED_PLATFORM")
+        return 0 if args.scheduled else 1
     invoked_at = time.time()
     try:
         summary = run_housekeeping(

@@ -1,5 +1,11 @@
 # Upgrading ThreadCells
 
+## Windows updates
+
+Finish active tasks and use **Stop ThreadCells** in Start. Back up the state folder and your projects, then verify the new installer and run it in the original folder. Open ThreadCells and check History and provider connections. If you need to roll back, restore the matching backup with the previous build. The steps below cover Linux.
+
+## Linux
+
 An upgrade is a controlled candidate promotion with a verified rollback, not an in-place overwrite of whatever files happen to be running.
 
 For a [Quick setup](../QUICK_SETUP.md) installation, stop the server after the checks below. Keep the old checkout for rollback and use a new clone at the reviewed commit. Run `python3 scripts/quickstart.py` with the same account and state directory. Never run both versions against the same database. The staging and promotion commands below apply to managed hosts only.

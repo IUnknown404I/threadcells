@@ -258,6 +258,32 @@ def test_handoff_timeout_does_not_recover_an_admitted_running_provider(attempt_d
     )
 
 
+@pytest.mark.parametrize("late_delivery", [True, False])
+def test_model_rejection_without_receipt_never_reschedules_the_child(attempt_db, late_delivery):
+    attempt = _create_attempt()
+    child, turn_id = attempt["child"], attempt["child_turn"]
+    cursor = "codex-jsonl-v1:1:2:3:1"
+    assert database.bind_workflow_turn_provider_outcome_cursor(child, turn_id, cursor)
+    if not late_delivery:
+        assert database.mark_managed_attempt_prompt_delivered(child, turn_id)
+    assert database.observe_workflow_provider_outcome(
+        child, turn_id, cursor, "PROVIDER_MODEL_UNAVAILABLE", "model_not_found"
+    )
+    if late_delivery:
+        assert database.mark_managed_attempt_prompt_delivered(child, turn_id)
+    assert database.reconcile_managed_attempt_timeouts(datetime.now() + timedelta(days=1)) == {
+        "recovery_scheduled": 0,
+        "fence_pending": 0,
+    }
+    lifecycle = database.get_managed_attempt_lifecycle(assignment_id=attempt["assignment_id"])
+    assert lifecycle["provider_admitted_at"] is None
+    assert lifecycle["recovery_deadline_at"] is None
+    assert lifecycle["reason_code"] == "PROVIDER_MODEL_UNAVAILABLE"
+    assert lifecycle["delivery_attempt_count"] == 1
+    assert database.get_parent_completion_barrier(attempt["parent"])[0] == 1
+    assert not database.claim_workflow_turn(child)
+
+
 def test_pre_delivery_and_ready_without_prompt_get_one_bounded_retry(attempt_db):
     """Regressions 2, 3, 5 and 6: no prompt admission gets one durable wake."""
     attempt = _create_attempt()

@@ -271,6 +271,92 @@ def test_correction_and_rereview_preserve_history_but_only_b_is_current(authorit
     assert get_parent_completion_barrier("parent") == (0, 0)
 
 
+def test_handoff_reviewer_requires_exact_dispatch_and_acknowledges_bound_revision(
+    authority_db, tmp_path
+):
+    repo, revision = _repository(tmp_path)
+    checkout = tmp_path / "detached-review"
+    _git(repo, "worktree", "add", "--detach", str(checkout), revision)
+    reviewer = _reviewer("reviewer", repo, revision, launch_worktree=checkout)
+    reviewer.write_enabled = True
+    reviewer.writer_authority_generation = "review-writer"
+    token = "synthetic-reviewer-auth"
+    reviewer.auth_token_sha256 = hashlib.sha256(token.encode()).hexdigest()
+    with database.SessionLocal() as db:
+        db.add(reviewer)
+        db.add(
+            database.WorktreeWriterLeaseModel(
+                canonical_worktree=str(checkout),
+                terminal_id="reviewer",
+                authority_generation="review-writer",
+            )
+        )
+        db.commit()
+    turn_id = start_workflow_input("parent")
+    assert turn_id and claim_workflow_turn_receipt("parent", turn_id)
+    request = "Review subject.txt"
+    effect = claim_workflow_effect("parent", turn_id, "handoff", request)
+    assert database.register_handoff_child(
+        "parent",
+        "reviewer",
+        workflow_turn_id=turn_id,
+        workflow_effect_id=effect["id"],
+        request_message=request,
+    )
+    binding = issue_workflow_input_binding(
+        "reviewer", request, child_assignment_workflow_effect_id=effect["id"]
+    )
+    assert binding and database.bind_child_assignment_input_turn("reviewer", binding)
+    child_turn = resolve_workflow_input_binding("reviewer", binding)
+    assert child_turn
+    # Neither a mismatched dispatch nor a restart-recovery relation owns
+    # a fresh checkout for this input.
+    for invalid in ("awaiting_result", "handoff_recovery_awaiting_result"):
+        with database.SessionLocal() as db:
+            db.query(ChildAssignmentModel).one().status = invalid
+            db.commit()
+        denied = database.claim_review_worktree_preparation("reviewer", child_turn)
+        assert not denied["claimed"]
+        assert denied["reason_code"] == "REVIEW_WORKTREE_AUTHORITY_CHANGED"
+    with database.SessionLocal() as db:
+        db.query(ChildAssignmentModel).one().status = "handoff_awaiting_result"
+        db.commit()
+    preparation = database.claim_review_worktree_preparation("reviewer", child_turn)
+    assert preparation["claimed"] and preparation["revision"] == revision
+    claim = preparation["claim_token"]
+    assert database.review_worktree_preparation_owned("reviewer", child_turn, claim, revision)
+    assert database.acquire_provider_execution("reviewer", child_turn, 1)
+    assert database.release_review_worktree_preparation("reviewer", claim)
+    assert claim_workflow_turn_receipt("reviewer", child_turn)
+    submitted = database.submit_handoff_result_v1(
+        token,
+        child_turn,
+        database.HandoffResultDocumentV1(
+            format="v1",
+            summary="Review complete",
+            body_markdown="Checked subject.txt. No issues found.",
+            changed_files=[],
+            checks=[],
+            risks=[],
+            blockers=[],
+        ),
+    )
+    assert submitted["accepted"]
+    result_id = submitted["result_id"]
+    assert finish_workflow_effect("parent", effect["id"], effect["claim_token"], "completed")
+    notice = database.get_handoff_child_result_message("reviewer")
+    assert notice and mark_child_assignment_result_delivered(notice.id)
+    result = get_delegation_result(result_id)
+    assert result["review"]["revision"] == revision
+    assert result["review"]["current_authority"]
+    ack = acknowledge_child_assignment_result_outcome("parent", result_id=result_id)
+    assert ack["accepted"], ack
+    assert ack["assignment_status"] == "handoff_result_acknowledged"
+    assert get_parent_completion_barrier("parent") == (0, 0)
+    with database.SessionLocal() as db:
+        assert db.query(ChildAssignmentModel).one().reviewer_reuse_expires_at is None
+
+
 def test_exact_review_preparation_claim_admits_only_its_bound_provider_turn(authority_db, tmp_path):
     repo, revision = _repository(tmp_path)
     reviewer = _reviewer("reviewer", repo, revision)

@@ -1,15 +1,34 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:a7a3cfd2096f3621be520c79ebdeb158984162f3a09a5a93d03f3e0350bd63c3
+source_sha256: sha256:e156e85c4de979b557424643e9816615b49377ed0d5e47f0da0d871fc7a33bfd
 ---
 # 最初のプロジェクトとエージェント
 
-エージェントにサンプルの README を編集してもらい、変更を自分で確認します。[クイックスタート](getting-started.md)の後もサーバーは起動したままにしてください。ThreadCells を実行するユーザーで[プロバイダー CLI](providers.md) をインストールし、ログインします。
+[クイックセットアップ](getting-started.md)の後は ThreadCells を起動したまま[プロバイダーを接続](providers.md)します。開発担当にサンプルの README の編集を依頼し、レビュー担当に差分を確認してもらいます。プロバイダーの利用料がかかる場合があります。
 
 ## 練習用リポジトリを作る
 
-サーバーで別のターミナルを開き、次のコマンドを実行します。最後の行に表示される絶対パスを控えてください。作成者名とメールアドレスはこのサンプルのコミットだけに使います。
+ThreadCells を実行している PC で別のターミナルを開きます。お使いの OS に対応するコマンドだけを実行し、最後の行の絶対パスを控えてください。作成者名とメールアドレスはこのサンプルのコミットだけに使います。
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $project = Join-Path $env:USERPROFILE ("threadcells-first-" + [guid]::NewGuid().ToString("N"))
+  git init -q $project
+  if ($LASTEXITCODE) { throw "git init failed" }
+  $readme = Join-Path $project "README.md"
+  Set-Content -LiteralPath $readme -Value "# First project" -Encoding Ascii -ErrorAction Stop
+  git -C $project add README.md
+  if ($LASTEXITCODE) { throw "git add failed" }
+  git -C $project -c user.name=Demo -c user.email=demo@example.invalid commit -qm "First project"
+  if ($LASTEXITCODE) { throw "git commit failed" }
+  $project
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 (
@@ -23,12 +42,20 @@ source_sha256: sha256:a7a3cfd2096f3621be520c79ebdeb158984162f3a09a5a93d03f3e0350
 )
 ```
 
+## 役割とモデルを選ぶ
+
+編集には `developer`、その後の確認には `reviewer` を使います。アカウントで利用できるモデルを選択してください。DeepSeek では一覧から選びます。DeepSeek のエージェントはシェルコマンドを実行できないため、Git での確認は自分で行います。
+
+`code_supervisor` でセッションを作成するときに、**委任タスクのプロバイダー** で役割ごとにプロバイダーとモデルを選びます。変更しなければ開発担当とレビュー担当は監督役の設定を引き継ぎ、タスクを割り当てられると起動します。
+
+信頼できるリポジトリだけを登録してください。Codex はリポジトリの設定を読み込み、フックを実行できます。Windows で `approval_policy = "never"` を使う場合、ThreadCells が自動承認するのは、付属のローカル MCP サーバーのうち、エージェントの役割に応じた一部のツール呼び出しだけです。
+
 ## プロジェクトを登録してセッションを開始する
 
 `http://127.0.0.1:9889` を開きます。リモートサーバーの場合は先に [SSH トンネル](remote-access.md)を確立します。
 
 1. **Settings → General → Projects** で **Register New Project** を選択します。名前を入力し、パスを貼り付け、ディレクトリ作成のチェック欄は空のままにします。**Register project** を押し、パスを確認して登録します。
-2. **Home → Create Session** を選びます。利用できるプロバイダーと対応する[プロファイル](profiles.md)を選択します。例えば、使用するモデルが Codex アカウントで利用できる場合は `developer_terra_medium` を選べます。
+2. **Home → Create Session** を選びます。利用できるプロバイダーと対応する[プロファイル](profiles.md)を選択します。
 3. **Project** で練習用のプロジェクトを選び、パスを確認します。**Create Session** を一度押すとターミナルが起動します。タスクは次の手順で送ります。
 
 ## タスクを送る
@@ -38,7 +65,7 @@ source_sha256: sha256:a7a3cfd2096f3621be520c79ebdeb158984162f3a09a5a93d03f3e0350
 ```text
 Add a two-line Usage section to README.md. Change only that file.
 Leave the change uncommitted. Do not push or deploy.
-Run git diff --check and report the working directory and result.
+Report what you changed. I will run the Git checks myself.
 ```
 
 ターミナルで回答を確認します。起動できない場合は **Settings → Providers** と[利用可能な容量](resource-model.md)を確認してください。タスクが待機したままなら[トラブルシューティング](troubleshooting.md)を参照してください。
@@ -47,11 +74,25 @@ Run git diff --check and report the working directory and result.
 
 エージェントのカードから **History** を開き、**History** タブに切り替えます。**Show details** でタスクと、保存されていればその結果を確認します。セッションを削除する前に報告と実際のファイルを照合してください。
 
-エージェントのカードに戻り、**Isolated managed workspace** の横にある **Copy workspace path** を押します。例のパスをコピーしたパスに置き換え、サーバーで次のコマンドを実行します。元のリポジトリには変更が表示されないことがあります。
+エージェントのカードに戻り、**Isolated managed workspace** の横にある **Copy workspace path** を押します。PowerShell では入力を求められたらパスを貼り付けます。Bash では実行前に例のパスを置き換えます。元のリポジトリには変更が表示されないことがあります。
+
+**Windows (PowerShell)**
+
+```powershell
+& {
+  $workspace = Read-Host "Workspace path"
+  git -C $workspace status --short
+  git -C $workspace diff --check
+  git -C $workspace diff HEAD -- README.md
+}
+```
+
+**Linux (Bash)**
 
 ```bash
 workspace="/replace/with/the/agent/worktree"
 git -C "$workspace" status --short
+git -C "$workspace" diff --check
 git -C "$workspace" diff HEAD -- README.md
 ```
 

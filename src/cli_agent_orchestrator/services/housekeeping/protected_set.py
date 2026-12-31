@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-import grp
 import json
 import os
 import stat
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
+
+if sys.platform == "win32":
+    raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
+
+import grp
 
 
 def _within(path: Path, root: Path) -> bool:

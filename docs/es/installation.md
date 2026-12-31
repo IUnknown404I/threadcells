@@ -1,16 +1,51 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f0c5d0d
+source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d872392f
 ---
 
 # Instalación
 
 Esta guía explica la ruta de instalación local compatible y por qué ThreadCells se instala desde un candidato verificado. Si solo quieres los comandos, usa la [configuración rápida](getting-started.md).
 
-## Referencia compatible
+## Windows x64 en versión preliminar
 
-La vista previa técnica actual admite un único host Linux Ubuntu/Debian. ThreadCells espera una cuenta de operador de confianza y un checkout Git local. Otras distribuciones Linux pueden funcionar, pero no son la referencia compatible; macOS y Windows pueden acceder remotamente a la Web UI, pero no son hosts ThreadCells compatibles.
+**[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+Versión preliminar sin firma digital. Verifica la suma antes de ejecutar el instalador. Instala Git for Windows. Guarda el instalador y la suma de verificación en la misma carpeta.
+
+Abre PowerShell en esa carpeta y ejecuta la comprobación. Si se produce un error, detente. La coincidencia confirma la integridad del archivo respecto a la suma de la versión, pero no acredita la identidad del editor. Respeta las políticas de seguridad del equipo.
+
+```powershell
+& {
+  $file = "ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe"
+  $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
+  $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+  if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
+  "SHA-256 OK"
+}
+```
+
+![Instalación de ThreadCells en Windows](../assets/windows-installer.png)
+
+1. Tras verificarlo, abre el instalador con tu cuenta de Windows. Elige el idioma y una carpeta vacía en un disco local. Abre ThreadCells desde Inicio. Incluye Python y ConPTY. Puedes abrir la consola sin WSL, Docker ni Node.js.
+2. En `http://127.0.0.1:9889`, abre **Configuración → General → Proyectos**. Registra un repositorio de confianza con la ruta local completa, por ejemplo `D:\Projects\Storefront`.
+3. En **Configuración → Proveedores**, [conecta](providers.md) Codex, Claude Code, DeepSeek Harness o DeepSeek API. Para instalar Codex o Harness desde aquí necesitas Node.js y npm. La API directa solo requiere una clave de DeepSeek y funciona sin CLI.
+4. Al crear una sesión con `code_supervisor`, elige el proveedor y el modelo de cada rol en **Proveedores para tareas delegadas**. El desarrollador y el revisor heredan las opciones del supervisor hasta que las cambies. Se inician al recibir una tarea.
+5. Inicia un agente. Cerrar el navegador mantiene los agentes activos
+
+### Datos y actualizaciones
+
+- Datos `%LOCALAPPDATA%\ThreadCells\State`
+- Antes de actualizar, termina las tareas, selecciona Stop ThreadCells en Inicio y haz una copia de seguridad. Actualiza en la misma carpeta
+- Con `/PORTABLE`, los datos se guardan en `ThreadCellsData` junto a `app`. No se crean accesos directos. Inicia con `app\ThreadCells.exe` y detén con `app\ThreadCells.exe --stop`. Las rutas de los árboles de trabajo siguen siendo absolutas.
+- Al desinstalar se conserva el historial. La limpieza de Linux y MCP administrado para Kimi no están disponibles en Windows
+- Comprueba la VPN con cada proveedor. Mantén el acceso local
+- Usa una carpeta de un disco local y prueba primero con un repositorio de ejemplo
+
+## Equipo o servidor Linux
+
+Usa Ubuntu o Debian con una cuenta sin privilegios en tu equipo o servidor
 
 ## Requisitos previos
 
@@ -21,7 +56,7 @@ Instala o verifica:
 - tmux;
 - [Node.js 24 con npm](https://nodejs.org/en/download) y [uv](https://docs.astral.sh/uv/getting-started/installation/) con soporte para `uv venv --relocatable`.
 - utilidades POSIX comunes utilizadas por los scripts de versión y servicio;
-- La CLI del proveedor solo es necesaria para iniciar agentes. Inicia sesión con la cuenta que ejecutará ThreadCells.
+- Conecta un proveedor antes de iniciar un agente. El cliente integrado de DeepSeek API necesita una clave y funciona sin CLI.
 
 Comprueba los comandos importantes:
 
@@ -59,6 +94,19 @@ Haz copia de seguridad del estado mutable antes de reemplazar una instalación. 
 Un candidato es un directorio con forma de versión, compilado desde una revisión exacta del código fuente. Su manifiesto y sumas de comprobación te permiten verificar qué se ejecutará antes de modificar una instalación. La preparación y promoción pueden conservar el candidato anterior para revertir.
 
 Esta disciplina es más deliberada que ejecutar directamente desde un checkout que cambia, pero evita que la Web UI, el código Python, la documentación y la identidad de compilación provengan silenciosamente de revisiones distintas.
+
+## Instalación desde el archivo de Linux
+
+[Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+
+Descarga los dos archivos en una carpeta vacía. Abre Bash allí y ejecuta las comprobaciones. Detente si hay errores. Si todo es correcto, omite la compilación y continúa con la vista previa de instalación en la misma terminal.
+
+```bash
+candidate="$PWD/threadcells-1.1.0b0-local" &&
+sha256sum -c threadcells-1.1.0b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.1.0b0-local.tar.gz &&
+python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
+```
 
 ## Compila el candidato
 

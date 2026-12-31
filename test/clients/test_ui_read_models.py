@@ -253,6 +253,7 @@ def test_registration_dates_survive_activity_changes_and_retiring_the_first_agen
             terminal_id,
             "codex",
             session_lifetime_id=session_id,
+            launch_snapshot={"model": "test-model"} if terminal_id == "first" else None,
             launch_worktree="/sample/example",
             write_enabled=False,
         )
@@ -278,6 +279,8 @@ def test_registration_dates_survive_activity_changes_and_retiring_the_first_agen
     launch("second", "new")
     assert database.update_last_active("first")
     first, second = ui_read_model_service.list_agent_summaries(session_id="new")["items"]
+    assert first["model"] == "test-model"
+    assert second["model"] is None
     assert first["created_at"] == started
     assert datetime.fromisoformat(second["created_at"]) >= datetime.fromisoformat(started)
     assert first["last_active"].endswith("+00:00")

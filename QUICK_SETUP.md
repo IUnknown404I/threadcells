@@ -1,11 +1,29 @@
 # ThreadCells Quick Setup
 
-Use a regular account on a trusted Ubuntu or Debian server. Install Python 3.11+, Git, tmux, [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js 24 with npm](https://nodejs.org/en/download). You can explore the console before signing in to a provider.
+## Windows x64 preview
+
+**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+Unsigned preview. Verify the checksum before running the installer. Install Git for Windows. Download the installer and its checksum into the same folder.
+
+Compare the SHA-256 from `Get-FileHash` with the first value in the `.sha256` file. Stop if they differ.
+
+1. After verification, open the installer as your Windows user. Select a language and an empty folder on a local drive. Launch ThreadCells from Start. Python and ConPTY are included. You can open the console without WSL, Docker or Node.js.
+2. In `http://127.0.0.1:9889`, open **Settings → General → Projects**. Register a trusted repository with its full local path, for example `D:\Projects\Storefront`.
+3. In **Settings → Providers**, [connect](docs/PROVIDERS.md) Codex, Claude Code, DeepSeek Harness or DeepSeek API. Installing Codex or Harness from this screen requires Node.js and npm. The direct API needs a DeepSeek key and runs without a CLI.
+4. When you create a session with `code_supervisor`, choose the provider and model for each role under **Providers for delegated tasks**. The developer and reviewer inherit the supervisor’s choices until you change them. They start when assigned work.
+5. Start an agent. Closing the browser leaves it running. Finish active work before using the Stop shortcut, installing updates or signing out of Windows.
+
+See [Installation](docs/INSTALLATION.md) for data locations and limits.
+
+## Linux workstation or server
+
+Use a regular account on a trusted Ubuntu or Debian computer. Install Python 3.11+, Git, tmux, [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js 24 with npm](https://nodejs.org/en/download). You can explore the console before signing in to a provider.
 
 ## Clone and start
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -33,6 +51,8 @@ The console has no general login screen. Keep it on loopback. See [Remote access
 
 ## Run an agent and resume work
 
-Install a [provider CLI](docs/PROVIDERS.md) and sign in with the account that runs ThreadCells. In [Your first project and agent](docs/FIRST_AGENT.md), you will edit a sample README and send the diff to a second agent for review. The [starter example](examples/threadcells-starter/README.md) shows how a supervisor can delegate work instead.
+On a server, unlock operator access before signing in or changing keys. Windows Desktop prompts for confirmation if no operator is configured.
+
+In **Settings > Providers**, [connect](docs/PROVIDERS.md) Codex, Claude Code, DeepSeek Harness or DeepSeek API. For a mixed team, choose a provider for the supervisor, developer and reviewer. The direct API only needs a DeepSeek key. In [Your first project and agent](docs/FIRST_AGENT.md), you will edit a sample README and send the diff to a second agent for review. The [starter example](examples/threadcells-starter/README.md) shows how a supervisor can delegate work instead.
 
 Stop the server with `Ctrl-C`. Run `python3 scripts/quickstart.py` again to reuse the installed commit. Check Agents for terminals still running in tmux. The database and history live outside the checkout by default. Back them up before [upgrading](docs/UPGRADING.md).

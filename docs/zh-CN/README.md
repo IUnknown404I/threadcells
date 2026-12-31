@@ -6,12 +6,16 @@
 
 **把编程智能体作为一个系统运行，而不是堆放一组终端**
 
-在一台 Linux 主机上运行编程智能体。每个项目的终端、任务和审查结果都集中在会话中。智能体需要你做决定时，打开会话即可查看问题并回复。
+在 Windows 电脑（x64 预览版）、Linux 电脑或 Linux 服务器上运行编程智能体。每个项目的终端、任务和审查结果都集中在会话中。智能体需要你做决定时，打开会话即可查看问题并回复。
 
 **[网站](https://iunknown404i.github.io/threadcells/zh-CN/)** ·
 **[文档](https://iunknown404i.github.io/threadcells/zh-CN/docs/)** ·
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[快速设置](getting-started.md)**
+
+**v1.1.0-beta** · **[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256) · [Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+
+此预览版未签名。运行安装程序前请核对校验和。 供安装智能体和脚本使用 · [downloads.json](../../downloads.json)
 
 ![会话和待决事项](../../launch-media/output/screenshots/threadcells-home.png)
 
@@ -19,10 +23,28 @@
 
 ## 启动控制台
 
+**[在 Windows 上安装 ThreadCells](installation.md)**
+
+安装 Git for Windows，将安装程序和校验文件下载到同一文件夹。 用 `Get-FileHash` 计算 SHA-256，并与 `.sha256` 文件中的第一个值对比。不一致时请停止。
+
+验证通过后，用当前 Windows 账户运行安装程序，选择语言和本地磁盘上的空文件夹。从开始菜单启动 ThreadCells。安装包包含 Python 和 ConPTY，打开控制台无需 WSL、Docker 或 Node.js。
+
+![在 Windows 上安装 ThreadCells](../assets/windows-installer.png)
+
+智能体可在仓库根目录运行 `python scripts/download_release.py windows` 或 `python3 scripts/download_release.py linux`。脚本验证 SHA-256，保存文件并以 JSON 输出路径，不会自动运行安装程序。
+
+在**设置 → 提供商**中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。从此页面安装 Codex 或 Harness 需要 Node.js 和 npm。直接使用 API 只需要 DeepSeek 密钥，无需安装 CLI。 在服务器上登录或更改密钥前，请先解锁操作员权限。若未配置操作员，Windows 桌面应用将弹窗确认。
+
+使用 `code_supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
+
+![连接提供商](../assets/provider-connections.png)
+
+**Linux · Ubuntu / Debian**
+
 在 Ubuntu 或 Debian 上安装 Git、Python 3.11+、uv、Node.js 24（含 npm）和 tmux。以普通用户身份进入存放项目的目录，执行以下命令。
 
 ```bash
-git clone https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -61,8 +83,8 @@ python3 scripts/quickstart.py
 ```mermaid
 flowchart LR
   B[Browser] --> T[ThreadCells server]
-  T --> M[tmux]
-  M --> A[Native CLI agents]
+  T --> M[ConPTY on Windows or tmux on Linux]
+  M --> A[CLI and API agents]
   A --> W[Managed worktrees]
   T --> S[SQLite state]
   T --> R[Provider / Work / Heavy admission]
@@ -71,7 +93,7 @@ flowchart LR
 
 ## 安全与预览版本状态
 
-`1.0.0-beta` 技术预览版支持单台 Ubuntu/Debian Linux 主机，默认采用 loopback 访问，并以 Codex 为首要配置。原生智能体可以执行高权限命令；worktree 不是安全沙箱。评估前请阅读[当前限制](limitations.md)。
+控制台仅应监听回环地址。智能体可以使用你的账户权限执行命令。Git 工作树无法隔离操作系统。启动前请查看[使用限制](limitations.md)。
 
 公开 OCI 包 `ghcr.io/iunknown404i/threadcells-release-bundle` 携带经过验证的发布归档和证据。它是分发制品，不是 Docker 镜像，也不是受支持的容器部署方式；请参阅[发布流程](release-process.md)。
 
@@ -79,7 +101,7 @@ flowchart LR
 
 **安装时会对外开放服务吗？** 不会。首次运行时，脚本会下载依赖项，构建并验证当前版本，然后启动仅监听 `127.0.0.1` 的服务器。
 
-**如何检查环境？** 完成快速设置后，在项目目录中运行 `.threadcells/venv/bin/threadcells doctor`。该命令会检查系统平台、Python 版本及本地命令，不会安装任何软件。
+**如何检查环境？** 在 Windows 上，打开**设置 → 提供商**并检查要使用的连接。在 Linux 上，完成快速设置后，在项目目录中运行 `.threadcells/venv/bin/threadcells doctor` 来检查 Python 和本地命令。
 
 **我能远程访问 UI 吗？** 可以，同时仍让 ThreadCells 仅监听 loopback。偶尔访问时使用 SSH 隧道；在主机所有者明确批准访问边界后，也可以使用带身份验证的 Caddy/Authelia HTTPS 反向代理。切勿把原始 ThreadCells 端口暴露到公共互联网；请参阅[远程访问](remote-access.md)。
 

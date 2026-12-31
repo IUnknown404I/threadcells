@@ -20,7 +20,7 @@ while (($#)); do
   shift
 done
 
-case "$(uname -s)" in Linux) ;; *) die "ThreadCells preview supports Linux only";; esac
+case "$(uname -s)" in Linux) ;; *) die "This installer requires Linux. For Windows use the ThreadCells setup executable.";; esac
 for command in python3 git tmux uv; do command -v "$command" >/dev/null || die "missing required command: $command"; done
 python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11 or newer is required"
 [[ "$(uv venv --help)" == *--relocatable* ]] || die "update uv to a version with 'uv venv --relocatable'"
@@ -50,9 +50,18 @@ base="$(basename "$prefix")"
 stage="$(mktemp -d "$parent/.${base}.install.XXXXXX")"
 cleanup() { [[ -d "$stage" ]] && rm -rf -- "$stage"; }
 trap cleanup EXIT
-uv venv --python "$(command -v python3)" --relocatable "$stage/venv"
-(cd "$source_dir" && UV_PROJECT_ENVIRONMENT="$stage/venv" uv sync --locked --no-dev --no-install-project)
+# Pin both operations to the same interpreter. An inherited UV_PYTHON can
+# otherwise make sync recreate the environment without --relocatable.
+interpreter="$(realpath -- "$(command -v python3)")"
+uv venv --python "$interpreter" --relocatable "$stage/venv"
+(cd "$source_dir" && UV_PROJECT_ENVIRONMENT="$stage/venv" uv sync --python "$interpreter" --locked --no-dev --no-install-project)
 uv pip install --python "$stage/venv/bin/python" --no-deps "${wheels[0]}"
+for launcher in threadcells threadcells-server threadcells-mcp-server; do
+  [[ -x "$stage/venv/bin/$launcher" ]] || die "missing launcher: $launcher"
+  if grep -Fq -- "$stage/" "$stage/venv/bin/$launcher"; then
+    die "$launcher still references the temporary installation directory. Update uv and retry."
+  fi
+done
 mkdir -p "$stage/state" "$stage/etc"
 cp -- "$source_dir/candidate-manifest.json" "$stage/etc/"
 mv -T --no-clobber -- "$stage" "$prefix"

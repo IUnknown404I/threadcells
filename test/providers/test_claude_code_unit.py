@@ -1,171 +1,178 @@
-"""Unit tests for Claude Code provider."""
+"""Contract tests for interactive Claude Code on tmux and Windows ConPTY."""
 
 import json
-from pathlib import Path
-from unittest.mock import MagicMock, mock_open, patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from cli_agent_orchestrator.models.terminal import TerminalStatus
+from cli_agent_orchestrator.providers import claude_code
 from cli_agent_orchestrator.providers.claude_code import ClaudeCodeProvider, ProviderError
 
-# All initialization tests need to patch _ensure_skip_bypass_prompt_setting
-# to avoid writing to the real ~/.claude/settings.json.
-_PATCH_SETTINGS = patch.object(ClaudeCodeProvider, "_ensure_skip_bypass_prompt_setting")
+RULE = "─" * 82
+READY = f"Claude Code v2.1.352\n{RULE}\n❯\xa0\n{RULE}\n ⏸ manual mode on · ? for shortcuts"
+TRUST = (
+    f"{RULE}\n Accessing workspace:\n\n /srv/repo\n"
+    " Quick safety check: Is this a project you created or one you trust?\n"
+    " ❯ No, exit\n   Yes, I trust this folder\n enter to confirm · esc to cancel"
+)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    fake = MagicMock()
+    monkeypatch.setattr(claude_code, "tmux_client", fake)
+    monkeypatch.setattr(claude_code, "wait_for_shell", MagicMock(return_value=True))
+    monkeypatch.setattr(claude_code, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(claude_code, "resolve_cli", lambda name: None)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    fake.get_history.side_effect = ["zsh ❯ ", READY]
+    fake.get_pane_current_command.return_value = "bash"
+    return fake
 
 
 class TestClaudeCodeProviderInitialization:
-    """Tests for ClaudeCodeProvider initialization."""
+    def test_initialize_success(self, client):
+        provider = ClaudeCodeProvider("test123", "s", "w")
+        assert provider.initialize() and provider.is_process_alive()
+        assert provider.initialize()  # a repeated call cannot inject another command
+        claude_code.wait_for_shell.assert_called_once()
+        client.send_keys.assert_called_once()
+        session, window, command = client.send_keys.call_args.args
+        assert (session, window) == ("s", "w")
+        assert "--permission-mode default" in command
+        assert "--strict-mcp-config" in command
+        assert "--dangerously-skip-permissions" not in command
+        assert provider.paste_enter_count == 1
 
-    @_PATCH_SETTINGS
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_until_status")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_success(self, mock_tmux, mock_wait_status, mock_wait_shell, _):
-        """Test successful initialization."""
-        mock_wait_shell.return_value = True
-        mock_wait_status.return_value = True
-        # First call is the pre-launch snapshot, subsequent calls return Claude output
-        mock_tmux.get_history.side_effect = [
-            "",
-            "Welcome to Claude Code v2.0",
-            "Welcome to Claude Code v2.0",
-        ]
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        with patch.object(provider, "get_status", return_value=TerminalStatus.IDLE):
-            result = provider.initialize()
-
-        assert result is True
-        assert provider._initialized is True
-        mock_wait_shell.assert_called_once()
-        mock_tmux.send_keys.assert_called_once()
-
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_shell_timeout(self, mock_tmux, mock_wait_shell):
-        """Test initialization with shell timeout."""
-        mock_wait_shell.return_value = False
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-
+    def test_initialize_shell_timeout(self, client):
+        claude_code.wait_for_shell.return_value = False
         with pytest.raises(TimeoutError, match="Shell initialization timed out"):
-            provider.initialize()
+            ClaudeCodeProvider("test123", "s", "w").initialize()
+        client.send_keys.assert_not_called()
 
-    @_PATCH_SETTINGS
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_until_status")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_timeout(self, mock_tmux, mock_wait_status, mock_wait_shell, _):
-        """Test initialization timeout when no Claude markers appear."""
-        mock_wait_shell.return_value = True
-        mock_wait_status.return_value = False
-        # Snapshot and loop return the same content → no new Claude markers
-        mock_tmux.get_history.return_value = "some shell output"
+    def test_initialize_timeout(self, client, monkeypatch):
+        # A previous shell prompt and an incomplete banner are not readiness.
+        client.get_history.side_effect = ["❯ ", "❯ ", "Welcome to Claude Code v2.1.352"]
+        monkeypatch.setattr(claude_code, "time", MagicMock())
+        claude_code.time.monotonic.side_effect = [0, 1, 2, 31]
+        with pytest.raises(TimeoutError, match="Claude Code initialization timed out"):
+            ClaudeCodeProvider("test123", "s", "w").initialize()
 
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
+    def test_initialize_with_agent_profile_and_mcp(self, client, monkeypatch):
+        profile = SimpleNamespace(
+            model="sonnet",
+            system_prompt="Review changes",
+            mcpServers={"server1": {"command": "test", "args": ["--flag"]}},
+        )
+        load = MagicMock(return_value=profile)
+        monkeypatch.setattr(claude_code, "load_agent_profile", load)
+        assert ClaudeCodeProvider("test123", "s", "w", "test-agent").initialize()
+        command = client.send_keys.call_args.args[2]
+        load.assert_called_once_with("test-agent")
+        assert "--model sonnet" in command
+        assert "--append-system-prompt 'Review changes'" in command
+        assert "--mcp-config" in command
 
-        with (
-            patch.object(provider, "_handle_startup_prompts"),
-            patch("cli_agent_orchestrator.providers.claude_code.time.time", side_effect=[0, 31]),
-            patch("cli_agent_orchestrator.providers.claude_code.time.sleep"),
-        ):
-            with pytest.raises(TimeoutError, match="Claude Code initialization timed out"):
-                provider.initialize()
+    def test_initialize_with_invalid_agent_profile(self, client):
+        with patch.object(claude_code, "load_agent_profile", side_effect=FileNotFoundError):
+            with pytest.raises(ProviderError, match="Failed to load agent profile"):
+                ClaudeCodeProvider("test123", "s", "w", "missing").initialize()
+        client.send_keys.assert_not_called()
 
-    @_PATCH_SETTINGS
-    @patch("cli_agent_orchestrator.providers.claude_code.load_agent_profile")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_until_status")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_with_agent_profile(
-        self, mock_tmux, mock_wait_status, mock_wait_shell, mock_load, _
+    @pytest.mark.parametrize(
+        "screen",
+        [
+            TRUST,
+            "❯ 1. No, exit\n  2. Yes, I accept",
+            "Choose the text style that looks best with your terminal",
+            "Select login method:\n❯ 1. Claude account with subscription",
+            "Browser didn't open? Use the URL below to sign in\nPaste code here if prompted >",
+            "Do you trust the files in this folder?\n❯ 1. Yes, proceed",
+        ],
+    )
+    @pytest.mark.parametrize("platform", ["linux", "win32"])
+    def test_startup_waits_without_keypresses_or_profile_edits(
+        self, client, monkeypatch, tmp_path, platform, screen
     ):
-        """Test initialization with agent profile."""
-        mock_wait_shell.return_value = True
-        mock_wait_status.return_value = True
-        mock_tmux.get_history.side_effect = [
-            "",
-            "Welcome to Claude Code v2.0",
-            "Welcome to Claude Code v2.0",
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+        monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "local-placeholder")
+        monkeypatch.setattr(claude_code.sys, "platform", platform)
+        monkeypatch.setattr(claude_code.native_windows, "provider_argv", lambda args: args)
+        client.get_history.side_effect = ([""] if platform == "linux" else []) + [
+            screen,
+            screen,
+            READY,
         ]
-        mock_profile = MagicMock()
-        mock_profile.model = None
-        mock_profile.system_prompt = "Test system prompt"
-        mock_profile.mcpServers = None
-        mock_load.return_value = mock_profile
+        provider = ClaudeCodeProvider("test123", "s", "w")
+        assert provider.initialize()
+        assert provider.get_status() == TerminalStatus.WAITING_USER_ANSWER
+        assert provider.get_status() == TerminalStatus.IDLE
+        client.send_raw_keys.assert_not_called()
+        client.send_special_key.assert_not_called()
+        if platform == "linux":
+            client.send_keys.assert_called_once()
+            command = client.send_keys.call_args.args[2]
+            assert "local-placeholder" not in command
+        else:
+            client.send_keys.assert_not_called()
+            call = client.launch_provider.call_args
+            assert call.kwargs["env"]["CLAUDE_CONFIG_DIR"] == str(tmp_path)
+            assert call.kwargs["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == "local-placeholder"
+            assert "local-placeholder" not in str(call.args)
+            assert call.kwargs["exit_marker"] == provider._exit_marker
+        assert not list(tmp_path.iterdir())
 
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0", "test-agent")
-        with patch.object(provider, "get_status", return_value=TerminalStatus.IDLE):
-            result = provider.initialize()
+    def test_network_startup_failure_does_not_echo_details(self, client):
+        client.get_history.side_effect = ["", "Unable to connect to Anthropic services\nprivate"]
+        with pytest.raises(ProviderError, match="Check connectivity") as error:
+            ClaudeCodeProvider("test123", "s", "w").initialize()
+        assert "private" not in str(error.value)
 
-        assert result is True
-        mock_load.assert_called_once_with("test-agent")
+    @pytest.mark.parametrize(
+        "code,status", [(0, TerminalStatus.COMPLETED), (2, TerminalStatus.ERROR)]
+    )
+    def test_exit_requires_exact_per_launch_marker(self, client, code, status):
+        provider = ClaudeCodeProvider("test123", "s", "w")
+        assert provider.initialize()
+        marker = provider._exit_marker
+        client.get_history.side_effect = [
+            f"printf '{marker}:0'\n__CAO_CLAUDE_EXIT_old__:0\n{READY}",
+            f"{READY}\n{marker}:{code}\n❯ ",
+            "❯ ",
+        ]
+        assert provider.get_status() == TerminalStatus.IDLE
+        assert provider.is_process_alive()
+        assert provider.get_status() == status
+        assert not provider.is_process_alive()
+        assert provider.get_status() == status
 
-    @_PATCH_SETTINGS
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.load_agent_profile")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_with_invalid_agent_profile(self, mock_tmux, mock_load, mock_wait_shell, _):
-        """Test initialization with invalid agent profile."""
-        mock_wait_shell.return_value = True
-        mock_load.side_effect = FileNotFoundError("Profile not found")
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0", "invalid-agent")
-
-        with pytest.raises(ProviderError, match="Failed to load agent profile"):
+    def test_startup_exit_is_not_a_shell_prompt(self, client):
+        provider = ClaudeCodeProvider("test123", "s", "w")
+        client.get_history.side_effect = lambda *_: (
+            f"{provider._exit_marker}:1\n❯ " if client.send_keys.called else ""
+        )
+        with pytest.raises(ProviderError, match="closed before"):
             provider.initialize()
+        assert not provider.is_process_alive()
 
-    @_PATCH_SETTINGS
-    @patch("cli_agent_orchestrator.providers.claude_code.load_agent_profile")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_until_status")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_with_mcp_servers(
-        self, mock_tmux, mock_wait_status, mock_wait_shell, mock_load, _
-    ):
-        """Test initialization with MCP servers in profile."""
-        mock_wait_shell.return_value = True
-        mock_wait_status.return_value = True
-        mock_tmux.get_history.side_effect = [
-            "",
-            "Welcome to Claude Code v2.0",
-            "Welcome to Claude Code v2.0",
-        ]
-        mock_profile = MagicMock()
-        mock_profile.model = None
-        mock_profile.system_prompt = None
-        mock_profile.mcpServers = {"server1": {"command": "test", "args": ["--flag"]}}
-        mock_load.return_value = mock_profile
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0", "test-agent")
-        with patch.object(provider, "get_status", return_value=TerminalStatus.IDLE):
-            result = provider.initialize()
-
-        assert result is True
-
-    @_PATCH_SETTINGS
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_until_status")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_sends_claude_command(self, mock_tmux, mock_wait_status, mock_wait_shell, _):
-        """Test that initialize sends the 'claude' command to tmux."""
-        mock_wait_shell.return_value = True
-        mock_wait_status.return_value = True
-        mock_tmux.get_history.side_effect = [
-            "",
-            "Welcome to Claude Code v2.0",
-            "Welcome to Claude Code v2.0",
-        ]
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        with patch.object(provider, "get_status", return_value=TerminalStatus.IDLE):
-            provider.initialize()
-
-        call_args = mock_tmux.send_keys.call_args
-        assert call_args[0][0] == "test-session"
-        assert call_args[0][1] == "window-0"
-        assert "claude --dangerously-skip-permissions" in call_args[0][2]
+    @pytest.mark.parametrize("host", ["bash", "threadcells-idle"])
+    def test_recovered_terminal_requires_matching_exit_and_inactive_process(self, client, host):
+        original = ClaudeCodeProvider("abcd1234", "s", "w")
+        assert original.initialize()
+        restored = ClaudeCodeProvider("abcd1234", "s", "w")
+        different = ClaudeCodeProvider("abcde123", "s", "w")
+        client.get_history.side_effect = None
+        client.get_history.return_value = f"\n{original._exit_marker}:0\n"
+        client.get_pane_current_command.return_value = "claude"
+        restored.get_status()
+        assert restored.is_process_alive()
+        client.get_pane_current_command.return_value = host
+        different.get_status()
+        assert different.is_process_alive()
+        assert restored.get_status() == TerminalStatus.COMPLETED
+        assert not restored.is_process_alive()
 
 
 class TestClaudeCodeProviderStatusDetection:
@@ -560,7 +567,7 @@ class TestClaudeCodeProviderMisc:
         provider = ClaudeCodeProvider("test123", "test-session", "window-0")
         command = provider._build_claude_command()
 
-        assert "claude --dangerously-skip-permissions" in command
+        assert "--permission-mode default" in command
 
     @patch("cli_agent_orchestrator.providers.claude_code.load_agent_profile")
     def test_structured_owner_attestation_uses_snapshotted_profile(self, mock_load):
@@ -711,253 +718,120 @@ class TestClaudeCodeProviderModelFlag:
         assert "--model" not in command
 
 
-class TestClaudeCodeProviderStartupPrompts:
-    """Tests for Claude Code startup prompt handling (trust + bypass)."""
+class TestCurrentClaude:
+    @pytest.mark.parametrize(
+        "body, expected",
+        [
+            ("❯ Check\n● Working\n✽ Bunning…\n◐ medium · /effort", TerminalStatus.PROCESSING),
+            ("❯ Check\n● Done\n✻ Sautéed for 2s · done 11:49 AM", TerminalStatus.COMPLETED),
+            (TRUST + "\n● Done", TerminalStatus.COMPLETED),
+        ],
+    )
+    def test_double_rule_composer(self, client, body, expected):
+        screen = f"{body}\n{RULE}\n❯\xa0\n{RULE}\n ⏸ manual mode on · ? for shortcuts"
+        client.get_history.side_effect = [screen]
+        assert ClaudeCodeProvider("test123", "s", "w").get_status() == expected
 
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_missing_workspace_pane_aborts_startup(self, mock_tmux):
-        mock_tmux.get_history.return_value = "Yes, I trust this folder"
-        mock_tmux.server.sessions.get.return_value.windows.get.return_value.active_pane = None
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        with pytest.raises(ProviderError, match="pane unavailable"):
-            provider._handle_startup_prompts(timeout=2.0)
-        mock_tmux.send_keys.assert_not_called()
+    @pytest.mark.parametrize(
+        "footer",
+        [
+            "tab to amend · esc to cancel",
+            "Enter to confirm · Esc to deny",
+            "↑/↓ to navigate",
+        ],
+    )
+    def test_permission_menu_wins_over_old_response_and_spinner(self, client, footer):
+        client.get_history.side_effect = [
+            f"● Prior answer\n✽ Reading…\n● Write(example.txt)\n{RULE}\n"
+            f" Do you want to create example.txt?\n ❯ 1. Yes\n   2. No\n {footer}",
+        ]
+        provider = ClaudeCodeProvider("test123", "s", "w")
+        assert provider.get_status() == TerminalStatus.WAITING_USER_ANSWER
+        client.send_keys.assert_not_called()
+        client.send_raw_keys.assert_not_called()
 
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_handle_startup_prompts_detected_and_accepted(self, mock_tmux):
-        """Test that trust prompt is detected and auto-accepted."""
-        mock_tmux.get_history.return_value = (
-            "\x1b[1m❯\x1b[0m 1. Yes, I trust this folder\n  2. No, don't trust\n"
+    def test_modern_response_stops_before_footer(self):
+        screen = (
+            "❯ Check\n● Earlier\n\x1b[1m●\x1b[0m Final result\n  details\n"
+            f"✻ Sautéed for 2s · done 11:49 AM\n◐ medium · /effort\n{RULE}\n❯\xa0"
         )
-        mock_session = MagicMock()
-        mock_window = MagicMock()
-        mock_pane = MagicMock()
-        mock_tmux.server.sessions.get.return_value = mock_session
-        mock_session.windows.get.return_value = mock_window
-        mock_window.active_pane = mock_pane
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        provider._handle_startup_prompts(timeout=2.0)
-
-        mock_pane.send_keys.assert_called_once_with("", enter=True)
-
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_handle_startup_prompts_not_needed(self, mock_tmux):
-        """Test early return when Claude Code starts without prompts."""
-        mock_tmux.get_history.return_value = "Welcome to Claude Code v2.1.0"
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        provider._handle_startup_prompts(timeout=2.0)
-
-        mock_tmux.server.sessions.get.assert_not_called()
-
-    @patch("cli_agent_orchestrator.providers.claude_code.time")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_handle_startup_prompts_timeout(self, mock_tmux, mock_time):
-        """Test startup prompt handler times out gracefully."""
-        mock_tmux.get_history.return_value = "Loading..."
-        mock_time.time.side_effect = [0.0, 0.0, 25.0]
-        mock_time.sleep = MagicMock()
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        provider._handle_startup_prompts(timeout=20.0)
-
-        mock_tmux.server.sessions.get.assert_not_called()
-
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_handle_startup_prompts_empty_output_then_detected(self, mock_tmux):
-        """Test trust prompt detection after initially empty output."""
-        mock_tmux.get_history.side_effect = [
-            "",
-            "❯ 1. Yes, I trust this folder\n  2. No",
-        ]
-        mock_session = MagicMock()
-        mock_window = MagicMock()
-        mock_pane = MagicMock()
-        mock_tmux.server.sessions.get.return_value = mock_session
-        mock_session.windows.get.return_value = mock_window
-        mock_window.active_pane = mock_pane
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        provider._handle_startup_prompts(timeout=5.0)
-
-        mock_pane.send_keys.assert_called_once_with("", enter=True)
-
-    @patch("cli_agent_orchestrator.providers.claude_code.subprocess")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_handle_bypass_prompt_detected_and_accepted(self, mock_tmux, mock_subprocess):
-        """Test that bypass permissions prompt is detected and auto-accepted."""
-        # First poll: bypass prompt; second poll: welcome banner (after dismissal)
-        mock_tmux.get_history.side_effect = [
-            "WARNING: Claude Code running in Bypass Permissions mode\n"
-            "❯ 1. No, exit\n  2. Yes, I accept\n",
-            "Welcome to Claude Code v2.1.74",
-        ]
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        provider._handle_startup_prompts(timeout=5.0)
-
-        # Verify raw Down arrow escape sequence + Enter was sent via subprocess
-        calls = mock_subprocess.run.call_args_list
-        assert len(calls) == 2
-        assert calls[0].args[0] == [
-            "tmux",
-            "send-keys",
-            "-t",
-            "test-session:window-0",
-            "-l",
-            "\x1b[B",
-        ]
-        assert calls[1].args[0] == ["tmux", "send-keys", "-t", "test-session:window-0", "Enter"]
-
-    @patch("cli_agent_orchestrator.providers.claude_code.subprocess")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_handle_bypass_then_trust_prompt(self, mock_tmux, mock_subprocess):
-        """Test that bypass prompt is handled, then trust prompt follows."""
-        # Poll 1: bypass prompt; Poll 2: trust prompt (after bypass dismissed)
-        mock_tmux.get_history.side_effect = [
-            "WARNING: Bypass Permissions mode\n❯ 1. No, exit\n  2. Yes, I accept\n",
-            "❯ 1. Yes, I trust this folder\n  2. No",
-        ]
-        mock_session = MagicMock()
-        mock_window = MagicMock()
-        mock_pane = MagicMock()
-        mock_tmux.server.sessions.get.return_value = mock_session
-        mock_session.windows.get.return_value = mock_window
-        mock_window.active_pane = mock_pane
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        provider._handle_startup_prompts(timeout=5.0)
-
-        # Bypass: 2 subprocess calls (Down + Enter), then trust: 1 pane.send_keys call
-        sub_calls = mock_subprocess.run.call_args_list
-        assert len(sub_calls) == 2
-        assert sub_calls[0].args[0] == [
-            "tmux",
-            "send-keys",
-            "-t",
-            "test-session:window-0",
-            "-l",
-            "\x1b[B",
-        ]
-        pane_calls = mock_pane.send_keys.call_args_list
-        assert len(pane_calls) == 1
-        assert pane_calls[0].args == ("",)
-        assert pane_calls[0].kwargs == {"enter": True}
-
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_get_status_trust_prompt_not_waiting_user_answer(self, mock_tmux):
-        """Test that trust prompt is NOT detected as WAITING_USER_ANSWER."""
-        mock_tmux.get_history.return_value = (
-            "❯ 1. Yes, I trust this folder\n"
-            "  2. No, don't trust this folder\n"
-            "Enter to select · ↑/↓ to navigate · Esc to cancel"
+        assert (
+            ClaudeCodeProvider("test123", "s", "w").extract_last_message_from_script(screen)
+            == "Final result\n  details"
         )
 
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        status = provider.get_status()
-
-        assert status != TerminalStatus.WAITING_USER_ANSWER
-
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_get_status_bypass_prompt_not_waiting_user_answer(self, mock_tmux):
-        """Test that bypass prompt is NOT detected as WAITING_USER_ANSWER."""
-        mock_tmux.get_history.return_value = (
-            "WARNING: Bypass Permissions mode\n"
-            "❯ 1. No, exit\n"
-            "  2. Yes, I accept\n"
-            "Enter to select · ↑/↓ to navigate · Esc to cancel"
+    def test_model_override_and_restricted_tools(self):
+        profile = SimpleNamespace(model="sonnet", system_prompt=None, mcpServers=None)
+        provider = ClaudeCodeProvider(
+            "test123",
+            "s",
+            "w",
+            resolved_profile=profile,
+            allowed_tools=["fs_read", "fs_list"],
+            model="opus[1m]",
         )
+        args = provider._build_claude_argv()
+        assert args[args.index("--model") + 1] == "opus[1m]"
+        assert args[args.index("--tools") + 1] == "Glob,Grep,Read"
+        assert "--allowedTools" not in args
+        assert not any("bypass" in arg or "skip-permissions" in arg for arg in args)
+        limited = ClaudeCodeProvider("t", "s", "w", allowed_tools=["@cao-mcp-server"])
+        args = limited._build_claude_argv()
+        assert args[args.index("--tools") + 1] == ""
 
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        status = provider.get_status()
+    @pytest.mark.parametrize("model", ["--dangerously-skip-permissions", "opus\nbad", "sonnet bad"])
+    def test_reject_model_options(self, model):
+        with pytest.raises(ProviderError, match="model"):
+            ClaudeCodeProvider("test123", "s", "w", model=model)._build_claude_argv()
 
-        assert status != TerminalStatus.WAITING_USER_ANSWER
-
-    @_PATCH_SETTINGS
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_for_shell")
-    @patch("cli_agent_orchestrator.providers.claude_code.wait_until_status")
-    @patch("cli_agent_orchestrator.providers.claude_code.tmux_client")
-    def test_initialize_calls_handle_startup_prompts(
-        self, mock_tmux, mock_wait_status, mock_wait_shell, _
-    ):
-        """Test that initialize calls _handle_startup_prompts."""
-        mock_wait_shell.return_value = True
-        mock_wait_status.return_value = True
-        trust_output = "❯ 1. Yes, I trust this folder\n  2. No"
-        mock_tmux.get_history.side_effect = ["", trust_output, trust_output]
-        mock_session = MagicMock()
-        mock_window = MagicMock()
-        mock_pane = MagicMock()
-        mock_tmux.server.sessions.get.return_value = mock_session
-        mock_session.windows.get.return_value = mock_window
-        mock_window.active_pane = mock_pane
-
-        provider = ClaudeCodeProvider("test123", "test-session", "window-0")
-        with patch.object(provider, "get_status", return_value=TerminalStatus.IDLE):
-            result = provider.initialize()
-
-        assert result is True
-        mock_pane.send_keys.assert_called_with("", enter=True)
-
-
-class TestClaudeCodeProviderSettings:
-    """Tests for Claude Code settings management."""
-
-    @patch("cli_agent_orchestrator.providers.claude_code.Path")
-    def test_ensure_skip_bypass_prompt_already_set(self, mock_path_cls):
-        """Test no-op when setting is already present."""
-        mock_settings_path = MagicMock()
-        mock_settings_path.exists.return_value = True
-        mock_path_cls.home.return_value.__truediv__ = MagicMock(
-            side_effect=lambda _: mock_settings_path
+    def test_managed_cli_and_literal_prompt(self, client, monkeypatch):
+        monkeypatch.setattr(claude_code, "resolve_cli", lambda name: ["/installed tools/claude"])
+        monkeypatch.setattr(
+            claude_code, "managed_program", lambda name: ["/installed tools/claude"]
         )
-        # Chain .home() / ".claude" / "settings.json"
-        mock_home = MagicMock()
-        mock_claude_dir = MagicMock()
-        mock_path_cls.home.return_value = mock_home
-        mock_home.__truediv__ = MagicMock(return_value=mock_claude_dir)
-        mock_claude_dir.__truediv__ = MagicMock(return_value=mock_settings_path)
+        prompt = "Review 'file' & $(touch something)\npath\\to\\file"
+        provider = ClaudeCodeProvider("test123", "s", "w", skill_prompt=prompt)
+        args = provider._build_claude_argv()
+        assert args[args.index("--append-system-prompt") + 1] == prompt
+        command = provider._build_claude_command()
+        assert "'/installed tools/claude'" in command
+        assert "DISABLE_AUTOUPDATER=1" in command
+        assert "\n" not in command
+        assert "CLAUDE_CONFIG_DIR" not in command
 
-        existing = json.dumps({"skipDangerousModePermissionPrompt": True})
-        with patch("builtins.open", mock_open(read_data=existing)):
-            ClaudeCodeProvider._ensure_skip_bypass_prompt_setting()
+    def test_restricted_mcp_is_canonical_and_does_not_mutate_profile(self, client, monkeypatch):
+        monkeypatch.setenv("CAO_TERMINAL_AUTH_TOKEN", "placeholder-secret")
+        source = {
+            "extra": {"command": "local", "env": {"B": "C"}},
+            "cao-mcp-server": {"command": "other", "args": ["bad"]},
+        }
+        profile = SimpleNamespace(model=None, system_prompt=None, mcpServers=source)
+        args = ClaudeCodeProvider(
+            "test123", "s", "w", resolved_profile=profile
+        )._build_claude_argv()
+        assert "placeholder-secret" not in str(args)
+        servers = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]
+        assert servers["extra"]["env"]["CAO_TERMINAL_AUTH_TOKEN"] == ""
+        assert source["extra"]["env"] == {"B": "C"}
+        assert servers["cao-mcp-server"]["command"] != "other"
+        assert "args" not in servers["cao-mcp-server"]
 
-        # Should not write (file handle's write not called)
-        mock_settings_path.parent.mkdir.assert_not_called()
+    def test_prior_answer_cannot_complete_new_request(self, client):
+        client.get_history.side_effect = [f"● Prior answer\n❯ next request\n{RULE}\n❯ "]
+        provider = ClaudeCodeProvider("test123", "s", "w")
+        assert provider.get_status() != TerminalStatus.COMPLETED
 
-    def test_ensure_skip_bypass_prompt_writes_setting(self, tmp_path):
-        """Test that setting is written when missing."""
-        settings_file = tmp_path / ".claude" / "settings.json"
-        settings_file.parent.mkdir(parents=True)
-        settings_file.write_text(json.dumps({"permissions": {"allow": []}}))
-
-        with patch("cli_agent_orchestrator.providers.claude_code.Path") as mock_path_cls:
-            mock_home = MagicMock()
-            mock_path_cls.home.return_value = mock_home
-            mock_home.__truediv__ = MagicMock(
-                return_value=MagicMock(__truediv__=MagicMock(return_value=settings_file))
-            )
-
-            ClaudeCodeProvider._ensure_skip_bypass_prompt_setting()
-
-        result = json.loads(settings_file.read_text())
-        assert result["skipDangerousModePermissionPrompt"] is True
-        # Original settings preserved
-        assert result["permissions"] == {"allow": []}
-
-    def test_ensure_skip_bypass_prompt_creates_file(self, tmp_path):
-        """Test that settings file is created when it doesn't exist."""
-        settings_file = tmp_path / ".claude" / "settings.json"
-
-        with patch("cli_agent_orchestrator.providers.claude_code.Path") as mock_path_cls:
-            mock_home = MagicMock()
-            mock_path_cls.home.return_value = mock_home
-            mock_home.__truediv__ = MagicMock(
-                return_value=MagicMock(__truediv__=MagicMock(return_value=settings_file))
-            )
-
-            ClaudeCodeProvider._ensure_skip_bypass_prompt_setting()
-
-        result = json.loads(settings_file.read_text())
-        assert result["skipDangerousModePermissionPrompt"] is True
+    def test_unmanaged_mcp_cannot_request_terminal_token(self):
+        profile = SimpleNamespace(
+            model=None,
+            system_prompt=None,
+            mcpServers={
+                "external": {
+                    "type": "http",
+                    "url": "https://example.invalid",
+                    "headers": {"authorization": "${CAO_TERMINAL_AUTH_TOKEN}"},
+                }
+            },
+        )
+        with pytest.raises(ProviderError, match="reserved"):
+            ClaudeCodeProvider("test123", "s", "w", resolved_profile=profile)._build_claude_argv()

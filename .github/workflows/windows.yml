@@ -1,0 +1,66 @@
+name: Native Windows
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      UV_PYTHON: '3.13'
+      PYTHONUTF8: '1'
+      UV_NO_PROGRESS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install locked development tools
+        run: uv sync --locked --all-extras --dev
+      - name: Check native Windows types
+        run: uv run --locked mypy --platform win32 src/
+      - name: Verify terminals, process ownership, file access and providers
+        run: >
+          uv run --locked pytest -q --no-cov
+          test/windows test/providers/test_native_windows.py
+          test/api/test_provider_connections.py test/providers/test_deepseek_api.py
+          test/providers/test_deepseek_harness.py test/providers/test_claude_usage.py
+          test/providers/test_claude_code_unit.py test/services/test_control_plane_registry.py
+          test/clients/test_ui_read_models.py
+          test/utils/test_platform_files.py test/utils/test_terminal.py
+          test/services/test_telegram_notification_service.py
+          test/providers/test_codex_provider_unit.py::TestCodexProviderTrustPrompt
+          test/clients/test_review_result_authority.py::test_handoff_reviewer_requires_exact_dispatch_and_acknowledges_bound_revision
+          test/mcp_server/test_handoff.py::TestResumableHandoffWait::test_provider_unavailable_keeps_handoff_live_and_recoverable
+      - name: Build the offline installer
+        run: uv run --locked python -I -B scripts/windows/build.py --output work/windows/artifacts
+      - name: Verify seven installer languages, updates and removal
+        timeout-minutes: 5
+        run: uv run --locked python -I -u -B test/windows/wizard_smoke.py --allow-headless
+      - name: Test install, startup, upgrade and removal
+        run: |
+          $setup = Get-ChildItem work/windows/artifacts -Filter '*-setup.exe' -File
+          if (@($setup).Count -ne 1) { throw "Expected one installer" }
+          uv run --locked python -I -B test/windows/install_smoke.py $setup.FullName
+      - name: Exercise two installed agents, MCP, terminal streaming, Inbox and History
+        run: |
+          $setup = Get-ChildItem work/windows/artifacts -Filter '*-setup.exe' -File
+          uv run --locked python test/e2e/offline_handoff.py --installer $setup.FullName
+      - name: Install Harness and verify mixed-provider handoff with local model responses
+        timeout-minutes: 12
+        run: |
+          $setup = Get-ChildItem work/windows/artifacts -Filter '*-setup.exe' -File
+          uv run --locked python test/e2e/mixed_providers.py --install --installer $setup.FullName

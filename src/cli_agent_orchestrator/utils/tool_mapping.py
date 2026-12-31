@@ -15,11 +15,11 @@ logger = logging.getLogger(__name__)
 # Keys are provider names, values map CAO tool names to lists of native tool names.
 TOOL_MAPPING: Dict[str, Dict[str, List[str]]] = {
     "claude_code": {
-        "execute_bash": ["Bash"],
+        "execute_bash": ["Bash", "PowerShell"],
         "fs_read": ["Read"],
-        "fs_write": ["Edit", "Write"],
+        "fs_write": ["Edit", "Write", "NotebookEdit"],
         "fs_list": ["Glob", "Grep"],
-        "fs_*": ["Read", "Edit", "Write", "Glob", "Grep"],
+        "fs_*": ["Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep"],
     },
     "copilot_cli": {
         "execute_bash": ["shell"],

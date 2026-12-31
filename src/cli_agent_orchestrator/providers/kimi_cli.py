@@ -38,6 +38,7 @@ from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
 from cli_agent_orchestrator.models.terminal import TerminalStatus
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
 from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_NAME
@@ -166,20 +167,17 @@ class KimiCliProvider(BaseProvider):
         return 1
 
     def _build_kimi_command(self) -> str:
+        """Start in a unique directory for Kimi's per-directory session lock."""
+        argv = self._build_kimi_argv()
+        if not self._temp_dir:
+            raise ProviderError("Kimi working directory was not created")
+        return f"cd {shlex.quote(self._temp_dir)} && TERM=xterm-256color {shlex.join(argv)}"
+
+    def _build_kimi_argv(self) -> list[str]:
         """Build Kimi CLI command with agent profile and MCP config if provided.
 
-        Returns properly escaped shell command string for tmux send_keys.
-        Uses shlex.join() for safe escaping of all arguments.
-
-        Command structure:
-            cd <temp_dir> && TERM=xterm-256color kimi --yolo [--agent-file FILE] [--mcp-config JSON]
-
-        The ``cd`` is required because Kimi CLI v1.20.0+ enforces a per-directory
-        single-instance lock — only one kimi process can run in a given directory.
-        Each provider instance gets its own temp directory to avoid conflicts.
-
-        The ``TERM=xterm-256color`` override is needed because Kimi CLI v1.20.0+
-        silently exits when TERM=tmux-256color (the tmux default).
+        Kimi CLI v1.20.0+ enforces a per-directory single-instance lock.
+        Each launch uses its own working directory and TERM=xterm-256color.
 
         The --yolo flag auto-approves all tool actions, which is required for
         non-interactive operation in CAO-managed tmux sessions.
@@ -195,6 +193,12 @@ class KimiCliProvider(BaseProvider):
         if self._agent_profile is not None:
             try:
                 profile = load_agent_profile(self._agent_profile)
+                if sys.platform == "win32" and CAO_MCP_SERVER_NAME in (profile.mcpServers or {}):
+                    # The legacy Kimi adapter passes the secret on a Linux
+                    # memfd. Never fall back to a file or command-line token.
+                    raise ProviderError(
+                        "Managed Kimi MCP requires Linux. Choose another Windows provider."
+                    )
 
                 if profile.model:
                     command_parts.extend(["--model", profile.model])
@@ -218,7 +222,7 @@ class KimiCliProvider(BaseProvider):
                 if system_prompt:
                     # Write the system prompt as a markdown file
                     prompt_file = os.path.join(self._temp_dir, "system.md")
-                    with open(prompt_file, "w") as f:
+                    with open(prompt_file, "w", encoding="utf-8") as f:
                         f.write(system_prompt)
 
                     # Create the agent YAML that extends the default agent
@@ -231,7 +235,7 @@ class KimiCliProvider(BaseProvider):
                         "  system_prompt_path: ./system.md\n"
                     )
                     agent_file = os.path.join(self._temp_dir, "agent.yaml")
-                    with open(agent_file, "w") as f:
+                    with open(agent_file, "w", encoding="utf-8") as f:
                         f.write(agent_yaml)
 
                     command_parts.extend(["--agent-file", agent_file])
@@ -276,9 +280,7 @@ class KimiCliProvider(BaseProvider):
             except Exception as e:
                 raise ProviderError(f"Failed to load agent profile '{self._agent_profile}': {e}")
 
-        # cd to unique temp dir (per-directory lock) + set TERM for tmux compatibility
-        kimi_cmd = shlex.join(command_parts)
-        return f"cd {shlex.quote(self._temp_dir)} && TERM=xterm-256color {kimi_cmd}"
+        return command_parts
 
     @classmethod
     def _ensure_mcp_timeout(cls) -> None:
@@ -305,7 +307,7 @@ class KimiCliProvider(BaseProvider):
             return
 
         try:
-            content = config_path.read_text()
+            content = config_path.read_text(encoding="utf-8")
 
             # Match the existing timeout line under [mcp.client] section
             # Format: tool_call_timeout_ms = 60000
@@ -315,7 +317,7 @@ class KimiCliProvider(BaseProvider):
                 current_value = int(match.group(2))
                 if current_value < 600000:
                     new_content = re.sub(pattern, r"\g<1>600000", content)
-                    config_path.write_text(new_content)
+                    config_path.write_text(new_content, encoding="utf-8")
                     logger.info(
                         f"Set MCP tool_call_timeout_ms to 600000 "
                         f"(was {current_value}) in {config_path}"
@@ -344,15 +346,19 @@ class KimiCliProvider(BaseProvider):
         Raises:
             TimeoutError: If shell or Kimi CLI doesn't start within timeout
         """
-        # Wait for shell prompt to appear in the tmux window
-        if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
-            raise TimeoutError("Shell initialization timed out after 10 seconds")
-
-        # Build properly escaped command string
-        command = self._build_kimi_command()
-
-        # Send Kimi command to the tmux window
-        tmux_client.send_keys(self.session_name, self.window_name, command)
+        if sys.platform == "win32":
+            args = self._build_kimi_argv()
+            tmux_client.launch_provider(
+                self.session_name,
+                self.window_name,
+                native_windows.provider_argv(args),
+                cwd=self._temp_dir,
+                env={"TERM": "xterm-256color"},
+            )
+        else:
+            if not wait_for_shell(tmux_client, self.session_name, self.window_name, timeout=10.0):
+                raise TimeoutError("Shell initialization timed out after 10 seconds")
+            tmux_client.send_keys(self.session_name, self.window_name, self._build_kimi_command())
 
         # Wait for Kimi CLI to reach IDLE or COMPLETED state (prompt visible).
         # Accept both IDLE and COMPLETED — some CLI versions show a startup

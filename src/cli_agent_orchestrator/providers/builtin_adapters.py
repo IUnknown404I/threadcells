@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 from importlib import metadata
+from pathlib import Path
 from typing import Callable, Optional
 
 from pydantic import ConfigDict
 
+from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
+from cli_agent_orchestrator.providers.connections import managed_program
 from cli_agent_orchestrator.providers.contracts import (
     AdapterCapabilities,
     AdapterManifest,
@@ -55,13 +60,71 @@ def _manifest(
     )
 
 
-def _safe_version(binary: str) -> Optional[str]:
+def probe_environment(adapter_id: str) -> dict[str, str]:
+    allowed = {
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "SYSTEMROOT",
+        "WINDIR",
+        "SYSTEMDRIVE",
+        "COMSPEC",
+        "PATHEXT",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "NODE_EXTRA_CA_CERTS",
+        "LANG",
+        "LC_ALL",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "BROWSER",
+        "TERM",
+        "SHELL",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+    }
+    if adapter_id == "claude_code":
+        allowed.update(
+            {
+                "CLAUDE_CONFIG_DIR",
+                "ANTHROPIC_BASE_URL",
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_AUTH_TOKEN",
+                "CLAUDE_CODE_USE_VERTEX",
+                "CLAUDE_CODE_USE_FOUNDRY",
+                "CLAUDE_CODE_USE_BEDROCK",
+            }
+        )
+        if sys.platform == "win32":
+            allowed.add("CLAUDE_CODE_OAUTH_TOKEN")
+    if adapter_id == "codex":
+        allowed.update({"CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL"})
+    env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
+    env["DISABLE_AUTOUPDATER"] = "1"
+    return env
+
+
+def _safe_version(program: list[str]) -> Optional[str]:
     try:
         completed = subprocess.run(
-            [binary, "--version"],
+            [*program, "--version"],
             check=False,
             capture_output=True,
-            text=True,
+            cwd=Path.home(),
+            env=probe_environment(""),
+            stdin=subprocess.DEVNULL,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=5,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -77,10 +140,10 @@ def _safe_version(binary: str) -> Optional[str]:
     return clean[:120] or None
 
 
-def _auth_command(binary: str, adapter_id: str) -> AuthenticationState:
+def _auth_command(program: list[str], adapter_id: str) -> AuthenticationState:
     commands = {
-        "codex": [binary, "login", "status"],
-        "claude_code": [binary, "auth", "status", "--json"],
+        "codex": [*program, "login", "status"],
+        "claude_code": [*program, "auth", "status", "--json"],
     }
     command = commands.get(adapter_id)
     if command is None:
@@ -90,32 +153,47 @@ def _auth_command(binary: str, adapter_id: str) -> AuthenticationState:
             command,
             check=False,
             capture_output=True,
-            text=True,
+            env=probe_environment(adapter_id),
+            cwd=Path.home(),
+            stdin=subprocess.DEVNULL,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=8,
         )
     except (OSError, subprocess.TimeoutExpired):
         return AuthenticationState.UNKNOWN
-    if completed.returncode:
-        return AuthenticationState.NOT_AUTHENTICATED
     if adapter_id == "claude_code":
         try:
             status = json.loads(completed.stdout or "{}")
         except json.JSONDecodeError:
             return AuthenticationState.UNKNOWN
-        return (
-            AuthenticationState.AUTHENTICATED
-            if status.get("loggedIn") is True
-            else AuthenticationState.NOT_AUTHENTICATED
-        )
-    return AuthenticationState.AUTHENTICATED
+        if not isinstance(status, dict):
+            return AuthenticationState.UNKNOWN
+        if status.get("loggedIn") is True and completed.returncode == 0:
+            return AuthenticationState.AUTHENTICATED
+        if status.get("loggedIn") is False and completed.returncode in (0, 1):
+            return AuthenticationState.NOT_AUTHENTICATED
+        return AuthenticationState.UNKNOWN
+    return (
+        AuthenticationState.NOT_AUTHENTICATED
+        if completed.returncode
+        else AuthenticationState.AUTHENTICATED
+    )
 
 
 def _cli_preflight(
     binary_name: str, adapter_id: str
 ) -> Callable[[ProviderConfiguration, AdapterSettings], ProviderPreflight]:
     def run(_artifact: ProviderConfiguration, _settings: AdapterSettings) -> ProviderPreflight:
-        binary = shutil.which(binary_name)
-        if binary is None:
+        program = managed_program(binary_name)
+        if program is None:
+            if sys.platform == "win32":
+                program = native_windows.resolve_program(binary_name)
+            else:
+                binary = shutil.which(binary_name)
+                program = [binary] if binary else None
+        if not program:
             return ProviderPreflight(
                 state=ProviderState.NOT_CONFIGURED,
                 installed=False,
@@ -124,8 +202,23 @@ def _cli_preflight(
                 reason_code="EXECUTABLE_NOT_FOUND",
                 message=f"Install {binary_name} and configure its authentication",
             )
-        version = _safe_version(binary)
-        authentication = _auth_command(binary, adapter_id)
+        version = _safe_version(program)
+        # Claude auth status can create a profile on a pristine PC. Do not
+        # bootstrap global user state while simply browsing the catalog.
+        config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+        fresh = (
+            adapter_id == "claude_code"
+            and managed_program("claude") is not None
+            and not config.exists()
+            and not config.with_suffix(".json").exists()
+            and not any(
+                k.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_OAUTH_TOKEN"))
+                for k in os.environ
+            )
+        )
+        authentication = (
+            AuthenticationState.NOT_AUTHENTICATED if fresh else _auth_command(program, adapter_id)
+        )
         state = (
             ProviderState.CONNECTED
             if authentication
@@ -196,6 +289,7 @@ def _factory_claude(context: ProviderLaunchContext, _settings: AdapterSettings) 
         skill_prompt=context.skill_prompt,
         resolved_profile=context.resolved_profile,
         structured_owner_authorized=context.structured_owner_authorized,
+        model=context.model,
     )
 
 
@@ -282,6 +376,43 @@ def _definition(
     )
 
 
+def _deepseek_definition(
+    adapter_id: str, title: str, description: str
+) -> ProviderAdapterDefinition:
+    def preflight(config: ProviderConfiguration, settings: AdapterSettings) -> ProviderPreflight:
+        if adapter_id == "deepseek_api":
+            from cli_agent_orchestrator.providers.deepseek_api import preflight as check_api
+
+            return check_api(config, settings)
+        from cli_agent_orchestrator.providers.deepseek_harness import preflight as check_harness
+
+        return check_harness(config, settings)
+
+    def factory(context: ProviderLaunchContext, settings: AdapterSettings) -> BaseProvider:
+        if adapter_id == "deepseek_api":
+            from cli_agent_orchestrator.providers.deepseek_api import factory as api_factory
+
+            return api_factory(context, settings)
+        from cli_agent_orchestrator.providers.deepseek_harness import factory as harness_factory
+
+        return harness_factory(context, settings)
+
+    cap = AdapterCapabilities(
+        model_selection=CapabilitySupport.SUPPORTED,
+        resume_turn=CapabilitySupport.UNSUPPORTED,
+        session_persistence=CapabilitySupport.UNSUPPORTED,
+        usage=CapabilitySupport.CONDITIONAL,
+        input_tokens=CapabilitySupport.CONDITIONAL,
+        output_tokens=CapabilitySupport.CONDITIONAL,
+    )
+    return ProviderAdapterDefinition(
+        manifest=_manifest(adapter_id, title, description, cap),
+        settings_model=NoAdapterSettings,
+        factory=factory,
+        preflight=preflight,
+    )
+
+
 def builtin_adapter_definitions() -> tuple[ProviderAdapterDefinition, ...]:
     common = AdapterCapabilities()
     codex = AdapterCapabilities(
@@ -296,12 +427,21 @@ def builtin_adapter_definitions() -> tuple[ProviderAdapterDefinition, ...]:
     claude = AdapterCapabilities(
         structured_completion=CapabilitySupport.CONDITIONAL,
         usage=CapabilitySupport.CONDITIONAL,
+        cached_input_tokens=CapabilitySupport.CONDITIONAL,
         input_tokens=CapabilitySupport.CONDITIONAL,
         output_tokens=CapabilitySupport.CONDITIONAL,
         session_persistence=CapabilitySupport.CONDITIONAL,
         model_selection=CapabilitySupport.SUPPORTED,
     )
     return (
+        _deepseek_definition(
+            "deepseek_api",
+            "DeepSeek API",
+            "DeepSeek chat completions with workspace and delegation tools",
+        ),
+        _deepseek_definition(
+            "deepseek_harness", "DeepSeek Harness", "Isolated DeepSeek Harness SDK session"
+        ),
         _definition(
             "q_cli", "Amazon Q Developer", "q", "Amazon Q CLI adapter.", _factory_q, common
         ),

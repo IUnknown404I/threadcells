@@ -1,15 +1,50 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f0c5d0d
+source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d872392f
 ---
 # インストール
 
 このガイドでは、サポート対象のローカルインストール手順と、ThreadCells が検証済み候補からインストールされる理由を説明します。コマンドだけが必要な場合は、[クイックセットアップ](getting-started.md)を使ってください。
 
-## サポート対象のベースライン
+## Windows x64 プレビュー版
 
-現在の技術プレビューは単一の Ubuntu/Debian Linux ホストをサポートします。ThreadCells は信頼できるオペレーターアカウントとローカル Git チェックアウトを前提とします。他の Linux ディストリビューションでも動作する場合がありますが、サポート対象のベースラインではありません。macOS と Windows は Web UI にリモートアクセスできますが、ThreadCells ホストとしてはサポートされません。
+**[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+
+プレビュー版に電子署名はありません。実行前にチェックサムを確認してください。 Git for Windows をインストールし、インストーラーとチェックサムファイルを同じフォルダーに保存します。
+
+そのフォルダーで PowerShell を開き、以下の確認を実行します。エラーが出たら中止してください。チェックサムが一致しても発行元の身元までは確認できません。端末のセキュリティポリシーに従ってください。
+
+```powershell
+& {
+  $file = "ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe"
+  $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
+  $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+  if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
+  "SHA-256 OK"
+}
+```
+
+![Windows での ThreadCells のインストール](../assets/windows-installer.png)
+
+1. 確認後、普段の Windows アカウントでインストーラーを実行します。言語とローカルドライブ上の空フォルダーを選び、スタートメニューから ThreadCells を開きます。Python と ConPTY が同梱されており、コンソールの起動に WSL、Docker、Node.js は不要です。
+2. `http://127.0.0.1:9889` の **設定 → 一般 → プロジェクト** を開き、信頼できるリポジトリの絶対パス（例 `D:\Projects\Storefront`）を指定して登録します。
+3. **設定 → プロバイダー** で Codex、Claude Code、DeepSeek Harness または DeepSeek API に[接続](providers.md)します。ここから Codex や Harness をインストールするには Node.js と npm が必要です。API に直接接続する場合は DeepSeek のキーだけで利用できます。
+4. `code_supervisor` でセッションを作成するときに、**委任タスクのプロバイダー** で役割ごとにプロバイダーとモデルを選びます。変更しなければ開発担当とレビュー担当は監督役の設定を引き継ぎ、タスクを割り当てられると起動します。
+5. エージェントを起動します。ブラウザーを閉じてもエージェントは動作します
+
+### データと更新
+
+- データ `%LOCALAPPDATA%\ThreadCells\State`
+- 更新前に作業を終了し、スタートメニューで Stop ThreadCells を選択してバックアップを作成してください。同じフォルダーに更新版をインストールします
+- `/PORTABLE` では `app` と同じ階層の `ThreadCellsData` にデータを保存します。ショートカットは作成されません。`app\ThreadCells.exe` で起動し、`app\ThreadCells.exe --stop` で停止します。ワークツリーは絶対パスのままです。
+- アンインストール後も履歴は残ります。Linux のクリーンアップと Kimi の管理対象 MCP は Windows では利用できません
+- VPN はプロバイダーごとに確認し、コンソールへのアクセスはローカルに限定してください
+- ローカルディスクのフォルダーを選び、まずサンプルで動作を確認してください
+
+## Linux PC またはサーバー
+
+PC またはサーバーで Ubuntu か Debian を使い、一般ユーザーで操作します
 
 ## 前提条件
 
@@ -20,7 +55,7 @@ source_sha256: sha256:9862fd6564417fc837d5752bc6d83850dc5b14c06fa726bcd51bc6665f
 - tmux。
 - [npm を含む Node.js 24](https://nodejs.org/en/download) と `uv venv --relocatable` に対応する [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 - リリースおよびサービススクリプトで使われる一般的な POSIX ユーティリティ。
-- プロバイダー CLI はエージェントを起動するときに必要です。ThreadCells を実行するアカウントでログインしてください。
+- エージェントを起動する前にプロバイダーを接続します。内蔵の DeepSeek API クライアントはキーだけで利用でき、CLI は不要です。
 
 重要なコマンドを確認します。
 
@@ -58,6 +93,19 @@ ThreadCells は、CLI が存在しないアダプターを登録できます。�
 候補は、単一の正確なソースリビジョンからビルドされたリリース形状のディレクトリです。そのマニフェストとチェックサムにより、インストールに触れる前に何が実行されるかを検証できます。ステージングと昇格では、以前の候補をロールバック用に保持することもできます。
 
 この規律は変更中のチェックアウトから直接実行するより慎重ですが、Web UI、Python コード、ドキュメント、ビルド識別子が異なるリビジョンから密かに混在することを防ぎます。
+
+## Linux 用アーカイブからインストールする
+
+[Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+
+両方のファイルを空のフォルダーに保存します。そこで Bash を開き、次の検証を実行します。エラーがあれば中止してください。検証に成功したらビルドを飛ばし、同じシェルでインストールのプレビューに進みます。
+
+```bash
+candidate="$PWD/threadcells-1.1.0b0-local" &&
+sha256sum -c threadcells-1.1.0b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.1.0b0-local.tar.gz &&
+python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
+```
 
 ## 候補をビルドする
 

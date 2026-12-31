@@ -1,34 +1,40 @@
-# ThreadCells v1.0.0-beta
+# ThreadCells v1.1.0-beta
 
-The first beta makes type checking a required part of Code Quality. It also fixes how ThreadCells reads launch grants, agent responses and saved settings.
+Run ThreadCells on a Windows PC, Linux workstation or Linux server. Choose a provider for each role, then follow the assignment, review and result in one session.
 
-## What changes for operators
+## Windows 11 x64 preview
 
-- The CLI checks the launch ID and the one-use grant before it sends the session request. Invalid values stop the launch without printing the grant.
-- Custom roles must map to lists of tool names. An invalid list stops role resolution. An empty list remains valid.
-- Headless launches distinguish a queued message from a confirmed send. The CLI reports an error if the server does not confirm the request.
-- Launch and recovery checks now support non-ASCII workspace paths and profile names.
-- Session and handoff responses keep their optional fields. The database still uses the existing SQLite schema.
+**[Download the Windows installer](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256) · [Installation guide](https://github.com/IUnknown404I/threadcells/blob/v1.1.0-beta/docs/INSTALLATION.md)
 
-## What changes for contributors
+Install Git for Windows. The installer is unsigned. Download both files and match the SHA-256 with `Get-FileHash` before running the EXE. Choose a language and installation folder, then open ThreadCells from Start. The installer includes Python and the native ConPTY terminal. You can start the console without WSL, Docker or administrator rights.
 
-Run `uv sync --locked --all-extras --dev` and `uv run --locked mypy src/` before submitting a change. The check covers all 114 source files, including functions without annotations. It also reports redundant casts and unused suppressions. Code Quality now fails on a type error.
+![Choose where to install ThreadCells](https://raw.githubusercontent.com/IUnknown404I/threadcells/v1.1.0-beta/docs/assets/windows-installer.png)
 
-## Start from a clean checkout
+## Linux workstation or server
 
-Follow [Quick Setup](https://github.com/IUnknown404I/threadcells/blob/v1.0.0-beta/QUICK_SETUP.md) to install prerequisites on Ubuntu or Debian. As a regular user, run these commands.
+**[Download the Linux archive](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256) · [Quick Setup](https://github.com/IUnknown404I/threadcells/blob/v1.1.0-beta/QUICK_SETUP.md)
+
+On Ubuntu or Debian with Git, Python 3.11+, uv, Node.js 24, npm and tmux, you can also start from source as a regular user.
 
 ```bash
-git clone --branch v1.0.0-beta --depth 1 https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.1.0-beta --depth 1 https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
 ```
 
-Open `http://127.0.0.1:9889` on the host or through an SSH tunnel. Keep the console on loopback. The console has no general login screen. [Review limitations](https://github.com/IUnknown404I/threadcells/blob/v1.0.0-beta/docs/LIMITATIONS.md) before running an agent.
+Open `http://127.0.0.1:9889` locally. Use the SSH tunnel in Quick Setup for a remote host. Keep the console on loopback.
 
-## Upgrade or install from the bundle
+## Connect your team
 
-Verify a database backup and follow [Upgrading](https://github.com/IUnknown404I/threadcells/blob/v1.0.0-beta/docs/UPGRADING.md) before replacing an existing installation.
+Open **Settings → Providers**. Reuse an installed CLI or install one for the current user. Codex and Claude Code use their own account sign-in. Installing Codex or Harness from this page requires Node.js and npm. DeepSeek Harness is a preview. It shares one API key with the built-in DeepSeek API client. Both use workspace tools without shell access. Model accounts, credits and API keys are separate from the installer.
 
-The release includes the Python wheel, `threadcells-1.0.0b0-local.tar.gz`, manifests, checksums and a software bill of materials. Download all nine attached files to one directory and run `sha256sum -c BUNDLE-SHA256SUMS` there. The matching OCI bundle at `ghcr.io/iunknown404i/threadcells-release-bundle:v1.0.0-beta` contains installation files. The `latest-beta` alias tracks this channel. Use Quick Setup or the included installer to run the server.
+Create a session with the `code_supervisor` profile and expand **Providers for delegated tasks**. For example, let Codex coordinate, DeepSeek API edit the workspace and Claude Code review the changes. New workers start on assignment. See [Providers](https://github.com/IUnknown404I/threadcells/blob/v1.1.0-beta/docs/PROVIDERS.md) for limits, model selection and key storage.
+
+## Upgrades and automation
+
+Finish work and back up your state and projects first. On Windows select **Stop ThreadCells** and reinstall in the original folder. For Linux follow [Upgrading](https://github.com/IUnknown404I/threadcells/blob/v1.1.0-beta/docs/UPGRADING.md).
+
+[downloads.json](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/downloads.json) lists versioned URLs for tools and AI agents. From this tagged checkout run `python scripts/download_release.py windows --output downloads` or substitute `linux`. The command checks SHA-256 and leaves installation to the user.
+
+The Linux bundle includes its wheel, candidate manifest and CycloneDX SBOM. `BUNDLE-SHA256SUMS` covers the Linux bundle files. The Windows EXE has its own checksum. The OCI package distributes the Linux bundle and cannot be run as a container.

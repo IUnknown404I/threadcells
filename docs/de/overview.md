@@ -1,12 +1,12 @@
 ---
 slug: overview
 source: docs/OVERVIEW.md
-source_sha256: sha256:b0c23f920e298dc782a5cc1c364cb7b820531458c92379beff91d28c3416d7c0
+source_sha256: sha256:0b0a6b697f31dcdb99ca1f1d23a15e9753c320e08a31f870beac7af0f6117e0b
 ---
 
 # Hier beginnen: Was ist ThreadCells?
 
-Betreibe Coding-Agenten auf deinem eigenen Linux-Server. Jede Sitzung bündelt Projekt, Terminals, Aufgaben und Ergebnisse. ThreadCells verwaltet Git-Worktrees und verfolgt die Arbeit über mehrere Modellantworten hinweg. Du bestimmst Kapazitäten, Schreibrechte, geschützte Änderungen und die abschließende Prüfung.
+Starte Agenten auf einem Windows-PC (x64-Vorschau), einem Linux-Rechner oder einem Linux-Server. Jede Sitzung bündelt Projekt, Terminals, Aufgaben und Ergebnisse. ThreadCells verwaltet Git-Worktrees und verfolgt die Arbeit über mehrere Modellantworten hinweg. Du bestimmst Kapazitäten, Schreibrechte, geschützte Änderungen und die abschließende Prüfung.
 
 Wenn du Git, SSH und einen Kommandozeilen-Coding-Agenten verwenden kannst, hast du genug Grundlagen für den Einstieg. Du musst die interne Architektur von ThreadCells nicht verstehen, bevor du nützliche Arbeit startest.
 

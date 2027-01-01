@@ -62,11 +62,13 @@ class CopilotCliProvider(BaseProvider):
         agent_profile: Optional[str] = None,
         allowed_tools: Optional[list] = None,
         model: Optional[str] = None,
+        interactive_permissions: bool = False,
     ):
         super().__init__(terminal_id, session_name, window_name, allowed_tools)
         self._initialized = False
         self._agent_profile = agent_profile
         self._model = model
+        self._interactive_permissions = interactive_permissions
         self._copilot_help_text_cache: Optional[str] = None
 
     @property
@@ -144,7 +146,7 @@ class CopilotCliProvider(BaseProvider):
     def _argv(self) -> list[str]:
         config_dir = Path.home() / ".copilot"
 
-        command_parts = ["copilot", "--allow-all"]
+        command_parts = ["copilot"] if self._interactive_permissions else ["copilot", "--allow-all"]
 
         if self._agent_profile:
             command_parts.extend(["--agent", self._agent_profile])
@@ -179,7 +181,8 @@ class CopilotCliProvider(BaseProvider):
             for tool in disallowed:
                 command_parts.extend(["--deny-tool", tool])
 
-        command_parts.append("--autopilot")
+        if not self._interactive_permissions:
+            command_parts.append("--autopilot")
 
         return command_parts
 
@@ -283,10 +286,14 @@ class CopilotCliProvider(BaseProvider):
             tmux_client.send_keys(self.session_name, self.window_name, self._command())
 
         deadline = time.time() + 60.0
-        self._accept_trust_prompts(timeout=10.0)
+        if not self._interactive_permissions:
+            self._accept_trust_prompts(timeout=10.0)
         while time.time() < deadline:
             status = self.get_status()
             if status == TerminalStatus.WAITING_USER_ANSWER:
+                if self._interactive_permissions:
+                    self._initialized = True
+                    return True
                 self._accept_trust_prompts(timeout=5.0)
                 time.sleep(1.0)
                 continue

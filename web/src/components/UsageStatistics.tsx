@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw } from 'lucide-react'
+import { Bot, Layers, Folder, Plug, Users, ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { api, UsageAggregate, UsageStatistics as UsageStatisticsData } from '../api'
 import { sessionDisplayName } from '../sessionDisplayName'
+import { StatisticsHeader, StatisticsLoading } from './StatisticsLoading'
 import { useI18n, type TranslationKey } from '../i18n'
 
 type AggregateKind = 'global' | 'terminal' | 'session' | 'project' | 'provider' | 'profile'
+
+const groupIcons = { terminal: Bot, session: Layers, project: Folder, provider: Plug, profile: Users }
 
 function TokenValue({ value, accent = false, strong = false }: { value: number | null | undefined; accent?: boolean; strong?: boolean }) {
   const { locale, t } = useI18n()
@@ -45,10 +48,11 @@ function AggregateTable({ title, rows, kind }: { title: string; rows: UsageAggre
     if (left == null || right == null) return Number(left == null) - Number(right == null)
     return sort.ascending ? left - right : right - left
   }) : rows
+  const Icon = kind === 'global' ? null : groupIcons[kind]
   return (
-    <section className="min-w-0 rounded-2xl border border-gray-700/60 bg-gray-900 p-4 sm:p-5">
+    <section className={global ? 'min-w-0 rounded-2xl border border-gray-700/60 bg-gray-900 p-4 sm:p-5' : 'min-w-0 pt-4'}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-bold text-white">{title}</h3>
+        <h3 className="flex items-center gap-2 font-bold text-white">{Icon && <Icon size={18} aria-hidden="true" className="text-emerald-300" />}{title}</h3>
         {!global && <p className="text-xs text-gray-400">{t('statistics.topTen')}</p>}
       </div>
       {kind === 'session' && <p className="mt-1 text-xs text-gray-400">{t('statistics.legacyHelp')}</p>}
@@ -126,18 +130,12 @@ export function UsageStatistics() {
     !data.projects.length && !data.providers.length && !data.profiles.length
   return (
     <div className="space-y-4" aria-busy={busy}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">{t('statistics.title')}</h2>
-        <button onClick={load} disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-700 px-4 text-sm font-semibold hover:bg-gray-800 disabled:opacity-50">
-          <RefreshCw size={15} className={busy ? 'animate-spin' : ''}/>{t('common.refresh')}
-        </button>
-      </div>
-      <div className="text-sm leading-relaxed text-gray-400">
+      <StatisticsHeader busy={busy} onRefresh={data || !busy ? load : undefined} />
+      {!data && busy ? <StatisticsLoading /> : <div className="text-sm leading-relaxed text-gray-400">
         <p className="text-gray-200">{t('statistics.disclaimer')}</p>
         <p>{t('statistics.description')}</p>
-      </div>
+      </div>}
       {error && <p role="alert" className="rounded-xl border border-red-900/60 p-3 text-sm text-red-300">{t(data ? 'statistics.refreshFailed' : 'statistics.unavailable')}</p>}
-      {!data && busy && <p role="status">{t('common.loading')}</p>}
       {empty && <p role="status" className="rounded-2xl border border-gray-700/60 bg-gray-900 p-5 text-sm text-gray-300">{t('statistics.noReports')}</p>}
       {data && !empty && <>
         <AggregateTable title={t('statistics.global')} rows={[data.global]} kind="global" />

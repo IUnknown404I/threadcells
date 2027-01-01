@@ -21,6 +21,7 @@ import logging
 import re
 import shlex
 import sys
+from pathlib import Path
 from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
@@ -83,6 +84,7 @@ class OpenCodeCliProvider(BaseProvider):
         agent_profile: Optional[str] = None,
         allowed_tools: Optional[list] = None,
         model: Optional[str] = None,
+        config_path: Optional[Path] = None,
     ):
         """Initialize OpenCode CLI provider.
 
@@ -97,6 +99,7 @@ class OpenCodeCliProvider(BaseProvider):
         super().__init__(terminal_id, session_name, window_name, allowed_tools)
         self._agent_profile = agent_profile or ""
         self._model = model
+        self._config_path = config_path
         self._initialized = False
 
     @property
@@ -168,8 +171,10 @@ class OpenCodeCliProvider(BaseProvider):
 
     def _launch_options(self) -> tuple[list[str], dict[str, str]]:
         env = {
-            "OPENCODE_CONFIG": str(OPENCODE_CONFIG_FILE),
-            "OPENCODE_CONFIG_DIR": str(OPENCODE_CONFIG_DIR),
+            "OPENCODE_CONFIG": str(self._config_path or OPENCODE_CONFIG_FILE),
+            "OPENCODE_CONFIG_DIR": str(
+                self._config_path.parent if self._config_path else OPENCODE_CONFIG_DIR
+            ),
             "OPENCODE_DISABLE_AUTOUPDATE": "1",
             "OPENCODE_DISABLE_MOUSE": "1",
             "OPENCODE_DISABLE_TERMINAL_TITLE": "1",

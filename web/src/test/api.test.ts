@@ -192,85 +192,21 @@ describe('API wrapper', () => {
     )
   })
 
-  it('sends a one-use XHigh grant only in the protected request header', async () => {
-    mockResponse({ id: 't1' })
-    await api.createSession('codex', 'critical_sol_xhigh_owner', undefined, undefined, undefined, {
-      launch_id: 'launch-1',
-      grant: 'one-use-secret',
-      expires_in_seconds: 60,
-    })
-
-    const [url, options] = mockFetch.mock.calls[0]
-    expect(url).toContain('owner_grant_launch_id=launch-1')
-    expect(url).not.toContain('one-use-secret')
-    expect(options.headers).toEqual({ 'X-ThreadCells-Owner-Grant': 'one-use-secret' })
-  })
-
-  it('sends the same protected one-use XHigh grant when adding to an existing session', async () => {
-    mockResponse({ id: 't2' })
-    await api.addTerminalToSession('cao-existing', 'codex', 'critical_sol_xhigh_owner', '/srv/session-root', undefined, {
-      launch_id: 'add-launch-1',
-      grant: 'one-use-add-secret',
-      expires_in_seconds: 60,
-    })
-
-    const [url, options] = mockFetch.mock.calls[0]
-    expect(url).toContain('/sessions/cao-existing/terminals?')
-    expect(url).toContain('owner_grant_launch_id=add-launch-1')
-    expect(url).not.toContain('one-use-add-secret')
-    expect(options.headers).toEqual({ 'X-ThreadCells-Owner-Grant': 'one-use-add-secret' })
-    expect(options.body).toBeUndefined()
-  })
-
-  it('sends recovery takeover authority only in the protected header', async () => {
-    const payload = {
-      request_id: '00000000-0000-4000-8000-000000000001',
-      expected_authority_generation: 'a'.repeat(32),
-      expected_runtime_generation: '11111111-1111-4111-8111-111111111111',
-      agent_profile: 'critical_sol_xhigh_owner',
-      provider: 'codex',
-      owner_grant_launch_id: 'recovery-launch-1',
+  it('launches a supervisor and adds an investigator without extra authorization', async () => {
+    mockResponse({ id: 'a' })
+    await api.createSession('codex', 'supervisor', 'Project', undefined, 'proj', 'request')
+    mockResponse({ id: 'b' })
+    await api.addTerminalToSession('Project', 'codex', 'investigator', '/srv/checkout')
+    const requests = mockFetch.mock.calls
+    expect(requests.map(([url]) => url)).toEqual([
+      '/sessions?provider=codex&agent_profile=supervisor&session_name=Project&projectId=proj&workContextRequestId=request',
+      '/sessions/Project/terminals?provider=codex&agent_profile=investigator&working_directory=%2Fsrv%2Fcheckout',
+    ])
+    for (const [, options] of requests) {
+      expect(options.method).toBe('POST')
+      expect(options.headers).toBeUndefined()
+      expect(options.body).toBeUndefined()
     }
-    mockResponse({ id: 'takeover-1', state: 'completed' })
-    await api.createRecoveryTakeover('a11ce001', payload, {
-      launch_id: 'recovery-launch-1',
-      grant: 'one-use-recovery-secret',
-      expires_in_seconds: 60,
-    })
-
-    const [url, options] = mockFetch.mock.calls[0]
-    expect(url).toBe('/terminals/a11ce001/recovery-takeover')
-    expect(url).not.toContain('one-use-recovery-secret')
-    expect(options).toEqual(expect.objectContaining({
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-ThreadCells-Owner-Grant': 'one-use-recovery-secret',
-      },
-      body: JSON.stringify(payload),
-      signal: expect.any(AbortSignal),
-    }))
-  })
-
-  it('requests only bounded terminal identities for recovery action capabilities', async () => {
-    const controller = new AbortController()
-    mockFetch.mockImplementationOnce((_url: string, options: RequestInit) => new Promise((_resolve, reject) => {
-      options.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
-    }))
-    const request = api.getRecoveryTakeoverCapabilities(['a11ce001'], controller.signal)
-
-    const [url, options] = mockFetch.mock.calls[0]
-    expect(url).toBe('/recovery-takeovers/capabilities')
-    expect(options).toMatchObject({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ terminal_ids: ['a11ce001'] }),
-    })
-    expect(options.signal).toBeInstanceOf(AbortSignal)
-    expect(options.signal.aborted).toBe(false)
-    controller.abort()
-    expect(options.signal.aborted).toBe(true)
-    await expect(request).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('uses versioned control-plane API paths distinct from Settings page routes', async () => {
@@ -282,6 +218,18 @@ describe('API wrapper', () => {
     await api.getHousekeepingSettings()
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/housekeeping', expect.any(Object))
 
+    mockResponse({ categories: [] })
+    await api.getHousekeepingStorage()
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/housekeeping/storage', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+
+    const settings = { schema_version: 1 as const, policy: {}, schedule: { frequent: '6h', enabled: 'off' as const } }
+    mockResponse(settings)
+    await api.updateHousekeepingSettings({ ...settings, platform: 'windows', desktop_confirmation: true, supports_full_cleanup: false, updated_at: 'test' })
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/housekeeping', expect.objectContaining({
+      method: 'PUT', body: JSON.stringify(settings),
+      headers: expect.objectContaining({ 'X-ThreadCells-Locale': 'en' }),
+    }))
+
     mockResponse({ ok: true })
     const planId = 'a'.repeat(64)
     await api.runHousekeeping('weekly', false, planId)
@@ -289,6 +237,7 @@ describe('API wrapper', () => {
       '/api/v1/housekeeping/run',
       expect.objectContaining({
         method: 'POST',
+        headers: expect.objectContaining({ 'X-ThreadCells-Locale': 'en' }),
         body: JSON.stringify({ mode: 'weekly', dry_run: false, expected_plan_id: planId }),
       })
     )

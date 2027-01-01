@@ -1,53 +1,43 @@
-version: 3
+version: 4
 profiles:
-  supervisor_terra_medium:
+  supervisor:
     execution_mode: orchestrator
-    routing_role: everyday_supervisor
+    routing_role: coordinator
     default: true
-  supervisor_sol_medium:
-    execution_mode: orchestrator
-    routing_role: complex_supervisor
-    description: High-reasoning orchestration for important, risky, cross-module, and architecture-sensitive workflows
-  developer_terra_medium:
+  developer:
     execution_mode: executor
-    routing_role: routine_implementation
-    reasoning: medium
-  developer_terra_high:
+    routing_role: implementation
+  reviewer:
+    execution_mode: reviewer
+    routing_role: independent_review
+  investigator:
+    execution_mode: reviewer
+    routing_role: diagnosis
+  architect:
+    execution_mode: reviewer
+    routing_role: design_and_migration
+  frontend:
     execution_mode: executor
-    routing_role: important_bounded_implementation
-    reasoning: high
-  developer_sol_medium:
-    execution_mode: executor
-    routing_role: reasoning_dense_implementation
-    reasoning: medium
-  critical_sol_xhigh_owner:
-    execution_mode: owner_executor
-    routing_role: exceptional_owner_executor
-    owner_authorization_required: true
-    automatic_escalation: false
+    routing_role: interface_implementation
 routing:
-  everyday_orchestration: supervisor_terra_medium
-  complex_orchestration: supervisor_sol_medium
-  critical_owner_execution: critical_sol_xhigh_owner
-  automatic_xhigh_escalation: false
+  everyday_orchestration: supervisor
+  complex_orchestration: supervisor
+  diagnosis: investigator
+  design: architect
+  independent_review: reviewer
 implementation_routing:
-  routine_bounded: developer_terra_medium
-  important_product_or_difficult_bounded: developer_terra_high
-  reasoning_dense_cross_subsystem: developer_sol_medium
-  critical_systemic: critical_sol_xhigh_owner
+  routine_bounded: developer
+  important_product_or_difficult_bounded: developer
+  reasoning_dense_cross_subsystem: developer
+  interface: frontend
 retry_policy:
   OPERATIONAL_FAILURE:
-    action: same_tier_retry_allowed
+    action: retry_after_condition_changes
   MECHANICAL_INCOMPLETE:
-    action: one_bounded_same_tier_correction_allowed
+    action: one_bounded_correction
   SEMANTIC_QUALITY_FAILURE:
-    action: escalate_implementation_tier
-    maximum_same_tier_semantic_attempts: 2
+    action: independent_review
   BOUNDARY_COMPLEXITY_UNDERESTIMATED:
-    action: stronger_developer
+    action: request_design_review
   CRITICAL_SYSTEMIC_BOUNDARY:
-    action: owner_authorized_xhigh
-escalation_path:
-  - developer_terra_medium
-  - developer_terra_high
-  - developer_sol_medium
+    action: verify_scope_before_proceeding

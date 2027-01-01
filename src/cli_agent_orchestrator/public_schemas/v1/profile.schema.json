@@ -12,20 +12,20 @@
     "description": {"type": "string", "minLength": 1, "maxLength": 500},
     "provider_config_id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"},
     "role": {"enum": ["supervisor", "developer", "reviewer", "worker"]},
-    "execution_mode": {"enum": ["orchestrator", "owner_executor", "executor", "reviewer"]},
+    "execution_mode": {"enum": ["orchestrator", "executor", "reviewer"]},
     "enabled": {"type": "boolean", "default": true},
-    "owner_authorization_required": {"type": "boolean", "default": false},
+    "owner_authorization_required": {"const": false, "default": false},
     "authority": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "approval_policy": {"enum": ["untrusted", "on-failure", "on-request", "never"]},
-        "sandbox_mode": {"enum": ["read-only", "workspace-write", "danger-full-access"]},
+        "sandbox_mode": {"enum": ["read-only", "workspace-write"]},
         "unrestricted_tools_authorized": {"type": "boolean"}
       }
     },
     "model": {"type": ["string", "null"], "maxLength": 120},
-    "reasoning_level": {"type": ["string", "null"], "enum": ["minimal", "low", "medium", "high", "xhigh", null]},
+    "reasoning_level": {"type": ["string", "null"], "enum": ["minimal", "low", "medium", "high", null]},
     "allowed_tools": {"type": "array", "maxItems": 128, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 120}},
     "mcp_server_refs": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"type": "string"}},
     "timeouts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 86400}},

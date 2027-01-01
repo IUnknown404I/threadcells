@@ -13,7 +13,7 @@
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[快速设置](getting-started.md)**
 
-**v1.1.0-beta** · **[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256) · [Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+**v1.2.1-beta** · **[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256) · [Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
 
 此预览版未签名。运行安装程序前请核对校验和。 供安装智能体和脚本使用 · [downloads.json](../../downloads.json)
 
@@ -31,11 +31,13 @@
 
 ![在 Windows 上安装 ThreadCells](../assets/windows-installer.png)
 
+从开始菜单打开 ThreadCells。再次启动会回到原来的窗口。应用使用 WebView2 和原生终端。 最小化到系统托盘后，任务会继续运行。通过托盘图标可以重启服务器或退出应用。 在“设置 → 关于”中查看当前版本。有更新时，这里会显示 GitHub 链接。安装时间由你决定。
+
 智能体可在仓库根目录运行 `python scripts/download_release.py windows` 或 `python3 scripts/download_release.py linux`。脚本验证 SHA-256，保存文件并以 JSON 输出路径，不会自动运行安装程序。
 
 在**设置 → 提供商**中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。从此页面安装 Codex 或 Harness 需要 Node.js 和 npm。直接使用 API 只需要 DeepSeek 密钥，无需安装 CLI。 在服务器上登录或更改密钥前，请先解锁操作员权限。若未配置操作员，Windows 桌面应用将弹窗确认。
 
-使用 `code_supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
+如需委派任务，请创建协调者会话。在**委派任务的提供商**中，开发者和审查者可沿用协调者的提供商和模型，也可分别设置。
 
 ![连接提供商](../assets/provider-connections.png)
 
@@ -44,7 +46,7 @@
 在 Ubuntu 或 Debian 上安装 Git、Python 3.11+、uv、Node.js 24（含 npm）和 tmux。以普通用户身份进入存放项目的目录，执行以下命令。
 
 ```bash
-git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

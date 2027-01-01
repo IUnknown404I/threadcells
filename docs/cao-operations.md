@@ -80,16 +80,9 @@ The command process inherits one `flock` slot, so the kernel releases it after
 normal exit, failure, or termination. The wrapped command's exit status is
 preserved. No LLM turn or notification participates in waiting.
 
-## Privileged owner launch
+## Agent launch
 
-The XHigh owner profile is a server-owned privileged classification. Configure
-an OS-owned operator verifier as described in `docs/RESOURCE_MODEL.md`; authentication
-is unavailable when that reference is missing or unsafe. Browser clients may
-establish a five-minute HttpOnly, SameSite=Strict operator session. CLI/API
-clients authenticate to `POST /operator/xhigh-grants`, explicitly confirm the
-profile, then consume the returned 60-second one-use launch grant through the
-ordinary session endpoint. Grants are digest-only and scope-bound. Ordinary MCP
-assign/handoff paths cannot mint them, and prompt text is never authorization.
+ThreadCells launches agents without an operator password. Sign in to your provider before the first launch. Protected changes in Settings still require authorization.
 
 ## Housekeeping
 

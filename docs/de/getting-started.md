@@ -1,23 +1,25 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:a30531c4b8da8041f7dae6a2cc02c82e4c88afd68b2defbe0618f4ed18fd0896
+source_sha256: sha256:f4753021706e61e3bcd4daf0ba392baed322a5c6bb0ad531e05a5f0feed3bbd5
 ---
 # ThreadCells schnell einrichten
 
 ## Windows x64 als Vorschau
 
-**[Für Windows 11 x64 herunterladen](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+**[Für Windows 11 x64 herunterladen](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
 
 Die Vorschau ist nicht digital signiert. Prüfe vor dem Start die Prüfsumme. Installiere Git for Windows. Lade das Installationsprogramm und die Prüfsummendatei in denselben Ordner.
 
 Vergleiche den SHA-256-Wert von `Get-FileHash` mit dem ersten Wert der Datei `.sha256`. Brich bei Abweichungen ab.
 
 1. Starte nach der Prüfung das Setup mit deinem Windows-Konto. Wähle die Sprache und einen leeren Ordner auf einem lokalen Laufwerk. Öffne ThreadCells im Startmenü. Python und ConPTY sind enthalten. Die Konsole läuft ohne WSL, Docker oder Node.js.
-2. Öffne unter `http://127.0.0.1:9889` **Einstellungen → Allgemein → Projekte**. Registriere ein vertrauenswürdiges Repository mit dem vollständigen lokalen Pfad, etwa `D:\Projects\Storefront`.
+2. Öffne **Einstellungen → Allgemein → Projekte**. Registriere ein vertrauenswürdiges Repository mit dem vollständigen lokalen Pfad, etwa `D:\Projects\Storefront`.
 3. [Verbinde](providers.md) unter **Einstellungen → Anbieter** Codex, Claude Code, DeepSeek Harness oder DeepSeek API. Die Installation von Codex oder Harness über diese Seite erfordert Node.js und npm. Für die direkte API genügt ein DeepSeek-Schlüssel.
-4. Beim Erstellen einer Sitzung mit `code_supervisor` kannst du unter **Anbieter für delegierte Aufgaben** je Rolle Anbieter und Modell wählen. Entwicklung und Review übernehmen zunächst die Auswahl der Koordination und starten erst bei einer Zuweisung.
-5. Starte einen Agenten. Er läuft weiter, wenn du den Browser schließt
+4. Erstelle eine Sitzung mit einem Supervisor, um Aufgaben zu delegieren. Unter **Anbieter für delegierte Aufgaben** kannst du Anbieter und Modell übernehmen oder für Entwicklung und Review getrennt wählen.
+5. Starte einen Agenten und prüfe Aufgaben und Ergebnisse im Verlauf.
+
+ThreadCells öffnet ein eigenes Fenster mit der Microsoft Edge WebView2 Runtime. Ein erneuter Start holt dieses Fenster in den Vordergrund. Wähle beim Schließen **Im Infobereich behalten**, damit die Agenten weiterarbeiten, oder **ThreadCells beenden**, um Server und Terminals zu stoppen. Du kannst die Auswahl speichern.
 
 [Windows x64 als Vorschau](installation.md)
 
@@ -28,7 +30,7 @@ Nutze ein normales Benutzerkonto auf einem vertrauenswürdigen Ubuntu- oder Debi
 ## Repository klonen und Server starten
 
 ```bash
-git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

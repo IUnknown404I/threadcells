@@ -204,3 +204,25 @@ class TestSeedDefaultSkills:
         assert (skill_store / "beta" / "SKILL.md").exists()
         assert first_seed_count == 1
         assert second_seed_count == 1
+
+
+def test_refresh_only_unmodified_supervisor_protocol(tmp_path, monkeypatch):
+    import hashlib
+
+    name = "cao-supervisor-protocols"
+    old = "retired protocol\n"
+    directory = tmp_path / name
+    directory.mkdir()
+    skill = directory / "SKILL.md"
+    monkeypatch.setattr("cli_agent_orchestrator.cli.commands.init.SKILLS_DIR", tmp_path)
+    monkeypatch.setattr(
+        "cli_agent_orchestrator.cli.commands.init._RETIRED_SKILL_HASHES",
+        {name: {hashlib.sha256(old.encode()).hexdigest()}},
+    )
+    skill.write_text(old + "custom")
+    seed_default_skills()
+    assert skill.read_text() == old + "custom"
+    skill.write_text(old)
+    assert seed_default_skills() == 1
+    assert name in skill.read_text(encoding="utf-8")
+    assert seed_default_skills() == 0

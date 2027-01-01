@@ -1,8 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 
-type Choice = { value: string; label: string; disabled?: boolean }
+type Choice = { icon?: ReactNode; value: string; label: string; disabled?: boolean }
 
 interface ChoiceFieldProps {
   label: string
@@ -125,7 +125,7 @@ export function ChoiceField({ label, value, options, onChange, disabled, classNa
           if (found !== undefined) setActive(found)
         }
       }}>
-      <span className="min-w-0 truncate">{options[selected]?.label || label}</span>
+      <span className="inline-flex min-w-0 items-center gap-2 truncate">{options[selected]?.icon}{options[selected]?.label || label}</span>
       <ChevronDown size={15} className="shrink-0 text-gray-400" aria-hidden="true"/>
     </button>
     {open && createPortal(<div id={id} role="listbox" aria-label={label} ref={list}
@@ -135,7 +135,7 @@ export function ChoiceField({ label, value, options, onChange, disabled, classNa
       {options.map((option, i) => <div role="option" id={`${id}-${i}`} key={option.value}
         aria-disabled={option.disabled} aria-selected={i === selected} data-active={i === current}
         onClick={() => choose(i)}>
-        <span>{option.label}</span>
+        <span className="inline-flex items-center gap-2">{option.icon}{option.label}</span>
         {i === selected && <Check size={16} className="shrink-0 text-emerald-300" aria-hidden="true"/>}
       </div>)}
     </div>, button.current?.closest('[role="dialog"]') ?? document.body)}

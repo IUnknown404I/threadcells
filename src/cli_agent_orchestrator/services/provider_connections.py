@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -37,14 +38,50 @@ NAMES = {
     "claude_code": "Claude Code",
     "deepseek_harness": "DeepSeek Harness",
     "deepseek_api": "DeepSeek API",
+    "gemini_cli": "Gemini CLI",
+    "copilot_cli": "GitHub Copilot CLI",
+    "opencode_cli": "OpenCode",
+    "kiro_cli": "Kiro CLI",
+    "kimi_cli": "Kimi CLI",
+    "q_cli": "Amazon Q Developer",
 }
-PROGRAMS = {"codex": "codex", "claude_code": "claude", "deepseek_harness": "dsh"}
-LOGIN = {"claude_code": ["auth", "login"], "codex": ["login"]}
+PROGRAMS = {
+    "codex": "codex",
+    "claude_code": "claude",
+    "deepseek_harness": "dsh",
+    "gemini_cli": "gemini",
+    "copilot_cli": "copilot",
+    "opencode_cli": "opencode",
+    "kiro_cli": "kiro-cli",
+    "kimi_cli": "kimi",
+    "q_cli": "q",
+}
+LOGIN = {
+    "claude_code": ["auth", "login"],
+    "codex": ["login"],
+    "gemini_cli": [],
+    "copilot_cli": ["login"],
+    "opencode_cli": ["auth", "login"],
+    "kiro_cli": ["login"],
+    "kimi_cli": ["login"],
+    "q_cli": ["login"],
+}
+INSTALL_COMMANDS = {
+    "gemini_cli": "npm install -g @google/gemini-cli",
+    "copilot_cli": "npm install -g @github/copilot",
+    "opencode_cli": "npm install -g opencode-ai",
+}
 URLS = {
     "codex": "https://developers.openai.com/codex/cli/",
     "claude_code": "https://code.claude.com/docs/en/setup",
     "deepseek_harness": "https://github.com/deepseek-ai/deepseek-harness",
     "deepseek_api": "https://api-docs.deepseek.com/",
+    "gemini_cli": "https://geminicli.com/docs/get-started/",
+    "copilot_cli": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+    "opencode_cli": "https://opencode.ai/docs/",
+    "kiro_cli": "https://kiro.dev/docs/cli/",
+    "kimi_cli": "https://moonshotai.github.io/kimi-cli/en/",
+    "q_cli": "https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/upgrade-to-kiro.html",
 }
 _action_lock = threading.Lock()
 _checked: tuple[bytes, float, tuple[str, ...], dict[str, str] | None] | None = None
@@ -145,7 +182,10 @@ def describe(provider_id: str, *, include_limits: bool = False) -> dict[str, Any
         "can_install": not runtime.installed and bool(binary and installable(binary)),
         "can_login": provider_id in LOGIN and runtime.installed and desktop_confirmation(),
     }
+    if provider_id in INSTALL_COMMANDS:
+        instructions["install_command"] = INSTALL_COMMANDS[provider_id]
     if provider_id in LOGIN and binary:
+        instructions["login_url"] = URLS[provider_id]
         login_binary = binary
         if managed_program(binary):
             if sys.platform == "win32":
@@ -156,6 +196,20 @@ def describe(provider_id: str, *, include_limits: bool = False) -> dict[str, Any
                     f'{binary}/{binary}"'
                 )
         instructions["login_command"] = " ".join([login_binary, *LOGIN[provider_id]])
+    if sys.platform != "linux" and provider_id == "kimi_cli":
+        # This adapter passes the MCP credential through a Linux-only memfd.
+        state.update(
+            available=False,
+            compatible=False,
+            state="incompatible",
+            reason_code="KIMI_MCP_LINUX_ONLY",
+        )
+        record["can_login"] = False
+    if provider_id == "codex":
+        from cli_agent_orchestrator.models.provider_selection import codex_default_model
+
+        if default := codex_default_model():
+            record.update(default_model=default, models=[{"id": default}])
     if provider_id == "claude_code":
         record.update(permissions="ask", models=[{"id": x} for x in ("sonnet", "opus", "haiku")])
     if provider_id in DEEPSEEK_IDS:
@@ -203,10 +257,14 @@ def describe(provider_id: str, *, include_limits: bool = False) -> dict[str, Any
 
 
 def catalog() -> dict[str, Any]:
+    # Independent CLI probes can take seconds each, especially on Windows.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        providers = list(pool.map(describe, NAMES))
+    providers.sort(key=lambda p: p["runtime"]["availability"] != "INSTALLED_AND_READY")
     return {
         "platform": {"win32": "windows", "linux": "linux"}.get(sys.platform, "other"),
         "desktop_confirmation": desktop_confirmation(),
-        "providers": [describe(p) for p in NAMES],
+        "providers": providers,
     }
 
 

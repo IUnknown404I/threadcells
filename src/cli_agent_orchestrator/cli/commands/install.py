@@ -114,7 +114,7 @@ def install(agent_source: str, provider: str, env_vars: tuple[str, ...]) -> None
     Install an agent from local store, built-in store, URL, or file path.
 
     AGENT_SOURCE can be:
-    - Agent name (e.g., 'developer', 'code_supervisor')
+    - Agent name (e.g., 'developer', 'supervisor')
     - File path (e.g., './my-agent.md', '/path/to/agent.md')
     - URL (e.g., 'https://example.com/agent.md')
 

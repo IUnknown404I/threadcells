@@ -1,4 +1,4 @@
-"""OS-provisioned operator authentication and exceptional launch grants.
+"""OS-provisioned operator authentication.
 
 The server never reads or stores the operator's plaintext secret.  An operator
 provisions a scrypt verifier in a file owned by a different OS principal (or by
@@ -16,11 +16,8 @@ import json
 import os
 import stat
 import sys
-import uuid
 from pathlib import Path
-from typing import Any, Mapping
-
-from cli_agent_orchestrator.clients.database import issue_owner_launch_grant
+from typing import Any
 
 OPERATOR_VERIFIER_FILE_ENV = "THREADCELLS_OPERATOR_VERIFIER_FILE"
 LEGACY_OPERATOR_VERIFIER_FILE_ENV = "THREADMESH_OPERATOR_VERIFIER_FILE"
@@ -28,7 +25,6 @@ OPERATOR_SECRET_MIN_CHARACTERS = 5
 OPERATOR_SECRET_MAX_CHARACTERS = 4096
 # Scrub the removed plaintext-reference name as well during rolling upgrades.
 LEGACY_OPERATOR_SECRET_FILE_ENV = "THREADMESH_OPERATOR_SECRET_FILE"
-XHIGH_CONFIRMATION = "LAUNCH critical_sol_xhigh_owner"
 _VERIFIER_SCHEMA_VERSION = 1
 _SCRYPT_N = 1 << 14
 _SCRYPT_R = 8
@@ -225,37 +221,3 @@ def authenticate_operator_secret(provided: str) -> None:
     )
     if not hmac.compare_digest(expected, actual):
         raise OperatorAuthenticationError("operator authentication failed")
-
-
-def mint_xhigh_launch_grant(
-    *,
-    auth_identity: str,
-    agent_profile: str,
-    provider: str,
-    canonical_worktree: str,
-    requested_session_name: str | None,
-    confirmation: str,
-    owner_grant_required: bool,
-    grant_scope: Mapping[str, Any] | None = None,
-    expected_confirmation: str | None = None,
-) -> dict[str, str | int]:
-    """Issue one exact manual launch capability after explicit confirmation."""
-    if not owner_grant_required or confirmation != (
-        expected_confirmation or f"LAUNCH {agent_profile}"
-    ):
-        raise OperatorAuthenticationError("explicit XHigh confirmation is required")
-    if not Path(canonical_worktree).is_absolute():
-        raise ValueError("canonical_worktree must be absolute")
-    launch_id = uuid.uuid4().hex
-    ttl_seconds = 60
-    token = issue_owner_launch_grant(
-        launch_id=launch_id,
-        agent_profile=agent_profile,
-        provider=provider,
-        canonical_worktree=canonical_worktree,
-        requested_session_name=requested_session_name,
-        issued_by=auth_identity,
-        ttl_seconds=ttl_seconds,
-        grant_scope=grant_scope,
-    )
-    return {"grant": token, "launch_id": launch_id, "expires_in_seconds": ttl_seconds}

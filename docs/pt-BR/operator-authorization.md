@@ -1,7 +1,7 @@
 ---
 slug: operator-authorization
 source: docs/OPERATOR_AUTHORIZATION.md
-source_sha256: sha256:88a2eb3b00bb6f98e0d137f930a92e27e061f6fb9905eb1db876dac092d88dab
+source_sha256: sha256:b31ef3436e2234f25ecdd66a31d3ebab0cce6dcef58a8f91d23082f89780ccdf
 ---
 
 # Autorização do operador
@@ -97,11 +97,9 @@ Crie um novo verificador em um caminho administrativo temporário, valide sua pr
 
 A Web UI atual deliberadamente não oferece redefinição remota não autenticada nem gravador de verificador em Settings. O provisionamento pela CLI mantém o verificador sob propriedade do sistema operacional e evita criar um subsistema de segurança mais amplo.
 
-## Inicialização XHigh do proprietário
+## Acesso dos agentes
 
-O perfil integrado `critical_sol_xhigh_owner` está disponível por **Create Session & Spawn Agent**, **Add Agent** para uma sessão existente e a CLI local. Ambos os fluxos Web mostram o mesmo aviso de autoridade excepcional, exigem confirmação explícita e sessão de operador desbloqueada, emitem uma capacidade de uso único de curta duração vinculada a revisão/escopo e a consomem pelo caminho normal de inicialização. Add Agent vincula a capacidade à sessão existente e ao seu diretório de trabalho resolvido canonicamente; o operador não pode digitar um caminho substituto arbitrário.
-
-O caminho da CLI local exige `--owner-xhigh` e confirmação interativa explícita. Ele emite e consome pelo loopback a mesma classe de capacidade de uso único. Não há atalho reutilizável de bypass/header: checkbox/confirmação ausente, segredo de operador ausente ou errado, escopo incompatível ou concessão reutilizada falham de modo fechado. O cliente Web autenticado recebe a capacidade opaca uma única vez, apenas para executar a inicialização correspondente; o segredo do operador nunca é retornado. Nenhum valor é copiado para metadados de agente/sessão, prompts de provedor, transcrições de terminal, logs ou armazenamento do navegador. Esses caminhos de inicialização não autorizam filhos nem enfraquecem mutações protegidas de Settings.
+O ThreadCells inicia agentes sem senha de operador. Entre na conta do provedor antes do primeiro uso. Alterações protegidas em Configurações exigem autorização.
 
 ## Solução de problemas
 

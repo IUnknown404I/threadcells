@@ -56,7 +56,6 @@ from cli_agent_orchestrator.clients.database import (
     get_delegation_result,
     get_delegation_result_for_assignment,
     get_handoff_parent_terminal_id,
-    get_managed_attempt_lifecycle,
     get_parent_completion_barrier,
     get_terminal_metadata,
     get_workflow_effect_state,
@@ -68,8 +67,6 @@ from cli_agent_orchestrator.clients.database import (
     is_managed_structured_handoff_child,
     is_nonretryable_provider_outcome,
     issue_workflow_input_binding,
-    managed_attempt_fence_caller_is_authorized,
-    managed_attempt_fence_identity_matches,
     managed_final_problem,
     managed_handoff_retirement_required,
     parse_v1_result_capture,
@@ -84,7 +81,6 @@ from cli_agent_orchestrator.clients.database import (
     schedule_assigned_child_continuation,
     schedule_managed_handoff_continuation,
     set_workflow_terminal_state,
-    terminal_has_critical_owner_authority,
 )
 from cli_agent_orchestrator.constants import API_BASE_URL, DEFAULT_PROVIDER
 from cli_agent_orchestrator.mcp_server.models import HandoffResult, HandoffState
@@ -96,7 +92,7 @@ from cli_agent_orchestrator.runtime_generation import (
     PROVIDER_RECONNECT_ATTEMPT_ENV,
     RUNTIME_GENERATION_ENV,
 )
-from cli_agent_orchestrator.services import inbox_service, managed_attempt_service, terminal_service
+from cli_agent_orchestrator.services import inbox_service, terminal_service
 from cli_agent_orchestrator.utils.terminal import generate_session_name, wait_until_terminal_status
 
 logger = logging.getLogger(__name__)
@@ -1129,8 +1125,10 @@ def _extract_error_detail(response: requests.Response, fallback: str) -> str:
 
 def _load_skill_impl(name: str) -> str | dict[str, object]:
     """Fetch a skill body from cao-server and return content or a structured error."""
+    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", name) or ".." in name:
+        return {"success": False, "error": f"Invalid skill name: {name}"}
     try:
-        response = requests.get(f"{API_BASE_URL}/skills/{name}")
+        response = requests.get(f"{API_BASE_URL}/skills/{name}", timeout=10, allow_redirects=False)
         response.raise_for_status()
         content = _response_object(response, "skill").get("content")
         if not isinstance(content, str):
@@ -3140,100 +3138,6 @@ async def claim_workflow_turn_receipt(
         terminal_auth_token=terminal_auth_token,
     )
     return {**admission, "receiver_terminal_id": receiver_terminal_id}
-
-
-@mcp.tool()
-async def fence_managed_attempt(
-    logical_turn_id: int = Field(description="Admitted owner workflow turn that owns this fence"),
-    assignment_id: int = Field(description="Exact child assignment ID", ge=1),
-    attempt_id: str = Field(description="Exact immutable child attempt ID"),
-    parent_terminal_id: str = Field(description="Exact parent terminal ID"),
-    child_terminal_id: str = Field(description="Exact child terminal ID"),
-    request_workflow_effect_id: int = Field(
-        description="Exact parent handoff/assign effect ID", ge=1
-    ),
-    child_workflow_turn_id: int = Field(description="Exact current child workflow turn ID", ge=1),
-    reason_code: str = Field(description="Stable uppercase fencing reason code"),
-    expected_runtime_generation: str = Field(
-        description="Exact child runtime generation observed before fencing"
-    ),
-    expected_writer_authority_generation: str = Field(
-        description="Exact child writer authority generation observed before fencing"
-    ),
-) -> Dict[str, Any]:
-    """Atomically fence one orphaned managed attempt and retire its runtime."""
-    owner_terminal_id = os.environ.get("CAO_TERMINAL_ID")
-    if (
-        not owner_terminal_id
-        or not terminal_has_critical_owner_authority(owner_terminal_id)
-        or not managed_attempt_fence_caller_is_authorized(
-            owner_terminal_id,
-            assignment_id=assignment_id,
-            parent_terminal_id=parent_terminal_id,
-            reason_code=reason_code,
-        )
-    ):
-        return {
-            "success": False,
-            "accepted": False,
-            "reason_code": "MANAGED_ATTEMPT_FENCE_CALLER_SCOPE_MISMATCH",
-        }
-    identity = (
-        assignment_id,
-        attempt_id,
-        parent_terminal_id,
-        child_terminal_id,
-        request_workflow_effect_id,
-        child_workflow_turn_id,
-        reason_code,
-        expected_runtime_generation,
-        expected_writer_authority_generation,
-    )
-    effect = _claim_privileged_effect(logical_turn_id, "fence_managed_attempt", *identity)
-    if effect is None:
-        lifecycle = get_managed_attempt_lifecycle(assignment_id=assignment_id)
-        if (
-            lifecycle is not None
-            and lifecycle.get("state") == "fenced"
-            and managed_attempt_fence_identity_matches(
-                lifecycle,
-                assignment_id=assignment_id,
-                attempt_id=attempt_id,
-                parent_terminal_id=parent_terminal_id,
-                child_terminal_id=child_terminal_id,
-                request_workflow_effect_id=request_workflow_effect_id,
-                child_workflow_turn_id=child_workflow_turn_id,
-                reason_code=reason_code,
-                expected_runtime_generation=expected_runtime_generation,
-                expected_writer_authority_generation=expected_writer_authority_generation,
-            )
-        ):
-            return {"success": True, "accepted": True, "duplicate": True, **lifecycle}
-        return _privileged_effect_rejection(logical_turn_id, "fence_managed_attempt", *identity)
-    try:
-        result = managed_attempt_service.fence_managed_attempt(
-            caller_terminal_id=owner_terminal_id,
-            assignment_id=assignment_id,
-            attempt_id=attempt_id,
-            parent_terminal_id=parent_terminal_id,
-            child_terminal_id=child_terminal_id,
-            request_workflow_effect_id=request_workflow_effect_id,
-            child_workflow_turn_id=child_workflow_turn_id,
-            reason_code=reason_code,
-            expected_runtime_generation=expected_runtime_generation,
-            expected_writer_authority_generation=expected_writer_authority_generation,
-        )
-    except Exception as exc:
-        _finish_privileged_effect(effect, "rejected")
-        return {
-            "success": False,
-            "accepted": False,
-            "reason_code": getattr(exc, "reason_code", "MANAGED_ATTEMPT_FENCE_FAILED"),
-        }
-    _finish_privileged_effect(
-        effect, "completed" if result.get("state") == "fenced" else "indeterminate"
-    )
-    return {"success": result.get("state") == "fenced", **result}
 
 
 # Keep Markdown as plain text and errors as unwrapped objects on the wire.

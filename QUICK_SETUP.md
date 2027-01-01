@@ -2,17 +2,19 @@
 
 ## Windows x64 preview
 
-**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
 
 Unsigned preview. Verify the checksum before running the installer. Install Git for Windows. Download the installer and its checksum into the same folder.
 
 Compare the SHA-256 from `Get-FileHash` with the first value in the `.sha256` file. Stop if they differ.
 
 1. After verification, open the installer as your Windows user. Select a language and an empty folder on a local drive. Launch ThreadCells from Start. Python and ConPTY are included. You can open the console without WSL, Docker or Node.js.
-2. In `http://127.0.0.1:9889`, open **Settings → General → Projects**. Register a trusted repository with its full local path, for example `D:\Projects\Storefront`.
+2. Open **Settings → General → Projects**. Register a trusted repository with its full local path, for example `D:\Projects\Storefront`.
 3. In **Settings → Providers**, [connect](docs/PROVIDERS.md) Codex, Claude Code, DeepSeek Harness or DeepSeek API. Installing Codex or Harness from this screen requires Node.js and npm. The direct API needs a DeepSeek key and runs without a CLI.
-4. When you create a session with `code_supervisor`, choose the provider and model for each role under **Providers for delegated tasks**. The developer and reviewer inherit the supervisor’s choices until you change them. They start when assigned work.
-5. Start an agent. Closing the browser leaves it running. Finish active work before using the Stop shortcut, installing updates or signing out of Windows.
+4. To delegate tasks, create a session with a supervisor. Under **Providers for delegated tasks**, keep the same provider and model or choose different ones for development and review.
+5. Start an agent and open **History** to see tasks and results.
+
+ThreadCells opens its own window using Microsoft Edge WebView2 Runtime. Launching again brings the same window forward. When closing it, choose **Keep running in tray** to leave agents working or **Quit ThreadCells** to stop the server and terminals. You can remember that choice.
 
 See [Installation](docs/INSTALLATION.md) for data locations and limits.
 
@@ -23,7 +25,7 @@ Use a regular account on a trusted Ubuntu or Debian computer. Install Python 3.1
 ## Clone and start
 
 ```bash
-git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

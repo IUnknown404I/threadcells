@@ -121,7 +121,13 @@ const resources = {
     ({ name, projectId: name.toLowerCase(), path: '/example/' + name.toLowerCase(), isDefault: i === 0 })), '/flows': [], '/agents/profiles': profiles,
   '/agents/providers': [{ name: 'codex', binary: 'codex', installed: true }],
   '/api/v1/profiles': profiles.map(p => ({ ...p, profile_id: p.name, display_name: p.name, document: { provider_config_id: 'codex' } })),
+  '/api/v1/updates': { status: 'current' },
   '/api/v1/providers': { api_version: '1.0', adapters: [], configurations: [], load_failures: [] },
+  '/api/v1/housekeeping/storage': {
+    total_bytes: 256 * 1024 ** 3, used_bytes: 96 * 1024 ** 3, free_bytes: 160 * 1024 ** 3, partial: false,
+    categories: [{ category: 'worktrees', bytes: 865 * 1024 ** 2, count: 4 },
+      { category: 'database', bytes: 42 * 1024 ** 2, count: 1 }, { category: 'logs', bytes: 17 * 1024 ** 2, count: 12 }],
+  },
   '/api/v1/housekeeping': housekeeping, '/api/v1/telegram': telegram,
   '/api/v1/housekeeping/history': { items: [], next_before_id: null },
   '/api/v1/housekeeping/full-cleanup/operations/latest': null,

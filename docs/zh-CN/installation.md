@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d872392f
+source_sha256: sha256:72822f39a8f2eb3af1b7e85f2b86610ffe2693e681749dd91fc6f1b0ae55c2d3
 ---
 # 安装
 
@@ -9,7 +9,7 @@ source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d8
 
 ## Windows x64 预览版
 
-**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
 
 此预览版未签名。运行安装程序前请核对校验和。 安装 Git for Windows，将安装程序和校验文件下载到同一文件夹。
 
@@ -17,7 +17,7 @@ source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d8
 
 ```powershell
 & {
-  $file = "ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe"
+  $file = "ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe"
   $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
   $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
   if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -28,17 +28,22 @@ source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d8
 ![在 Windows 上安装 ThreadCells](../assets/windows-installer.png)
 
 1. 验证通过后，用当前 Windows 账户运行安装程序，选择语言和本地磁盘上的空文件夹。从开始菜单启动 ThreadCells。安装包包含 Python 和 ConPTY，打开控制台无需 WSL、Docker 或 Node.js。
-2. 打开 `http://127.0.0.1:9889`，进入**设置 → 常规 → 项目**，输入完整的本地路径（例如 `D:\Projects\Storefront`）注册可信仓库。
+2. 打开**设置 → 常规 → 项目**，输入完整的本地路径（例如 `D:\Projects\Storefront`）注册可信仓库。
 3. 在**设置 → 提供商**中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。从此页面安装 Codex 或 Harness 需要 Node.js 和 npm。直接使用 API 只需要 DeepSeek 密钥，无需安装 CLI。
-4. 使用 `code_supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
-5. 启动智能体。关闭浏览器后智能体仍在运行
+4. 如需委派任务，请创建协调者会话。在**委派任务的提供商**中，开发者和审查者可沿用协调者的提供商和模型，也可分别设置。
+5. 启动智能体，在历史记录中查看任务和结果。
+
+使用 Microsoft Edge WebView2 Runtime 在独立窗口中打开控制台。再次启动时，原来的窗口会回到前台。关闭窗口时，选择 **最小化到托盘** 可以让智能体继续运行，选择 **退出 ThreadCells** 则会停止服务器并关闭终端。你可以保存这一选择。
+
+点击齿轮图标或右键单击托盘图标，即可启动、停止或重启服务器，也可以在浏览器中打开控制台。在应用设置中可以调整关闭行为、语言、通知和启动选项。如果控制台无法打开，请检查 WebView2 Runtime，并从设置中打开日志。
 
 ### 数据和更新
 
 - 数据目录 `%LOCALAPPDATA%\ThreadCells\State`
-- 更新前请完成任务，在“开始”菜单中选择 Stop ThreadCells 并备份数据。将新版本安装到原文件夹
+- 更新前请完成任务，按上述说明退出 ThreadCells，并备份数据和项目。将更新安装到原文件夹。
 - 使用 `/PORTABLE` 时，数据保存在 `app` 旁的 `ThreadCellsData` 中。安装程序不会创建快捷方式。用 `app\ThreadCells.exe` 启动，用 `app\ThreadCells.exe --stop` 停止。工作树仍使用绝对路径。
-- 卸载会保留历史记录。Windows 不支持 Linux 清理功能和 Kimi 托管 MCP
+- 在“设置 → 关于”中查看当前版本。有更新时，这里会显示 GitHub 链接。安装时间由你决定。
+- 运行安装文件夹中的 **Uninstall.exe**。默认保留数据。勾选并确认删除后，历史记录、设置和托管工作目录（包括未保存的更改）都会被删除。外部项目和单独的备份会保留。 静默卸载保留数据 (`/S`)
 - 请分别检查各服务商的 VPN 连接，仅允许本机访问控制台
 - 请选择本机磁盘上的文件夹，先用示例仓库测试
 
@@ -96,14 +101,14 @@ ThreadCells 可以注册其 CLI 缺失的适配器。这不是安装失败；只
 
 ## 使用 Linux 归档安装
 
-[Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+[Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
 
 将两个文件下载到空文件夹。在该文件夹中打开 Bash 并执行以下检查。如有错误请停止。验证通过后，跳过构建步骤，在同一终端中继续预览安装。
 
 ```bash
-candidate="$PWD/threadcells-1.1.0b0-local" &&
-sha256sum -c threadcells-1.1.0b0-local.tar.gz.sha256 &&
-tar -xzf threadcells-1.1.0b0-local.tar.gz &&
+candidate="$PWD/threadcells-1.2.1b0-local" &&
+sha256sum -c threadcells-1.2.1b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.2.1b0-local.tar.gz &&
 python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
 ```
 

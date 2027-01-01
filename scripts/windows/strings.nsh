@@ -19,13 +19,13 @@
   "Windows 版 ThreadCells"
 
 !insertmacro Localized WelcomeText \
-  "ThreadCells runs locally and opens in your browser. This preview includes Python and a terminal.$\r$\n$\r$\nYou need Git for Windows on PATH. Install your agent’s CLI separately and sign in to it.$\r$\n$\r$\nOn the next screen, choose a folder or keep the suggested location. Setup installs for your Windows account only.$\r$\n$\r$\nUpdating stops ThreadCells terminals. Finish any active tasks first." \
-  "ThreadCells работает на вашем компьютере и открывается в браузере. В эту предварительную версию уже входят Python и терминал.$\r$\n$\r$\nДля запуска нужен Git for Windows в PATH. Установите CLI своего агента отдельно и войдите в него.$\r$\n$\r$\nНа следующем шаге выберите папку или оставьте предложенную. Установка действует только для вашей учётной записи.$\r$\n$\r$\nОбновление остановит терминалы ThreadCells. Сначала завершите активные задачи." \
-  "ThreadCells läuft lokal im Browser. Die Vorschau enthält Python und ein Terminal.$\r$\n$\r$\nGit für Windows muss im PATH verfügbar sein. Installieren Sie die CLI Ihres Agenten separat und melden Sie sich dort an.$\r$\n$\r$\nWählen Sie im nächsten Schritt einen Ordner. Die Installation gilt nur für Ihr Windows-Konto.$\r$\n$\r$\nEin Update beendet alle ThreadCells-Terminals. Schließen Sie laufende Aufgaben vorher ab." \
-  "ThreadCells se ejecuta en tu equipo y se abre en el navegador. Esta versión preliminar incluye Python y una terminal.$\r$\n$\r$\nNecesitas Git para Windows en PATH. Instala aparte la CLI de tu agente e inicia sesión en ella.$\r$\n$\r$\nElige una carpeta en el siguiente paso. La instalación es solo para tu cuenta de Windows.$\r$\n$\r$\nLa actualización detiene las terminales de ThreadCells. Termina tus tareas antes de continuar." \
-  "O ThreadCells roda no seu computador e abre no navegador. Esta prévia inclui Python e um terminal.$\r$\n$\r$\nÉ preciso ter o Git para Windows no PATH. Instale a CLI do seu agente separadamente e faça login nela.$\r$\n$\r$\nEscolha uma pasta na próxima etapa. A instalação vale só para sua conta do Windows.$\r$\n$\r$\nA atualização encerra os terminais do ThreadCells. Conclua suas tarefas antes de continuar." \
-  "ThreadCells はこの PC 上で動作し、ブラウザーで開きます。プレビュー版には Python とターミナルが含まれます。$\r$\n$\r$\nGit for Windows を PATH に追加してください。エージェントの CLI は別途インストールし、ログインしてください。$\r$\n$\r$\n次の画面でフォルダーを選択します。現在の Windows ユーザー専用のインストールです。$\r$\n$\r$\n更新すると ThreadCells のターミナルが終了します。先に作業を完了してください。" \
-  "ThreadCells 在本机运行，通过浏览器打开。此预览版包含 Python 和终端。$\r$\n$\r$\n请将 Git for Windows 添加到 PATH。代理的命令行工具（CLI）需要单独安装并登录。$\r$\n$\r$\n请在下一步选择文件夹或保留默认位置。本次安装仅适用于当前 Windows 账户。$\r$\n$\r$\n更新会关闭 ThreadCells 终端，请先完成正在进行的任务。"
+  "ThreadCells runs on your PC. The app uses Microsoft Edge WebView2 and includes Python and a terminal.$\r$\n$\r$\nAdd Git for Windows to PATH. Connect your agents in Settings after installation.$\r$\n$\r$\nOn the next screen, choose a folder or keep the suggested location. Setup installs for your Windows account only.$\r$\n$\r$\nUpdating stops ThreadCells terminals. Finish any active tasks first." \
+  "ThreadCells работает на вашем ПК и использует Microsoft Edge WebView2. В комплект входят Python и терминал.$\r$\n$\r$\nДобавьте Git for Windows в PATH. После установки подключите агентов в настройках.$\r$\n$\r$\nНа следующем шаге выберите папку или оставьте предложенную. Установка действует только для вашей учётной записи.$\r$\n$\r$\nОбновление остановит терминалы ThreadCells. Сначала завершите активные задачи." \
+  "ThreadCells läuft lokal mit Microsoft Edge WebView2. Python und ein Terminal sind enthalten.$\r$\n$\r$\nFügen Sie Git für Windows zu PATH hinzu. Verbinden Sie die Agenten nach der Installation in den Einstellungen.$\r$\n$\r$\nWählen Sie im nächsten Schritt einen Ordner. Die Installation gilt nur für Ihr Windows-Konto.$\r$\n$\r$\nEin Update beendet alle ThreadCells-Terminals. Schließen Sie laufende Aufgaben vorher ab." \
+  "ThreadCells se ejecuta en tu equipo con Microsoft Edge WebView2. Incluye Python y una terminal.$\r$\n$\r$\nAñade Git para Windows a PATH. Tras la instalación, conecta tus agentes en Configuración.$\r$\n$\r$\nElige una carpeta en el siguiente paso. La instalación es solo para tu cuenta de Windows.$\r$\n$\r$\nLa actualización detiene las terminales de ThreadCells. Termina tus tareas antes de continuar." \
+  "O ThreadCells usa o Microsoft Edge WebView2 neste computador. Inclui Python e um terminal.$\r$\n$\r$\nAdicione o Git para Windows ao PATH. Após a instalação, conecte seus agentes nas configurações.$\r$\n$\r$\nEscolha uma pasta na próxima etapa. A instalação vale só para sua conta do Windows.$\r$\n$\r$\nA atualização encerra os terminais do ThreadCells. Conclua suas tarefas antes de continuar." \
+  "ThreadCells はこの PC で Microsoft Edge WebView2 を使って動作します。Python とターミナルが付属します。$\r$\n$\r$\nGit for Windows を PATH に追加してください。インストール後に設定からエージェントを接続できます。$\r$\n$\r$\n次の画面でフォルダーを選択します。現在の Windows ユーザー専用のインストールです。$\r$\n$\r$\n更新すると ThreadCells のターミナルが終了します。先に作業を完了してください。" \
+  "ThreadCells 在本机使用 Microsoft Edge WebView2 运行，内含 Python 和终端。$\r$\n$\r$\n请将 Git for Windows 添加到 PATH。安装后，在设置中连接代理。$\r$\n$\r$\n请在下一步选择文件夹或保留默认位置。本次安装仅适用于当前 Windows 账户。$\r$\n$\r$\n更新会关闭 ThreadCells 终端，请先完成正在进行的任务。"
 
 !insertmacro Localized FolderText \
   "Choose an empty folder on a local drive. To update, use the existing installation folder. Keep projects elsewhere. Updates replace the app subfolder." \
@@ -46,13 +46,13 @@
   "ThreadCells 已安装"
 
 !insertmacro Localized FinishInfo \
-  "ThreadCells opens at http://127.0.0.1:9889/$\r$\n$\r$\nClosing the tab leaves agents running. To stop the server and agents, choose Stop ThreadCells in the Start menu." \
-  "При запуске откроется http://127.0.0.1:9889/$\r$\n$\r$\nПосле закрытия вкладки агенты продолжат работу. Чтобы остановить их и сервер, выберите «Stop ThreadCells» в меню «Пуск»." \
-  "ThreadCells öffnet http://127.0.0.1:9889/$\r$\n$\r$\nBeim Schließen des Tabs laufen die Agenten weiter. Wählen Sie im Startmenü „Stop ThreadCells“, um Server und Agenten zu beenden." \
-  "ThreadCells se abre en http://127.0.0.1:9889/$\r$\n$\r$\nLos agentes siguen activos al cerrar la pestaña. Para detenerlos junto con el servidor, elige «Stop ThreadCells» en el menú Inicio." \
-  "O ThreadCells abre em http://127.0.0.1:9889/$\r$\n$\r$\nFechar a aba mantém os agentes ativos. Para encerrar o servidor e os agentes, selecione “Stop ThreadCells” no menu Iniciar." \
-  "起動時に http://127.0.0.1:9889/ が開きます。$\r$\n$\r$\nタブを閉じてもエージェントは動作します。サーバーとエージェントを停止するには、スタートメニューで「Stop ThreadCells」を選択してください。" \
-  "启动时会打开 http://127.0.0.1:9889/$\r$\n$\r$\n关闭标签页后代理仍会运行。要停止服务器和代理，请在开始菜单中选择“Stop ThreadCells”。"
+  "Open ThreadCells from Start or the desktop.$\r$\n$\r$\nYou can keep agents running by minimizing to the system tray. To stop the server and agents, right-click the tray icon and exit ThreadCells." \
+  "Запустите ThreadCells из меню «Пуск» или с рабочего стола.$\r$\n$\r$\nЧтобы агенты продолжили работу, сверните окно в трей. Чтобы остановить сервер и агентов, нажмите правой кнопкой на значок в трее и выйдите из ThreadCells." \
+  "Öffnen Sie ThreadCells über das Startmenü oder den Desktop.$\r$\n$\r$\nBeim Minimieren in den Infobereich laufen die Agenten weiter. Um Server und Agenten zu stoppen, klicken Sie mit der rechten Maustaste auf das Symbol im Infobereich und beenden Sie ThreadCells." \
+  "Abre ThreadCells desde Inicio o el escritorio.$\r$\n$\r$\nMinimiza la ventana al área de notificación para que los agentes sigan activos. Para detener el servidor y los agentes, haz clic derecho en el icono de esa área y sal de ThreadCells." \
+  "Abra o ThreadCells pelo menu Iniciar ou pela área de trabalho.$\r$\n$\r$\nMinimize para a área de notificação para manter os agentes ativos. Para parar o servidor e os agentes, clique com o botão direito no ícone dessa área e saia do ThreadCells." \
+  "スタートメニューまたはデスクトップから ThreadCells を開けます。$\r$\n$\r$\n通知領域に最小化すると、エージェントは動作を続けます。サーバーとエージェントを停止するには、通知領域のアイコンを右クリックして ThreadCells を終了します。" \
+  "从开始菜单或桌面打开 ThreadCells。$\r$\n$\r$\n最小化到系统托盘后，代理会继续运行。要停止服务器和代理，请右键单击托盘图标并退出 ThreadCells。"
 
 !insertmacro Localized PortableInfo \
   "This copy stores its data in ThreadCellsData in the installation folder. Run app\ThreadCells.exe --stop to stop the server and agents." \
@@ -64,22 +64,67 @@
   "此副本的数据保存在安装目录下的 ThreadCellsData 中。运行 app\ThreadCells.exe --stop 可停止服务器和代理。"
 
 !insertmacro Localized OpenApp \
-  "Open ThreadCells in the browser" \
-  "Открыть ThreadCells в браузере" \
-  "ThreadCells im Browser öffnen" \
-  "Abrir ThreadCells en el navegador" \
-  "Abrir ThreadCells no navegador" \
-  "ブラウザーで ThreadCells を開く" \
-  "在浏览器中打开 ThreadCells"
+  "Open ThreadCells" \
+  "Открыть ThreadCells" \
+  "ThreadCells öffnen" \
+  "Abrir ThreadCells" \
+  "Abrir ThreadCells" \
+  "ThreadCells を開く" \
+  "打开 ThreadCells"
+
+!insertmacro Localized RemoveTitle \
+  "Uninstall ThreadCells" \
+  "Удаление ThreadCells" \
+  "ThreadCells deinstallieren" \
+  "Desinstalar ThreadCells" \
+  "Desinstalar ThreadCells" \
+  "ThreadCells のアンインストール" \
+  "卸载 ThreadCells"
 
 !insertmacro Localized RemoveText \
-  "Uninstalling stops the server and its terminals. Finish any active tasks before continuing. Your settings, history and projects will stay on this computer." \
-  "При удалении сервер и терминалы остановятся. Сначала завершите текущие задачи. Настройки, история и проекты сохранятся на этом компьютере." \
-  "Bei der Deinstallation werden Server und Terminals beendet. Schließen Sie laufende Aufgaben vorher ab. Einstellungen, Verlauf und Projekte bleiben auf diesem Computer." \
-  "La desinstalación detiene el servidor y las terminales. Termina las tareas activas antes de continuar. La configuración, el historial y los proyectos se conservarán en este equipo." \
-  "A desinstalação encerra o servidor e os terminais. Conclua as tarefas em andamento antes de continuar. Suas configurações, seu histórico e seus projetos ficarão neste computador." \
-  "アンインストールするとサーバーとターミナルが終了します。先に作業を完了してください。設定、履歴、プロジェクトはこの PC に残ります。" \
-  "卸载会停止服务器和终端。请先完成正在进行的任务。设置、历史记录和项目会保留在本机。"
+  "Uninstall ThreadCells and stop its local server and terminals? Finish active tasks first. Your data stays on this PC by default." \
+  "Удалить ThreadCells и остановить локальный сервер и терминалы? Сначала завершите задачи. По умолчанию данные останутся на ПК." \
+  "ThreadCells entfernen und Server und Terminals beenden? Schließen Sie laufende Aufgaben ab. Ihre Daten bleiben standardmäßig auf diesem PC." \
+  "¿Desinstalar ThreadCells y detener el servidor y las terminales? Termina las tareas activas. Tus datos se conservan de forma predeterminada." \
+  "Desinstalar o ThreadCells e parar o servidor e os terminais? Conclua as tarefas ativas. Por padrão, seus dados serão mantidos." \
+  "ThreadCells を削除し、サーバーと端末を停止しますか？先に作業を終了してください。通常はデータが残ります。" \
+  "卸载 ThreadCells 并停止本地服务器和终端？请先完成任务。默认保留本机数据。"
+
+!insertmacro Localized EraseChoice \
+  "Also delete settings, history and local app data" \
+  "Удалить также настройки, историю и данные приложения" \
+  "Auch Einstellungen, Verlauf und lokale App-Daten löschen" \
+  "Eliminar también ajustes, historial y datos locales" \
+  "Excluir também configurações, histórico e dados locais" \
+  "設定、履歴、アプリのデータも削除する" \
+  "同时删除设置、历史记录和本地应用数据"
+
+!insertmacro Localized EraseInfo \
+  "This deletes everything in the folder below, including unsaved work in managed worktrees. External projects and separate backups are kept." \
+  "Будут удалены все файлы в папке ниже, включая изменения в рабочих деревьях агентов. Проекты и резервные копии вне папки сохранятся." \
+  "Alle Dateien im Ordner unten werden gelöscht, auch Änderungen in verwalteten Arbeitsbäumen. Externe Projekte und separate Sicherungen bleiben erhalten." \
+  "Se borrará toda la carpeta indicada, incluidos los cambios en árboles de trabajo gestionados. Se conservan los proyectos y las copias externas." \
+  "Toda a pasta abaixo será apagada, inclusive alterações em árvores de trabalho gerenciadas. Projetos e cópias externas serão mantidos." \
+  "下記のフォルダー内のすべてのデータと管理対象の作業ツリーの変更が消えます。外部のプロジェクトとバックアップは残ります。" \
+  "删除下列文件夹中的所有文件，包括托管工作树中的更改。保留外部项目和备份。"
+
+!insertmacro Localized EraseConfirm \
+  "Permanently delete this folder and all its contents?" \
+  "Безвозвратно удалить эту папку со всем содержимым?" \
+  "Diesen Ordner samt Inhalt endgültig löschen?" \
+  "¿Eliminar definitivamente esta carpeta y su contenido?" \
+  "Excluir permanentemente esta pasta e seu conteúdo?" \
+  "このフォルダーと内容を完全に削除しますか？" \
+  "永久删除此文件夹及全部内容？"
+
+!insertmacro Localized EraseFailed \
+  "Could not safely remove all data. Close ThreadCells, check for links or locked files and try again. The app is still installed." \
+  "Не удалось безопасно удалить все данные. Закройте ThreadCells, проверьте ссылки и занятые файлы и повторите попытку. Приложение остаётся установленным." \
+  "Daten konnten nicht sicher gelöscht werden. Schließen Sie ThreadCells und prüfen Sie Links und gesperrte Dateien. Die App bleibt installiert." \
+  "No se pudieron borrar los datos de forma segura. Cierra ThreadCells y revisa enlaces y archivos bloqueados. La aplicación sigue instalada." \
+  "Não foi possível apagar os dados com segurança. Feche o ThreadCells e verifique links e arquivos bloqueados. O aplicativo continua instalado." \
+  "データを安全に削除できません。ThreadCells を閉じてリンクや使用中のファイルを確認してください。アプリは残っています。" \
+  "无法安全删除全部数据。请关闭 ThreadCells，检查链接和被占用的文件后重试。应用仍已安装。"
 
 !insertmacro Localized WindowsRequired \
   "ThreadCells requires 64-bit Windows." \

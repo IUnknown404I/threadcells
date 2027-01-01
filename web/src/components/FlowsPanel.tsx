@@ -1,3 +1,4 @@
+import { launchProfiles, roleLabel } from '../profileCaption'
 import { useCallback, useState, useEffect, useRef } from 'react'
 import { api, Flow, AgentProfileInfo, Project, ProviderInfo } from '../api'
 import { useStore } from '../store'
@@ -124,7 +125,7 @@ export function FlowsPanel() {
     void Promise.all([api.listProfiles(), api.listProviders(), api.listProjects()])
       .then(([availableProfiles, availableProviders, availableProjects]) => {
         if (disposed) return
-        setProfiles(availableProfiles)
+        setProfiles(launchProfiles(availableProfiles))
         setProviders(availableProviders)
         setProjects(availableProjects)
         setProjectId(current => current || availableProjects.find(project => project.isDefault)?.projectId || '')
@@ -153,7 +154,7 @@ export function FlowsPanel() {
   const query = search.trim().toLocaleLowerCase()
   const visibleFlows = flows.filter(flow => {
     if (enabledFilter !== null && flow.enabled !== enabledFilter) return false
-    return !query || [flow.name, flow.project_name, flow.agent_profile, flow.provider]
+    return !query || [flow.name, flow.project_name, flow.agent_profile, roleLabel(flow.agent_profile, t), flow.provider]
       .some(value => value?.toLocaleLowerCase().includes(query))
   })
   const filtering = Boolean(query) || enabledFilter !== null
@@ -260,7 +261,7 @@ export function FlowsPanel() {
       {loadError && <p role="alert" className="rounded-lg border border-amber-700/50 bg-amber-950/20 p-3 text-sm text-amber-200">{t('flows.refreshWarning')}</p>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-gray-50">{t('flows.automated', { count: flows.length })}</h2>
+          <h2 className="text-balance text-xl font-bold tracking-tight text-gray-50 sm:text-2xl">{t('flows.automated', { count: flows.length })}</h2>
           <p className="mt-1 text-sm text-gray-400">{t('flows.serverTime')}</p>
         </div>
         <button type="button" onClick={() => { resetForm(); setShowCreateModal(true) }}
@@ -287,7 +288,7 @@ export function FlowsPanel() {
         </div>
       </div>}
       {visibleFlows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-gray-700 px-4 py-12 text-center">
+        <div className="border-t border-gray-800 px-4 py-12 text-center">
           <Clock size={30} className="mx-auto mb-3 text-emerald-300" />
           <p role="status" className="text-base font-semibold text-gray-200">{t(filtering ? 'flows.noMatches' : 'flows.empty')}</p>
           {filtering
@@ -319,7 +320,7 @@ export function FlowsPanel() {
                         <Clock size={14} className="shrink-0 text-gray-400"/>{cronToLabel(f.schedule, t)}
                       </span>
                       {f.project_name && <span>{f.project_name}</span>}
-                      <span className="text-gray-400">{f.agent_profile}</span>
+                      <span className="text-gray-400">{roleLabel(f.agent_profile, t)}</span>
                       {f.provider && <span className="text-gray-400">{f.provider}</span>}
                     </span>
                     {f.enabled && f.next_run && <span className="block text-xs text-gray-400">
@@ -354,7 +355,7 @@ export function FlowsPanel() {
                     <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
                       <div>{t('flows.schedule')} <span className="text-gray-300 font-mono">{f.schedule}</span></div>
                       <div>{t('common.provider')}: <span className="text-gray-300">{f.provider || t('common.default')}</span></div>
-                      <div>{t('common.profile')}: <span className="text-gray-300">{f.agent_profile}</span></div>
+                      <div>{t('common.profile')}: <span className="text-gray-300">{roleLabel(f.agent_profile, t)}</span></div>
                       {f.project_name && <div>{t('common.project')}: <span className="text-gray-300">{f.project_name}</span></div>}
                       {f.project_path && <div className="break-all sm:col-span-2">{t('flows.projectPath')} <span className="text-gray-300 font-mono">{f.project_path}</span></div>}
                       <div>{t('flows.lastRun')} <span className="text-gray-300">{f.last_run ? formatAbsoluteTimestamp(f.last_run, locale, timeZone) : t('flows.never')}</span></div>
@@ -525,7 +526,7 @@ export function FlowsPanel() {
         details={pendingDelete ? [
           { label: t('common.name'), value: pendingDelete.name },
           { label: t('flows.schedule').replace(/:$/, ''), value: pendingDelete.schedule },
-          { label: t('common.profile'), value: pendingDelete.agent_profile },
+          { label: t('common.profile'), value: roleLabel(pendingDelete.agent_profile, t) },
           { label: t('common.provider'), value: pendingDelete.provider || t('common.default') },
         ] : []}
         confirmLabel={t('flows.deleteTitle')}

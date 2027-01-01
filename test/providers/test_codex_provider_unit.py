@@ -270,29 +270,28 @@ class TestCodexBuildCommand:
         _assert_managed_session_hook(command)
 
     @patch("cli_agent_orchestrator.providers.codex.load_agent_profile")
-    def test_structured_owner_attestation_uses_snapshotted_profile_without_secret(
+    def test_snapshotted_profile_cannot_receive_owner_attestation_without_secret(
         self, mock_load_profile
     ):
         profile = MagicMock()
         profile.model = "gpt-test"
-        profile.system_prompt = "Owner executor instructions."
+        profile.system_prompt = "Supervisor instructions."
         profile.mcpServers = None
         profile.codexConfig = {}
         provider = CodexProvider(
             "owner-terminal",
             "owner-session",
             "owner-window",
-            "critical_sol_xhigh_owner",
+            "supervisor",
             resolved_profile=profile,
-            structured_owner_authorized=True,
         )
 
         command = provider._build_codex_command()
 
         mock_load_profile.assert_not_called()
-        assert "THREADCELLS STRUCTURED OWNER AUTHORIZATION" in command
-        assert "Do not require the compatibility magic text" in command
-        assert "Owner executor instructions" in command
+        assert "THREADCELLS STRUCTURED OWNER AUTHORIZATION" not in command
+        assert "Do not require the compatibility magic text" not in command
+        assert "Supervisor instructions" in command
         assert "X-ThreadCells-Owner-Grant" not in command
 
     @patch("cli_agent_orchestrator.providers.codex.load_agent_profile")

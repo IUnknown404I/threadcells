@@ -1,8 +1,8 @@
 import { ForwardResult, type ForwardDraft } from './ForwardResult'
 import { ChoiceField } from './ChoiceField'
 import { ProviderOutcomeNotice } from './ProviderOutcomeNotice'
-import { type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Forward, AlertTriangle, ArrowRight, ChevronDown, ChevronUp, CircleCheck, Copy, History as HistoryIcon, Search, ListTodo, Loader2, RefreshCw, X } from 'lucide-react'
+import { type Ref, useId, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Activity, Clock3, GitBranch, Inbox, ListChecks, Mail, MessageSquareText, RotateCcw, Send, ShieldCheck, Workflow, Forward, AlertTriangle, ArrowRight, ChevronDown, ChevronUp, CircleCheck, Copy, History as HistoryIcon, Search, ListTodo, Loader2, RefreshCw, X } from 'lucide-react'
 import { api, type DelegationResult, type InteractionItem, type InteractionMode } from '../api'
 import { useI18n, type TranslationKey } from '../i18n'
 import { useDebouncedSearch } from '../uiReadModels'
@@ -79,6 +79,7 @@ const STATE_KEYS: Record<string, TranslationKey> = {
   provider_execution_reconciliation: 'interactions.state.checkingExecution',
   writer_authority: 'interactions.state.writerHeld',
   indeterminate: 'interactions.state.outcomeUnknown',
+  provider_runtime_exited_indeterminate: 'interactions.state.outcomeUnknown',
   wait_timeout: 'interactions.disposition.waitSliceExpired',
   awaiting: 'inbox.waitingResult',
   queued: 'interactions.state.queued',
@@ -197,21 +198,21 @@ function taskPreview(item: InteractionItem) {
   return raw
 }
 
-function itemTone(item: InteractionItem) {
-  const state = item.final_disposition || item.queue.state || ''
-  if (state.includes('failed') || state === 'cancelled') return 'border-red-800/60 bg-red-950/10'
-  if (state === 'owner_gate' || state === 'operator_retired_unknown_outcome' || item.queue.wait_reason === 'owner_gate') return 'border-amber-700/60 bg-amber-950/10'
-  if (state === 'processed' || state === 'acknowledged' || state === 'completed') return 'border-emerald-800/50 bg-emerald-950/10'
-  if (state === 'superseded') return 'border-violet-800/50 bg-violet-950/10'
-  return 'border-gray-700/60 bg-gray-900/70'
+const EVENT_ICONS = {
+  workflow_turn: MessageSquareText,
+  workflow: Workflow,
+  effect: ShieldCheck,
+  delegation: GitBranch,
+  inbox: Mail,
+  recovery: RotateCcw,
+  runtime_authority: Activity,
 }
 
-function statusTone(item: InteractionItem) {
-  const state = item.final_disposition || item.queue.state || ''
-  if (state.includes('failed') || state === 'cancelled') return 'bg-red-400/10 text-red-300'
-  if (state === 'owner_gate' || state === 'operator_retired_unknown_outcome') return 'bg-amber-400/10 text-amber-300'
-  if (state === 'processed' || state === 'acknowledged' || state === 'completed') return 'bg-emerald-400/10 text-emerald-300'
-  if (state === 'superseded') return 'bg-violet-400/10 text-violet-300'
+function statusTone(state: string, attention: boolean) {
+  if (state.includes('failed') || state === 'rejected') return 'bg-red-400/10 text-red-300'
+  if (attention || state.includes('indeterminate') || state.includes('unknown') || state === 'owner_gate') return 'bg-amber-400/10 text-amber-200'
+  if (['processed', 'acknowledged', 'completed', 'delivered', 'result_acknowledged'].includes(state)) return 'bg-emerald-400/10 text-emerald-300'
+  if (['cancelled', 'superseded'].includes(state)) return 'bg-gray-700/50 text-gray-300'
   return 'bg-sky-400/10 text-sky-300'
 }
 
@@ -228,6 +229,7 @@ function InteractionCard({
   resultLoading,
   resultError,
   onForward,
+  onRetry,
   onToggle,
 }: {
   toggleRef?: Ref<HTMLButtonElement>
@@ -237,6 +239,7 @@ function InteractionCard({
   resultLoading: boolean
   resultError: boolean
   onForward?: (draft: ForwardDraft, trigger: HTMLButtonElement) => void
+  onRetry: () => void
   onToggle: () => void
 }) {
   const { locale, t } = useI18n()
@@ -252,6 +255,11 @@ function InteractionCard({
     return formatAbsoluteTimestamp(value, locale, timeZone)
   }
   const [copyState, setCopyState] = useState<'ready' | 'copied' | 'failed'>('ready')
+  useEffect(() => {
+    if (copyState === 'ready') return
+    const timer = window.setTimeout(() => setCopyState('ready'), 2500)
+    return () => window.clearTimeout(timer)
+  }, [copyState])
   const complete = item.result.available && item.result.status === 'complete'
   const preview = taskPreview(item)
   const originalCapped = expanded && item.input_preview && Array.from(item.input_preview).length >= 1200
@@ -259,9 +267,14 @@ function InteractionCard({
   const task = item.task_type === 'external_input' && item.source.kind === 'agent'
     ? t('interactions.type.delegation')
     : translatedValue(item.task_type, TASK_KEYS, t)
-  const state = awaitingConfirmation(item) ? t('interactions.waitingForAck')
-    : translatedValue(item.current ? item.queue.state : item.final_disposition || item.queue.state, STATE_KEYS, t)
-    || t('common.unknown')
+  // A finished attempt can still have an undelivered result.
+  const deliveryFailed = !item.delivery.acknowledged &&
+    (item.delivery.status === 'result_failed' || item.delivery.status === 'handoff_result_failed')
+  const status = (deliveryFailed && (item.current || !item.final_disposition) ? item.delivery.status
+    : item.current ? item.queue.state : item.final_disposition || item.queue.state) || ''
+  const confirmation = !deliveryFailed && awaitingConfirmation(item)
+  const state = confirmation ? t('interactions.waitingForAck')
+    : translatedValue(status, STATE_KEYS, t) || t('common.unknown')
   const source = translatedValue(item.source.kind, SOURCE_KEYS, t) || t('common.unknown')
   const runtime = item.interaction_type === 'runtime_authority'
   const deliveringResult = item.queue.wait_reason === 'delivery'
@@ -280,107 +293,148 @@ function InteractionCard({
     provider_admitted: false,
   }
   const hasDetails = Boolean(
-    item.input_preview || item.workflow.id || item.result.id || item.delivery.status || attempt.state || item.diagnostics.durable_id,
+    item.input_preview || item.workflow.id || item.workflow.status || item.workflow.reason || item.result.id ||
+    item.delivery.status || attempt.state || item.diagnostics.durable_id || item.diagnostics.interaction_id,
   )
   const resultState = translatedValue(item.result.status, STATE_KEYS, t)
   const deliveryState = translatedValue(item.delivery.status, STATE_KEYS, t)
 
-  return <article data-testid={`interaction-${item.id}`} className={`rounded-2xl border p-4 [overflow-wrap:anywhere] sm:p-5 ${itemTone(item)}`}>
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-sm font-bold text-gray-100">{title}</span>
-          {task && task !== title && item.task_type !== item.queue.state && <span className="max-w-full text-xs text-gray-400">{task}</span>}
-        </div>
-        <p className="mt-1 text-xs text-gray-400">{timestamp(item.created_at)}</p>
-      </div>
-      {state && <span className={`max-w-full rounded-full px-2.5 py-1 text-xs font-medium ${statusTone(item)}`}>{state}</span>}
-    </div>
-
-    {preview && <p className={`mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-100 ${expanded ? '' : 'line-clamp-2'}`}>{preview}</p>}
-    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-gray-300">
-        <span className="sr-only">{t('common.source')}</span>
-        <span>{source}{item.source.terminal_id && item.source.terminal_id !== 'ui' ? ` · ${item.source.terminal_id}` : ''}</span>
-        {item.source.target_terminal_id && item.source.target_terminal_id !== item.source.terminal_id && <>
-          <ArrowRight size={14} aria-hidden="true" className="text-emerald-400"/>
-          <span className="sr-only">{t('interactions.to')}</span>
-          <span>{item.source.target_terminal_id}</span>
-        </>}
-      </div>
-      {wait && !awaitingConfirmation(item) && (!runtime || !item.queue.admission_pending) && <div className="min-w-0"><span className="text-gray-400">{t('interactions.waitingFor')}</span><p className="mt-0.5 text-amber-200">{wait}</p></div>}
-      {item.queue.admission_pending && !runtime && <div><span className="text-gray-400">{t('interactions.admission')}</span><p className="mt-0.5 text-sky-200">{t('interactions.pending')}</p></div>}
-      {item.delivery.pending && item.delivery.status !== item.queue.state && <div><span className="text-gray-400">{t('interactions.delivery')}</span><p className="mt-0.5 text-sky-200">{deliveryState || t('interactions.pending')}</p></div>}
-    </div>
-    {item.result.id ? <p className={`mt-3 flex items-start gap-1.5 text-sm ${complete ? 'text-emerald-200' : 'text-gray-300'}`}>{complete && <CircleCheck size={15} className="mt-0.5 shrink-0"/>}<span><span className="text-gray-500">{t('interactions.canonicalResult')} · </span>{item.result.summary || resultState || t('common.unknown')}</span></p> : !item.current && !expanded && ['effect', 'delegation'].includes(item.interaction_type) && <p className="mt-3 text-xs text-gray-500">{t('interactions.noCanonicalResult')}</p>}
-
-    {hasDetails && <button ref={toggleRef} type="button" onClick={onToggle} aria-expanded={expanded} className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-xs text-gray-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
-      {expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}{t(expanded ? 'interactions.hideDetails' : 'interactions.showDetails')}
-    </button>}
-
-    {expanded && <div className="mt-3 space-y-3 border-t border-gray-700/50 pt-3 text-xs">
-      <div>
-        <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{t('interactions.canonicalResult')}</p>
-        {item.result.id ? <>
-          <p className="flex items-center gap-1.5 text-gray-200">{complete && <CircleCheck size={13} className="text-emerald-400"/>}{resultState || t('common.unknown')}{item.delivery.acknowledged ? ` · ${t('interactions.disposition.acknowledged')}` : deliveryState ? ` · ${deliveryState}` : ''}</p>
-          {resultLoading && <p className="mt-2 inline-flex items-center gap-1.5 text-gray-400"><Loader2 size={13} className="animate-spin"/>{t('interactions.loadingResult')}</p>}
-          {resultError && <p role="alert" className="mt-2 text-red-300">{t('interactions.resultLoadFailed')}</p>}
-          {result && <div className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-gray-950/70 p-4 text-sm leading-relaxed text-gray-200">{result.document?.body_markdown || t('interactions.noResultBody')}</div>}
-          <div className="flex flex-wrap gap-x-5">
-          {result?.document?.body_markdown && <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-emerald-300" onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(result.document!.body_markdown!)
-              setCopyState('copied')
-            } catch { setCopyState('failed') }
-          }}><Copy size={14}/>{t(copyState === 'copied' ? 'common.copied' : 'interactions.copyBody')}</button>}
-          {onForward && complete && result?.document?.body_markdown?.trim() && <button type="button"
-            className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-300"
-            onClick={event => onForward({
-              body: result.document!.body_markdown!,
-              author: item.interaction_type === 'delegation' ? item.source.target_terminal_id : null,
-            }, event.currentTarget)}>
-            <Forward size={16}/>{t('forward.open')}
-          </button>}
+  const uid = useId()
+  const Icon = item.task_type === 'handoff' ? Send : EVENT_ICONS[item.interaction_type] ?? Activity
+  const heading = item.interaction_type === 'effect' && task ? task : title
+  const showTask = task && task !== heading && task !== source && item.task_type !== item.queue.state
+    && !(item.interaction_type === 'inbox' && item.task_type === 'message')
+    && !(item.interaction_type === 'delegation' && item.task_type === 'assign')
+  const workflowSteps: { labels: string[]; value: string }[] = []
+  for (const step of [
+    { label: t('interactions.workflow'), value: translatedValue(item.workflow.status, STATE_KEYS, t) },
+    { label: t('interactions.type.workflowTurn'), value: translatedValue(item.workflow.turn_state, STATE_KEYS, t) },
+    { label: t('interactions.type.effect'), value: translatedValue(item.workflow.effect_state, STATE_KEYS, t) },
+    { label: t('interactions.effectOutcome'), value: translatedValue(item.workflow.effect_outcome, DISPOSITION_KEYS, t) },
+  ]) {
+    if (!step.value) continue
+    const same = workflowSteps.find(entry => entry.value === step.value)
+    if (same) same.labels.push(step.label)
+    else workflowSteps.push({ labels: [step.label], value: step.value })
+  }
+  const reason = item.workflow.reason === 'root terminal exited or deleted'
+    ? t('interactions.rootEnded') : item.workflow.reason
+  const attention = Boolean(confirmation || item.queue.wait_reason === 'owner_gate')
+  return <article data-kind={item.interaction_type} data-testid={`interaction-${item.id}`} className="history-event relative min-w-0 [overflow-wrap:anywhere]">
+    <div className="history-marker" aria-hidden="true"><Icon size={16}/></div>
+    <div className="min-w-0 py-4">
+      <div className="relative">
+        <div className={expanded ? 'relative' : undefined}>
+          <div id={uid + '-summary'} className={hasDetails ? 'pr-7' : ''}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="text-sm font-semibold leading-5 text-gray-100">{heading}</h3>
+              {showTask && <span className="text-xs text-gray-400">{task}</span>}
+              <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${statusTone(status, attention)}`}>
+                <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"/>{state}
+              </span>
+            </div>
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-gray-400">
+              <span className="sr-only">{t('common.source')}</span>
+              <span>{source}{item.source.terminal_id && item.source.terminal_id !== 'ui' ? ` · ${item.source.terminal_id}` : ''}</span>
+              {item.source.target_terminal_id && item.source.target_terminal_id !== item.source.terminal_id && <>
+                <ArrowRight size={13} aria-hidden="true" className="text-emerald-400"/>
+                <span className="sr-only">{t('interactions.to')}</span>
+                <span className="text-gray-200">{item.source.target_terminal_id}</span>
+              </>}
+              <span className="basis-full text-gray-400 sm:ml-auto sm:basis-auto">{timestamp(item.created_at)}</span>
+            </div>
           </div>
-          {copyState === 'failed' && <p role="alert" className="text-amber-200">{t('interactions.copyFailed')}</p>}
-        </> : <p className="text-gray-500">{t('interactions.noCanonicalResult')}</p>}
-      </div>
-      {preview !== item.input_preview && <details>
-        <summary className="cursor-pointer select-none py-3 text-gray-300">{t(originalCapped ? 'interactions.originalPreview' : 'interactions.originalInput')}</summary>
-        <pre className="whitespace-pre-wrap rounded-xl bg-gray-950/70 p-3 leading-relaxed text-gray-300">{item.input_preview}</pre>
-      </details>}
-      {runtime && item.queue.admission_pending && wait && <p className="text-amber-200">{t('interactions.waitingFor')} · {wait}</p>}
-      {(item.workflow.id || item.workflow.status) && <div>
-        <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{t('interactions.workflow')}</p>
-        <div className="flex flex-wrap items-center gap-1.5 text-gray-300">
-          <span>{translatedValue(item.workflow.status, STATE_KEYS, t) || t('common.unknown')}</span>
-          {item.workflow.turn_state && <><ArrowRight size={12} className="text-gray-600"/><span>{translatedValue(item.workflow.turn_state, STATE_KEYS, t) || t('common.unknown')}</span></>}
-          {item.workflow.effect_state && <><ArrowRight size={12} className="text-gray-600"/><span>{translatedValue(item.workflow.effect_state, STATE_KEYS, t) || t('common.unknown')}</span></>}
-          {item.workflow.effect_outcome && <><ArrowRight size={12} className="text-gray-600"/><span>{translatedValue(item.workflow.effect_outcome, DISPOSITION_KEYS, t) || t('common.unknown')}</span></>}
+          {preview && !expanded && <p className="mt-2 line-clamp-2 whitespace-pre-wrap text-sm leading-6 text-gray-200">{preview}</p>}
+          {hasDetails && <button ref={toggleRef} type="button" onClick={onToggle} aria-expanded={expanded}
+            aria-label={t(expanded ? 'interactions.hideDetails' : 'interactions.showDetails')}
+            aria-describedby={uid + '-summary'} aria-controls={uid + '-details'}
+            className="absolute -inset-x-1 -inset-y-1 flex min-h-11 items-start justify-end rounded-lg p-1 text-gray-400 hover:bg-white/[.035] hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
+            {expanded ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}
+          </button>}
         </div>
-        {item.workflow.reason && item.workflow.reason !== attempt.reason_code && <p className={complete && item.delivery.acknowledged ? 'mt-1 text-gray-400' : 'mt-1 text-amber-200'}>{item.workflow.reason}</p>}
-      </div>}
-      {attempt.state && <div>
-        <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{t('interactions.attemptLifecycle')}</p>
-        <p className="text-gray-300">{translatedValue(attempt.state, STATE_KEYS, t) || t('common.unknown')}</p>
-        {attempt.recovery_attempt_count > 0 && <p className="mt-1 text-amber-200">{t('interactions.recoveryAttempt', { count: attempt.recovery_attempt_count })}</p>}
-        {attempt.next_retry_at && <p className="mt-1 text-gray-400">{t('interactions.nextRetry')} · {timestamp(attempt.next_retry_at)}</p>}
-        {attempt.deadline_at && <p className="mt-1 text-gray-400">{t('interactions.deadline')} · {timestamp(attempt.deadline_at)}</p>}
-      </div>}
-      <details className="space-y-1 break-all font-mono text-gray-400">
-        <summary className="cursor-pointer select-none py-3 font-sans">{t('interactions.diagnosticDetails')}</summary>
-        <p>{[item.diagnostics.interaction_id, item.diagnostics.durable_id].filter(Boolean).join(' · ')}</p>
-        {item.workflow.id && <p>{t('interactions.workflow')} · {item.workflow.id}</p>}
-        {item.workflow.turn_id && <p>{t('interactions.type.workflowTurn')} · {item.workflow.turn_id}</p>}
-        <p>{[item.task_type, item.queue.state, item.queue.wait_reason, item.final_disposition, item.delivery.status, item.result.status].filter(Boolean).join(' · ')}</p>
-        {item.workflow.effect_state && <p>{item.workflow.effect_kind} · {item.workflow.effect_state}</p>}
-        {item.workflow.effect_reason_code && <p>{item.workflow.effect_reason_code}</p>}
-        {item.workflow.provider_outcome_code === 'PROVIDER_MODEL_UNAVAILABLE'
-          ? <ProviderOutcomeNotice code={item.workflow.provider_outcome_code} />
-          : item.workflow.provider_outcome_code && <p>{t('interactions.providerOutcome')} · {item.workflow.provider_outcome_code}</p>}
-        {attempt.reason_code && <p>{attempt.reason_code}</p>}
-      </details>
-    </div>}
+        {preview && expanded && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-gray-200">{preview}</p>}
+        {wait && !confirmation && !deliveryFailed && <div className="mt-2 flex items-start gap-2 text-sm leading-5 text-amber-200">
+          <Clock3 size={15} aria-hidden="true" className="mt-0.5 shrink-0"/>
+          <span><span className="text-gray-300">{t('interactions.waitingFor')} </span><span>{wait}</span></span>
+        </div>}
+        {item.queue.admission_pending && !runtime && !wait && <p className="mt-2 text-xs text-sky-200">{t('interactions.admission')} · {t('interactions.pending')}</p>}
+        {item.delivery.pending && item.delivery.status !== status && (!deliveringResult || deliveryFailed) && <p className="mt-2 text-xs text-sky-200">{t('interactions.delivery')} · {deliveryState || t('interactions.pending')}</p>}
+        {item.result.id && !expanded && <div className="mt-2 flex min-w-0 items-start gap-2 text-sm">
+          {complete && <CircleCheck size={15} className="mt-0.5 shrink-0 text-emerald-300"/>}
+          <p className="line-clamp-2 text-gray-200"><span className={complete ? 'text-emerald-300' : 'text-gray-400'}>{t('interactions.canonicalResult')} · </span>{item.result.summary || resultState || t('common.unknown')}</p>
+        </div>}
+        {!expanded && !item.current && !item.result.id && (item.interaction_type === 'effect' || item.interaction_type === 'delegation') &&
+          <p className="mt-2 text-xs text-gray-400">{t('interactions.noCanonicalResult')}</p>}
+      </div>
+      <div id={uid + '-details'} hidden={!expanded}>
+        {expanded && <div className="mt-3 space-y-3 text-xs leading-5">
+          {item.result.id ? <div className="border-l-2 border-emerald-500/40 pl-3">
+            <div className="flex flex-wrap items-center gap-1.5 text-gray-300">
+              {complete && <CircleCheck size={15} className="text-emerald-400"/>}
+              <h4 className="font-semibold text-gray-100">{t('interactions.canonicalResult')}</h4>
+              <span>{resultState || t('common.unknown')}{item.delivery.acknowledged ? ` · ${t('interactions.disposition.acknowledged')}` : deliveryState ? ` · ${deliveryState}` : ''}</span>
+            </div>
+            {item.result.summary && item.result.summary !== result?.document?.body_markdown && <p className="mt-1 text-sm text-gray-300">{item.result.summary}</p>}
+            {resultLoading && <p className="mt-2 inline-flex items-center gap-1.5 text-gray-400"><Loader2 size={13} className="animate-spin"/>{t('interactions.loadingResult')}</p>}
+            {resultError && <p role="alert" className="mt-2 text-red-300">{t('interactions.resultLoadFailed')} <button type="button" onClick={onRetry} className="min-h-11 px-2 font-semibold text-emerald-300">{t('common.retry')}</button></p>}
+            {result && <div className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-gray-900 p-3 text-sm leading-relaxed text-gray-200">{result.document?.body_markdown || t('interactions.noResultBody')}</div>}
+            <div className="flex flex-wrap gap-x-5">
+            {result?.document?.body_markdown && <button type="button" className="flex min-h-11 items-center gap-2 font-semibold text-emerald-300" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(result.document!.body_markdown!)
+                setCopyState('copied')
+              } catch { setCopyState('failed') }
+            }}><Copy size={14}/>{t(copyState === 'copied' ? 'common.copied' : 'interactions.copyBody')}</button>}
+            {onForward && complete && result?.document?.body_markdown?.trim() && <button type="button"
+              className="inline-flex min-h-11 items-center gap-2 font-semibold text-emerald-300"
+              onClick={event => onForward({
+                body: result.document!.body_markdown!,
+                author: item.interaction_type === 'delegation' ? item.source.target_terminal_id : null,
+              }, event.currentTarget)}>
+              <Forward size={16}/>{t('forward.open')}
+            </button>}
+            </div>
+            {copyState === 'failed' && <p role="alert" className="text-amber-200">{t('interactions.copyFailed')}</p>}
+          </div> : <p className="text-gray-400">{t('interactions.noCanonicalResult')}</p>}
+        {preview !== item.input_preview && <details>
+          <summary className="cursor-pointer select-none py-3 text-gray-300">{t(originalCapped ? 'interactions.originalPreview' : 'interactions.originalInput')}</summary>
+          <pre className="whitespace-pre-wrap rounded-xl bg-gray-950/70 p-3 leading-relaxed text-gray-300">{item.input_preview}</pre>
+        </details>}
+        {(workflowSteps.length > 0 || reason) && <div>
+          {workflowSteps.length > 0 && <dl className="flex flex-wrap gap-x-6 gap-y-2">
+            {workflowSteps.map(step => <div key={step.value}>
+              <dt className="text-gray-400">{step.labels.join(' · ')}</dt>
+              <dd className="font-medium text-gray-200">{step.value}</dd>
+            </div>)}
+          </dl>}
+          {reason && item.workflow.reason !== attempt.reason_code && <p className={complete && item.delivery.acknowledged ? 'mt-1 text-gray-400' : 'mt-1 text-amber-200'}>{reason}</p>}
+        </div>}
+        {attempt.state && <div>
+          <p className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">{t('interactions.attemptLifecycle')}</p>
+          <p className="text-gray-300">{translatedValue(attempt.state, STATE_KEYS, t) || t('common.unknown')}</p>
+          {attempt.recovery_attempt_count > 0 && <p className="mt-1 text-amber-200">{t('interactions.recoveryAttempt', { count: attempt.recovery_attempt_count })}</p>}
+          {attempt.next_retry_at && <p className="mt-1 text-gray-400">{t('interactions.nextRetry')} · {timestamp(attempt.next_retry_at)}</p>}
+          {attempt.deadline_at && <p className="mt-1 text-gray-400">{t('interactions.deadline')} · {timestamp(attempt.deadline_at)}</p>}
+        </div>}
+        <details className="space-y-1 break-all font-mono text-gray-400">
+          <summary className="cursor-pointer select-none py-3 font-sans">{t('interactions.diagnosticDetails')}</summary>
+          {heading !== title && <p>{title}</p>}
+          {reason !== item.workflow.reason && <p>{item.workflow.reason}</p>}
+          {item.queue.admission_pending && <p>{t('interactions.admission')} · {t('interactions.pending')}</p>}
+          <p>{[item.diagnostics.interaction_id, item.diagnostics.durable_id].filter(Boolean).join(' · ')}</p>
+          {item.workflow.id && <p>{t('interactions.workflow')} · {item.workflow.id}</p>}
+          {item.workflow.turn_id && <p>{t('interactions.type.workflowTurn')} · {item.workflow.turn_id}</p>}
+          <p>{[item.task_type, item.queue.state, item.queue.wait_reason, item.final_disposition, item.delivery.status, item.result.status].filter(Boolean).join(' · ')}</p>
+          {item.workflow.effect_state && <p>{item.workflow.effect_kind} · {item.workflow.effect_state}</p>}
+          {item.workflow.effect_reason_code && <p>{item.workflow.effect_reason_code}</p>}
+          {item.workflow.provider_outcome_code === 'PROVIDER_MODEL_UNAVAILABLE'
+            ? <ProviderOutcomeNotice code={item.workflow.provider_outcome_code} />
+            : item.workflow.provider_outcome_code && <p>{t('interactions.providerOutcome')} · {item.workflow.provider_outcome_code}</p>}
+          {attempt.reason_code && <p>{attempt.reason_code}</p>}
+        </details>
+        </div>}
+      </div>
+    </div>
   </article>
 }
 
@@ -393,6 +447,7 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
   const [mode, setMode] = useState<InteractionMode>(initialMode)
   const [historyOpened, setHistoryOpened] = useState(initialMode === 'history')
   const [search, setSearch] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
   const [forward, setForward] = useState<ForwardDraft | null>(null)
   const forwardTrigger = useRef<HTMLButtonElement | null>(null)
   const openForward = (draft: ForwardDraft, trigger: HTMLButtonElement) => {
@@ -484,7 +539,7 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
   }, [feed.page])
 
   // Availability can change while an item stays open. Only fetch visible,
-  // expanded results, once per document, and retry failures on explicit reopen.
+  // expanded results, once per document, and retry failures only on request.
   useEffect(() => {
     const generation = resultGeneration.current
     for (const item of feed.page?.items ?? []) {
@@ -516,16 +571,16 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
   return <div className="fixed inset-0 z-[70]">
     <button type="button" tabIndex={-1} aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm"/>
     <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="interaction-drawer-title" className="absolute inset-0 flex min-h-0 flex-col overflow-clip bg-gray-950 shadow-2xl sm:left-auto sm:w-[min(42rem,100vw)] sm:border-l sm:border-gray-700/60">
-      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-700/50 px-4 py-4 sm:px-5">
+      <header className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-emerald-950/40 to-gray-950 px-4 py-3 sm:px-5 sm:py-4">
         <div className="min-w-0">
-          <h2 id="interaction-drawer-title" className="flex items-center gap-2 text-lg font-bold text-white"><HistoryIcon size={17} className="text-emerald-400"/>{t('interactions.title')}</h2>
-          <p className="mt-1 truncate text-xs text-gray-400">{sessionDisplayName(sessionName)}{terminalId ? ` · ${terminalId}` : ''}</p>
+          <h2 id="interaction-drawer-title" className="flex items-center gap-2 text-base font-semibold leading-5 text-white sm:text-lg"><HistoryIcon size={18} className="shrink-0 text-emerald-400"/>{t('interactions.title')}</h2>
+          <p className="mt-1 truncate text-xs text-gray-300">{sessionDisplayName(sessionName)}{terminalId ? ` · ${terminalId}` : ''}</p>
         </div>
         <button ref={closeRef} type="button" onClick={onClose} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400" aria-label={t('common.close')}><X size={18}/></button>
       </header>
 
-      <div className="flex shrink-0 gap-1 border-b border-gray-700/40 px-3 sm:px-5">
-        <div role="tablist" aria-label={t('interactions.modes')} className="flex min-w-0 gap-2"
+      <div className="flex shrink-0 items-center gap-1 border-b border-gray-800 px-3 py-2 sm:px-5">
+        <div role="tablist" aria-label={t('interactions.modes')} className="flex min-w-0 flex-1 gap-1 rounded-xl bg-gray-900 p-1"
           onKeyDown={event => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
             event.preventDefault()
@@ -538,19 +593,19 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
             <button key={key} ref={key === 'current' ? currentTab : historyTab} type="button" role="tab"
               aria-selected={mode === key} tabIndex={mode === key ? 0 : -1} id={`interaction-${key}-tab`}
               aria-controls="interaction-panel" onClick={() => selectMode(key)}
-              className={`inline-flex min-h-12 items-center gap-1.5 border-b-2 px-1 text-sm font-semibold sm:px-3 ${mode === key ? 'border-emerald-400 text-emerald-300' : 'border-transparent text-gray-400 hover:text-white'}`}>
-              {key === 'current' ? <><ListTodo size={16}/>{t('interactions.currentQueue')}{currentTotal > 0 ? ` · ${currentTotal}` : ''}</> : <><HistoryIcon size={16}/>{t('interactions.history')}</>}
+              className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${mode === key ? 'bg-emerald-400/15 text-emerald-300' : 'text-gray-400 hover:bg-gray-800 hover:text-white'}`}>
+              {key === 'current' ? <><ListTodo size={16} className="shrink-0"/>{t('interactions.currentQueue')}{currentTotal > 0 ? ` · ${currentTotal}` : ''}</> : <><HistoryIcon size={16}/>{t('interactions.history')}</>}
             </button>
           ))}
         </div>
         <button type="button" onClick={() => void feed.load()} disabled={feed.loading || searching}
-          className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white disabled:opacity-50" aria-label={t('common.refresh')}><RefreshCw size={16}/></button>
+          className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white disabled:opacity-50" aria-label={t('common.refresh')} data-tip={t('common.refresh')}><RefreshCw size={16} className={feed.loading ? 'motion-safe:animate-spin' : ''}/></button>
       </div>
-      <div ref={panelRef} id="interaction-panel" role="tabpanel" aria-labelledby={`interaction-${mode}-tab`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-5 sm:px-5">
-        {mode === 'history' && <div className="history-search sticky top-0 z-10 flex flex-col gap-2 bg-gray-950 py-3 sm:flex-row">
+      <div ref={panelRef} id="interaction-panel" role="tabpanel" aria-labelledby={`interaction-${mode}-tab`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-5 sm:px-5" data-mode={mode}>
+        {mode === 'history' && <div className="history-search sticky top-0 z-10 flex flex-col gap-2 border-b border-gray-800 bg-gray-950 py-3 sm:flex-row">
           <label className="relative min-w-0 flex-1">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"/>
-            <input type="search" aria-label={t('interactions.search')} maxLength={200} autoComplete="off"
+            <input ref={searchRef} type="search" aria-label={t('interactions.search')} maxLength={200} autoComplete="off"
               onKeyDown={event => {
                 if (event.key === 'Escape' && search && !event.nativeEvent.isComposing) {
                   event.preventDefault()
@@ -565,13 +620,12 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
             options={[{ value: '', label: t('interactions.all') }, ...Object.entries(TYPE_KEYS)
               .filter(([key]) => key !== 'runtime_authority').map(([value, key]) => ({ value, label: t(key) }))]} />
         </div>}
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="mt-2 text-sm text-gray-400">{t(mode === 'current' ? 'interactions.currentHelp' : 'interactions.historyHelp')}</p>
-          {filtering && <button type="button" onClick={() => { setSearch(''); setInteractionType(undefined) }}
-            className="min-h-11 shrink-0 text-xs font-semibold text-emerald-300">{t('interactions.reset')}</button>}
-        </div>
+        {filtering && <div className="flex justify-end">
+          <button type="button" onClick={() => { setSearch(''); setInteractionType(undefined); searchRef.current?.focus() }}
+            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-emerald-300"><X size={14} aria-hidden="true"/>{t('interactions.reset')}</button>
+        </div>}
         {mode === 'history' && !filtering && !searching && queuedResult && <button type="button"
-          className="mb-3 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-emerald-500/10 px-4 py-2 text-left text-sm font-semibold text-emerald-300 hover:bg-emerald-500/20"
+          className="mt-3 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-emerald-500/10 px-4 py-2 text-left text-sm font-semibold text-emerald-300 hover:bg-emerald-500/20"
           onClick={() => {
             jumpToResult.current = true
             if (!expanded[queuedResult.id]) toggleItem(queuedResult)
@@ -585,10 +639,16 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
         </div>}
         {searching || (feed.loading && !items.length)
           ? <div role="status" className="flex min-h-40 items-center justify-center gap-2 text-sm text-gray-400"><Loader2 size={18} className="animate-spin"/>{t('common.loading')}</div>
-          : items.length === 0 ? !feed.error && <div role="status" className="flex min-h-40 flex-col items-center justify-center text-sm text-gray-300">
-            {filtering ? <Search size={24} className="mb-3"/> : <CircleCheck size={28} className="mb-3 text-emerald-400"/>}
-            {t(filtering ? 'interactions.matchesEmpty' : mode === 'current' ? 'interactions.currentEmpty' : 'interactions.historyEmpty')}
-          </div> : <div className="space-y-3">
+          : items.length === 0 ? !feed.error && <div className="flex min-h-56 flex-col items-center justify-center gap-3 py-10 text-center">
+            <div className="history-empty" aria-hidden="true">
+              {filtering ? <Search size={26}/> : mode === 'current' ? <ListChecks size={30}/> : <Inbox size={28}/>}
+            </div>
+            <p role="status" className="text-base font-semibold text-gray-100">{t(filtering ? 'interactions.matchesEmpty' : mode === 'current' ? 'interactions.currentEmpty' : 'interactions.historyEmpty')}</p>
+            {mode === 'current' && <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-emerald-400/10 px-4 text-sm font-medium text-emerald-300 hover:bg-emerald-400/20"
+              onClick={() => { selectMode('history'); historyTab.current?.focus() }}>
+              <HistoryIcon size={16} aria-hidden="true"/>{t('interactions.viewHistory')}<ArrowRight size={15} aria-hidden="true"/>
+            </button>}
+          </div> : <div className="history-events">
             {items.map(item => <InteractionCard key={item.id} item={item}
               toggleRef={mode === 'current' && item.id === queuedResult?.id ? queuedToggle : undefined}
               expanded={Boolean(expanded[item.id])}
@@ -596,6 +656,10 @@ function HistoryContent({ sessionId, sessionName, terminalId, initialMode = 'cur
               resultLoading={Boolean(item.result.id && resultLoading[item.result.id])}
               resultError={Boolean(item.result.id && resultErrors[item.result.id])}
               onForward={!sessionId.startsWith('legacy:') ? openForward : undefined}
+              onRetry={() => {
+                const id = item.result.id
+                if (id) setResultErrors(errors => ({ ...errors, [id]: false }))
+              }}
               onToggle={() => toggleItem(item)}/>)}
           </div>}
         {cursor && !searching && <div className="flex justify-center pt-4">

@@ -1,7 +1,7 @@
 ---
 slug: operator-authorization
 source: docs/OPERATOR_AUTHORIZATION.md
-source_sha256: sha256:88a2eb3b00bb6f98e0d137f930a92e27e061f6fb9905eb1db876dac092d88dab
+source_sha256: sha256:b31ef3436e2234f25ecdd66a31d3ebab0cce6dcef58a8f91d23082f89780ccdf
 ---
 # 操作员授权
 
@@ -96,11 +96,9 @@ Full Cleanup 完全复用这一权限。预览仍是只读安全检查；执行�
 
 当前 Web UI 有意不提供未认证的远程重置或基于 Settings 的验证器写入器。CLI 配置使验证器处于操作系统所有权之下，避免创建更广泛的安全子系统。
 
-## 所有者 XHigh 启动
+## 智能体权限
 
-内置 `critical_sol_xhigh_owner` 配置文件可通过 **Create Session & Spawn Agent**、现有会话的 **Add Agent** 和本地 CLI 使用。两个 Web 流程都显示相同的例外权限警告，需要明确确认和已解锁的操作员会话，签发受修订/范围约束的短时有效一次性能力，并通过正常启动路径消耗它。Add Agent 将该能力绑定到现有会话及其规范解析的工作目录；操作员不能输入任意替代路径。
-
-本地 CLI 路径需要 `--owner-xhigh` 和明确的交互式确认。它会通过回环地址签发并消耗相同类别的一次性能力。不存在可复用的绕过/header 快捷方式：缺少复选框/确认、缺少或错误的操作员密钥、范围不匹配或重复使用的授权都会按 fail-closed 原则拒绝。已认证 Web 客户端仅接收一次不透明能力，用于执行匹配的启动；操作员密钥绝不会被返回。两者都不会被复制到代理/会话元数据、提供商提示、终端记录、日志或浏览器存储中。这些启动路径不会授权子项，也不会削弱受保护的 Settings 变更。
+启动智能体无需操作员密码。首次启动前请登录提供商账户。修改受保护的设置仍需授权。
 
 ## 故障排除
 

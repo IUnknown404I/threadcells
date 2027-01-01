@@ -40,6 +40,9 @@ internal static class Launcher {
             string runtime = Path.Combine(app, "runtime");
             string bin = Path.Combine(app, "bin");
             var arguments = new List<string> { "-I", "-X", "utf8", "-u", "-B", "-m", module };
+#if DESKTOP
+            string desktopCommand = String.Join(" ", arguments) + " --quiet --no-browser";
+#endif
             foreach (var arg in args) arguments.Add(Quote(arg));
             var child = new ProcessStartInfo(Path.Combine(runtime, "python.exe"), String.Join(" ", arguments));
             child.UseShellExecute = false;
@@ -63,6 +66,15 @@ internal static class Launcher {
             string path = env["PATH"] ?? "";
             if (!path.StartsWith(bin + ";", StringComparison.OrdinalIgnoreCase))
                 env["PATH"] = bin + ";" + runtime + ";" + path;
+#if DESKTOP
+            if (Array.IndexOf(args, "--stop") >= 0) {
+                if (!DesktopInstance.CloseWindow(env["CAO_HOME_DIR"])) return 1;
+            } else if (Array.IndexOf(args, "--no-browser") < 0 &&
+                       Array.IndexOf(args, "--quiet") < 0 && Array.IndexOf(args, "--help") < 0) {
+                child.Arguments = desktopCommand;
+                return DesktopInstance.Run(child, portable, args);
+            }
+#endif
             using (Process running = Process.Start(child)) {
                 running.WaitForExit();
                 return running.ExitCode;

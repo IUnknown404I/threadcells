@@ -9,6 +9,8 @@ import frontmatter
 
 from cli_agent_orchestrator.constants import LOCAL_AGENT_STORE_DIR, PROVIDERS
 from cli_agent_orchestrator.models.agent_profile import AgentProfile
+from cli_agent_orchestrator.models.provider_selection import BUILTIN_ROLES
+from cli_agent_orchestrator.services.launch_authority import PRIVILEGED_PROFILE_IDS
 from cli_agent_orchestrator.utils.env import resolve_env_vars
 from cli_agent_orchestrator.utils.mcp_runtime import canonicalize_cao_mcp_server_config
 
@@ -17,18 +19,15 @@ logger = logging.getLogger(__name__)
 # Packaged profiles are product authority shipped with ThreadCells. A same-named
 # legacy/provider file must not silently shadow their behavior. Custom profiles
 # use the existing discovery precedence.
-CANONICAL_BUILTIN_PROFILE_IDS = frozenset(
+COMPATIBILITY_PROFILE_IDS = frozenset(
     {
         "architect_sol_high",
         "code_supervisor",
-        "critical_sol_xhigh_owner",
-        "developer",
         "developer_sol_medium",
         "developer_terra_high",
         "developer_terra_medium",
         "framer_connect_luna_low",
         "frontend_sol_medium",
-        "reviewer",
         "reviewer_sol_high",
         "reviewer_sol_medium",
         "reviewer_terra_high",
@@ -39,6 +38,9 @@ CANONICAL_BUILTIN_PROFILE_IDS = frozenset(
         "worker_luna_medium",
     }
 )
+
+
+CANONICAL_BUILTIN_PROFILE_IDS = frozenset(BUILTIN_ROLES) | COMPATIBILITY_PROFILE_IDS
 
 
 def _validate_agent_name(agent_name: str) -> None:
@@ -147,7 +149,14 @@ def _list_legacy_agent_profiles() -> List[Dict]:
     for extra_dir in get_extra_agent_dirs():
         _scan_directory(Path(extra_dir), "custom", profiles)
 
-    return sorted(profiles.values(), key=lambda p: p["name"])
+    return sorted(
+        (
+            p
+            for p in profiles.values()
+            if p["name"] not in COMPATIBILITY_PROFILE_IDS | PRIVILEGED_PROFILE_IDS
+        ),
+        key=lambda p: p["name"],
+    )
 
 
 def list_agent_profiles() -> List[Dict]:
@@ -173,7 +182,6 @@ def list_agent_profiles() -> List[Dict]:
             "built_in": item["built_in"],
             "revision_id": item["revision_id"],
             "execution_mode": item["document"]["execution_mode"],
-            "owner_authorization_required": item["owner_authorization_required"],
         }
         for item in list_profiles()
     ]
@@ -220,6 +228,8 @@ def _load_legacy_agent_profile(agent_name: str) -> AgentProfile:
     4. Built-in store (packaged with CAO)
     """
     _validate_agent_name(agent_name)
+    if agent_name in PRIVILEGED_PROFILE_IDS:
+        raise FileNotFoundError("This profile has been retired")
 
     from cli_agent_orchestrator.services.settings_service import (
         get_agent_dirs,
@@ -283,6 +293,8 @@ def _load_legacy_agent_profile(agent_name: str) -> AgentProfile:
 def load_agent_profile(agent_name: str) -> AgentProfile:
     """Load from canonical SQLite after bootstrap, otherwise legacy files."""
     _validate_agent_name(agent_name)
+    if agent_name in PRIVILEGED_PROFILE_IDS:
+        raise FileNotFoundError("This profile has been retired")
     from cli_agent_orchestrator.services.control_plane_registry import (
         RegistryNotFoundError,
         registry_is_initialized,

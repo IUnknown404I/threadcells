@@ -1,82 +1,12 @@
 """Tests for launch command."""
 
 import os
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import click
 import pytest
 from click.testing import CliRunner
 
-from cli_agent_orchestrator.cli.commands.launch import (
-    _launch_grant_fields,
-    _mint_local_owner_xhigh_grant,
-    launch,
-)
-
-
-def test_local_xhigh_grant_uses_normal_revision_scoped_one_use_contract():
-    resolution = SimpleNamespace(
-        provider_adapter_id="codex",
-        owner_grant_required=True,
-        profile_revision_id="profile-revision",
-        provider_config_revision_id="provider-revision",
-    )
-    with (
-        patch("cli_agent_orchestrator.clients.database.init_db") as init_db,
-        patch(
-            "cli_agent_orchestrator.services.control_plane_registry.initialize_control_plane_registries"
-        ) as initialize,
-        patch(
-            "cli_agent_orchestrator.services.control_plane_registry.resolve_launch",
-            return_value=resolution,
-        ),
-        patch(
-            "cli_agent_orchestrator.services.terminal_service._canonical_worktree",
-            return_value="/safe/worktree",
-        ),
-        patch(
-            "cli_agent_orchestrator.services.operator_auth_service.mint_xhigh_launch_grant",
-            return_value={"grant": "one-use", "launch_id": "launch-local"},
-        ) as mint,
-    ):
-        result = _mint_local_owner_xhigh_grant(
-            agent_profile="critical_sol_xhigh_owner",
-            provider="codex",
-            working_directory="/nested/worktree",
-            requested_session_name="cao-owner",
-        )
-
-    assert result == {"grant": "one-use", "launch_id": "launch-local"}
-    init_db.assert_called_once_with()
-    initialize.assert_called_once()
-    mint.assert_called_once_with(
-        auth_identity="local_cli_interactive",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree="/safe/worktree",
-        requested_session_name="cao-owner",
-        confirmation="LAUNCH critical_sol_xhigh_owner",
-        owner_grant_required=True,
-        grant_scope={
-            "profile_revision_id": "profile-revision",
-            "provider_config_revision_id": "provider-revision",
-            "project_id": None,
-            "launch_mode": "new_session",
-            "delegation_depth": 0,
-        },
-    )
-
-
-def test_local_xhigh_grant_rejects_non_loopback_server():
-    with patch("cli_agent_orchestrator.cli.commands.launch.SERVER_HOST", "threadcells.example.com"):
-        with pytest.raises(ValueError, match="requires a loopback"):
-            _mint_local_owner_xhigh_grant(
-                agent_profile="critical_sol_xhigh_owner",
-                provider="codex",
-                working_directory="/safe/worktree",
-                requested_session_name=None,
-            )
+from cli_agent_orchestrator.cli.commands.launch import launch
 
 
 def test_launch_passes_cwd_by_default():
@@ -243,109 +173,23 @@ def test_launch_generic_exception():
     assert "Unexpected error" in result.output
 
 
-def test_privileged_profile_requires_explicit_owner_boundary():
+def test_retired_privileged_profile_cannot_launch_even_with_yolo():
     runner = CliRunner()
     with patch("cli_agent_orchestrator.cli.commands.launch.requests.post") as post:
         result = runner.invoke(launch, ["--agents", "critical_sol_xhigh_owner", "--yolo"])
 
     assert result.exit_code != 0
-    assert "requires an explicit manual --owner-xhigh" in result.output
+    assert "no longer supported" in result.output
     post.assert_not_called()
 
 
-def test_custom_registry_privilege_requires_explicit_owner_boundary():
+def test_owner_grant_switch_is_no_longer_recognized():
     runner = CliRunner()
-    with (
-        patch(
-            "cli_agent_orchestrator.services.control_plane_registry.get_profile",
-            return_value={"owner_authorization_required": True},
-        ),
-        patch("cli_agent_orchestrator.cli.commands.launch.requests.post") as post,
-    ):
-        result = runner.invoke(launch, ["--agents", "custom-owner", "--yolo"])
-
-    assert result.exit_code != 0
-    assert "requires an explicit manual --owner-xhigh" in result.output
+    with patch("cli_agent_orchestrator.cli.commands.launch.requests.post") as post:
+        result = runner.invoke(launch, ["--agents", "supervisor", "--owner-xhigh"])
+    assert result.exit_code == 2
+    assert "No such option" in result.output
     post.assert_not_called()
-
-
-def test_delegated_terminal_cannot_issue_owner_grant(monkeypatch):
-    runner = CliRunner()
-    monkeypatch.setenv("CAO_TERMINAL_ID", "delegated-terminal")
-    result = runner.invoke(
-        launch,
-        ["--agents", "critical_sol_xhigh_owner", "--owner-xhigh", "--yolo"],
-    )
-
-    assert result.exit_code != 0
-    assert "Delegated agent terminals cannot issue" in result.output
-
-
-def test_manual_builtin_xhigh_launch_mints_one_use_scoped_grant(monkeypatch):
-    runner = CliRunner()
-    monkeypatch.delenv("CAO_TERMINAL_ID", raising=False)
-    with (
-        patch(
-            "cli_agent_orchestrator.cli.commands.launch._mint_local_owner_xhigh_grant",
-            return_value={"grant": "one-use-local-grant", "launch_id": "launch-local"},
-        ),
-        patch("cli_agent_orchestrator.cli.commands.launch.requests.post") as post,
-        patch("cli_agent_orchestrator.cli.commands.launch.subprocess.run"),
-    ):
-        session_response = MagicMock()
-        session_response.json.return_value = {
-            "session_name": "cao-owner",
-            "name": "owner",
-        }
-        post.return_value = session_response
-        result = runner.invoke(
-            launch,
-            [
-                "--agents",
-                "critical_sol_xhigh_owner",
-                "--owner-xhigh",
-                "--yolo",
-            ],
-            input="y\n",
-        )
-
-    assert result.exit_code == 0
-    assert "Operator secret" not in result.output
-    post.assert_called_once()
-    assert post.call_args.kwargs["headers"] == {"X-ThreadCells-Owner-Grant": "one-use-local-grant"}
-    assert post.call_args.kwargs["params"]["owner_grant_launch_id"] == "launch-local"
-
-
-def test_custom_privileged_cli_grant_confirmation_is_bound_to_profile(monkeypatch):
-    runner = CliRunner()
-    monkeypatch.delenv("CAO_TERMINAL_ID", raising=False)
-    with (
-        patch(
-            "cli_agent_orchestrator.services.control_plane_registry.get_profile",
-            return_value={"owner_authorization_required": True},
-        ),
-        patch(
-            "cli_agent_orchestrator.services.terminal_service._canonical_worktree",
-            return_value="/safe/worktree",
-        ),
-        patch("cli_agent_orchestrator.cli.commands.launch.requests.post") as post,
-        patch("cli_agent_orchestrator.cli.commands.launch.subprocess.run"),
-    ):
-        grant_response = MagicMock()
-        grant_response.json.return_value = {"grant": "scoped-grant", "launch_id": "launch-2"}
-        session_response = MagicMock()
-        session_response.json.return_value = {"session_name": "cao-custom", "name": "owner"}
-        post.side_effect = [grant_response, session_response]
-
-        result = runner.invoke(
-            launch,
-            ["--agents", "custom-owner", "--owner-xhigh", "--yolo"],
-            input="y\noperator-secret-that-is-long-enough\n",
-        )
-
-    assert result.exit_code == 0
-    assert post.call_args_list[0].kwargs["json"]["confirmation"] == "LAUNCH custom-owner"
-    assert post.call_args_list[0].kwargs["json"]["agent_profile"] == "custom-owner"
 
 
 def test_launch_headless_mode():
@@ -701,24 +545,6 @@ def test_launch_surfaces_structured_admission_reason_code():
 
     assert result.exit_code == 1
     assert "reason_code=TOTAL_PROVIDER_CAPACITY_EXHAUSTED" in result.output
-
-
-@pytest.mark.parametrize(
-    "document",
-    [
-        None,
-        {},
-        {"launch_id": 44, "grant": "private-token"},
-        {"launch_id": "", "grant": "private-token"},
-        {"launch_id": "id", "grant": 42},
-        {"launch_id": "id", "grant": "private-token\n"},
-        {"launch_id": "id", "grant": " "},
-    ],
-)
-def test_owner_grant_rejects_invalid_fields_without_echoing_values(document):
-    with pytest.raises(click.ClickException) as exc:
-        _launch_grant_fields(document)
-    assert str(exc.value) == "Invalid owner launch grant"
 
 
 @pytest.mark.parametrize(

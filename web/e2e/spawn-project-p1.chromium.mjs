@@ -15,7 +15,7 @@ const projects = [
   { projectId: 'project-a', name: 'Project A', path: '/workspace/project-a', description: null, isDefault: true },
   { projectId: 'project-b', name: 'Project B', path: '/workspace/project-b', description: null, isDefault: false },
 ]
-const profile = { name: 'developer', description: 'Implements and fixes code.', source: 'built-in' }
+const profile = { name: 'developer', description: 'Implements features, fixes bugs and runs tests.', source: 'built-in' }
 const createRequests = []
 
 const vite = await createViteServer({
@@ -84,7 +84,7 @@ try {
   await retry.goto(origin)
   await retry.getByRole('button', { name: 'Create Session & Spawn Agent' }).click()
   await retry.getByText('Could not load projects', { exact: false }).waitFor()
-  await retry.getByText('developer', { exact: true }).click()
+  await retry.getByText('Developer', { exact: true }).click()
   const launch = retry.getByRole('button', { name: 'Create Session', exact: true })
   assert.equal(await launch.isDisabled(), true, 'a failed project list cannot fall back to the server directory')
   await retry.unroute('**/projects')
@@ -100,7 +100,7 @@ try {
   await medium.getByText('Project B', { exact: true }).click()
   await medium.getByText('/workspace/project-b').waitFor()
   await medium.screenshot({ path: path.join(screenshotDir, 'spawn-project-p1-834.png'), fullPage: true })
-  await medium.getByText('developer', { exact: true }).click()
+  await medium.getByText('Developer', { exact: true }).click()
   await medium.getByRole('button', { name: 'Create Session' }).last().click()
   await medium.getByText('Session created').waitFor()
   assert.equal(createRequests.at(-1)?.searchParams.get('projectId'), 'project-b')
@@ -118,7 +118,7 @@ try {
   assert.equal(await narrow.locator('div.fixed.inset-0.z-50').last().evaluate(element => element.scrollWidth <= element.clientWidth + 1), true, 'Narrow Spawn modal must not overflow horizontally')
   assert.equal(await narrow.getByText('Working Directory', { exact: true }).count(), 0)
   await narrow.screenshot({ path: path.join(screenshotDir, 'spawn-project-p1-390.png'), fullPage: true })
-  await narrow.getByText('developer', { exact: true }).click()
+  await narrow.getByText('Developer', { exact: true }).click()
   await narrow.getByRole('button', { name: 'Create Session' }).last().click()
   await narrow.getByText('Session created').waitFor()
   assert.equal(createRequests.at(-1)?.searchParams.has('projectId'), false)

@@ -302,6 +302,11 @@ class WindowsTerminals:
     def stop_pipe_pane(self, session_name: str, window_name: str) -> None:
         self._get(session_name, window_name).capture(None)
 
+    def live_count(self) -> int:
+        """Count native panes without reaping a pane from a read-only status request."""
+        with self._lock:
+            return sum(pane.alive() for pane in self._panes.values())
+
     def shutdown(self) -> None:
         with self._lock:
             while self._panes:

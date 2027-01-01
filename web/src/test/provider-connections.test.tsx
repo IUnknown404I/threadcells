@@ -43,6 +43,25 @@ afterEach(() => {
 })
 
 describe('Provider connections', () => {
+  it('pins connected providers, filters aliases and keeps details in sync', async () => {
+    const gemini = { ...base, adapter_id: 'gemini_cli' as const, display_name: 'Gemini CLI', runtime: missing }
+    const installed = { ...claude, runtime: { ...ready, availability: 'UNKNOWN' as const } }
+    vi.mocked(api.getProviderConnections).mockResolvedValue(catalog(gemini, installed, codex))
+    settings()
+    const search = await screen.findByRole('textbox', { name: 'Search providers' })
+    const list = screen.getByRole('group', { name: 'Provider' })
+    expect(within(list).getAllByRole('button')[0]).toHaveAccessibleName('Codex Ready')
+    fireEvent.change(search, { target: { value: ' GOOGLE  Gemini ' } })
+    expect(screen.getByRole('heading', { name: 'Gemini CLI' })).toBeVisible()
+    expect(within(list).getAllByRole('button')).toHaveLength(1)
+    fireEvent.change(search, { target: { value: 'чАтГпТ' } })
+    expect(screen.getByRole('heading', { name: 'Codex' })).toBeVisible()
+    fireEvent.change(search, { target: { value: 'zzzz' } })
+    expect(screen.queryByRole('article')).toBeNull()
+    fireEvent.click(button('Clear search'))
+    expect(within(list).getAllByRole('button')).toHaveLength(3)
+  })
+
   it('runs installation, interactive login and verification only when requested', async () => {
     vi.mocked(api.getOperatorSession).mockResolvedValue({ ...operator, authenticated: false, configured: false })
     vi.mocked(api.getProviderConnections).mockResolvedValue({
@@ -73,6 +92,7 @@ describe('Provider connections', () => {
       } }, deepseek), platform: 'linux',
     })
     settings()
+    fireEvent.click(await screen.findByRole('button', { name: /Claude Code/ }))
     expect(await screen.findByText('example install')).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Installation guide' })).toBeNull()
     expect(button('Check connection')).toBeDisabled()
@@ -177,7 +197,7 @@ describe('Per-agent model selection', () => {
     vi.spyOn(api, 'listSessions').mockResolvedValue([])
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     vi.spyOn(api, 'listProfiles').mockResolvedValue([
-      { name: 'code_supervisor', source: 'built-in', description: 'Coordinate' },
+      { name: 'supervisor', source: 'built-in', description: 'Coordinate' },
       { name: 'developer', source: 'built-in', description: 'Edit' },
       { name: 'reviewer', source: 'built-in', description: 'Review' },
       { name: 'locked', source: 'custom', description: '', provider: 'claude_code', model: 'locked-model' },
@@ -188,7 +208,7 @@ describe('Per-agent model selection', () => {
   it('validates a manual ID and sends only the selected roles for a mixed team', async () => {
     const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
     render(<AgentPanel navigationIntent="create-session" />)
-    fireEvent.click(await screen.findByText('code_supervisor'))
+    expect(await screen.findByRole('button', { name: 'Supervisor' })).toHaveAttribute('aria-pressed', 'true')
     choose('Model', 'Enter model ID')
     const input = screen.getByLabelText('Model ID')
     fireEvent.change(input, { target: { value: 'bad model' } })
@@ -200,9 +220,32 @@ describe('Per-agent model selection', () => {
     choose('Reviewer · model', 'model-b')
     fireEvent.click(button('Create Session'))
     await waitFor(() => expect(create).toHaveBeenCalledWith(
-      'codex', 'code_supervisor', undefined, undefined, undefined, undefined, undefined,
+      'codex', 'supervisor', undefined, undefined, undefined, undefined,
       { provider_override: true, model: 'org/code:v3', team: {
         developer: { provider: 'claude_code' }, reviewer: { provider: 'deepseek_api', model: 'model-b' },
+      } },
+    ))
+  })
+
+  it('uses catalog CLI choices for the supervisor and both delegated roles', async () => {
+    vi.mocked(api.getProviderConnections).mockResolvedValue(catalog(
+      codex,
+      { ...base, adapter_id: 'gemini_cli', display_name: 'Gemini CLI' },
+      { ...base, adapter_id: 'opencode_cli', display_name: 'OpenCode' },
+      { ...base, adapter_id: 'copilot_cli', display_name: 'GitHub Copilot CLI' },
+    ))
+    const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
+    render(<AgentPanel navigationIntent="create-session" />)
+    await screen.findByRole('button', { name: 'Supervisor' })
+    choose('Provider', 'Gemini CLI')
+    fireEvent.click(button(/Providers for delegated tasks/))
+    choose('Developer · provider', 'OpenCode')
+    choose('Reviewer · provider', 'GitHub Copilot CLI')
+    fireEvent.click(button('Create Session'))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(
+      'gemini_cli', 'supervisor', undefined, undefined, undefined, undefined,
+      { provider_override: true, team: {
+        developer: { provider: 'opencode_cli' }, reviewer: { provider: 'copilot_cli' },
       } },
     ))
   })
@@ -210,15 +253,15 @@ describe('Per-agent model selection', () => {
   it('does not override pinned profiles or retain a previous model', async () => {
     const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
     render(<AgentPanel navigationIntent="create-session" />)
-    fireEvent.click(await screen.findByText('developer'))
+    fireEvent.click(await screen.findByText('Developer'))
     choose('Provider', 'DeepSeek Harness')
     choose('Model', 'model-b')
-    fireEvent.click(button('developer'))
+    fireEvent.click(button('Select a profile...'))
     fireEvent.click(await screen.findByRole('button', { name: /^locked\b/ }))
     expect(await screen.findByText(/locked-model/)).toBeVisible()
     expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull()
     fireEvent.click(button('Create Session'))
-    await waitFor(() => expect(create).toHaveBeenCalledWith('claude_code', 'locked', undefined, undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('claude_code', 'locked', undefined, undefined, undefined, undefined, undefined))
   })
 
   it('adds an agent with its own provider and never sends team settings', async () => {
@@ -228,21 +271,21 @@ describe('Per-agent model selection', () => {
     render(<AgentPanel />)
     fireEvent.click(await screen.findByRole('button', { name: 'Expand existing' }))
     fireEvent.click(await screen.findByText('Add Agent'))
-    fireEvent.click(await screen.findByText('Select a profile...'))
-    fireEvent.click(await screen.findByRole('button', { name: 'reviewer Review' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Reviewer Reviews/ }))
     choose('Provider', 'DeepSeek API')
     expect(screen.queryByText('Providers for delegated tasks')).toBeNull()
     fireEvent.click(button('Add'))
-    await waitFor(() => expect(add).toHaveBeenCalledWith('cao-existing', 'deepseek_api', 'reviewer', '/test', undefined, undefined, { provider_override: true }))
+    await waitFor(() => expect(add).toHaveBeenCalledWith('cao-existing', 'deepseek_api', 'reviewer', '/test', undefined, { provider_override: true }))
   })
 })
 
-it('transports overrides in JSON, never in the URL or privileged launch grants', async () => {
+it('transports overrides in JSON, with only the content type in request headers', async () => {
   const fetch = vi.fn().mockImplementation(async () => Response.json({}))
   vi.stubGlobal('fetch', fetch)
   const settings = { provider_override: true as const, model: 'example/model' }
-  await api.createSession('codex', 'developer', undefined, undefined, undefined, undefined, undefined, settings)
-  await api.addTerminalToSession('example', 'codex', 'reviewer', undefined, undefined, undefined, settings)
+  await api.createSession('codex', 'developer', undefined, undefined, undefined, undefined, settings)
+  await api.addTerminalToSession('example', 'codex', 'reviewer', undefined, undefined, settings)
   await api.saveProviderKey('deepseek_api', 'synthetic-test-key')
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     '/sessions?provider=codex&agent_profile=developer',
@@ -251,10 +294,7 @@ it('transports overrides in JSON, never in the URL or privileged launch grants',
   ])
   expect(fetch.mock.calls.map(([, opts]) => JSON.parse(opts.body))).toEqual([settings, settings, { api_key: 'synthetic-test-key' }])
   expect(fetch.mock.calls[2][1].method).toBe('PUT')
-  await api.createSession('codex', 'locked', undefined, undefined, undefined,
-    { launch_id: 'test', grant: 'synthetic-grant', expires_in_seconds: 60 }, undefined, settings)
-  const [url, request] = fetch.mock.calls[3]
-  expect(url).not.toContain('synthetic-grant')
-  expect(request.headers).toMatchObject({ 'X-ThreadCells-Owner-Grant': 'synthetic-grant' })
-  expect(request.body).toBeUndefined()
+  expect(fetch.mock.calls.slice(0, 2).map(([, options]) => options.headers)).toEqual([
+    { 'Content-Type': 'application/json' }, { 'Content-Type': 'application/json' },
+  ])
 })

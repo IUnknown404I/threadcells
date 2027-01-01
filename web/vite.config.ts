@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   define: {
     __THREADCELLS_REVISION__: JSON.stringify(process.env.THREADCELLS_SOURCE_REVISION || 'source'),
-    __THREADCELLS_VERSION__: JSON.stringify(process.env.npm_package_version || '1.1.0-beta'),
+    __THREADCELLS_VERSION__: JSON.stringify(process.env.npm_package_version || '1.2.1-beta'),
   },
   build: {
     outDir: '../src/cli_agent_orchestrator/web_ui',
@@ -26,7 +26,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       // Keep /settings and its subpages in the SPA. Only the settings API is proxied.
-      '^/(?:ui|api|usage|operator|delegation-results|recovery-takeovers|sessions|health|agents|flows|projects|settings/(?:branding|agent-dirs|orchestration-capacity))(?:[/?]|$)': {
+      '^/(?:ui|api|usage|operator|delegation-results|sessions|health|agents|flows|projects|settings/(?:branding|agent-dirs|orchestration-capacity))(?:[/?]|$)': {
         target: process.env.CAO_API_URL || 'http://127.0.0.1:9889',
         changeOrigin: true,
       },

@@ -13,6 +13,7 @@ export function usesDeepSeekKey(id: ConnectionId) {
 
 export function connectionStatus(connection: ProviderConnection): TranslationKey {
   const { adapter_id, runtime, api_key_configured } = connection
+  if (runtime.reason_code === 'KIMI_MCP_LINUX_ONLY') return 'connections.linuxOnly'
   if (runtime.state === 'disabled') return 'provider.configurationDisabled'
   if (!runtime.installed && adapter_id !== 'deepseek_api') return 'connections.missing'
   if (usesDeepSeekKey(adapter_id) && !api_key_configured) return 'connections.keyRequired'
@@ -20,6 +21,7 @@ export function connectionStatus(connection: ProviderConnection): TranslationKey
     return usesDeepSeekKey(adapter_id) ? 'connections.verifyKey' : 'connections.loginRequired'
   }
   if (runtime.availability === 'INSTALLED_BUT_UNHEALTHY') return 'connections.unhealthy'
+  if (runtime.availability === 'UNKNOWN' && !usesDeepSeekKey(adapter_id)) return 'connections.unverifiedLogin'
   if (runtime.availability === 'UNKNOWN') return 'connections.unverified'
   return providerIsAvailable(runtime) ? 'connections.ready' : 'connections.unverified'
 }
@@ -27,6 +29,12 @@ export function connectionStatus(connection: ProviderConnection): TranslationKey
 export function canLaunch(connection: ProviderConnection) {
   return providerIsAvailable(connection.runtime) && connection.runtime.state !== 'disabled'
     && (!usesDeepSeekKey(connection.adapter_id) || Boolean(connection.api_key_configured))
+}
+
+export function connectedFirst(items: ProviderConnection[]) {
+  const rank = (item: ProviderConnection) => connectionStatus(item) === 'connections.ready' ? 0
+    : canLaunch(item) ? 1 : item.runtime.installed && item.runtime.state !== 'incompatible' ? 2 : 3
+  return [...items].sort((a, b) => rank(a) - rank(b))
 }
 
 export function useProviderConnections(enabled = true) {
@@ -47,7 +55,7 @@ export function useProviderConnections(enabled = true) {
           : item,
       )
       if (!providers.length) throw new Error()
-      setData({ ...next, providers })
+      setData({ ...next, providers: connectedFirst(providers) })
       setState('ready')
     } catch {
       if (request === generation.current) setState('error')
@@ -67,7 +75,7 @@ export function useProviderConnections(enabled = true) {
     setState('ready')
     setData(previous => previous && {
       ...previous,
-      providers: previous.providers.map(entry => entry.adapter_id === item.adapter_id ? item : entry),
+      providers: connectedFirst(previous.providers.map(entry => entry.adapter_id === item.adapter_id ? item : entry)),
     })
   }
   return { data, state, reload, replace }

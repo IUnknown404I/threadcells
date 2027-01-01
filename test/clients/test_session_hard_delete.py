@@ -1766,30 +1766,6 @@ def test_hard_delete_receipts_fence_late_work_and_return_deleted_history_semanti
     provider = database.acquire_provider_execution_decision("owner", 999, limit=1)
     assert provider["acquired"] is False
     assert provider["reason_code"] == "TERMINAL_DELETED"
-    assert database.recovery_takeover_durable_eligibility("owner") == {
-        "eligible": False,
-        "reason_code": "RECOVERY_TARGET_DELETED",
-        "terminal": None,
-    }
-    with pytest.raises(database.RecoveryTakeoverRejected, match="RECOVERY_TARGET_DELETED"):
-        database.claim_recovery_takeover(
-            request_id="late-recovery",
-            old_terminal_id="owner",
-            expected_authority_generation="old-generation",
-            expected_runtime_generation="old-runtime",
-            agent_profile="developer",
-            provider="codex",
-            profile_revision_id=None,
-            provider_config_revision_id=None,
-            owner_grant_token="late-grant",
-            owner_grant_launch_id="late-launch",
-            owner_grant_scope={},
-            new_terminal_id="replacement",
-            new_session_name="cao-different-session",
-            new_session_id="different-session",
-            new_window_name="replacement",
-            new_runtime_generation="new-runtime",
-        )
     late_usage = UsageObservation(
         source_run_identity="late-usage",
         extractor="fixture",

@@ -5,7 +5,7 @@ import { AgentPanel } from '../components/AgentPanel'
 import { ProfilePicker } from '../components/ProfilePicker'
 import { SettingsPanel } from '../components/SettingsPanel'
 
-const profile = { name: 'developer', description: 'Implements and fixes code.', source: 'built-in' as const }
+const profile = { name: 'developer', description: 'Implements features, fixes bugs and runs tests.', source: 'built-in' as const }
 
 describe('canonical profile metadata UI', () => {
   afterEach(() => vi.restoreAllMocks())
@@ -13,7 +13,7 @@ describe('canonical profile metadata UI', () => {
   it('renders the built-in description as a caption in the searchable picker', () => {
     render(<ProfilePicker profiles={[profile]} value="" onChange={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: 'Select a profile...' }))
-    expect(screen.getByText('Implements and fixes code')).toBeInTheDocument()
+    expect(screen.getByText('Implements features, fixes bugs and runs tests')).toBeInTheDocument()
   })
 
   it('opens touch choices without the keyboard and restores the trigger on Escape', () => {
@@ -25,7 +25,7 @@ describe('canonical profile metadata UI', () => {
       trigger.focus()
       fireEvent.click(trigger, { detail: 1 })
       expect(trigger).toHaveFocus()
-      expect(screen.getByRole('button', { name: /developer Implements/ })).toBeVisible()
+      expect(screen.getByRole('button', { name: /Developer Implements/ })).toBeVisible()
       fireEvent.keyDown(trigger, { key: 'Escape' })
       expect(trigger).toHaveFocus()
       expect(trigger).toHaveAttribute('aria-expanded', 'false')
@@ -48,7 +48,8 @@ describe('canonical profile metadata UI', () => {
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     const { unmount } = render(<AgentPanel />)
     fireEvent.click(screen.getByRole('button', { name: 'Create Session & Spawn Agent' }))
-    expect(await screen.findByText('Implements and fixes code')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
+    expect(await screen.findByText('Implements features, fixes bugs and runs tests')).toBeInTheDocument()
     unmount()
 
     vi.spyOn(api, 'getAgentDirs').mockResolvedValue({ agent_dirs: {}, extra_dirs: [] })
@@ -56,7 +57,7 @@ describe('canonical profile metadata UI', () => {
     render(<SettingsPanel />)
     await screen.findByText('Available agent profiles and their descriptions')
     fireEvent.click(screen.getByText('Available agent profiles and their descriptions'))
-    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent('Implements and fixes code')
+    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent('Implements features, fixes bugs and runs tests')
   })
 
   it('uses the same canonical description and English modal copy in Settings', async () => {
@@ -66,7 +67,7 @@ describe('canonical profile metadata UI', () => {
     render(<SettingsPanel />)
     await screen.findByText('Available agent profiles and their descriptions')
     fireEvent.click(screen.getByText('Available agent profiles and their descriptions'))
-    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent('Implements and fixes code')
+    expect(await screen.findByRole('dialog', { name: 'Profiles' })).toHaveTextContent('Implements features, fixes bugs and runs tests')
     expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })

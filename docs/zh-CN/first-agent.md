@@ -1,7 +1,7 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:e156e85c4de979b557424643e9816615b49377ed0d5e47f0da0d871fc7a33bfd
+source_sha256: sha256:18dafc7f6d56678745c9edd280166cbc437c0043b1f82218d75e420be8b307a4
 ---
 # 第一个项目和智能体
 
@@ -46,7 +46,7 @@ source_sha256: sha256:e156e85c4de979b557424643e9816615b49377ed0d5e47f0da0d871fc7
 
 使用 `developer` 编辑文件，稍后用 `reviewer` 核对。请选择账户可用的模型。使用 DeepSeek 时从列表中选择模型。DeepSeek 智能体无法运行 shell 命令，请自行执行 Git 检查。
 
-使用 `code_supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
+使用 `supervisor` 创建会话时，在**委派任务的提供商**中为各角色选择提供商和模型。默认情况下，开发者和审查者沿用协调者的设置，收到任务后才启动。
 
 只注册你信任的仓库。Codex 可以加载仓库中的设置并运行钩子。在 Windows 上使用 `approval_policy = "never"` 时，ThreadCells 仅根据智能体角色自动批准对内置本地 MCP 服务器中特定工具的调用。
 

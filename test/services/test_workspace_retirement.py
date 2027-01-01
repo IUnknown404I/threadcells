@@ -104,7 +104,7 @@ def workspace_factory(tmp_path, monkeypatch):
                     session_id=session_id,
                     tmux_window="supervisor",
                     provider="codex",
-                    agent_profile="critical_sol_xhigh_owner",
+                    agent_profile="supervisor",
                     launch_worktree=managed.path,
                     write_enabled=True,
                     writer_authority_generation=f"writer-{sequence}",

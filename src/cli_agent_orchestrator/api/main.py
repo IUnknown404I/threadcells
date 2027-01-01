@@ -1,7 +1,6 @@
 """Single FastAPI entry point for all HTTP routes."""
 
 import asyncio
-import hashlib
 import hmac
 import json
 import logging
@@ -43,13 +42,10 @@ from cli_agent_orchestrator.cli.commands.init import seed_default_skills
 from cli_agent_orchestrator.clients.database import (
     HandoffResultSubmissionError,
     InboxRecipientChanged,
-    ManagedAttemptFenceError,
     WorkflowContinuationAuthorityConflict,
     acquire_terminal_runtime_transport,
     cancel_child_assignments_for_terminal,
-    claim_workflow_effect,
     create_inbox_message,
-    finish_workflow_effect,
 )
 from cli_agent_orchestrator.clients.database import get_flow as get_registered_flow
 from cli_agent_orchestrator.clients.database import (
@@ -60,8 +56,6 @@ from cli_agent_orchestrator.clients.database import (
     get_workflow_compaction_continuation_authority,
     get_writable_work_context_by_session,
     init_db,
-    managed_attempt_fence_caller_is_authorized,
-    managed_attempt_fence_identity_matches,
     managed_attempt_lifecycle_caller_is_authorized,
     queue_workflow_input_for_provider,
     reconcile_managed_attempt_timeouts,
@@ -73,7 +67,6 @@ from cli_agent_orchestrator.clients.database import (
     terminal_auth_token_matches,
     terminal_deletion_auth_token_matches,
     terminal_deletion_receipt_exists,
-    terminal_has_critical_owner_authority,
 )
 from cli_agent_orchestrator.constants import (
     ALLOWED_HOSTS,
@@ -116,7 +109,6 @@ from cli_agent_orchestrator.services import (
     managed_worktree_service,
     project_service,
     provider_connections,
-    recovery_takeover_service,
     result_service,
     session_service,
     telegram_notification_service,
@@ -278,50 +270,6 @@ class OperatorLoginRequest(BaseModel):
     secret: str = Field(min_length=5, max_length=4096)
 
 
-class XHighGrantRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    agent_profile: str
-    provider: str
-    working_directory: Optional[str] = None
-    requested_session_name: Optional[str] = None
-    project_id: Optional[str] = None
-    launch_mode: Literal["new_session", "existing_session", "recovery_takeover"] = "new_session"
-    target_terminal_id: Optional[str] = None
-    expected_authority_generation: Optional[str] = None
-    expected_runtime_generation: Optional[str] = None
-    confirmation: Optional[str] = None
-    confirmed: bool = False
-
-
-class RecoveryTakeoverRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    request_id: UUID = Field(default_factory=uuid4)
-    expected_authority_generation: str = Field(pattern=r"^[0-9a-f]{32}$")
-    expected_runtime_generation: str = Field(
-        pattern=r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
-    )
-    agent_profile: str
-    provider: str
-    owner_grant_launch_id: str
-
-
-class RecoveryTakeoverCapabilitiesRequest(BaseModel):
-    """Bounded, non-secret recovery eligibility projection for UI actions."""
-
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    terminal_ids: List[TerminalId] = Field(min_length=1, max_length=100)
-
-    @field_validator("terminal_ids")
-    @classmethod
-    def terminal_ids_must_be_unique(cls, value: List[str]) -> List[str]:
-        if len(value) != len(set(value)):
-            raise ValueError("terminal_ids must be unique")
-        return value
-
-
 class IndeterminateEffectRetirementRequest(BaseModel):
     """Exact owner-confirmed fence for one unknown external effect outcome."""
 
@@ -332,23 +280,6 @@ class IndeterminateEffectRetirementRequest(BaseModel):
     expected_root_terminal_id: TerminalId
     expected_effect_kind: Literal["send_message", "assign", "handoff", "acknowledgement"]
     confirmed: Literal[True]
-
-
-class ManagedAttemptFenceRequest(BaseModel):
-    """Exact owner authority required to fence one orphaned child attempt."""
-
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    logical_turn_id: int = Field(ge=1)
-    caller_terminal_id: TerminalId
-    assignment_id: int = Field(ge=1)
-    attempt_id: str = Field(min_length=16, max_length=128)
-    parent_terminal_id: TerminalId
-    request_workflow_effect_id: int = Field(ge=1)
-    child_workflow_turn_id: int = Field(ge=1)
-    reason_code: str = Field(pattern=r"^[A-Z0-9_]{3,128}$")
-    expected_runtime_generation: str
-    expected_writer_authority_generation: str
 
 
 class RegistryImportRequest(BaseModel):
@@ -530,15 +461,6 @@ async def _workflow_reconciliation_tick(
     except Exception as exc:
         logger.warning("Session workspace retirement reconciliation failed: %s", exc)
     try:
-        recovered = await _run_workflow_io(
-            recovery_takeover_service.reconcile_recovery_takeovers,
-            registry=registry,
-        )
-        if recovered:
-            logger.info("Reconciled %s supervisor recovery takeovers", recovered)
-    except Exception as exc:
-        logger.warning("Recovery takeover reconciliation failed: %s", exc)
-    try:
         if startup_recovery_pending:
             await _run_workflow_io(inbox_service.reconcile_pending_messages, registry)
             startup_recovery_pending = False
@@ -702,8 +624,16 @@ async def lifespan(app: FastAPI):
         with open_lock(CAO_HOME_DIR / "desktop-runtime.lock") as lock:
             lock_exclusive(lock)
             try:
+                from cli_agent_orchestrator.services.housekeeping.windows import scheduler
+
                 async with _serving(app):
-                    yield
+                    stop = asyncio.Event()
+                    maintenance_task = asyncio.create_task(scheduler(stop))
+                    try:
+                        yield
+                    finally:
+                        stop.set()
+                        await maintenance_task
             finally:
                 await asyncio.to_thread(native_terminals.shutdown)
     else:
@@ -860,9 +790,28 @@ app.add_middleware(
 )
 
 
+@app.get("/api/v1/updates")
+async def get_updates(response: Response, refresh: bool = False) -> dict[str, Any]:
+    from cli_agent_orchestrator.services.updates import release_check
+
+    response.headers["Cache-Control"] = "no-store"
+    return await release_check.read(refresh)
+
+
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "service": "cli-agent-orchestrator"}
+
+
+if sys.platform == "win32" and os.environ.get("THREADCELLS_DESKTOP_PID") == str(os.getpid()):
+    from cli_agent_orchestrator.windows_desktop import DesktopStatus
+
+    _desktop_status = DesktopStatus()
+
+    @app.get("/desktop/status", include_in_schema=False)
+    async def desktop_status(response: Response) -> dict[str, int]:
+        response.headers["Cache-Control"] = "no-store"
+        return await _run_ui_read(_desktop_status.snapshot)
 
 
 @app.get("/agents/profiles")
@@ -1214,142 +1163,6 @@ async def delete_operator_session_endpoint(request: Request, response: Response)
     return {"revoked": revoked}
 
 
-@app.post("/operator/xhigh-grants")
-async def create_xhigh_grant_endpoint(
-    body: XHighGrantRequest,
-    request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
-) -> Dict:
-    from cli_agent_orchestrator.services.operator_auth_service import (
-        OperatorAuthenticationError,
-        mint_xhigh_launch_grant,
-    )
-    from cli_agent_orchestrator.utils.terminal import validate_session_name
-
-    identity = _require_operator(request, authorization)
-    try:
-        provider_manager.adapter_registry.get(body.provider)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid provider"
-        ) from exc
-    if body.launch_mode == "recovery_takeover":
-        if not (
-            body.target_terminal_id
-            and body.expected_authority_generation
-            and body.expected_runtime_generation
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail={"reason_code": "RECOVERY_TAKEOVER_SCOPE_REQUIRED"},
-            )
-        preview = await _run_operational_io(
-            recovery_takeover_service.preview_recovery_takeover,
-            body.target_terminal_id,
-            expected_authority_generation=body.expected_authority_generation,
-            expected_runtime_generation=body.expected_runtime_generation,
-        )
-        if not preview.get("eligible"):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={"reason_code": preview.get("reason_code")},
-            )
-        terminal = cast(Dict[str, Any], preview["terminal"])
-        from cli_agent_orchestrator.services.control_plane_registry import resolve_launch
-
-        resolution = resolve_launch(body.agent_profile, fallback_provider=body.provider)
-        if resolution.provider_adapter_id != body.provider:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"reason_code": "RECOVERY_PROFILE_AUTHORITY_MISMATCH"},
-            )
-        try:
-            return mint_xhigh_launch_grant(
-                auth_identity=identity,
-                agent_profile=body.agent_profile,
-                provider=body.provider,
-                canonical_worktree=str(terminal["launch_worktree"]),
-                requested_session_name=None,
-                confirmation=(
-                    f"RECOVERY TAKEOVER {body.target_terminal_id}"
-                    if body.confirmed
-                    else body.confirmation or ""
-                ),
-                expected_confirmation=f"RECOVERY TAKEOVER {body.target_terminal_id}",
-                owner_grant_required=resolution.owner_grant_required,
-                grant_scope={
-                    "profile_revision_id": resolution.profile_revision_id,
-                    "provider_config_revision_id": resolution.provider_config_revision_id,
-                    "project_id": terminal["project_id"],
-                    "launch_mode": "recovery_takeover",
-                    "delegation_depth": 0,
-                    "target_terminal_id": body.target_terminal_id,
-                    "expected_authority_generation": body.expected_authority_generation,
-                    "expected_runtime_generation": body.expected_runtime_generation,
-                },
-            )
-        except OperatorAuthenticationError as exc:
-            raise _operator_auth_error(exc) from exc
-
-    requested_session_name = (
-        body.requested_session_name.strip()
-        if body.requested_session_name and body.requested_session_name.strip()
-        else None
-    )
-    if requested_session_name is not None and body.launch_mode != "existing_session":
-        requested_session_name = validate_session_name(requested_session_name)
-    try:
-        resolved_project_id = body.project_id
-        if body.launch_mode == "existing_session":
-            if requested_session_name is None:
-                raise ValueError("requested_session_name is required for existing session launches")
-            authority = session_service.resolve_session_authority(
-                requested_session_name, require_live=True
-            )
-            requested_session_name = authority.session_name
-            launch_directory, project_context = project_service.resolve_add_agent_context(
-                authority.session_id,
-                body.project_id,
-                body.working_directory,
-            )
-            resolved_project_id = project_context.get("id") if project_context is not None else None
-        else:
-            launch_directory, project_context = project_service.launch_context(body.project_id)
-        worktree = terminal_service._canonical_worktree(launch_directory or body.working_directory)
-        from cli_agent_orchestrator.services.control_plane_registry import resolve_launch
-
-        resolution = resolve_launch(body.agent_profile, fallback_provider=body.provider)
-        if resolution.provider_adapter_id != body.provider:
-            raise ValueError("provider does not match the active profile revision")
-        return mint_xhigh_launch_grant(
-            auth_identity=identity,
-            agent_profile=body.agent_profile,
-            provider=body.provider,
-            canonical_worktree=worktree,
-            requested_session_name=requested_session_name,
-            confirmation=(
-                f"LAUNCH {body.agent_profile}" if body.confirmed else body.confirmation or ""
-            ),
-            owner_grant_required=resolution.owner_grant_required,
-            grant_scope={
-                "profile_revision_id": resolution.profile_revision_id,
-                "provider_config_revision_id": resolution.provider_config_revision_id,
-                "project_id": resolved_project_id,
-                "launch_mode": body.launch_mode,
-                "delegation_depth": 0,
-            },
-        )
-    except OperatorAuthenticationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"reason_code": "XHIGH_CONFIRMATION_REQUIRED"},
-        ) from exc
-    except (SessionNotFoundError, SessionLifecycleError) as exc:
-        raise _session_http_exception(exc) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-
 def _registry_http_error(exc: Exception) -> HTTPException:
     from cli_agent_orchestrator.services.control_plane_registry import (
         RegistryConflictError,
@@ -1564,7 +1377,7 @@ async def validate_profile_settings_endpoint(body: RegistryImportRequest) -> Dic
     )
 
     try:
-        document = validate_profile_document(body.document, trusted_operator=False)
+        document = validate_profile_document(body.document)
         return {"valid": True, "document": document.model_dump(mode="json"), "issues": []}
     except RegistryValidationError as exc:
         return {"valid": False, "issues": exc.issues}
@@ -1583,7 +1396,6 @@ async def import_profile_settings_endpoint(
         return save_profile(
             body.document,
             actor=actor,
-            trusted_operator=True,
             duplicate_builtin=body.duplicate_builtin,
         )
     except Exception as exc:
@@ -1656,10 +1468,59 @@ async def get_housekeeping_settings_endpoint() -> Dict:
         get_housekeeping_settings,
     )
 
-    settings = get_housekeeping_settings()
+    settings = await _run_ui_read(get_housekeeping_settings)
+    return _maintenance_capabilities(settings)
+
+
+def _maintenance_capabilities(settings: Dict) -> Dict:
     if sys.platform == "win32":
-        return {**settings, "supported": False}
+        return {
+            **settings,
+            "supported": True,
+            "platform": "windows",
+            "supports_full_cleanup": False,
+            "desktop_confirmation": provider_connections.desktop_confirmation(),
+        }
     return settings
+
+
+@app.get("/api/v1/housekeeping/storage")
+async def housekeeping_storage_endpoint() -> Dict:
+    from cli_agent_orchestrator.services.housekeeping.storage import storage_inventory
+
+    return await _run_ui_read(storage_inventory, CAO_HOME_DIR)
+
+
+async def _maintenance_authority(
+    request: Request,
+    authorization: Optional[str],
+    *,
+    values: Optional[Dict] = None,
+    plan_id: Optional[str] = None,
+    dry_run: bool = False,
+) -> str:
+    if not provider_connections.desktop_confirmation():
+        return _require_operator(request, authorization)
+    expected = f"http://127.0.0.1:{os.environ.get('CAO_API_PORT')}"
+    if (
+        request.headers.get("origin") != expected
+        or str(request.base_url).rstrip("/") != expected
+        or not request.client
+        or request.client.host != "127.0.0.1"
+    ):
+        raise HTTPException(403, detail={"reason_code": "HOUSEKEEPING_ORIGIN_INVALID"})
+    from cli_agent_orchestrator.services.housekeeping.desktop_confirmation import confirm
+
+    if not dry_run and not await run_in_threadpool(
+        confirm,
+        locale=request.headers.get(
+            "x-threadcells-locale", request.headers.get("accept-language", "en")
+        ),
+        values=values,
+        plan_id=plan_id,
+    ):
+        raise HTTPException(403, detail={"reason_code": "HOUSEKEEPING_CANCELLED"})
+    return "desktop_confirmation"
 
 
 @app.put("/api/v1/housekeeping")
@@ -1672,9 +1533,16 @@ async def update_housekeeping_settings_endpoint(
         set_housekeeping_settings,
     )
 
-    actor = _require_operator(request, authorization)
     try:
-        return set_housekeeping_settings(body.model_dump(mode="json"), actor=actor)
+        values = body.model_dump(mode="json")
+        actor = await _maintenance_authority(request, authorization, values=values)
+        return _maintenance_capabilities(
+            await run_in_threadpool(set_housekeeping_settings, values, actor=actor)
+        )
+    except RuntimeError as exc:
+        if str(exc) == "HOUSEKEEPING_BUSY":
+            raise HTTPException(423, detail={"reason_code": str(exc)}) from exc
+        raise
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -1710,22 +1578,26 @@ async def run_housekeeping_endpoint(
     request: Request,
     authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
-    if sys.platform == "win32":
-        raise HTTPException(
-            status_code=501, detail={"reason_code": "HOUSEKEEPING_UNSUPPORTED_PLATFORM"}
-        )
+    if sys.platform == "win32" and body.mode != "frequent":
+        raise HTTPException(422, detail={"reason_code": "HOUSEKEEPING_MODE_UNSUPPORTED"})
 
     from starlette.concurrency import run_in_threadpool
 
     from cli_agent_orchestrator.services.housekeeping_service import run_housekeeping
 
-    _require_operator(request, authorization)
+    desktop = provider_connections.desktop_confirmation()
+    if not desktop:
+        _require_operator(request, authorization)
     if not body.dry_run and body.expected_plan_id is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={"reason_code": "HOUSEKEEPING_PLAN_REQUIRED"},
         )
     try:
+        if desktop:
+            await _maintenance_authority(
+                request, authorization, plan_id=body.expected_plan_id, dry_run=body.dry_run
+            )
         summary = await run_in_threadpool(
             lambda: run_housekeeping(
                 dry_run=body.dry_run,
@@ -1924,6 +1796,9 @@ async def get_full_cleanup_operation_endpoint(operation_id: str) -> Dict:
 
 @app.get("/api/v1/housekeeping/report")
 async def get_housekeeping_report_endpoint() -> Dict:
+    if sys.platform == "win32":
+        history = await get_housekeeping_history_endpoint(limit=1)
+        return history["items"][0]["report"] if history["items"] else {"status": "never_run"}
     config = load_operations_config()
     path = Path(str(config["root"])) / "state" / "cao" / "housekeeping-status.json"
     try:
@@ -2007,11 +1882,8 @@ def _admission_http_exception(exc: AdmissionDenied) -> HTTPException:
         "WORK_CONTEXT_AUTHORITY_CHANGED": status.HTTP_409_CONFLICT,
         "WORK_CONTEXT_PROVIDER_LAUNCH_UNCERTAIN": status.HTTP_409_CONFLICT,
         "WORK_CONTEXT_CAPACITY_EXHAUSTED": status.HTTP_429_TOO_MANY_REQUESTS,
+        "PRIVILEGED_PROFILE_UNSUPPORTED": status.HTTP_403_FORBIDDEN,
         "RESOURCE_HEALTH_REJECTED": status.HTTP_503_SERVICE_UNAVAILABLE,
-        "OWNER_GRANT_REQUIRED": status.HTTP_403_FORBIDDEN,
-        "OWNER_GRANT_INVALID_OR_EXPIRED": status.HTTP_403_FORBIDDEN,
-        "OWNER_GRANT_ALREADY_CONSUMED": status.HTTP_403_FORBIDDEN,
-        "OWNER_GRANT_SCOPE_MISMATCH": status.HTTP_403_FORBIDDEN,
         "ADMISSION_FENCE_TIMEOUT": status.HTTP_409_CONFLICT,
         "TERMINAL_NOT_FOUND": status.HTTP_404_NOT_FOUND,
         "TERMINAL_RUNTIME_NOT_WRITABLE": status.HTTP_409_CONFLICT,
@@ -2204,8 +2076,6 @@ async def create_session(
     project_id: Optional[str] = Query(default=None, alias="projectId"),
     work_context_request_id: Optional[str] = Query(default=None, alias="workContextRequestId"),
     allowed_tools: Optional[str] = None,
-    owner_grant_launch_id: Optional[str] = None,
-    owner_grant: Annotated[Optional[str], Header(alias="X-ThreadCells-Owner-Grant")] = None,
 ) -> Terminal:
     """Create a new session with exactly one terminal."""
     creation_task: asyncio.Task[Terminal] | None = None
@@ -2229,8 +2099,6 @@ async def create_session(
                 allowed_tools=allowed_tools_list,
                 registry=registry,
                 project_context=project_context,
-                owner_grant_token=owner_grant,
-                owner_grant_launch_id=owner_grant_launch_id,
                 work_context_request_id=work_context_request_id,
                 **selection_args(selection),
             )
@@ -2488,8 +2356,6 @@ async def create_terminal_in_session(
     allowed_tools: Optional[str] = None,
     managed_worktree_kind: Optional[str] = None,
     selection: LaunchSelection | None = None,
-    owner_grant_launch_id: Optional[str] = None,
-    owner_grant: Annotated[Optional[str], Header(alias="X-ThreadCells-Owner-Grant")] = None,
 ) -> Terminal:
     """Create additional terminal in existing session."""
     try:
@@ -2526,8 +2392,6 @@ async def create_terminal_in_session(
             managed_worktree_kind=managed_worktree_kind,
             **selection_args(selection),
             project_context=project_context,
-            owner_grant_token=owner_grant,
-            owner_grant_launch_id=owner_grant_launch_id,
         )
         return result
     except InvalidProviderSelection as e:
@@ -2592,91 +2456,6 @@ async def get_terminal_working_directory(terminal_id: TerminalId) -> WorkingDire
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get working directory: {str(e)}",
         )
-
-
-@app.get("/terminals/{terminal_id}/recovery-takeover/preview")
-async def preview_terminal_recovery_takeover(
-    request: Request,
-    terminal_id: TerminalId,
-    expected_authority_generation: Optional[str] = None,
-    expected_runtime_generation: Optional[str] = None,
-    authorization: Annotated[Optional[str], Header()] = None,
-) -> Dict[str, Any]:
-    """Inspect one exact recovery target without mutating its authority."""
-    _require_operator(request, authorization)
-    return cast(
-        Dict[str, Any],
-        await _run_operational_io(
-            recovery_takeover_service.preview_recovery_takeover,
-            str(terminal_id),
-            expected_authority_generation=expected_authority_generation,
-            expected_runtime_generation=expected_runtime_generation,
-        ),
-    )
-
-
-@app.post("/recovery-takeovers/capabilities")
-async def list_recovery_takeover_capabilities(
-    body: RecoveryTakeoverCapabilitiesRequest,
-) -> Dict[str, Any]:
-    """Project only safe eligibility needed to render recovery actions.
-
-    The detailed preview and every mutating operation remain behind operator
-    authentication. This projection deliberately omits worktree paths and
-    authority generations while reusing the canonical backend eligibility
-    evaluator.
-    """
-    return cast(
-        Dict[str, Any],
-        await _run_operational_io(
-            recovery_takeover_service.list_recovery_takeover_capabilities,
-            body.terminal_ids,
-        ),
-    )
-
-
-@app.post("/terminals/{terminal_id}/recovery-takeover", status_code=status.HTTP_201_CREATED)
-async def create_terminal_recovery_takeover(
-    request: Request,
-    terminal_id: TerminalId,
-    body: RecoveryTakeoverRequest,
-    owner_grant: Annotated[Optional[str], Header(alias="X-ThreadCells-Owner-Grant")] = None,
-    authorization: Annotated[Optional[str], Header()] = None,
-) -> Dict[str, Any]:
-    """Fence one unusable supervisor and admit its sole recovery successor."""
-    _require_operator(request, authorization)
-    if not owner_grant:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"reason_code": "OWNER_GRANT_REQUIRED"},
-        )
-    try:
-        return cast(
-            Dict[str, Any],
-            await _run_operational_io(
-                recovery_takeover_service.request_recovery_takeover,
-                request_id=str(body.request_id),
-                old_terminal_id=str(terminal_id),
-                expected_authority_generation=body.expected_authority_generation,
-                expected_runtime_generation=body.expected_runtime_generation,
-                agent_profile=body.agent_profile,
-                provider=body.provider,
-                owner_grant_token=owner_grant,
-                owner_grant_launch_id=body.owner_grant_launch_id,
-                registry=get_plugin_registry(request),
-            ),
-        )
-    except AdmissionDenied as exc:
-        raise _admission_http_exception(exc) from exc
-    except recovery_takeover_service.RecoveryTakeoverError as exc:
-        raise HTTPException(
-            status_code=(
-                status.HTTP_403_FORBIDDEN
-                if exc.reason_code.startswith("OWNER_GRANT")
-                else status.HTTP_409_CONFLICT
-            ),
-            detail={"reason_code": exc.reason_code},
-        ) from exc
 
 
 @app.get("/recovery-takeovers/{takeover_id}")
@@ -3001,104 +2780,6 @@ async def submit_handoff_result_v1_endpoint(
         return submit_handoff_result_v1(token, body.logical_turn_id, body.document)
     except HandoffResultSubmissionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.code) from exc
-
-
-@app.post(
-    "/_internal/managed-attempts/{child_terminal_id}/fence",
-    include_in_schema=False,
-)
-async def fence_managed_attempt_endpoint(
-    child_terminal_id: TerminalId,
-    request: Request,
-    body: ManagedAttemptFenceRequest,
-) -> Dict[str, Any]:
-    """Owner-only exact fence used by MCP and rolling-upgrade recovery."""
-    authorization = request.headers.get("authorization", "")
-    scheme, _, token = authorization.partition(" ")
-    if (
-        scheme.lower() != "bearer"
-        or not token
-        or not terminal_auth_token_matches(str(body.caller_terminal_id), token)
-        or not terminal_has_critical_owner_authority(str(body.caller_terminal_id))
-        or not managed_attempt_fence_caller_is_authorized(
-            str(body.caller_terminal_id),
-            assignment_id=body.assignment_id,
-            parent_terminal_id=str(body.parent_terminal_id),
-            reason_code=body.reason_code,
-        )
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="managed_attempt_fence_owner_authority_required",
-        )
-    identity = (
-        body.assignment_id,
-        body.attempt_id,
-        str(body.parent_terminal_id),
-        str(child_terminal_id),
-        body.request_workflow_effect_id,
-        body.child_workflow_turn_id,
-        body.reason_code,
-        body.expected_runtime_generation,
-        body.expected_writer_authority_generation,
-    )
-    effect_key = (
-        "fence_managed_attempt:"
-        + hashlib.sha256("\x1f".join(map(str, identity)).encode()).hexdigest()
-    )
-    effect = claim_workflow_effect(
-        str(body.caller_terminal_id),
-        body.logical_turn_id,
-        "fence_managed_attempt",
-        effect_key,
-    )
-    if effect is None:
-        lifecycle = get_managed_attempt_lifecycle(assignment_id=body.assignment_id)
-        if (
-            lifecycle is not None
-            and lifecycle.get("state") == "fenced"
-            and managed_attempt_fence_identity_matches(
-                lifecycle,
-                assignment_id=body.assignment_id,
-                attempt_id=body.attempt_id,
-                parent_terminal_id=str(body.parent_terminal_id),
-                child_terminal_id=str(child_terminal_id),
-                request_workflow_effect_id=body.request_workflow_effect_id,
-                child_workflow_turn_id=body.child_workflow_turn_id,
-                reason_code=body.reason_code,
-                expected_runtime_generation=body.expected_runtime_generation,
-                expected_writer_authority_generation=(body.expected_writer_authority_generation),
-            )
-        ):
-            return {**lifecycle, "accepted": True, "duplicate": True}
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="managed_attempt_fence_effect_not_admitted",
-        )
-    try:
-        result = await _run_operational_io(
-            managed_attempt_service.fence_managed_attempt,
-            caller_terminal_id=str(body.caller_terminal_id),
-            assignment_id=body.assignment_id,
-            attempt_id=body.attempt_id,
-            parent_terminal_id=str(body.parent_terminal_id),
-            child_terminal_id=str(child_terminal_id),
-            request_workflow_effect_id=body.request_workflow_effect_id,
-            child_workflow_turn_id=body.child_workflow_turn_id,
-            reason_code=body.reason_code,
-            expected_runtime_generation=body.expected_runtime_generation,
-            expected_writer_authority_generation=body.expected_writer_authority_generation,
-        )
-    except ManagedAttemptFenceError as exc:
-        finish_workflow_effect(
-            str(body.caller_terminal_id), effect["id"], effect["claim_token"], "rejected"
-        )
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.reason_code) from exc
-    outcome = "completed" if result.get("state") == "fenced" else "indeterminate"
-    finish_workflow_effect(
-        str(body.caller_terminal_id), effect["id"], effect["claim_token"], outcome
-    )
-    return result
 
 
 @app.get(

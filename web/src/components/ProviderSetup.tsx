@@ -1,5 +1,6 @@
+import { brands, ProviderLogo } from './ProviderLogo'
 import { type FormEvent, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Download, LoaderCircle, LogIn, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, Download, LoaderCircle, LogIn, RefreshCw, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import { api, CaoApiError, type ConnectionId, type ProviderConnection } from '../api'
 import { useI18n, type TranslationKey } from '../i18n'
 import { connectionStatus, usesDeepSeekKey, type useProviderConnections } from '../providerConnections'
@@ -8,9 +9,16 @@ import { OperatorAccessCard, type OperatorAccess } from './OperatorAccess'
 
 const links = new Set([
   'code.claude.com', 'developers.openai.com', 'github.com', 'platform.deepseek.com',
+  'docs.github.com', 'geminicli.com', 'opencode.ai', 'kiro.dev', 'moonshotai.github.io', 'docs.aws.amazon.com',
   'www.deepseek.com', 'api-docs.deepseek.com', 'nodejs.org',
 ])
 const help: Record<ConnectionId, TranslationKey> = {
+  gemini_cli: 'connections.gemini',
+  copilot_cli: 'connections.copilot',
+  opencode_cli: 'connections.opencode',
+  kiro_cli: 'connections.kiro',
+  kimi_cli: 'connections.kimi',
+  q_cli: 'connections.amazon',
   codex: 'connections.codex',
   claude_code: 'connections.claude',
   deepseek_api: 'connections.api',
@@ -136,6 +144,7 @@ export function ProviderSetup({ connections, access }: {
   connections: ReturnType<typeof useProviderConnections>; access: OperatorAccess
 }) {
   const { t } = useI18n()
+  const [query, setQuery] = useState('')
   const [id, setId] = useState<ConnectionId>()
   const [pending, setPending] = useState<Action>()
   const [note, setNote] = useState<{ error: boolean; message: TranslationKey }>()
@@ -144,15 +153,21 @@ export function ProviderSetup({ connections, access }: {
   const detail = useRef<HTMLElement>(null)
   const { data, state, reload, replace } = connections
   if (!data?.providers.length) return null
-  const item = data.providers.find(p => p.adapter_id === id) || data.providers[0]
+  const terms = query.toLowerCase().trim().split(/\s+/)
+  const matches = data.providers.filter(p => {
+    const names = [p.display_name, p.adapter_id, brands[p.adapter_id][2]].join(' ').toLowerCase()
+    return terms.every(term => names.includes(term))
+  })
+  const item = matches.find(p => p.adapter_id === id) || matches[0] || data.providers[0]
   const { adapter_id: adapter, runtime, instructions } = item
   const desktop = data.desktop_confirmation
   const enabled = desktop || Boolean(access.status?.authenticated && !access.busy)
   const busy = Boolean(pending)
   const apiOnly = adapter === 'deepseek_api'
   const needsKey = usesDeepSeekKey(adapter)
-  const needsInstall = !apiOnly && !runtime.installed
-  const signIn = !needsKey && runtime.installed && (!runtime.available || runtime.availability === 'UNKNOWN')
+  const linuxOnly = runtime.reason_code === 'KIMI_MCP_LINUX_ONLY'
+  const needsInstall = !linuxOnly && !apiOnly && !runtime.installed
+  const signIn = !linuxOnly && !needsKey && runtime.installed && (!runtime.available || runtime.availability === 'UNKNOWN' || adapter === 'opencode_cli')
   const selectProvider = (entry: ProviderConnection) => {
     setId(entry.adapter_id)
     setNote(undefined)
@@ -170,6 +185,7 @@ export function ProviderSetup({ connections, access }: {
 
   const run: RunAction = async (...[action, key]) => {
     if (!enabled || running.current) return false
+    setId(adapter)
     running.current = true
     setPending(action)
     setNote(undefined)
@@ -194,24 +210,56 @@ export function ProviderSetup({ connections, access }: {
   }
 
   return <>
-    <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(14rem,0.45fr)_minmax(0,1fr)] lg:gap-5">
-      <div role="group" aria-label={t('common.provider')} className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-1">
-        {data.providers.map(entry => <button type="button" key={entry.adapter_id} aria-pressed={entry.adapter_id === adapter}
-          aria-label={[entry.display_name, t(connectionStatus(entry))].join(' ')}
-          aria-controls="provider-panel" disabled={busy} onClick={() => selectProvider(entry)}
-          className="flex min-w-0 flex-col items-start gap-1.5 rounded-xl border border-gray-700/70 bg-gray-800/40 px-3 py-3 text-left hover:border-gray-500 aria-pressed:border-emerald-500 aria-pressed:bg-emerald-950/40 lg:p-4">
-          <span className="text-sm font-semibold leading-5 text-gray-100">{entry.display_name}</span>
-          <Status item={entry} />
-        </button>)}
+    <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(26rem,0.85fr)_minmax(0,1fr)] lg:gap-5">
+      <div className="min-w-0 space-y-3">
+        <div className="flex min-h-11 items-center gap-2 rounded-xl border border-gray-700 bg-gray-900 px-3 focus-within:border-emerald-400">
+          <Search size={17} className="shrink-0 text-gray-400" aria-hidden="true" />
+          <input type="text" disabled={busy} value={query} aria-label={t('connections.search')} placeholder={t('connections.search')}
+            className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-gray-400 sm:text-sm"
+            onChange={event => { setQuery(event.target.value); setNote(undefined) }}
+            onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setQuery(''); setNote(undefined) } }} />
+          {query && <button type="button" disabled={busy} aria-label={t('connections.clear')} className="grid size-10 place-items-center text-gray-300"
+            onClick={() => { setQuery(''); setNote(undefined) }}><X size={16} aria-hidden="true"/></button>}
+        </div>
+        {!matches.length && <p role="status" className="p-3 text-sm text-gray-300">{t('connections.noMatches')}</p>}
+        <div role="group" aria-label={t('common.provider')} className="grid max-h-[42dvh] min-w-0 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-3 lg:max-h-none lg:grid-cols-2">
+          {matches.map(entry => {
+            const selected = entry.adapter_id === adapter
+            const accent = brands[entry.adapter_id][1]
+            return <button type="button" key={entry.adapter_id} aria-pressed={selected}
+              aria-label={[entry.display_name, t(connectionStatus(entry))].join(' ')}
+              aria-controls="provider-panel" disabled={busy} onClick={() => selectProvider(entry)}
+              style={{ borderColor: selected ? accent : undefined, backgroundImage: 'linear-gradient(115deg, ' + accent + (selected ? '29' : '0c') + ', transparent)' }}
+              className="flex min-w-0 flex-col items-start gap-2 rounded-2xl border border-gray-700/70 bg-gray-900 p-3 text-left transition-colors hover:bg-gray-800 focus-visible:outline-offset-[-3px] lg:flex-row lg:items-center lg:gap-3">
+              <ProviderLogo id={entry.adapter_id}/>
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="text-sm font-semibold leading-5 text-gray-100">{entry.display_name}</span>
+                <Status item={entry} />
+              </span>
+            </button>
+          })}
+        </div>
       </div>
-      <article id="provider-panel" ref={detail} tabIndex={-1} aria-labelledby="provider-detail" className="min-w-0 scroll-mt-3 space-y-4 rounded-xl border border-gray-700/70 bg-gray-800/60 p-3 sm:p-5">
-        <div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h2 id="provider-detail" className="text-lg font-semibold text-white">{item.display_name}</h2>
+      {matches.length > 0 && <article id="provider-panel" ref={detail} tabIndex={-1} aria-labelledby="provider-detail" className="min-w-0 scroll-mt-3 space-y-4 rounded-2xl border border-gray-700/70 bg-gray-900 p-4 sm:p-6 lg:sticky lg:top-24"
+        style={{ backgroundImage: 'radial-gradient(ellipse at top left, ' + brands[adapter][1] + '1f, transparent 70%)' }}>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <ProviderLogo id={adapter}/>
+            <h2 id="provider-detail" className="text-xl font-semibold text-white">{item.display_name}</h2>
             {runtime.version && <span className="text-xs text-gray-400">{runtime.version}</span>}
           </div>
-          <p className="mt-1 text-sm leading-5 text-gray-300">{t(help[adapter])}</p>
+          <p className="text-sm leading-6 text-gray-300">{t(help[adapter])}</p>
         </div>
+        {adapter === 'opencode_cli' && <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {Object.entries({ OpenRouter: 'openrouter', Ollama: 'ollama', Mistral: 'mistral-color', Groq: 'groq', 'xAI · Grok': 'grok' }).map(([name, icon]) =>
+              <span key={icon} className="inline-flex items-center gap-2 rounded-full border border-gray-700 bg-gray-950/50 py-1 pl-1 pr-3 text-xs text-gray-200">
+                <img className="size-6 rounded-full bg-white p-1" src={'/providers/' + icon + '.svg'} alt=""/>{name}
+              </span>)}
+          </div>
+          <OfficialLink url="https://opencode.ai/docs/providers/" labelKey="connections.routes" />
+          {runtime.installed && <Command value="opencode models"/>}
+        </div>}
         {desktop ? <p className="text-xs leading-5 text-gray-400">{t('connections.confirmDesktop')}</p>
           : !enabled && access.status?.configured === false
             ? <p className="text-xs leading-5 text-gray-300">{t('connections.serverHelp')} <a href="/docs/operator-authorization" className="block text-emerald-300 underline underline-offset-2">{t('operator.details')}</a></p>
@@ -236,6 +284,8 @@ export function ProviderSetup({ connections, access }: {
           </>}
         </div>}
         {needsKey && <DeepSeekKey key={adapter + String(enabled)} item={item} enabled={enabled} busy={busy} run={run} />}
+        {runtime.availability === 'UNKNOWN' && runtime.installed && !needsKey && !linuxOnly &&
+          <p className="text-sm text-amber-200">{t('connections.checkCli')}</p>}
         {signIn && <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {item.can_login && <button type="button" className={primary} disabled={!enabled || busy} onClick={() => void run('login')}>
@@ -250,7 +300,7 @@ export function ProviderSetup({ connections, access }: {
         </div>}
         <div className="space-y-2 border-t border-gray-700/70 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" className={secondary} disabled={busy || !enabled || (needsKey && !item.api_key_configured)} onClick={() => void run('check')}>
+            <button type="button" className={secondary} disabled={linuxOnly || busy || !enabled || (needsKey && !item.api_key_configured)} onClick={() => void run('check')}>
               <RefreshCw size={15} aria-hidden="true" />{t(needsKey && item.api_key_configured ? 'connections.checkBalance' : 'connections.check')}
             </button>
             <Status item={item} />
@@ -268,7 +318,7 @@ export function ProviderSetup({ connections, access }: {
           <ShieldCheck size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-gray-400" />
           <p>{t(permission)}</p>
         </div>}
-      </article>
+      </article>}
     </div>
     {!desktop && <div id="provider-operator" ref={operator} tabIndex={-1}>
       <OperatorAccessCard compact access={access} onUnlocked={() => detail.current?.focus()} />

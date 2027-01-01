@@ -4,6 +4,14 @@ Housekeeping reclaims runtime artifacts only when ThreadCells can prove they are
 
 ![Cleanup settings and protected files in a sample workspace](../web/public/media/screenshots/threadcells-housekeeping.webp)
 
+## Windows
+
+Open Settings → Maintenance to compare space on the drive with the size of ThreadCells data. A partial scan is marked. Review the plan before starting cleanup. Changes to eligible files invalidate the preview.
+
+On Windows, the default rules keep closed application logs and eligible child worktrees for seven days and temporary desktop files for one day. Terminal output, session workspaces, databases and modified or unconfirmed work stay protected. Clear the WebView2 disk cache separately in the desktop window settings. Worktree cleanup requires a separate opt-in. Close external editors and builds before enabling it.
+
+Automatic cleanup is off by default. When enabled, the server checks every minute and runs overdue maintenance on the next check. The default interval is six hours. Confirm changes and manual cleanup in the Windows dialog or use operator authorization if configured. Check history for skipped items. The server procedures below apply to Linux.
+
 ## What can be cleaned
 
 Depending on age and ownership evidence, a plan can include:

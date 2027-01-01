@@ -1,7 +1,7 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:e156e85c4de979b557424643e9816615b49377ed0d5e47f0da0d871fc7a33bfd
+source_sha256: sha256:18dafc7f6d56678745c9edd280166cbc437c0043b1f82218d75e420be8b307a4
 ---
 # Dein erstes Projekt und dein erster Agent
 
@@ -46,7 +46,7 @@ Lass ThreadCells nach dem [Schnellstart](getting-started.md) laufen und [verbind
 
 Nutze `developer` zum Bearbeiten und anschließend `reviewer` zum Prüfen. Wähle ein Modell, auf das dein Konto Zugriff hat. Bei DeepSeek wählst du es aus der Liste. DeepSeek-Agenten können keine Shell-Befehle ausführen. Führe die Git-Prüfung selbst aus.
 
-Beim Erstellen einer Sitzung mit `code_supervisor` kannst du unter **Anbieter für delegierte Aufgaben** je Rolle Anbieter und Modell wählen. Entwicklung und Review übernehmen zunächst die Auswahl der Koordination und starten erst bei einer Zuweisung.
+Beim Erstellen einer Sitzung mit `supervisor` kannst du unter **Anbieter für delegierte Aufgaben** je Rolle Anbieter und Modell wählen. Entwicklung und Review übernehmen zunächst die Auswahl der Koordination und starten erst bei einer Zuweisung.
 
 Registriere nur vertrauenswürdige Repositories. Codex kann deren Einstellungen laden und Hooks ausführen. Unter Windows genehmigt ThreadCells bei `approval_policy = "never"` nur ausgewählte Werkzeuge des mitgelieferten lokalen MCP-Servers automatisch, abhängig von der Rolle des Agenten.
 

@@ -342,7 +342,7 @@ export function DocsPanel() {
           </section>)}
         </div>
       </aside>
-      <section ref={article} tabIndex={-1} className="min-w-0 flex-1 rounded-2xl border border-gray-800 bg-gray-900/40 p-4 focus-visible:outline-none sm:p-7" onClick={followLink}>
+      <section ref={article} tabIndex={-1} className="min-w-0 flex-1 py-3 focus-visible:outline-none lg:px-4" onClick={followLink}>
         {current ? <>
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">{groupLabel(current.group)}</p>
           <Markdown key={locale + slug} markdown={current.markdown}/>

@@ -26,6 +26,40 @@ START_SECONDS = 90
 STOP_SECONDS = 45
 
 
+class DesktopStatus:
+    """Track transitions between snapshots without persisting user activity."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._previous: dict[str, tuple[bool, int | None, int]] | None = None
+        self._completed = 0
+        self._requests = 0
+
+    def snapshot(self) -> dict[str, int]:
+        from cli_agent_orchestrator.clients.database import desktop_agent_activity
+        from cli_agent_orchestrator.clients.windows_terminal import native_terminals
+
+        terminals = native_terminals.live_count()
+        with self._lock:
+            agents = desktop_agent_activity()
+            # Establish a baseline without replaying historical outcomes. Comparing
+            # by agent keeps concurrent deletions from hiding another agent's event.
+            if self._previous is not None:
+                for key, (_, gate, completed) in agents.items():
+                    _, old_gate, old_completed = self._previous.get(key, (False, None, 0))
+                    self._completed += max(0, completed - old_completed)
+                    self._requests += int(gate is not None and gate != old_gate)
+            self._previous = agents
+            return {
+                "pid": os.getpid(),
+                "active": sum(active for active, _, _ in agents.values()),
+                "attention": sum(gate is not None for _, gate, _ in agents.values()),
+                "terminals": terminals,
+                "completed": self._completed,
+                "requests": self._requests,
+            }
+
+
 def _healthy(port: int) -> bool:
     connection = HTTPConnection(HOST, port, timeout=1)
     try:
@@ -198,6 +232,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--stop", action="store_true")
+    parser.add_argument(
+        "--purge-desktop-data", choices=("portable", "user"), help=argparse.SUPPRESS
+    )
     action.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--quiet", action="store_true", help="Do not show desktop error dialogs.")
     parser.add_argument("--no-browser", action="store_true")
@@ -207,7 +244,29 @@ def main() -> int:
         parser.error("The desktop launcher requires Windows.")
     try:
         default = Path(os.environ["LOCALAPPDATA"]) / "ThreadCells" / "State"
-        home = Path(os.environ.get("CAO_HOME_DIR") or default).resolve()
+        home = Path(os.environ.get("CAO_HOME_DIR") or default)
+        if sys.platform == "win32" and args.purge_desktop_data:
+            from cli_agent_orchestrator.utils.windows_files import (
+                directory_guard,
+                remove_desktop_state,
+            )
+
+            # Only the embedded interpreter can select its matching installation.
+            root = Path(sys.executable).parents[2]
+            portable = (root / "portable.ini").is_file()
+            if args.purge_desktop_data != ("portable" if portable else "user"):
+                raise ValueError("Installation mode changed")
+            expected = root / "ThreadCellsData" if portable else default
+            if not args.stop or home != expected or not (root / "install.ini").is_file():
+                raise ValueError("Unrecognized desktop installation")
+            if not os.path.lexists(home):
+                return 0
+            with _exclusive(home):
+                with directory_guard(home, owned=True):
+                    _stop(home)
+                remove_desktop_state(home)
+            return 0
+        home = home.resolve()
         if args.stop and not home.exists():
             return 0
         home.mkdir(parents=True, exist_ok=True)
@@ -223,7 +282,11 @@ def main() -> int:
                 _stop(home)
                 return 0
             port = _start(home, args.port)
-        if not args.no_browser:
+        if args.no_browser:
+            # The native shell can attach to an instance on a non-default port.
+            if sys.stdout is not None:
+                print(port, flush=True)
+        else:
             url = f"http://{HOST}:{port}/"
             try:
                 getattr(os, "startfile")(url)

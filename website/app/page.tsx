@@ -1,6 +1,6 @@
 import { publicMetadata } from '@/lib/metadata'
 import type { Metadata } from 'next'
-import { ArrowRight, ArrowUpRight, Download, Github, Monitor, Play, Terminal } from '@/components/Icons'
+import { ArrowRight, ArrowUpRight, Download, Github, Monitor, Play, Terminal, Tray, Update } from '@/components/Icons'
 import { ZoomableImage } from '@/components/ZoomableImage'
 import release from '../../downloads.json'
 import { CodeBlock } from '@/components/CodeBlock'
@@ -122,6 +122,37 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
           </div>
         </section>
 
+        <section className="desktop-app section-shell" aria-labelledby="app-title">
+          <div className="desktop-copy">
+            <span className="app-platform">Windows 11 x64 · {release.tag}</span>
+            <h2 id="app-title">{t.desktopTitle}</h2>
+            {[
+              { Icon: Monitor, title: t.appWindow, text: t.appWindowText },
+              { Icon: Tray, title: t.appTray, text: t.appTrayText },
+              { Icon: Update, title: t.appUpdate, text: t.appUpdateText },
+            ].map(({ Icon, title, text }) => (
+              <div className="desktop-feature" key={title}>
+                <Icon size={21} />
+                <div><h3>{title}</h3><p>{text}</p></div>
+              </div>
+            ))}
+            <a className="text-link" href={guide('upgrading')}>{getDoc('upgrading', locale)?.title} <ArrowRight /></a>
+          </div>
+          <div className="desktop-stage">
+            <div className="desktop-frame">
+              <div className="desktop-bar" aria-hidden="true">
+                <Monitor size={15} /> ThreadCells
+                <svg width="84" height="12" viewBox="0 0 84 12" stroke="currentColor" fill="none">
+                  <path d="M1 6h10 M37 1h10v10H37z M73 1l10 10m0-10L73 11" />
+                </svg>
+              </div>
+              <ZoomableImage className="desktop-shot" src={assetPath(screenshot('session-workflow'))}
+                alt={t.sessionAlt} width={1440} height={960} locale={locale} />
+            </div>
+            <span className="desktop-caption">{t.sample}</span>
+          </div>
+        </section>
+
         <ProductDemo copy={{
           demoTitle: t.demoTitle, demoText: t.demoText, demoMobileText: t.demoMobileText,
           demoDesktop: t.demoDesktop, demoMobile: t.demoMobile, videoError: t.videoError,
@@ -188,7 +219,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
             <p>{t.teamText}</p>
             <a className="text-link" href={guide('providers')}>{t.compatibility} <ArrowRight /></a>
           </div>
-          <ZoomableImage className="provider-shot" src={assetPath('/media/provider-connections.png')} alt={t.providerAlt} width={1232} height={540} locale={locale} />
+          <ZoomableImage className="provider-shot" src={assetPath('/media/provider-connections.png')} alt={t.providerAlt} width={1440} height={860} locale={locale} />
         </section>
 
         <section className="preview section-shell" aria-labelledby="preview-title">

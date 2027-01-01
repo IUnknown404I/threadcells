@@ -1,4 +1,4 @@
-import { profileCaption } from '../profileCaption'
+import { launchProfiles, profileCaption, profileLabel } from '../profileCaption'
 import { ChoiceField } from './ChoiceField'
 import { type ReactNode, useState, useEffect, useRef } from 'react'
 import { api, AgentDirsSettings, OrchestrationCapacity, AgentProfileInfo, Project, RuntimeBranding } from '../api'
@@ -88,7 +88,7 @@ export function TimeZoneSettingsCard() {
     setSaved(setPreference(mode === 'auto' ? AUTO_TIME_ZONE : manualZone))
   }
 
-  return <section className="rounded-xl border border-gray-700/50 bg-gray-800/60 p-4 sm:p-5" aria-labelledby="time-zone-heading">
+  return <section className="pt-1" aria-labelledby="time-zone-heading">
     <div className="flex items-start gap-3">
       <Clock3 size={17} className="mt-0.5 shrink-0 text-emerald-400" aria-hidden="true" />
       <div className="min-w-0">
@@ -108,7 +108,7 @@ export function TimeZoneSettingsCard() {
     </div>
     <p className="mt-2 text-xs text-gray-400">{t('settings.timeZone.browser', { zone: browserZone })}</p>
     {mode === 'manual' && !manualValid && <p id="time-zone-validation" role="alert" className="mt-2 text-xs text-red-300">{t('settings.timeZone.invalid')}</p>}
-    <div className="mt-3 rounded-lg border border-gray-700/50 bg-gray-900/60 px-3 py-2 text-xs text-gray-300">
+    <div className="mt-3 leading-5 text-xs text-gray-300">
       <span className="text-gray-400">{t('settings.timeZone.preview')} · </span>
       {t('settings.timeZone.previewValue', { time: formatAbsoluteTimestamp('2026-01-15T12:00:00Z', locale, previewZone), zone: previewZone })}
     </div>
@@ -134,7 +134,7 @@ export function SettingsPanel() {
   const [profilesFailed, setProfilesFailed] = useState(false)
   const [profileFilter, setProfileFilter] = useState('')
   const filteredProfiles = profiles.filter(profile =>
-    `${profile.name} ${profile.description || ''}`.toLowerCase().includes(profileFilter.trim().toLowerCase()))
+    [profile.name, profileLabel(profile, t), profileCaption(profile, t)].join(' ').toLowerCase().includes(profileFilter.trim().toLowerCase()))
   const [capacityError, setCapacityError] = useState('')
   const capacityRequest = useRef(0)
   const applyCapacity = useRef<HTMLButtonElement>(null)
@@ -175,7 +175,7 @@ export function SettingsPanel() {
 
   const refreshProfiles = async () => {
     try {
-      const profiles = await api.listProfiles()
+      const profiles = launchProfiles(await api.listProfiles())
       setProfileCount(profiles.length)
       setProfiles(profiles)
       setProfilesFailed(false)
@@ -371,7 +371,7 @@ export function SettingsPanel() {
       <TimeZoneSettingsCard />
       <OperatorAccessCard access={operatorAccess} />
       {/* Effective policy and live operational utilization are read-only. */}
-      <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-5">
+      <div className="border-t border-gray-800 pt-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <Activity size={16} className="text-emerald-400" />
@@ -410,7 +410,7 @@ export function SettingsPanel() {
                 </ul>
               </section>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-5 xl:grid-cols-4 [overflow-wrap:anywhere]">
               <dl className="contents" aria-label={t('settings.capacity.details')}>
                 <CapacityItem label={t('settings.capacity.resident')} value={`${capacity.resident_supervisors.active} / ${capacity.resident_supervisors.limit}`} detail={capacity.resident_supervisors.certain ? t('settings.capacity.residentDetail', { count: capacity.resident_supervisors.available, draining: capacity.resident_supervisors.draining ? t('settings.capacity.draining') : '' }) : t('settings.capacity.inventoryUnavailable')} />
                 <CapacityItem label={t('settings.capacity.providers')} value={`${capacity.provider_executions.active} / ${capacity.provider_executions.limit}`} detail={capacity.provider_executions.certain ? t('settings.capacity.providerDetail', { count: capacity.provider_executions.available, draining: capacity.provider_executions.draining ? t('settings.capacity.draining') : '' }) : t('settings.capacity.inventoryUnavailable')} />
@@ -422,7 +422,7 @@ export function SettingsPanel() {
                   <CapacityItem label={t('settings.capacity.waiting')} value={String(capacity.heavy_executions.waiting)} detail={t('settings.capacity.kernelQueue')} />
                 )}
               </dl>
-              <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
+              <div className="contents">
                 <CapacityItem standalone label={t('settings.capacity.cpu')} value={`${capacity.cpu_load.one_minute.toFixed(2)} / ${capacity.cpu_load.cpu_count} CPUs`} detail={t('settings.capacity.loadAverage')} />
                 <ProfileCard count={profileCount} onClick={() => { setProfileFilter(''); setProfilesOpen(true) }} />
               </div>
@@ -437,7 +437,7 @@ export function SettingsPanel() {
         )}
       </div>
 
-      <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-5">
+      <div className="border-t border-gray-800 pt-6">
         <div className="flex items-center justify-between gap-3 mb-2"><h2 className="text-base font-semibold text-gray-100">{t('settings.projects.title')}</h2>{projectState === 'ready' && <span className="text-xs text-gray-400">{t('settings.projects.registered', { count: projects.length })}</span>}</div>
         <p className="text-xs text-gray-400 mb-4">{t('settings.projects.help')}</p>
         {projectState === 'error' ? (
@@ -451,7 +451,7 @@ export function SettingsPanel() {
         <button type="button" disabled={projectState !== 'ready' || projectBusy} onClick={() => setCreateProjectOpen(true)} className="min-h-11 disabled:opacity-50 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"><Plus size={14} /> {t('settings.projects.registerNew')}</button>
       </div>
 
-      <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-5">
+      <div className="border-t border-gray-800 pt-6">
         <div className="flex items-center justify-between gap-3 mb-2"><h2 className="text-base font-semibold text-gray-100">{t('settings.branding.title')}</h2>{branding && <img src={branding.logoUrl} alt={t('settings.branding.logoPreview')} className="h-9 w-9 rounded-lg object-cover" />}</div>
         <p className="text-xs text-gray-400 mb-4">{t('settings.branding.help')}</p>
         {brandingFailed && <p role="alert" className="text-sm text-amber-200">{t('settings.branding.unavailable')} <button type="button" onClick={refreshBranding} className="min-h-11 text-emerald-300 underline">{t('settings.branding.retry')}</button></p>}
@@ -468,7 +468,7 @@ export function SettingsPanel() {
           <button type="button" onClick={load} className="ml-auto min-h-11 px-2 font-semibold underline">{t('common.retry')}</button>
         </div>
       ) : <div role="status" className="text-gray-400 text-sm py-8 text-center">{t('settings.loading')}</div> : <>
-      <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-5">
+      <div className="border-t border-gray-800 pt-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-4">
           <h2 className="text-base font-semibold text-gray-100">
             {t('settings.profiles.directories')}
@@ -480,17 +480,14 @@ export function SettingsPanel() {
         <p className="text-xs text-gray-400 mb-2">
           {t('settings.profiles.directoriesHelp')}
         </p>
-        <p className="text-xs text-emerald-400/70 mb-5">
-          {t('settings.profiles.installHelp')} <code className="bg-gray-900 px-1.5 py-0.5 rounded text-emerald-300">threadcells install developer</code>
-        </p>
 
         {Object.entries(settings.agent_dirs).length > 0 && (
           <div className="mb-4 space-y-2" aria-label={t('settings.profiles.managed')}>
             <p className="text-xs font-medium text-gray-300">{t('settings.profiles.managedTitle')}</p>
             {Object.entries(settings.agent_dirs).map(([provider, dir]) => (
-              <div key={provider} className="flex min-w-0 items-center gap-2 rounded-lg border border-gray-700/30 bg-gray-900/50 px-3 py-2.5">
+              <div key={provider} className="flex min-w-0 items-center gap-2 border-b border-gray-800 py-2.5 flex-wrap">
                 <FolderOpen size={14} className="shrink-0 text-gray-400" />
-                <span className="min-w-0 flex-1 break-all font-mono text-sm text-gray-300" data-tip={dir}>{dir}</span>
+                <span className="min-w-0 flex-auto basis-2/3 break-all font-mono text-xs text-gray-300" data-tip={dir}>{dir}</span>
                 <span className="shrink-0 text-xs text-gray-400">{provider} · {t('settings.profiles.readOnly')}</span>
               </div>
             ))}
@@ -519,8 +516,7 @@ export function SettingsPanel() {
         )}
 
         {dirs.length === 0 && (
-          <div className="text-center py-6 mb-4 bg-gray-900/30 border border-dashed border-gray-700 rounded-lg">
-            <FolderOpen size={24} className="mx-auto text-gray-400 mb-2" />
+          <div className="py-2 mb-4">
             <p className="text-gray-400 text-sm">{t('settings.profiles.none')}</p>
             <p className="text-gray-400 text-xs mt-1">{t('settings.profiles.noneHelp')}</p>
           </div>
@@ -609,8 +605,8 @@ export function SettingsPanel() {
           : !filteredProfiles.length ? <p role="status" className="text-sm text-gray-300">{t('registry.noMatches')}</p>
           : <p role="status" className="text-xs text-gray-400">{t('registry.count', { visible: filteredProfiles.length, total: profiles.length })}</p>}
         {filteredProfiles.map(profile => <div key={`${profile.source}-${profile.name}`} className="rounded-xl border border-gray-700/60 bg-gray-800 p-3">
-          <p className="font-mono text-sm font-semibold text-emerald-200">{profile.name}</p>
-          <p className="mt-1 text-sm leading-5 text-gray-300">{profileCaption(profile) || t('common.noDescription')}</p>
+          <p className="text-sm font-semibold text-emerald-200">{profileLabel(profile, t)}</p>
+          <p className="mt-1 text-sm leading-5 text-gray-300">{profileCaption(profile, t) || t('common.noDescription')}</p>
         </div>)}
       </SettingsDialog>}
       <ConfirmModal open={!!pendingProject} title={t('settings.projects.registerTitle')} message={t(pendingProject?.createDirectory ? 'settings.projects.createDirectoryMessage' : 'settings.projects.existingDirectoryMessage')} details={pendingProject ? [{ label: t('common.name'), value: pendingProject.name }, { label: t('common.path'), value: pendingProject.path }] : []} confirmLabel={t('settings.projects.registerTitle')} variant="warning" loading={projectBusy} onConfirm={confirmProjectCreate} onCancel={() => { setPendingProject(null); setCreateProjectOpen(true) }} />
@@ -669,9 +665,9 @@ function capacityReasonLabel(reason: string, t: (key: TranslationKey) => string)
 function CapacityItem({ label, value, detail, standalone }: { label: string; value: string; detail?: string; standalone?: boolean }) {
   const Element = standalone ? 'dl' : 'div'
   return (
-    <Element className="bg-gray-900/50 border border-gray-700/30 rounded-lg px-3 py-3">
+    <Element className="min-w-0 py-1">
       <dt className="text-xs text-gray-400">{label}</dt>
-      <dd className="text-sm text-gray-200 font-medium mt-1">{value}</dd>
+      <dd className="text-base font-semibold tabular-nums text-gray-100 mt-1">{value}</dd>
       {detail && <dd className="text-xs text-gray-400 mt-0.5">{detail}</dd>}
     </Element>
   )
@@ -681,7 +677,7 @@ function ProfileCard({ count, onClick }: { count: number | null; onClick: () => 
   const { t } = useI18n()
   return (
     <button type="button" aria-label={t('settings.profiles.title')} onClick={onClick} className="rounded-lg border border-gray-700/30 bg-gray-900/50 p-1 text-left transition-colors hover:border-emerald-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
-      <div className="h-full rounded-md border border-emerald-500/25 px-3 py-2">
+      <div className="h-full px-2 py-1">
         <div className="text-xs text-gray-400">{t('settings.profiles.title')}</div>
         <div className="mt-1 text-sm font-medium text-gray-200">{count ?? '…'}</div>
         <p className="mt-0.5 text-xs text-gray-400">{t('settings.profiles.description')}</p>

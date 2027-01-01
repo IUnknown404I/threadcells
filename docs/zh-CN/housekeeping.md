@@ -1,13 +1,21 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:5a1614f6cf6cbd2306a350f04ac70f7727b6ed7749dc84588dba18fcddeae3f1
+source_sha256: sha256:53e8ef1f2138e178b44485152642ced819f3bb91bbac4e9a2d71171346cae658
 ---
 # Housekeeping
 
 只有当 ThreadCells 能证明运行时工件符合条件时，Housekeeping 才会回收它们。它有意采取保守策略：未知、不可读、活动、被引用或已变更的资源会受到保护，而不会被猜测为可安全删除。
 
 ![示例工作区的清理设置和受保护文件](../../web/public/media/screenshots/threadcells-housekeeping.webp)
+
+## Windows
+
+在维护设置中对比磁盘占用量和 ThreadCells 数据大小。统计不完整时会显示提示。清理前请检查计划，如有变化请重新获取。
+
+Windows 默认保留已关闭的日志和符合清理条件的子代理工作树七天，应用临时文件保留一天。终端输出、会话工作目录、数据库、修改过的文件和未确认的结果均受保护。WebView2 磁盘缓存可在窗口设置中单独清除。 工作树清理需要单独启用。请先关闭外部编辑器并停止构建。
+
+自动清理默认关闭。开启后，运行中的服务器每分钟检查一次，补执行到期的清理。默认间隔为六小时。修改设置或手动清理时，请在 Windows 对话框中确认，或使用已配置的操作员授权。可在历史记录中查看跳过的项目。下文的服务器操作适用于 Linux。
 
 ## 可清理的内容
 

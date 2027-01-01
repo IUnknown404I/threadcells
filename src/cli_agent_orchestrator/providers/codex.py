@@ -960,7 +960,6 @@ class CodexProvider(BaseProvider):
         allowed_tools: Optional[list] = None,
         skill_prompt: Optional[str] = None,
         resolved_profile: Any | None = None,
-        structured_owner_authorized: bool = False,
     ):
         """Initialize provider state."""
         super().__init__(terminal_id, session_name, window_name, allowed_tools, skill_prompt)
@@ -968,7 +967,6 @@ class CodexProvider(BaseProvider):
         self._agent_profile = agent_profile
         self.relaunch_blocked_reason: str | None = None
         self._resolved_profile = resolved_profile
-        self._structured_owner_authorized = structured_owner_authorized
         # A visible idle footer is not sufficient proof that Codex has stopped
         # producing a turn: it remains on screen while tool output changes.
         # Keep this state on the provider instance because the service/API poll
@@ -1745,14 +1743,6 @@ class CodexProvider(BaseProvider):
                     command_parts.extend(["--model", profile.model])
 
                 system_prompt = profile.system_prompt if profile.system_prompt is not None else ""
-                if self._structured_owner_authorized:
-                    from cli_agent_orchestrator.services.launch_authority import (
-                        STRUCTURED_OWNER_AUTHORIZATION_INSTRUCTION,
-                    )
-
-                    system_prompt = (
-                        STRUCTURED_OWNER_AUTHORIZATION_INSTRUCTION + "\n" + system_prompt
-                    )
                 system_prompt = self._apply_skill_prompt(system_prompt)
 
                 # Prepend security constraints for soft enforcement (Codex has no

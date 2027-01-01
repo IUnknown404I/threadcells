@@ -1,13 +1,15 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c72ffaf
+source_sha256: sha256:f524ab3093a25128a0fd4959858bcbce1d764c4109bc05f3471c84e0fd235137
 ---
 # プロバイダー
 
 **Settings → Providers** で接続先を選びます。Codex、Claude Code、DeepSeek Harness は ThreadCells が動作するコンピューター上で CLI を起動します。内蔵の [DeepSeek API](https://api-docs.deepseek.com/) クライアントは CLI を使わず、DeepSeek に直接接続します。
 
 サーバーでインストール、ログイン画面の起動、接続の確認、キーの変更を行うには、[オペレーター権限](operator-authorization.md)を有効にします。オペレーターが未設定の Windows デスクトップ版では、Windows のダイアログで操作を確認します。手順の閲覧には権限は不要です。
+
+製品名や会社名で検索できます。ChatGPT で Codex、Google で Gemini CLI が見つかります。確認済みの接続が先に表示されます。CLI でログイン状態を取得できない場合は端末でアカウントを確認してください。OpenRouter や Ollama には OpenCode を選び、`opencode models` の完全なモデル ID を指定します。Kimi CLI の管理セッションには Linux が必要です。Amazon Q を新しく導入する場合は Kiro CLI を選択してください。
 
 ![ThreadCells のプロバイダー設定](../assets/provider-connections.png)
 
@@ -31,7 +33,7 @@ ThreadCells は DeepSeek の確認結果を 5 分間保持します。再び **N
 
 ## ロールごとにプロバイダーとモデルを選ぶ
 
-セッションの作成時またはエージェントの追加時に、組み込みプロファイル `code_supervisor`、`developer`、`reviewer` のいずれかを選び、そのエージェントのプロバイダーとモデルを指定します。ほかのプロファイルでは既存の設定が使われます。
+セッションの作成時やエージェントの追加時に、6 種類の組み込みプロファイルごとにプロバイダーとモデルを選べます。アカウントで利用できるモデルを選択してください。実行できる操作はプロバイダーのツールによって決まります。
 
 スーパーバイザーのセッションを作成するときは、**Providers for delegated tasks** を開きます。たとえば、管理に Codex、開発に DeepSeek API、レビューに Claude Code を指定できます。変更しなかったロールはスーパーバイザーのプロバイダーとモデルを引き継ぎます。エージェントは作業を委任したときに起動します。
 

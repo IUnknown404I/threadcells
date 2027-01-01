@@ -13,7 +13,7 @@ Windows PC（x64 プレビュー版）、Linux PC、Linux サーバーでコー�
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[クイックセットアップ](getting-started.md)**
 
-**v1.1.0-beta** · **[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256) · [Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+**v1.2.1-beta** · **[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256) · [Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
 
 プレビュー版に電子署名はありません。実行前にチェックサムを確認してください。 セットアップ用のエージェントとスクリプト向け · [downloads.json](../../downloads.json)
 
@@ -31,11 +31,13 @@ Git for Windows をインストールし、インストーラーとチェック�
 
 ![Windows での ThreadCells のインストール](../assets/windows-installer.png)
 
+スタートメニューから起動できます。再度起動すると同じウィンドウが前面に戻ります。WebView2 とネイティブ端末を使用します。 通知領域に最小化するとタスクは継続します。アイコンからサーバーの再起動やアプリの終了ができます。 「設定 → バージョン情報」で現在のバージョンを確認できます。更新があると GitHub へのリンクが表示されます。インストールの時期は自分で選べます。
+
 リポジトリのルートでエージェントが `python scripts/download_release.py windows` または `python3 scripts/download_release.py linux` を実行できます。スクリプトは SHA-256 を検証し、ファイルを保存してパスを JSON で出力します。インストーラーは起動しません。
 
 **設定 → プロバイダー** で Codex、Claude Code、DeepSeek Harness または DeepSeek API に[接続](providers.md)します。ここから Codex や Harness をインストールするには Node.js と npm が必要です。API に直接接続する場合は DeepSeek のキーだけで利用できます。 サーバーでログインやキーの変更を行う前にオペレーター権限を解除します。オペレーターが設定されていない場合、Windows アプリは確認画面を表示します。
 
-`code_supervisor` でセッションを作成するときに、**委任タスクのプロバイダー** で役割ごとにプロバイダーとモデルを選びます。変更しなければ開発担当とレビュー担当は監督役の設定を引き継ぎ、タスクを割り当てられると起動します。
+タスクを委任するには、監督役のセッションを作成します。**委任タスクのプロバイダー** で監督役と同じプロバイダーとモデルを使うか、開発担当とレビュー担当に別々の設定を選べます。
 
 ![プロバイダーの接続](../assets/provider-connections.png)
 
@@ -44,7 +46,7 @@ Git for Windows をインストールし、インストーラーとチェック�
 Ubuntu または Debian に Git、Python 3.11 以上、uv、npm 付き Node.js 24、tmux をインストールします。一般ユーザーとしてプロジェクトを置くディレクトリに移動し、次のコマンドを実行します。
 
 ```bash
-git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

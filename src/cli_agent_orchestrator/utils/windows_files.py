@@ -275,3 +275,48 @@ if sys.platform == "win32":
                     return False
             win32file.SetFileInformationByHandle(int(handle), win32file.FileDispositionInfo, True)
             return True
+
+    def remove_desktop_state(home: Path) -> None:
+        """Remove the stopped desktop store only. Never follow project paths or links."""
+        if home.name not in ("State", "ThreadCellsData"):
+            raise PermissionError("Unexpected desktop data folder")
+
+        db = home / "db"
+        marker = db / "cli-agent-orchestrator.db"
+
+        def visit(path: Path, directory: bool, *, delete: bool) -> None:
+            # Pin each parent throughout descent. Revalidate every handle on
+            # the deletion pass, including file type, owner and link count.
+            with _open(
+                path,
+                directory=directory,
+                access=win32con.DELETE,
+                owned=True,
+                single_link=not directory,
+            ) as handle:
+                attributes = win32file.GetFileInformationByHandle(int(handle))[0]
+                if attributes & win32con.FILE_ATTRIBUTE_READONLY and not directory:
+                    raise PermissionError("Read-only desktop file")
+                if directory:
+                    # Keep the identity marker until the end so a transient
+                    # failure (for example, a busy WebView cache) is retryable.
+                    children = list(path.iterdir())
+                    if path == home or path == db:
+                        children.sort(key=lambda child: child in (db, marker))
+                    for child in children:
+                        visit(child, stat.S_ISDIR(child.lstat().st_mode), delete=delete)
+                if delete:
+                    win32file.SetFileInformationByHandle(
+                        int(handle), win32file.FileDispositionInfo, True
+                    )
+
+        with directory_guard(home.parent):
+            # A portable installation may have been placed next to unrelated
+            # existing files. A folder name alone is not an ownership marker.
+            with directory_guard(home, owned=True):
+                if any(home.iterdir()):
+                    with directory_guard(db, owned=True):
+                        with _open(marker, directory=False, owned=True, single_link=True):
+                            pass
+            visit(home, True, delete=False)
+            visit(home, True, delete=True)

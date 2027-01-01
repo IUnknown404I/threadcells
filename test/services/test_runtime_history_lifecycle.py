@@ -77,7 +77,7 @@ def _recoverable_supervisor(terminal_id: str = "recover00"):
         "cao-recoverable",
         f"window-{terminal_id}",
         "codex",
-        "critical_sol_xhigh_owner",
+        "supervisor",
         launch_worktree=f"/worktree-{terminal_id}",
         write_enabled=True,
         context_role="supervisor",
@@ -94,7 +94,7 @@ def _recoverable_supervisor(terminal_id: str = "recover00"):
     )
 
 
-def test_unexpected_supervisor_runtime_death_preserves_stable_takeover_authority(
+def test_unexpected_supervisor_runtime_death_preserves_stable_recovery_authority(
     lifecycle_db, monkeypatch
 ):
     _recoverable_supervisor()
@@ -117,7 +117,6 @@ def test_unexpected_supervisor_runtime_death_preserves_stable_takeover_authority
     assert first["runtime_lifecycle"] == "recovery_required"
     assert first["writer_authority_generation"]
     assert list_worktree_writer_leases() == []
-    assert database.recovery_takeover_durable_eligibility("recover00")["eligible"] is True
 
     # Arbitrarily many daemon/status ticks preserve the same exact recovery
     # generation; there is no UI race window and no writer lease leak.
@@ -484,9 +483,7 @@ def test_housekeeping_restart_recovery_releases_only_positive_death(lifecycle_db
     assert dead.writer_leases_reconciled == 1
 
 
-def test_housekeeping_preserves_recoverable_supervisor_for_takeover(
-    lifecycle_db, monkeypatch, tmp_path
-):
+def test_housekeeping_preserves_recoverable_supervisor(lifecycle_db, monkeypatch, tmp_path):
     _recoverable_supervisor()
     assert mark_terminal_runtime_running("recover00")
     monkeypatch.setattr(
@@ -505,7 +502,6 @@ def test_housekeeping_preserves_recoverable_supervisor_for_takeover(
     metadata = get_terminal_metadata("recover00")
     assert metadata["runtime_lifecycle"] == "recovery_required"
     assert list_worktree_writer_leases() == []
-    assert database.recovery_takeover_durable_eligibility("recover00")["eligible"] is True
     assert summary.writer_leases_reconciled == 1
     assert summary.skipped_unknown == 0
 

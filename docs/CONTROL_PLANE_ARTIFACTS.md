@@ -10,7 +10,7 @@ Use `threadcells profiles schema|example` or `threadcells providers schema|examp
 2. Ask the model to return one JSON object only. Do not supply credentials, private paths, executable commands, shell flags, or unreviewed MCP commands.
 3. Inspect identifiers, provider references, authority, tools, timeouts, and instructions manually.
 4. Run `validate`; address every JSON-pointer issue.
-5. Import only after operator review. Imports requiring wildcard tools or other privileged authority need the separate trusted-operator path.
+5. Review the file before import and list each required tool explicitly.
 6. Use resolved preview before launch and export after import to confirm the redacted canonical artifact.
 
-AI-generated JSON is untrusted input. A plausible document does not install adapter code, register an MCP capability, confer owner authorization, or bypass repository policy. Built-in profiles remain immutable and exports never contain provider credentials or launch grants.
+Review AI-generated JSON like any external input. A profile can reference registered MCP capabilities. Built-in profiles are immutable. Use the provider’s own sign-in method. Registry exports omit credentials.

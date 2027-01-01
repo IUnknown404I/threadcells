@@ -89,7 +89,7 @@ try {
 
   for (const width of [1440, 834, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 960 })
-    const action = page.getByTestId(`session-header-${session.id}`).getByRole('button', { name: 'Open work and interaction history' })
+    const action = page.getByTestId(`session-queue-count-${session.id}`)
     await action.click()
     const dialog = page.getByRole('dialog', { name: 'Work & interaction history' })
     await dialog.waitFor()

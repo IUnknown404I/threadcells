@@ -93,7 +93,7 @@ try {
 
   await page.getByRole('tab', { name: 'Profiles' }).click()
   await expectAgents(['a', 'b', 'c'], 2)
-  await option('developer').click()
+  await option('Developer').click()
   await expectAgents(['a'], 1)
   await option('reviewer').click()
   await expectAgents(['a', 'b', 'c'], 2)
@@ -101,7 +101,7 @@ try {
   assert.equal(await option('Ready').getAttribute('aria-pressed'), 'true', 'Statuses filters must persist per view')
   await expectAgents(['a'], 1)
   await page.getByRole('tab', { name: 'Profiles' }).click()
-  assert.equal(await page.getByRole('button', { name: 'developer', exact: true }).getAttribute('aria-pressed'), 'true', 'Profiles filters must persist per view')
+  assert.equal(await page.getByRole('button', { name: 'Developer', exact: true }).getAttribute('aria-pressed'), 'true', 'Profiles filters must persist per view')
   await expectAgents(['a', 'b', 'c'], 2)
   const firstCard = page.getByTestId('agent-detail-card-filter-agent-a')
   assert(await firstCard.getByRole('button', { name: 'Delete Terminal' }).isDisabled())

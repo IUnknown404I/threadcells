@@ -1197,10 +1197,10 @@ def test_worktree_canonicalization(tmp_path):
     [
         ("supervisor_terra_medium", True, "supervisor"),
         ("supervisor_sol_medium", True, "supervisor"),
-        ("critical_sol_xhigh_owner", True, "supervisor"),
+        ("supervisor", True, "supervisor"),
         ("developer", False, "work"),
         ("reviewer", False, "work"),
-        ("critical_sol_xhigh_owner", False, "work"),
+        ("supervisor", False, "work"),
     ],
 )
 def test_context_role_uses_launch_topology_not_profile_execution_semantics(
@@ -1215,18 +1215,6 @@ def test_context_role_uses_launch_topology_not_profile_execution_semantics(
         "cli_agent_orchestrator.services.terminal_service._create_terminal_after_admission",
         lambda **kwargs: captured.update(creation=kwargs) or "created",
     )
-    monkeypatch.setattr(
-        "cli_agent_orchestrator.services.terminal_service.validate_owner_launch_grant",
-        lambda *args, **kwargs: True,
-    )
-    owner_authority = (
-        {
-            "owner_grant_token": "structured-owner-token",
-            "owner_grant_launch_id": "topology-test",
-        }
-        if profile_name == "critical_sol_xhigh_owner"
-        else {}
-    )
 
     assert (
         create_terminal(
@@ -1235,7 +1223,6 @@ def test_context_role_uses_launch_topology_not_profile_execution_semantics(
             new_session=new_session,
             session_name=None if new_session else "cao-existing",
             working_directory=str(tmp_path),
-            **owner_authority,
         )
         == "created"
     )

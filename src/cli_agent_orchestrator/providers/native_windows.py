@@ -149,7 +149,12 @@ def managed_mcp_options(
         or sidecar.resolve() != sidecar
     ):
         return []
-    common = ("claim_workflow_turn_receipt", "complete_workflow", "owner_gate_workflow")
+    common = (
+        "claim_workflow_turn_receipt",
+        "complete_workflow",
+        "owner_gate_workflow",
+        "load_skill",
+    )
     methods: tuple[str, ...]
     if role == "supervisor":
         methods = common + (

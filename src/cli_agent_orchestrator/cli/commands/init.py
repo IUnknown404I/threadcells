@@ -1,5 +1,6 @@
 """Init command for ThreadCells."""
 
+import hashlib
 import os
 import shutil
 import sys
@@ -11,6 +12,13 @@ import click
 
 from cli_agent_orchestrator.clients.database import init_db
 from cli_agent_orchestrator.constants import SKILLS_DIR
+
+# LF-normalized bundled releases eligible for a full protocol refresh.
+_RETIRED_SKILL_HASHES = {
+    "cao-supervisor-protocols": {
+        "6b505df7318486604b00d4184812d13b9007160f0629f47cb94111b6fb9f8db2"
+    },
+}
 
 _BUILTIN_SKILL_TEXT_MIGRATIONS = {
     "cao-worker-protocols": (
@@ -195,6 +203,11 @@ def _upgrade_builtin_skill_guidance(skill_name: str, destination_dir: Path) -> b
         return False
     identity = _file_identity(skill_file)
     original = skill_file.read_text(encoding="utf-8")
+    if hashlib.sha256(original.encode()).hexdigest() in _RETIRED_SKILL_HASHES.get(
+        skill_name, set()
+    ):
+        bundled = resources.files("cli_agent_orchestrator.skills") / skill_name / "SKILL.md"
+        return _replace_text_atomically(skill_file, bundled.read_text(encoding="utf-8"), identity)
     updated = original
     for retired, replacement in migrations:
         updated = updated.replace(retired, replacement)

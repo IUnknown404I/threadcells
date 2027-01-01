@@ -70,13 +70,14 @@ def _load_legacy_operations_config(path: Path | None = None) -> dict[str, Any]:
         if not selected.is_file():
             selected = PACKAGE_CONFIG
     data = cast(dict[str, Any], json.loads(PACKAGE_CONFIG.read_text(encoding="utf-8")))
-    if sys.platform == "win32":
-        data.update(root=str(CAO_HOME_DIR), lock_dir=str(CAO_HOME_DIR / "runtime" / "locks"))
     if selected != PACKAGE_CONFIG:
         override_data = _canonical_capacity_config(
             cast(dict[str, Any], json.loads(selected.read_text(encoding="utf-8")))
         )
         data.update(override_data)
+    # Desktop state and admission locks always belong to this installation.
+    if sys.platform == "win32":
+        data.update(root=str(CAO_HOME_DIR), lock_dir=str(CAO_HOME_DIR / "runtime" / "locks"))
     # Rolling-upgrade aliases are input compatibility only. Every projection
     # and new deployment uses the execution/residency terminology below.
     data = _canonical_capacity_config(data)

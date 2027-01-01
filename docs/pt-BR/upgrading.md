@@ -1,13 +1,13 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:1970cdce239f040a7c0d6e37a5c71c2391ee35a15bee0ac27e85dc4557881e56
+source_sha256: sha256:6ad8dd1d585eb8bb2f0560fd0d506d0a2774f6a0906c7f61197d7c6e60a4bdc7
 ---
 # Atualizando o ThreadCells
 
 ## Atualizar no Windows
 
-Conclua as tarefas e selecione **Stop ThreadCells** no menu Iniciar. Faça backup dos dados e projetos. Verifique o instalador e escolha a pasta original. Confira o histórico e as conexões ao abrir o ThreadCells. Se precisar voltar, restaure a versão anterior junto com o backup correspondente. As próximas etapas são para Linux.
+Em Configurações → Sobre você vê a versão atual e o link do GitHub quando há uma atualização. Você decide quando instalar. Conclua as tarefas, saia pela bandeja e faça backup dos dados e projetos. Verifique a soma de verificação e instale na mesma pasta. Confira o histórico e as conexões.
 
 ## Linux
 

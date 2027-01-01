@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, CaoApiError, type InteractionItem, type InteractionPage, type SessionSummary } from '../api'
+import { api, CaoApiError, type DelegationResult, type InteractionItem, type InteractionPage, type SessionSummary } from '../api'
 import { DashboardHome } from '../components/DashboardHome'
 import { InteractionHistoryDrawer } from '../components/InteractionHistoryDrawer'
 import { APP_LOCALE_STORAGE_KEY, I18nProvider } from '../i18n'
@@ -272,6 +272,19 @@ describe('InteractionHistoryDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
     expect(get).not.toHaveBeenCalled()
     expect(screen.queryByText('Complete')).not.toBeInTheDocument()
+  })
+
+  it('retries a failed result in place without collapsing the task', async () => {
+    const item = interaction({ result: { id: 'retry', available: true, status: 'complete', summary: null } })
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([item]))
+    const fetch = vi.spyOn(api, 'getDelegationResult').mockRejectedValueOnce(new Error())
+      .mockResolvedValue({ id: 'retry', document: { body_markdown: 'Recovered body' } } as DelegationResult)
+    render(<I18nProvider><InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} /></I18nProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show details' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Recovered body')).toBeVisible()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('paginates Current Queue without duplicating durable interactions', async () => {
@@ -611,6 +624,31 @@ describe('InteractionHistoryDrawer', () => {
     expect(screen.getAllByText('Completed').length).toBeGreaterThan(0)
   })
 
+  it('highlights a failed delivery even if the agent finished its attempt', async () => {
+    const item = interaction({
+      interaction_type: 'delegation', task_type: 'handoff',
+      queue: { state: 'completed', wait_reason: 'delivery', admission_pending: false },
+      delivery: { status: 'handoff_result_failed', pending: true, acknowledged: false },
+    })
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([item]))
+    render(<I18nProvider><InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} /></I18nProvider>)
+    expect(await screen.findByText('Delivery failed')).toBeVisible()
+    expect(screen.queryByText('Completed')).toBeNull()
+  })
+
+  it('distinguishes an unknown provider outcome from the prior queue status', async () => {
+    const item = interaction({
+      current: false, interaction_type: 'effect', task_type: 'handoff',
+      queue: { state: 'claimed', wait_reason: null, admission_pending: false },
+      final_disposition: 'provider_runtime_exited_indeterminate',
+    })
+    vi.spyOn(api, 'listInteractions').mockImplementation(async args => page(args.mode === 'history' ? [item] : []))
+    render(<I18nProvider><InteractionHistoryDrawer sessionId="one" sessionName="one" onClose={() => {}} /></I18nProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'View history' }))
+    expect(await screen.findByText('Outcome unknown')).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'History' })).toHaveFocus()
+  })
+
   it('renders operator-retired effects as unknown outcomes without a fabricated result', async () => {
     const retired = interaction({
       id: 'effect:00000000000000000042',
@@ -717,6 +755,10 @@ describe('session queue indicator', () => {
 
     expect(await screen.findByTestId('session-queue-count-queued-session')).toHaveTextContent('Queued: 3')
     expect(screen.queryByTestId('session-queue-count-empty-session')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Open work and interaction history' })).toHaveLength(2)
+    vi.spyOn(api, 'listInteractions').mockResolvedValue(page([]))
+    const history = screen.getAllByRole('button', { name: 'Open work and interaction history' })
+    expect(history).toHaveLength(2)
+    fireEvent.click(history[0])
+    expect(await screen.findByRole('tab', { name: 'History', selected: true })).toBeVisible()
   })
 })

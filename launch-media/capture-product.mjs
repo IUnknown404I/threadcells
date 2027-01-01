@@ -149,7 +149,7 @@ async function tour(mobile) {
   if (mobile) {
     await supervisor.evaluate(node => node.scrollIntoView({ behavior: 'smooth', block: 'center' }))
     await pause(1000)
-    await click(supervisor.getByText('Message via Inbox'))
+    await click(supervisor.getByRole('button', { name: 'Message via Inbox' }))
     const draft = page.getByRole('textbox', { name: 'Inbox draft' })
     await draft.pressSequentially('Please check the payment form on mobile.', { delay: 65 })
     await pause(600)
@@ -158,7 +158,7 @@ async function tour(mobile) {
     await pause(3000)
   } else {
     await pause(700)
-    await click(openHistory(page))
+    await click(page.getByTestId('session-queue-count-session-1'))
     await page.getByText('Check the error summary on small screens.').waitFor()
     await click(historyTab(page))
     const search = page.getByRole('searchbox')

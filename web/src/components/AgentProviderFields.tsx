@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { ArrowUpRight, ChevronDown, LockKeyhole, RefreshCw } from 'lucide-react'
 import type { AgentProfileInfo, ConnectionId, ProviderConnection, ProviderInfo, SessionLaunchOptions, TeamRole } from '../api'
+import { builtinRole } from '../profileCaption'
 import { useI18n } from '../i18n'
 import { canLaunch, connectedAdapter, connectionStatus, usesDeepSeekKey, type useProviderConnections } from '../providerConnections'
 import { providerIsAvailable, providerSelectOption } from '../providerAvailability'
+import { ProviderLogo } from './ProviderLogo'
 import { ChoiceField } from './ChoiceField'
 import { CustomSelect } from './CustomSelect'
 
@@ -12,11 +14,6 @@ const manualId = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,95}$/
 type Model = { id: string; manual?: boolean }
 type Team = Partial<Record<TeamRole, { provider: ConnectionId; model: Model }>>
 type Connections = ReturnType<typeof useProviderConnections>
-
-export function allowsProviderChoice(profile: AgentProfileInfo) {
-  return (profile.built_in ?? profile.source === 'built-in') && !profile.owner_authorization_required
-    && ['code_supervisor', 'developer', 'reviewer'].includes(profile.name)
-}
 
 function validModel(connection: ProviderConnection, model: Model) {
   if (model.manual) return !usesDeepSeekKey(connection.adapter_id) && manualId.test(model.id)
@@ -55,6 +52,7 @@ function RouteFields({ role, provider, setProvider, model, onModel, entries }: {
   const entry = entries.find(item => item.adapter_id === provider)
   const options = entries.map(item => ({
     value: item.adapter_id,
+    icon: <ProviderLogo id={item.adapter_id} small/>,
     label: canLaunch(item) ? item.display_name : item.display_name + ' · ' + t(connectionStatus(item)),
     disabled: !canLaunch(item),
   }))
@@ -114,14 +112,14 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
   }
   const setProvider = (id: string) => { setChosen(id); setModel({ id: '' }) }
   const entries = connections.data?.providers
-  const fixed = profile && !allowsProviderChoice(profile)
+  const fixed = profile && !builtinRole(profile)
   const config = profile?.provider_config_id
   const pinned = fixed && (profile.provider || (config?.startsWith('builtin-') && config.slice(8)))
-  const preferred = entries?.find(item => item.adapter_id === 'codex' && canLaunch(item)) || entries?.find(canLaunch)
+  const preferred = entries?.find(item => item.adapter_id === 'codex' && connectionStatus(item) === 'connections.ready') || entries?.find(canLaunch)
   const legacy = providers.find(item => item.name === 'codex' && providerIsAvailable(item)) || providers.find(providerIsAvailable)
   const provider = pinned || chosen || preferred?.adapter_id || entries?.[0]?.adapter_id || legacy?.name || 'codex'
   const selected = entries?.find(item => item.adapter_id === provider)
-  const allowTeam = newSession && profile?.name === 'code_supervisor'
+  const allowTeam = newSession && Boolean(profile && builtinRole(profile) === 'supervisor')
   let selection: SessionLaunchOptions | undefined
   let blocked = !fixed && connections.state === 'loading'
   let fields

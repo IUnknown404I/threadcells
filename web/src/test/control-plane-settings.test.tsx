@@ -72,6 +72,191 @@ describe('Control-plane settings routes', () => {
     release_state: { metadata_certain: true, active_release: '/releases/active', active_release_candidates: ['/releases/active'], protected_non_active_releases: 0, active_only_expected: true, releases_to_delete: 0, rollback_releases_to_delete: 0, rollback_available: false },
   })
 
+  function setupWindowsHousekeeping(desktop = true) {
+    const settings = {
+      schema_version: 1 as const, supported: true, platform: 'windows' as const, supports_full_cleanup: false,
+      desktop_confirmation: desktop, schedule: { frequent: '6h', enabled: 'off' as const },
+      policy: {
+        logs: { enabled: true, retain_minutes: 10080 },
+        ephemeral: { enabled: true, retain_minutes: 1440 },
+        worktrees: { enabled: true, retain_minutes: 10080 },
+      },
+    }
+    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({ ...operatorStatus(), configured: false })
+    vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(settings)
+    vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
+    vi.spyOn(api, 'getHousekeepingHistory').mockResolvedValue({ items: [], next_before_id: null })
+    vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
+    const full = vi.spyOn(api, 'getLatestFullCleanupOperation').mockResolvedValue({ status: 'never_run' })
+    const storage = vi.spyOn(api, 'getHousekeepingStorage').mockResolvedValue({
+      total_bytes: 100 * 1024 ** 3, used_bytes: 60 * 1024 ** 3, free_bytes: 40 * 1024 ** 3,
+      categories: [{ category: 'worktrees', count: 2, bytes: 1024 ** 3 }, { category: 'database', count: 1, bytes: 1024 ** 3 }],
+      partial: true,
+    })
+    const candidates = [
+      { canonical_identity: 'logs:stale', path: 'C:\\ThreadCells\\logs\\closed.log', category: 'logs', action: 'delete' as const,
+        bytes: 100, estimated_reclaim_bytes: 100, retention_reason: 'older_than_10080_minutes', protection_reason: null },
+      { canonical_identity: 'checkout:saved', path: 'C:\\ThreadCells\\worktrees\\Changes', category: 'worktrees', action: 'preserve' as const,
+        bytes: 512, estimated_reclaim_bytes: 0, retention_reason: 'WORKTREE_DIRTY', protection_reason: 'WORKTREE_DIRTY' },
+    ]
+    const plan = { ...inspectedPlan(), candidates }
+    const inspect = vi.spyOn(api, 'getHousekeepingPlan').mockResolvedValue(plan)
+    const run = vi.spyOn(api, 'runHousekeeping').mockRejectedValue(new CaoApiError('Cancelled', 'Cancelled', 403, 'HOUSEKEEPING_CANCELLED'))
+    const save = vi.spyOn(api, 'updateHousekeepingSettings').mockImplementation(async data => data)
+    return { settings, plan, full, storage, inspect, run, save }
+  }
+
+  it('separates Windows disk usage from measured folders and hides Linux-only operations', async () => {
+    const { full, storage } = setupWindowsHousekeeping()
+    const view = render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    expect(await screen.findByText('40.00 GiB free')).toBeInTheDocument()
+    expect(screen.getByText('60%')).toBeInTheDocument()
+    expect(screen.getByText('2.00 GiB')).toBeInTheDocument()
+    expect(screen.getByText(/Some folders could not be scanned/)).toBeInTheDocument()
+    expect(screen.getByText(/WebView2/)).toBeInTheDocument()
+    expect(screen.queryByText('Weekly maintenance')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Build Full Cleanup preview' })).toBeNull()
+    expect(full).not.toHaveBeenCalled()
+    const [firstSignal] = storage.mock.calls[0]
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh storage' }))
+    await waitFor(() => expect(storage).toHaveBeenCalledTimes(2))
+    expect(firstSignal?.aborted).toBe(true)
+    view.unmount()
+    expect(storage.mock.calls[1][0]?.aborted).toBe(true)
+  })
+
+  it('keeps filtering read-only, confirms the whole plan and handles a Windows cancellation', async () => {
+    const { plan, run, inspect } = setupWindowsHousekeeping()
+    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview files' }))
+    await screen.findByText(plan.candidates[0].path)
+    expect(inspect).toHaveBeenCalledWith('frequent', expect.any(AbortSignal))
+    expect(screen.getByText('Local changes or untracked files remain')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'CHANGES' } })
+    expect(screen.queryByText(plan.candidates[0].path)).toBeNull()
+    expect(screen.getByText(plan.candidates[1].path)).toBeInTheDocument()
+    expect(screen.getByText(/Cleanup still applies to the whole plan/)).toBeInTheDocument()
+    const execute = screen.getByRole('button', { name: 'Run cleanup' })
+    fireEvent.click(execute)
+    const modal = within(screen.getByRole('dialog'))
+    expect(modal.getByText('Delete')).toBeInTheDocument()
+    expect(modal.getByText('Keep')).toBeInTheDocument()
+    fireEvent.click(modal.getByRole('button', { name: 'Cancel' }))
+    expect(run).not.toHaveBeenCalled()
+    fireEvent.click(execute)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run cleanup' }))
+    expect(await screen.findByText(/Cancelled in Windows/)).toBeInTheDocument()
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledWith('frequent', false, plan.plan_id)
+    expect(screen.getByText(plan.candidates[1].path)).toBeInTheDocument()
+  })
+
+  it('invalidates old previews while editing Windows rules, validates time units and discards unsaved changes', async () => {
+    const { settings, plan, save, run } = setupWindowsHousekeeping()
+    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    const preview = await screen.findByRole('button', { name: 'Preview files' })
+    fireEvent.click(preview)
+    await screen.findByText(plan.candidates[0].path)
+    const auto = screen.getByRole('checkbox', { name: /Enable cleanup while/ })
+    expect(auto).not.toBeChecked()
+    fireEvent.click(auto)
+    expect(screen.getByText(/without a separate preview/)).toBeInTheDocument()
+    expect(screen.queryByText(plan.candidates[0].path)).toBeNull()
+    expect(preview).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeDisabled()
+    const frequency = screen.getByLabelText('Frequent schedule value')
+    for (const value of ['-2', '1.5']) {
+      fireEvent.change(frequency, { target: { value } })
+      expect(frequency).toHaveValue(Number(value))
+      expect(frequency).toBeInvalid()
+    }
+    fireEvent.change(frequency, { target: { value: '2' } })
+    fireEvent.click(screen.getByLabelText('Frequent schedule unit'))
+    fireEvent.click(screen.getByRole('option', { name: 'minutes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save policy and schedule' }))
+    expect(frequency).toHaveFocus()
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.getByLabelText('Frequent schedule value')).toHaveValue(6)
+    expect(screen.getByRole('checkbox', { name: /Enable cleanup while/ })).not.toBeChecked()
+    expect(preview).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Worktrees Keep for'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /Enable cleanup while/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save policy and schedule' }))
+    await screen.findByText('Cleanup policy and schedule saved')
+    expect(save).toHaveBeenCalledWith({ ...settings, policy: { ...settings.policy, worktrees: { enabled: true, retain_minutes: 4320 } }, schedule: { frequent: '6h', enabled: 'on' } })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('rejects a conflicting protected candidate even when Windows confirmation is available', async () => {
+    const { inspect, plan, run } = setupWindowsHousekeeping()
+    inspect.mockResolvedValue({ ...plan, candidates: [{ ...plan.candidates[0], protection_reason: 'WINDOWS_FILE_BUSY_OR_UNSAFE' }] })
+    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview files' }))
+    expect(await screen.findByText(/plan identity is invalid/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeDisabled()
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('preserves Windows previews without granting changes in a locked browser', async () => {
+    const { plan } = setupWindowsHousekeeping(false)
+    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview files' }))
+    await screen.findByText(plan.candidates[0].path)
+    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save policy and schedule' })).toBeDisabled()
+    expect(screen.getByLabelText('Worktrees Keep for')).toBeDisabled()
+    expect(screen.queryByText(/Windows asks for confirmation/)).toBeNull()
+  })
+
+  it('limits preview rows and resets pagination when filtering by category or action', async () => {
+    const { inspect, plan, run } = setupWindowsHousekeeping()
+    const logs = Array.from({ length: 9 }, (_, i) => ({
+      ...plan.candidates[0], canonical_identity: 'log:' + i, path: 'C:\\ThreadCells\\logs\\' + i + '.log',
+    }))
+    inspect.mockResolvedValue({ ...plan, candidates: [...logs, plan.candidates[1]] })
+    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview files' }))
+    const next = await screen.findByRole('button', { name: 'Next' })
+    expect(screen.getByText('1–8 of 10')).toBeInTheDocument()
+    expect(screen.queryByText(logs[8].path)).toBeNull()
+    fireEvent.click(next)
+    expect(screen.getByText(logs[8].path)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('All categories'))
+    fireEvent.click(screen.getByRole('option', { name: 'Worktrees' }))
+    expect(screen.getByText('1–1 of 1')).toBeInTheDocument()
+    expect(screen.queryByText(logs[8].path)).toBeNull()
+    fireEvent.click(screen.getByText('All actions'))
+    fireEvent.click(screen.getByRole('option', { name: 'Delete' }))
+    expect(screen.getByText('No items match these filters')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByText('1–8 of 10')).toBeInTheDocument()
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('paginates completed runs, translates outcomes and discloses truncated reports', async () => {
+    setupWindowsHousekeeping()
+    const row = {
+      id: 5, started_at: '2026-08-20T10:00:00Z', completed_at: '2026-08-20T10:00:02Z',
+      mode: 'frequent', outcome: 'completed_with_issues', duration_seconds: 2, freed_bytes: 1024,
+      report: { history_truncated: true, final_status: 'completed_with_issues', freed_bytes: 1024 },
+    }
+    const history = vi.mocked(api.getHousekeepingHistory)
+      .mockResolvedValueOnce({ items: [row], next_before_id: row.id })
+      .mockResolvedValue({ items: [{ ...row, id: 4, outcome: 'skipped', freed_bytes: 0, report: { final_status: 'skipped' } }], next_before_id: null })
+    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
+    const region = within(await screen.findByRole('region', { name: 'Run history' }))
+    const summary = region.getByText(/Frequent · Completed with warnings/)
+    fireEvent.click(summary)
+    expect(region.getByText(/This report is shortened/)).toBeVisible()
+    fireEvent.click(region.getByRole('button', { name: 'Load older runs' }))
+    expect(await region.findByText(/Frequent · Skipped/)).toBeVisible()
+    expect(history).toHaveBeenLastCalledWith(10, row.id)
+    expect(region.queryByRole('button', { name: 'Load older runs' })).toBeNull()
+    expect(summary).toBeVisible()
+  })
+
   it('keeps Housekeeping penultimate and routes through the canonical settings navigation', async () => {
     const navigate = vi.fn()
     vi.spyOn(api, 'getProviderSettings').mockResolvedValue({
@@ -152,32 +337,32 @@ describe('Control-plane settings routes', () => {
 
   it('shows immutable profile revisions and resolved-preview controls', async () => {
     vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus())
-    const profileIds = [
-      'architect_sol_high', 'code_supervisor', 'critical_sol_xhigh_owner', 'developer',
-      'developer_sol_medium', 'developer_terra_high', 'developer_terra_medium',
-      'framer_connect_luna_low', 'frontend_sol_medium', 'reviewer', 'reviewer_sol_high',
-      'reviewer_sol_medium', 'reviewer_terra_high', 'strategist_sol_medium',
-      'supervisor_sol_medium', 'supervisor_terra_medium', 'uiux_sol_high', 'worker_luna_medium',
-    ]
+    const profileIds = ['supervisor', 'developer', 'reviewer', 'architect', 'frontend', 'investigator']
     vi.spyOn(api, 'listRegistryProfiles').mockResolvedValue(profileIds.map((profileId, index) => ({
       profile_id: profileId,
-      display_name: profileId === 'supervisor_sol_medium' ? 'Sol supervisor' : profileId,
-      description: profileId === 'supervisor_sol_medium' ? 'High-reasoning orchestration' : `${profileId} profile`,
+      display_name: profileId,
+      description: profileId,
       enabled: true,
       built_in: true,
       revision_id: `profile-rev-${index + 1}`,
       revision_number: 1,
       fingerprint: `fingerprint-${index + 1}`,
-      document: { execution_mode: profileId.includes('supervisor') ? 'orchestrator' : 'executor', provider_config_id: 'builtin-codex', model: 'gpt-5.6-sol', reasoning_level: 'medium' },
+      document: { execution_mode: profileId === 'supervisor' ? 'orchestrator' : 'executor', provider_config_id: 'builtin-codex' },
     })))
     render(<ControlPlaneSettings section="profiles" navigate={() => {}} />)
 
-    expect(await screen.findByText('supervisor_sol_medium')).toBeInTheDocument()
-    expect(screen.getByText('18 of 18')).toBeInTheDocument()
-    expect(screen.getAllByText('Built-in · r1')).toHaveLength(18)
-    expect(screen.getAllByRole('button', { name: 'Resolved preview' })).toHaveLength(18)
-    expect(screen.getAllByText('builtin-codex')).toHaveLength(18)
+    expect(await screen.findByRole('heading', { name: 'Supervisor' })).toBeInTheDocument()
+    expect(screen.getByText('6 of 6')).toBeInTheDocument()
+    expect(screen.getAllByText('Built-in · r1')).toHaveLength(6)
+    expect(screen.getAllByRole('button', { name: 'Resolved preview' })).toHaveLength(6)
+    expect(screen.getByText('Choose provider and model at launch')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Operator secret')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Search profiles'), { target: { value: 'Traces a bug' } })
+    expect(screen.getByText('1 of 6')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Bug investigator' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: /Advanced import and validation/ }))
+    expect(screen.getByLabelText('Operator secret')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Import revision' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'AI generation prompt' })).toBeInTheDocument()
   })
 
@@ -231,13 +416,14 @@ describe('Control-plane settings routes', () => {
     expect((await screen.findAllByText('100 B')).length).toBeGreaterThan(0)
     expect(screen.getByText('logs:item')).toBeInTheDocument()
     expect(within(screen.getByText('Protected / skipped').parentElement as HTMLElement).getByText('1')).toBeInTheDocument()
-    expect(screen.getByText('Protected footprint by class')).toBeInTheDocument()
+    expect(screen.getByText('Space retained')).toBeInTheDocument()
     expect(screen.getByText('Backups: 4.0 KiB')).toBeInTheDocument()
     expect(screen.getByText(/could not safely confirm an exclusive claim/)).toBeInTheDocument()
     expect(screen.getByText(/Diagnostic ID:/)).toHaveTextContent('diagnostic-only')
     expect(screen.queryByText(/retirement cleanup claim unknown/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Execute inspected plan safely' })).not.toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Execute inspected plan safely' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run cleanup' }))
     await waitFor(() => expect(run).toHaveBeenCalledWith('pressure', false, planId))
     await waitFor(() => expect(within(screen.getByText('Reclaimed total').parentElement as HTMLElement).getByText('100 B')).toBeInTheDocument())
   })
@@ -539,12 +725,14 @@ describe('Control-plane settings routes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Build dry-run plan' }))
     await screen.findByText('logs:item')
     fireEvent.click(screen.getByRole('button', { name: 'Execute inspected plan safely' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run cleanup' }))
     expect(await screen.findByText(/inspected plan is stale/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Execute inspected plan safely' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Build dry-run plan' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Execute inspected plan safely' })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: 'Execute inspected plan safely' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run cleanup' }))
     expect(await screen.findByText(/Another Housekeeping operation owns the canonical lock/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Execute inspected plan safely' })).toBeDisabled()
   })
@@ -571,6 +759,7 @@ describe('Control-plane settings routes', () => {
     await waitFor(() => expect(operator).toHaveBeenCalledTimes(2))
     expect(screen.getByText('logs:item')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Execute inspected plan safely' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run cleanup' }))
     await waitFor(() => expect(run).toHaveBeenCalledWith('frequent', false, plan.plan_id))
   })
 
@@ -607,8 +796,8 @@ describe('Control-plane settings routes', () => {
     expect((await screen.findAllByText('Failed')).length).toBeGreaterThan(0)
     expect(screen.getByText('2.5 seconds')).toBeInTheDocument()
     expect(screen.getByText('1.5 KiB')).toBeInTheDocument()
-    expect(screen.getByText('logs')).toBeInTheDocument()
-    expect(screen.getByText('package_cache')).toBeInTheDocument()
+    expect(screen.getByTitle('logs')).toHaveTextContent('Logs')
+    expect(screen.getByTitle('package_cache')).toHaveTextContent('Package cache')
     expect(screen.getByText('1 protected resource')).toBeInTheDocument()
     expect(screen.getByText('Protected resources')).toBeInTheDocument()
     expect(screen.getByText('Safety skips during execution')).toBeInTheDocument()

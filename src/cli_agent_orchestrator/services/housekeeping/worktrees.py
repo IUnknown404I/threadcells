@@ -9,10 +9,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 
 from .models import CandidateAction, HousekeepingCandidate, resource_fingerprint
-from .protected_set import ProtectedSet
+
+if TYPE_CHECKING:
+    from .protected_set import ProtectedSet
 
 
 @dataclass(frozen=True)
@@ -645,6 +647,7 @@ def remove_worktree(
     *,
     runner: Callable[..., Any] = subprocess.run,
     timeout: float = 20,
+    prune: bool = True,
 ) -> int:
     """Retire exactly one revalidated linked worktree using Git semantics."""
     attributes = dict(candidate.attributes)
@@ -685,9 +688,10 @@ def remove_worktree(
     )
     pinned = runner(
         ["git", "--git-dir", str(common_dir), "update-ref", "--stdin"],
-        input=transaction,
+        # Git's transaction protocol requires literal LF, including on Windows.
+        input=transaction.encode("utf-8") if os.name == "nt" else transaction,
         capture_output=True,
-        text=True,
+        text=os.name != "nt",
         check=False,
         timeout=timeout,
     )
@@ -703,13 +707,14 @@ def remove_worktree(
         if completed.returncode:
             raise RuntimeError("git worktree remove failed")
         removed = True
-        pruned = _run_git(
-            runner,
-            ["--git-dir", str(common_dir), "worktree", "prune"],
-            timeout=timeout,
-        )
-        if pruned.returncode:
-            raise RuntimeError("git worktree prune failed")
+        if prune:
+            pruned = _run_git(
+                runner,
+                ["--git-dir", str(common_dir), "worktree", "prune"],
+                timeout=timeout,
+            )
+            if pruned.returncode:
+                raise RuntimeError("git worktree prune failed")
         return candidate.bytes
     finally:
         durable = _run_git(

@@ -39,7 +39,8 @@ class TestCliMain:
                     sys.executable,
                     "-c",
                     "from cli_agent_orchestrator.cli.main import cli; "
-                    "assert cli.get_command(None, 'operator') is not None",
+                    "assert cli.get_command(None, 'profiles') is not None; "
+                    "assert cli.get_command(None, 'operator') is None",
                 ],
                 env=environment,
                 text=True,

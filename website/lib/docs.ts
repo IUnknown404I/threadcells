@@ -160,7 +160,7 @@ function loadDocs(locale: Locale): PublicDoc[] {
       locale,
       group: localeCopy[locale].docsUi.groups[item.group] || item.group,
       title: locale === 'en' && item.title ? item.title : markdownTitle(original, item.slug),
-      description: description(original, locale),
+      description: item.slug === 'getting-started' ? localeCopy[locale].docsUi.quickSetupHint : description(original, locale),
       headings: headingRows(original),
       markdown: rewriteLinks(original, paths.get(item.slug)!, sources, locale),
     }

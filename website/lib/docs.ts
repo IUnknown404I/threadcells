@@ -120,6 +120,9 @@ function rewriteLinks(markdown: string, source: string, slugs: Map<string, strin
       return `](/media/${path.basename(resolved)})`
     }
     if (resolved === path.join(productRoot, 'downloads.json')) return '](/downloads.json)'
+    if (path.dirname(resolved) === path.join(productRoot, 'web/public') && /^threadcells-start-(en|ru)\.pdf$/.test(path.basename(resolved))) {
+      return '](/' + path.basename(resolved) + ')'
+    }
     if (path.dirname(resolved) === path.join(productRoot, 'web/public/media/screenshots') && path.extname(resolved) === '.webp') {
       const media = path.join(productRoot, 'website/public/media/screenshots', path.basename(resolved))
       if (!fs.existsSync(media)) throw new Error('Missing public documentation media: ' + target)

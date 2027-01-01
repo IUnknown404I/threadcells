@@ -200,6 +200,11 @@ img { display: block; max-width: 100%; }
 .download-heading, .download-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .download-heading { justify-content: space-between; }
 .download-heading .text-link { margin: 0; font-family: var(--mono); }
+.start-guides, .start-guides > div, .start-guides strong, .start-guides a { display: flex; align-items: center; gap: 9px; }
+.start-guides { flex-wrap: wrap; gap: 4px 20px; margin-top: 16px; font-size: 15px; }
+.start-guides strong { color: var(--ink-soft); font-weight: 500; }
+.start-guides a { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--green); background: var(--surface); font-weight: 550; }
+.start-guides a:hover { border-color: var(--green); }
 .platform-picker { display: flex; width: fit-content; max-width: 100%; min-width: 0; margin: 28px 0 24px; padding: 4px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; }
 .platform-picker label { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 8px 18px; color: var(--ink-soft); border-radius: 10px; font-size: 15px; font-weight: 580; line-height: 1.3; cursor: pointer; }
 .platform-picker label:hover { color: var(--green); }

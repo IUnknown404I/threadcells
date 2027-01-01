@@ -98,8 +98,21 @@ try {
         const docs = `${basePath}${prefix}/docs`
         assert.equal(await page.locator('.hero .button-primary').getAttribute('href'), '#get-started')
         assert.equal(await page.locator('#how-it-works a').getAttribute('href'), `${docs}/first-agent`)
-        const platforms = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent()).operatingSystem
-        assert.deepEqual(platforms, ['Linux', 'Windows 11 x64'])
+        const app = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())
+        assert.deepEqual(app.operatingSystem, ['Linux', 'Windows 11 x64'])
+        assert.equal(app.softwareVersion, downloads.version)
+        assert.equal(app.releaseNotes, downloads.release_url)
+        assert.deepEqual(app.downloadUrl, [downloads.windows.url, downloads.linux.url])
+        assert.equal(await page.locator('.team-section a').getAttribute('href'), docs + '/profiles')
+        assert.match(await page.locator('.team-section').innerText(), /UX\/UI/)
+        assert.match(await page.locator('.preview-grid').innerText(), /Ollama/)
+        const guides = page.locator('.start-guides a[download]')
+        assert.equal(await guides.count(), 2)
+        assert.equal(await guides.first().getAttribute('hreflang'), locale === 'ru' ? 'ru' : 'en')
+        for (const language of ['en', 'ru']) {
+          assert.equal(await page.locator(`.start-guides a[hreflang="${language}"]`).getAttribute('href'),
+            `${basePath}/threadcells-start-${language}.pdf`)
+        }
         assert.match(await page.locator('.hero-lede').innerText(), /Windows x64/)
         const windowsGuide = page.locator('#get-started a').filter({ hasText: 'Windows x64' })
         assert.equal(await windowsGuide.getAttribute('href'), `${docs}/installation`)

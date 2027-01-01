@@ -48,9 +48,15 @@ try {
   const release = await (await fetch(`${server.origin}/downloads.json`)).json()
   const index = await (await fetch(`${server.origin}/llms.txt`)).text()
   for (const target of [
-    ...['docs/installation/', 'docs/providers/', 'downloads.json'].map(path => new URL(path, canonical).href),
+    ...['docs/installation/', 'docs/providers/', 'docs/profiles/', 'downloads.json', 'threadcells-start-ru.pdf', 'threadcells-start-en.pdf'].map(path => new URL(path, canonical).href),
     release.release_url, release.windows.url, release.linux.url, release.windows.sha256_url, release.linux.sha256_url,
   ]) assert(index.includes(`(${target})`), `llms.txt includes ${target}`)
+  for (const language of ['en', 'ru']) {
+    const pdf = await fetch(`${server.origin}/threadcells-start-${language}.pdf`)
+    assert.equal(pdf.status, 200)
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf')
+    assert.equal(Buffer.from(await pdf.arrayBuffer()).toString('ascii', 0, 5), '%PDF-')
+  }
   assert.equal(sitemapResponse.status, 200, 'sitemap returns 200')
   const sitemap = await sitemapResponse.text()
   const sitemapUrls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])

@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570ce29b54
+source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
 ---
 # Web UI の使い方
 
@@ -11,11 +11,13 @@ source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570c
 
 ![セッションとアクティビティの絞り込みを示すホーム画面の例](../../web/public/media/screenshots/threadcells-home.webp)
 
+セッションがまだない場合、ホームに **Your first task** が表示されます。プロバイダーを接続し、役割を選んでセッションを作成します。ファイルを使わない質問ならプロジェクトを省略できます。**Agents** でセッションを展開し、**Task → Use example → Send task** を選びます。返答はターミナルで、保存された結果は履歴で確認できます。
+
 ## セッションを探す、または開始する
 
 1. **Home** でセッションを検索するか、**Create Session** を選択します。プロジェクト、プロファイル、プロバイダー、モデルを選びます。監督役には開発とレビューに別のプロバイダーを指定できます。[接続](providers.md)を確認してください。
 2. セッション名、プロジェクト、日付、ステータスの概要のいずれかを選ぶと、追加した順にエージェントが表示されます。大人数のチームでは **First** と **Last** で最初と最後に追加したエージェントを確認できます。**Agents → Sessions** の **Add Agent** で別の端末を開けます。同名のセッションでも履歴は別々に保存されます。
-3. **Terminal → Workflow Composer** でエージェントに作業を依頼します。**Home** の **Needs attention** で判断待ちのワークフローを探せます。エージェントのカードで理由を読み、**Continue workflow** で判断を伝えます。
+3. エージェントのカードで **Task** を選び、依頼を入力して **Send task** を押します。 **Terminal → Workflow Composer** でエージェントに作業を依頼します。**Home** の **Needs attention** で判断待ちのワークフローを探せます。エージェントのカードで理由を読み、**Continue workflow** で判断を伝えます。
 4. **Agents → Statuses** にはプロバイダーの動作状況とワークフローの状態が別々に表示されます。エージェントが **Ready** でも、ワークフローが続いている場合があります。役割で探すときは **Profiles** を使います。
 
 ![3 つのエージェントがいるセッションを展開した例](../../web/public/media/screenshots/threadcells-agents.webp)
@@ -54,7 +56,7 @@ Inbox には選択した状態に一致する最新の 50 件が古い順に表�
 
 - **Flows** で定期実行を設定し、**Agents** で各回の進捗を追えます。プロバイダーが使用量を報告すると、[Statistics](statistics.md) に表示されます。
 - **Docs** ではこのバージョンに付属のガイドを検索できます。**Settings → General** で、時差情報を含む日時の表示タイムゾーンを選べます。この設定は現在のブラウザーに適用されます。
-- **Settings** ではプロバイダー、プロファイル、処理上限、[Telegram 通知](telegram-notifications.md)を管理できます。重要な変更には[オペレーターの認証](operator-authorization.md)が必要です。Housekeeping のプレビューをよく確認してください。Full Cleanup ではロールバック用の旧バージョンが削除されることがあります。
+- 設定 → プロジェクトでフォルダーを管理します。 [ローカルアクセス](operator-authorization.md) · [Telegram](telegram-notifications.md). 削除前にプレビューで計画を確認します。計画が変わった場合は再度確認が必要です。
 
 ## スマートフォンとキーボードでの操作
 

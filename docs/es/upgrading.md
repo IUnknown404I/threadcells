@@ -1,7 +1,7 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:6ad8dd1d585eb8bb2f0560fd0d506d0a2774f6a0906c7f61197d7c6e60a4bdc7
+source_sha256: sha256:ff484c3ecc41feaf66fbba954c38abc47c6eeda0b57f86c902697de327357b03
 ---
 
 # Actualización de ThreadCells
@@ -50,7 +50,7 @@ Resultado esperado: Settings → About, el pie de página de Docs y los metadato
 2. Abra Home e inspeccione el estado de capacidad/disco.
 3. Abra Agents/Flows existentes y confirme que se mantienen las relaciones duraderas.
 4. Compare la disponibilidad de proveedores en Settings y Spawn.
-5. Confirme que la autorización de operador está configurada y que las mutaciones protegidas siguen bloqueadas hasta desbloquear.
+5. Comprueba el acceso local y que la consola no sea pública.
 6. Abra Statistics y confirme que una actualización/reinicio no duplica el uso.
 7. Abra rutas de Docs y verifique la identidad de la compilación empaquetada.
 8. Compruebe el streaming/reconexión de terminal.

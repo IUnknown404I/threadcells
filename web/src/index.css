@@ -195,22 +195,6 @@ button, input, select, textarea {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
-.welcome-panel {
-  display: grid;
-  align-items: center;
-  gap: clamp(1.25rem, 4vw, 4rem);
-  padding: clamp(1.25rem, 4vw, 3.5rem);
-  background: radial-gradient(ellipse at 0% -25%, #184542, transparent 65%), #121c28;
-  border: 1px solid #2a414c;
-  border-radius: 1.25rem;
-}
-.welcome-panel h3 { color: white; font-size: clamp(1.375rem, 3vw, 2rem); line-height: 1.2; font-weight: 700; letter-spacing: -.025em; margin-bottom: .75rem; }
-.welcome-panel p { color: #c6d6e6; font-size: .9375rem; max-width: 48ch; line-height: 1.6; }
-.welcome-panel :is(button, a) { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; text-align: left; color: #77e7cd; font-weight: 600; margin-top: .5rem; }
-.welcome-panel :is(button, a):hover { text-decoration: underline; text-underline-offset: .3em; }
-.welcome-panel svg { flex-shrink: 0; }
-@media (min-width: 760px) { .welcome-panel { grid-template-columns: 1.2fr 1fr; } }
-
 .workspace-session { background: #141e2a; border-color: #2a394a; }
 .workspace-session:hover { border-color: #49617c; }
 .workspace-session[data-expanded=true] { border-color: #398875; background: #12242a; }

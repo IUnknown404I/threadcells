@@ -26,6 +26,7 @@ internal sealed partial class DesktopWindow : Form {
     DesktopStatus last;
     string state = "starting";
     bool busy, exiting, externalClose, confirming, polling, modal;
+    bool dismissedByMouse, dismissingStatusClick;
     int missed;
     FormWindowState previous = FormWindowState.Normal;
 
@@ -55,7 +56,30 @@ internal sealed partial class DesktopWindow : Form {
         status.Alignment = ToolStripItemAlignment.Right;
         status.Font = new Font("Segoe UI", 9, FontStyle.Bold);
         status.Padding = new Padding(9, 4, 9, 4);
-        status.Click += delegate { menu.Show(bar, status.Bounds.Left, bar.Height); };
+        // WinForms auto-closes a context menu on mouse-down, before the
+        // button's Click runs. Leave that one dismissal to the toggle.
+        menu.Closed += delegate(object sender, ToolStripDropDownClosedEventArgs e) {
+            if (e.CloseReason != ToolStripDropDownCloseReason.AppClicked || menu.SourceControl != bar) return;
+            dismissedByMouse = true;
+            bar.BeginInvoke(new Action(delegate { dismissedByMouse = false; }));
+        };
+        status.MouseDown += delegate { dismissingStatusClick = dismissedByMouse; };
+        status.MouseUp += delegate { dismissingStatusClick = false; };
+        status.Click += delegate {
+            if (dismissingStatusClick) return;
+            if (menu.Visible) {
+                menu.Close();
+                return;
+            }
+            // The WebView owns a separate native input window. Take focus
+            // while the menu is open so a click there always returns it.
+            bar.Focus();
+            menu.Show(bar, status.Bounds.Left, bar.Height);
+        };
+        bar.LostFocus += delegate {
+            if (menu.Visible && menu.SourceControl == bar && view != null && view.ContainsFocus)
+                menu.Close();
+        };
         bar.Items.Add(status);
         Controls.Add(art);
         Controls.Add(bar);

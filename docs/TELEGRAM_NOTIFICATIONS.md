@@ -8,7 +8,7 @@ ThreadCells can send low-noise lifecycle notifications to one Telegram destinati
 
 1. Create or choose a Telegram bot using Telegram's supported bot-management flow.
 2. Obtain the destination chat ID. For a forum topic, also obtain its positive message-thread ID.
-3. Open **Settings → Telegram** and unlock operator changes.
+3. **Settings → Telegram**
 4. Enter the bot token, chat ID, and optional topic/thread ID.
 5. Save while notifications are disabled.
 6. Use **Check connection** to validate the bot credential, then **Send test notification** to validate the destination.
@@ -60,4 +60,4 @@ After restore, verify the secret path and permissions, leave notifications disab
 - **Invalid token storage:** verify the token is a regular, non-symlink file owned by the runtime account with no group/other permissions.
 - **Connection failed:** check outbound HTTPS/DNS and rotate or replace a rejected bot token; safe UI errors deliberately omit Telegram response details.
 - **Connection works but test fails:** confirm the bot belongs to the destination and can post there; check the chat and optional topic IDs.
-- **No lifecycle message:** confirm Enabled is on and remember that only top-level completion, owner attention, and unexpected top-level failure notify. Events that occurred while disabled are not replayed.
+3. **Settings → Telegram**

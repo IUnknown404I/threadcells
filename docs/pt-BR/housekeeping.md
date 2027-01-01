@@ -1,7 +1,7 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:53e8ef1f2138e178b44485152642ced819f3bb91bbac4e9a2d71171346cae658
+source_sha256: sha256:27a9f12e9755ac3ddc5ac62b708e1d1c372fa8c743dfc9d5d4070f93423d7606
 ---
 # Housekeeping
 
@@ -15,7 +15,7 @@ Nas configurações de manutenção, compare o uso do disco com o tamanho dos da
 
 No Windows, o prazo inicial é de sete dias para logs fechados e árvores de trabalho elegíveis de agentes filhos e de um dia para temporários do aplicativo. Saídas dos terminais, pastas de sessões, bancos de dados, alterações e resultados sem confirmação ficam protegidos. Limpe o cache do WebView2 separadamente nas configurações da janela. Ative a limpeza de árvores de trabalho separadamente. Antes disso, feche os editores externos e pare as compilações.
 
-A limpeza automática começa desativada. Ao ativá-la, o servidor em execução verifica a cada minuto se há limpeza pendente. O intervalo padrão é de seis horas. Confirme mudanças e limpezas manuais pelo Windows ou pelo acesso de operador configurado. Consulte os itens ignorados no histórico. As instruções de servidor a seguir se aplicam ao Linux.
+A limpeza automática começa desativada. As configurações não exigem senha separada. Confirme ações sensíveis na janela do Windows quando solicitado. Intervalo padrão de 6 horas.
 
 ## O que pode ser limpo
 
@@ -72,7 +72,7 @@ A ação final da zona de perigo em Settings → Housekeeping é **Delete all sy
 
 O Full Cleanup só fica disponível quando a verdade de ciclo de vida do backend comprova que cada agente relevante está Ready, Exited ou em outro estado explicitamente equivalente e sem execução. Os estados Working, Processing ou Starting, mutações do sistema de arquivos enfileiradas, execução de provedor, trabalho Heavy, operações de runtime e identidade de ciclo de vida desconhecida bloqueiam a execução. O servidor adquire os limites canônicos de admissão e verifica novamente essa barreira de ociosidade imediatamente antes da mutação; se um agente ficar ativo após a prévia, a execução é abortada sem excluir nada.
 
-A prévia é somente leitura. A admissão da execução exige o desbloqueio de operador existente e de curta duração e o modal existente de confirmação de ação permanente; não há senha de Full Cleanup nem segredo armazenado pelo cliente. A admissão cria uma ID opaca de operação vinculada ao `plan_id` exato de 64 caracteres e não carrega nenhum caminho arbitrário. Depois de admitida, a operação mantém progresso durável e um relatório terminal apesar de desconexões do navegador, expiração do desbloqueio e reinícios do plano de controle. Repetir a mesma operação apenas a observa, em vez de iniciar outra passagem destrutiva; um plano diferente exige nova autorização.
+Revise a prévia e confirme o plano antes da exclusão. Confirme novamente se houver alterações. (`plan_id`)
 
 Cada candidato do Full Cleanup baseado em caminho é executado pelo root helper de escopo restrito, ativado por socket, depois que ele consome uma capacidade de servidor de uso único, reconstrói o plano exato, comprova a barreira de ociosidade e verifica que o plano de controle ainda mantém todos os limites de admissão. A credencial bruta do operador nunca é enviada ao helper. O helper move cada candidato para uma quarentena exclusiva de root no mesmo sistema de arquivos, bloqueia a árvore de diretórios capturada contra mutações pelo usuário de runtime e então exclui somente as identidades verificadas por meio de descritores de diretório. Ele persiste o relatório terminal limitado antes de responder; a reconciliação no reinício e na consulta preserva um helper exato ainda ativo ou informa um resultado verdadeiro de falha/indeterminação sem repetir a passagem destrutiva. Uma identidade alterada é preservada e informada; recursos de ciclo de vida que não pertencem ao sistema de arquivos continuam passando por seus executores transacionais canônicos.
 
@@ -114,7 +114,7 @@ Settings → Housekeeping separa política, agenda, planejamento, execução e r
 
 Os temporizadores instalados podem consultar a cada 15 minutos, com ativação inicial escalonada, para que as verificações frequente e semanal normalmente não colidam. Comprovantes duráveis impedem que uma classe de agendamento seja executada duas vezes antes de vencer. Uma consulta agendada que encontra o mecanismo canônico de Housekeeping já ativo é encerrada com êxito como ignorada e tenta novamente mais tarde; a contenção manual de bloqueio continua sendo um erro. Uma execução agendada cria e executa seu plano devido sob um único bloqueio de serviço; ela não reutiliza um plano manual aprovado por humano.
 
-As alterações do Housekeeping e a execução manual são protegidas por [Autorização de operador](operator-authorization.md).
+[Acesso local](operator-authorization.md) · As configurações não exigem senha separada. Confirme ações sensíveis na janela do Windows quando solicitado.
 
 ## Comportamento sob pressão de disco
 

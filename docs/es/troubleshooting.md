@@ -1,7 +1,7 @@
 ---
 slug: troubleshooting
 source: docs/TROUBLESHOOTING.md
-source_sha256: sha256:f6ed11a9ba51cf79c46f46c4e50ce638862a009bcbc3323f875bccfc49ed14a2
+source_sha256: sha256:57b54675276bb80cf65a1a7980a71fe5411d7e06c475f160d16f18e7c25b5028
 ---
 
 # Solución de problemas
@@ -60,17 +60,17 @@ Confirme que el hijo registró un resultado duradero y que se entregó al padre 
 
 Reinicie una vez el runtime mediante el procedimiento compatible e inspeccione las identidades exactas del flujo de trabajo y de Inbox. Las versiones actuales reconcilian un transporte ordinario de Inbox pendiente cuyo flujo de trabajo asociado ya no está abierto, y después permiten que continúe el turno más reciente del propietario en un flujo de trabajo abierto. No vuelva a asociar ni edite manualmente la fila de Inbox; conserve la base de datos e informe de un defecto si el transporte obsoleto sigue pendiente o si algún payload cruza la identidad del flujo de trabajo.
 
-## Autorización de operador no configurada
+## Acceso local
 
-Confirme que `THREADCELLS_OPERATOR_VERIFIER_FILE` llega al proceso real del servidor y reinicie. Si la configuración no es válida, compruebe el esquema, la ruta absoluta/canónica, el propietario/modo del archivo, la legibilidad y cada directorio padre. La cuenta de servicio no debe poseer ni poder reemplazar el verificador.
+Los ajustes no requieren otra contraseña. Confirma las acciones sensibles en la ventana de Windows cuando se solicite.
 
-## El secreto de operador correcto falla
+## HTTP 403
 
-Confirme que el servidor cargó el mismo verificador que generó la CLI. El mínimo es exactamente cinco caracteres. Compruebe si hay un proceso de servidor antiguo o un verificador reemplazado recientemente; no registre el secreto introducido.
+Abre la consola local con el mismo host y puerto. Si aparece el error 403, revisa el proxy.
 
 ## Telegram no está configurado o falla una prueba
 
-Abra Settings → Telegram después de desbloquear los cambios de operador. `Not configured` requiere tanto un token de bot válido como un ID de chat. `Invalid` significa que el archivo de token privado no superó sus comprobaciones de propiedad, archivo regular o modo. Una comprobación de conexión correcta valida la credencial del bot; envíe una notificación de prueba explícita para validar el chat y el ID de tema opcional. Compruebe HTTPS/DNS salientes si alguna acción falla. Los errores seguros omiten intencionadamente los cuerpos de respuesta de Telegram y el token. Consulte [Notificaciones de Telegram](telegram-notifications.md).
+Settings → Telegram. `Not configured` requiere tanto un token de bot válido como un ID de chat. `Invalid` significa que el archivo de token privado no superó sus comprobaciones de propiedad, archivo regular o modo. Una comprobación de conexión correcta valida la credencial del bot; envíe una notificación de prueba explícita para validar el chat y el ID de tema opcional. Compruebe HTTPS/DNS salientes si alguna acción falla. Los errores seguros omiten intencionadamente los cuerpos de respuesta de Telegram y el token. Consulte [Notificaciones de Telegram](telegram-notifications.md).
 
 ## Statistics no incluye una sesión actual
 

@@ -21,10 +21,7 @@ const harness: ProviderConnection = { ...deepseek, adapter_id: 'deepseek_harness
 const catalog = (...providers: ProviderConnection[]): ProviderConnections => ({
   platform: 'windows', desktop_confirmation: false, providers,
 })
-const operator = {
-  configured: true, authenticated: true, expires_in_seconds: 180,
-  session_ttl_seconds: 300, verifier_reference: 'OPERATOR',
-}
+
 const settings = () => render(<I18nProvider><ControlPlaneSettings section="providers" navigate={vi.fn()} /></I18nProvider>)
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const choose = (name: string, option: string) => {
@@ -33,7 +30,6 @@ const choose = (name: string, option: string) => {
 }
 
 beforeEach(() => {
-  vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operator)
   vi.spyOn(api, 'getProviderConnections').mockResolvedValue(catalog(codex, claude, harness, deepseek))
 })
 afterEach(() => {
@@ -43,6 +39,26 @@ afterEach(() => {
 })
 
 describe('Provider connections', () => {
+  it('switches from Claude to a direct key and clears it before testing a local model', async () => {
+    const models: ProviderConnection = {...base, adapter_id:'model_api', display_name:'Model API'}
+    vi.mocked(api.getProviderConnections).mockResolvedValue(catalog(claude, models))
+    const add = vi.spyOn(api, 'addModel').mockResolvedValue({id:'model-'+'1'.repeat(24)})
+    settings()
+    fireEvent.click(await screen.findByRole('button', {name:/without.*CLI/i}))
+    const pane = within(screen.getByRole('article'))
+    expect(pane.getByLabelText('Connection name')).toHaveValue('Anthropic · Claude')
+    fireEvent.change(pane.getByLabelText('API key'),{target:{value:'fixture-only'}})
+    fireEvent.click(pane.getByRole('button',{name:'Local model'}))
+    expect(pane.getByLabelText('API address on this machine')).toHaveValue('http://127.0.0.1:11434/v1')
+    fireEvent.change(pane.getByLabelText('Model ID'),{target:{value:'demo:7b'}})
+    fireEvent.click(pane.getByRole('button',{name:'Verify and connect'}))
+    await waitFor(()=>expect(add).toHaveBeenCalledWith({vendor:'ollama',name:'Ollama',model:'demo:7b',api_key:'',endpoint:'http://127.0.0.1:11434/v1'}))
+    await screen.findByText(/Connected. Choose Model API/)
+    fireEvent.click(screen.getAllByRole('button',{name:'Cloud API'})[0])
+    expect(pane.getByLabelText('Connection name')).toHaveValue('OpenAI')
+    expect(pane.getByLabelText('API key')).toHaveValue('')
+  })
+
   it('pins connected providers, filters aliases and keeps details in sync', async () => {
     const gemini = { ...base, adapter_id: 'gemini_cli' as const, display_name: 'Gemini CLI', runtime: missing }
     const installed = { ...claude, runtime: { ...ready, availability: 'UNKNOWN' as const } }
@@ -63,7 +79,6 @@ describe('Provider connections', () => {
   })
 
   it('runs installation, interactive login and verification only when requested', async () => {
-    vi.mocked(api.getOperatorSession).mockResolvedValue({ ...operator, authenticated: false, configured: false })
     vi.mocked(api.getProviderConnections).mockResolvedValue({
       ...catalog({ ...codex, runtime: missing, can_install: true, instructions: { install_url: 'https://developers.openai.com/codex/' } }),
       desktop_confirmation: true,
@@ -84,8 +99,7 @@ describe('Provider connections', () => {
     expect(button(/Codex Ready/)).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('allows reading host instructions while locked and rejects untrusted links', async () => {
-    vi.mocked(api.getOperatorSession).mockResolvedValue({ ...operator, authenticated: false })
+  it('allows reading host instructions and rejects untrusted links', async () => {
     vi.mocked(api.getProviderConnections).mockResolvedValue({
       ...catalog({ ...claude, runtime: missing, instructions: {
         install_command: 'example install', install_url: 'https://code.claude.com.untrusted.invalid/install',
@@ -95,23 +109,22 @@ describe('Provider connections', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Claude Code/ }))
     expect(await screen.findByText('example install')).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Installation guide' })).toBeNull()
-    expect(button('Check connection')).toBeDisabled()
+    expect(button('Check connection')).toBeEnabled()
     fireEvent.click(button(/DeepSeek API/))
-    expect(button('Replace key')).toBeDisabled()
-    expect(button('Remove key')).toBeDisabled()
+    expect(button('Replace key')).toBeEnabled()
+    expect(button('Remove key')).toBeEnabled()
     expect(screen.queryByLabelText('DeepSeek API key')).toBeNull()
   })
 
   it('makes host login instructions accessible without configuring an operator', async () => {
-    vi.mocked(api.getOperatorSession).mockResolvedValue({ ...operator, configured: false, authenticated: false })
     vi.mocked(api.getProviderConnections).mockResolvedValue(catalog({
       ...codex, runtime: { ...ready, availability: 'UNKNOWN' }, instructions: { login_command: 'codex login' },
     }))
     settings()
     expect(await screen.findByText('codex login')).toBeVisible()
     expect(button('Copy')).toBeEnabled()
-    expect(screen.getByText(/Set up operator access/)).toBeVisible()
-    expect(button('Check connection')).toBeDisabled()
+    expect(screen.queryByText(/Set up operator access/)).toBeNull()
+    expect(button('Check connection')).toBeEnabled()
     expect(screen.queryByText('Unlock operator access below')).toBeNull()
     expect(screen.queryByText('Open sign-in window')).toBeNull()
   })
@@ -205,6 +218,26 @@ describe('Per-agent model selection', () => {
     vi.spyOn(api, 'listProviders').mockResolvedValue([{ name: 'codex', binary: 'codex', installed: true }])
   })
 
+  it('selects a catalog model and preserves supported reasoning for this launch and its team', async () => {
+    vi.mocked(api.getProviderConnections).mockResolvedValue(catalog({
+      ...codex, configured_model:'demo', configured_effort:'high',
+      models:[{id:'demo', reasoning_levels:['low','high']},{id:'second',reasoning_levels:['high']}],
+    }, claude))
+    const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
+    render(<AgentPanel navigationIntent="create-session" />)
+    await screen.findByRole('button', { name: 'Supervisor' })
+    choose('Reasoning', 'High')
+    choose('Model', 'second')
+    fireEvent.click(button(/Providers for delegated tasks/))
+    choose('Reviewer · provider', 'Claude Code')
+    choose('Reviewer · reasoning', 'Medium')
+    fireEvent.click(button('Create Session'))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(
+      'codex','supervisor',undefined,undefined,undefined,undefined,
+      { provider_override:true, model:'second', reasoning_level:'high', team:{reviewer:{provider:'claude_code', reasoning_level:'medium'}} },
+    ))
+  })
+
   it('validates a manual ID and sends only the selected roles for a mixed team', async () => {
     const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
     render(<AgentPanel navigationIntent="create-session" />)
@@ -276,7 +309,7 @@ describe('Per-agent model selection', () => {
     choose('Provider', 'DeepSeek API')
     expect(screen.queryByText('Providers for delegated tasks')).toBeNull()
     fireEvent.click(button('Add'))
-    await waitFor(() => expect(add).toHaveBeenCalledWith('cao-existing', 'deepseek_api', 'reviewer', '/test', undefined, { provider_override: true }))
+    await waitFor(() => expect(add).toHaveBeenCalledWith('cao-existing', 'deepseek_api', 'reviewer', '/test', undefined, { provider_override: true, model: 'model-a' }))
   })
 })
 

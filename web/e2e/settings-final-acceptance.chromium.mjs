@@ -98,7 +98,6 @@ const server = http.createServer((request, response) => {
   if (request.method === 'GET' && url.pathname === '/settings/branding') return json(response, { title: 'ThreadCells', subtitle: 'Multi-agent control plane', logoUrl: '/threadcells-symbol.png', customLogo: false })
   if (request.method === 'GET' && url.pathname === '/settings/agent-dirs') return json(response, { agent_dirs: {}, extra_dirs: [] })
   if (request.method === 'GET' && url.pathname === '/settings/orchestration-capacity') return json(response, capacity)
-  if (request.method === 'GET' && url.pathname === '/operator/session') return json(response, { configured: true, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
   if (request.method === 'GET' && url.pathname === '/agents/profiles') return json(response, spawnProfiles)
   if (request.method === 'GET' && url.pathname === '/agents/providers') return json(response, [{ name: 'codex', binary: 'codex', installed: true }])
   if (request.method === 'GET' && url.pathname === '/projects') return json(response, [])
@@ -123,8 +122,33 @@ try {
   browser = await chromium.launch({ headless: true })
   for (const viewport of viewports) {
     const context = await browser.newContext({ viewport, hasTouch: true, isMobile: viewport.width <= 390 })
+    const welcome = await browser.newPage({ viewport, hasTouch: true, isMobile: viewport.width <= 390 })
+    const language = viewport.width <= 390 ? 'ru' : 'en'
+    await welcome.addInitScript(lang => localStorage.setItem('threadcells.app.locale', lang), language)
+    await welcome.route('**/ui/overview', route => route.fulfill({ json: { sessions: 0, agents: 0, active: 0, waiting: 0, owner_gate: 0, cancelled: 0, completed: 0 } }))
+    await welcome.route('**/ui/sessions?*', route => route.fulfill({ json: { items: [], total: 0, limit: 10, offset: 0, next_offset: null } }))
+    await welcome.goto(origin)
+    const guide = welcome.locator('.first-steps')
+    await guide.waitFor()
+    await welcome.evaluate(() => document.fonts.ready)
+    assert(await welcome.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await welcome.screenshot({ path: path.join(evidenceDir, `welcome-${viewport.width}.png`), fullPage: true })
+    const [download] = await Promise.all([welcome.waitForEvent('download'), guide.locator('a[download]').click()])
+    assert.equal(download.suggestedFilename(), `threadcells-start-${language}.pdf`)
+    assert.equal(await download.failure(), null)
+    for (const step of ['providers', 'profiles', 'projects']) {
+      // A tap anywhere in the drawing or heading should reach the right section.
+      await guide.locator(`[data-step="${step}"] h3`).tap({ force: true })
+      await welcome.locator(`a[href="/settings/${step}"][aria-current=page]`).waitFor()
+      await welcome.goBack()
+    }
+    await guide.locator('[data-step="session"] button').press('Enter')
+    await welcome.getByRole('dialog').first().waitFor()
+    await welcome.close()
+
     for (const surface of [
       { path: '/settings/general', heading: 'Orchestration Capacity', name: 'capacity' },
+      { path: '/settings/projects', heading: 'Projects', name: 'projects' },
       { path: '/settings/profiles', heading: 'Profile Registry', name: 'profiles' },
       { path: '/settings/providers', heading: 'Provider Adapters', name: 'providers' },
       { path: '/settings/housekeeping', heading: 'Housekeeping', name: 'housekeeping' },
@@ -133,10 +157,10 @@ try {
     ]) {
       const page = await context.newPage()
       await page.goto(`${origin}${surface.path}`)
-      await page.getByRole('heading', { name: surface.heading, exact: true }).last().waitFor()
+      await page.getByRole('heading', { name: surface.heading, exact: surface.name !== 'projects' }).last().waitFor()
       await page.getByRole('link', { name: 'Telegram', exact: true }).waitFor()
       const sections = page.getByRole('navigation', { name: 'Settings sections' })
-      assert.equal(await sections.locator('a > svg[aria-hidden="true"]').count(), 6)
+      assert.equal(await sections.locator('a > svg[aria-hidden="true"]').count(), 7)
       assert.equal(await sections.locator('a[aria-current="page"]').count(), 1)
       if (surface.name === 'capacity') {
         await page.getByRole('heading', { name: 'Time zone', exact: true }).waitFor()
@@ -152,13 +176,10 @@ try {
         await page.getByRole('heading', { name: 'Time zone', exact: true }).waitFor()
         assert.equal(await page.getByRole('combobox', { name: 'Time zone mode' }).getAttribute('value'), 'manual')
         assert.equal(await page.getByLabel('IANA time zone').inputValue(), 'Asia/Tokyo')
+      }
+      if (['capacity','projects'].includes(surface.name)) {
         if (viewport.width === 320) {
-          let authenticated = false
-          await page.route('**/operator/session', route => {
-            if (route.request().method() === 'POST') authenticated = true
-            return route.fulfill({ json: { configured: true, authenticated, session_ttl_seconds: 300, expires_in_seconds: authenticated ? 300 : 0 } })
-          })
-          for (const label of ['Register New Project', 'Profiles', 'Configure']) {
+          for (const label of surface.name === 'projects' ? ['Register New Project'] : ['Profiles', 'Configure']) {
             const trigger = page.getByRole('button', { name: label, exact: true })
             await trigger.focus()
             await page.keyboard.press('Enter')
@@ -166,10 +187,6 @@ try {
             await dialog.waitFor()
             assert(await dialog.evaluate(node => node.contains(document.activeElement)), `${label} receives focus`)
             if (label === 'Configure') {
-              const input = dialog.getByLabel('Operator secret')
-              await input.fill('synthetic fixture')
-              await input.press('Enter')
-              await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Apply capacity')
               assert.equal(await dialog.getByLabel('Operator secret').count(), 0)
             }
             await page.setViewportSize({ width: 568, height: 320 })
@@ -212,7 +229,7 @@ try {
     await advanced.focus()
     await page.keyboard.press('Enter')
     assert.equal(await page.getByLabel('Profile JSON').count(), 1, `keyboard expansion at ${viewport.width}px`)
-    await page.getByLabel('Operator secret').waitFor()
+    assert.equal(await page.getByLabel('Operator secret').count(), 0)
 
     await page.goto(`${origin}/settings/housekeeping`)
     await page.getByText('Cleanup policy', { exact: true }).waitFor()
@@ -233,8 +250,8 @@ try {
     assert.equal(await page.getByText('1.5 KiB', { exact: true }).count(), 1)
     await page.getByRole('button', { name: 'Build dry-run plan' }).click()
     await page.getByText(/could not safely confirm an exclusive claim/).waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Execute inspected plan safely' }).isDisabled(), true)
-    assert.equal(await page.getByText('Unlock operator changes to execute this inspected plan', { exact: true }).count(), 1)
+    assert.equal(await page.getByRole('button', { name: 'Execute inspected plan safely' }).isDisabled(), false)
+    assert.equal(await page.getByText('Unlock operator changes to execute this inspected plan', { exact: true }).count(), 0)
     assert.equal(await page.getByText(/could not safely confirm an exclusive claim/).count(), 1)
     assert.equal(await page.getByText(/retirement cleanup claim unknown/).count(), 0)
     assert((await page.getByText(/Diagnostic ID:/).filter({ hasText: 'diagnostic-only' }).textContent())?.includes('diagnostic-only'))

@@ -1,7 +1,7 @@
 ---
 slug: limitations
 source: docs/LIMITATIONS.md
-source_sha256: sha256:8ae4303267f9f3443cde1ba572427f260b6689854cbb7d58632ea792ab859da5
+source_sha256: sha256:2746df94642ce8915613dff9c69acc5068bf59441bf2568ee1b02861eff7b08a
 ---
 # 当前限制
 
@@ -26,7 +26,7 @@ source_sha256: sha256:8ae4303267f9f3443cde1ba572427f260b6689854cbb7d58632ea792ab
 
 - 常规 UI 没有内置的通用用户登录。
 - 除非受到外部经认证 HTTPS 代理保护，服务器必须保持仅回环访问。
-- 操作员授权保护敏感设置；它不能替代外部访问控制。
+- 请使用可信电脑或私有 SSH 隧道。本地进程可以控制 ThreadCells，远程访问需要外部身份验证。
 - 可安装的 PWA 依赖网络，且不提供离线代理控制。
 
 ## 提供商和遥测

@@ -1,7 +1,7 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:19d88cf337f2c6ec9214e2a7c422fcf91ca7a89168ab756001d6ec79ccbda397
+source_sha256: sha256:4a5593d5f5db816c2bce8539a39129aec371746fc889e8186121fb3d377bb5af
 ---
 # 运维
 
@@ -59,7 +59,7 @@ curl -fsS http://127.0.0.1:9889/health
 
 Settings → Orchestration Capacity 无需服务器重启即可应用变更。降低限制会排空，而不会杀死活动会话。一次只变更一个约束，并观察预期队列是否改善。
 
-容量变更需要已解锁的操作员会话，并会被审计。请参阅[容量和资源模型](resource-model.md)。
+在设置 → 常规中调整启动限制，系统会记录更改。可选择已用比例（默认 70/85/92%，剩余不足 10 GiB 另有提醒），或仅按剩余 GiB 设置三个递减阈值。 [→](resource-model.md)
 
 ## 日志与证据
 
@@ -83,7 +83,7 @@ Housekeeping 始终先规划。检查 dry-run 候选清单和计划标识，然�
 4. 通过规范部署机制进行暂存；
 5. 提升精确的已暂存候选版本；
 6. 只重启必需服务；
-7. 冒烟测试健康状态、UI、提供商预检、操作员授权、工作流、终端和已配置的全局 Telegram 通知。
+7. 检查本地访问，确保控制台不对外开放。
 
 不要把发布、推送、打标签或变更公开暴露作为本地部署的附带操作。请参阅[升级](upgrading.md)和[部署](deployment.md)。
 

@@ -278,6 +278,7 @@ def _factory_q(context: ProviderLaunchContext, _settings: AdapterSettings) -> Ba
         context.tmux_window,
         native_role(context, "q_cli")[0],
         context.allowed_tools,
+        model=context.model,
     )
 
 
@@ -397,10 +398,12 @@ def _definition(
     )
 
 
-def _deepseek_definition(
-    adapter_id: str, title: str, description: str
-) -> ProviderAdapterDefinition:
+def _managed_definition(adapter_id: str, title: str, description: str) -> ProviderAdapterDefinition:
     def preflight(config: ProviderConfiguration, settings: AdapterSettings) -> ProviderPreflight:
+        if adapter_id == "model_api":
+            from cli_agent_orchestrator.providers.model_api import status
+
+            return status()
         if adapter_id == "deepseek_api":
             from cli_agent_orchestrator.providers.deepseek_api import preflight as check_api
 
@@ -410,6 +413,10 @@ def _deepseek_definition(
         return check_harness(config, settings)
 
     def factory(context: ProviderLaunchContext, settings: AdapterSettings) -> BaseProvider:
+        if adapter_id == "model_api":
+            from cli_agent_orchestrator.providers.deepseek_terminal import create_provider
+
+            return create_provider(context, adapter_id, default_model="")
         if adapter_id == "deepseek_api":
             from cli_agent_orchestrator.providers.deepseek_api import factory as api_factory
 
@@ -419,6 +426,11 @@ def _deepseek_definition(
         return harness_factory(context, settings)
 
     cap = AdapterCapabilities(
+        reasoning_controls=(
+            CapabilitySupport.UNSUPPORTED
+            if adapter_id == "model_api"
+            else CapabilitySupport.CONDITIONAL
+        ),
         model_selection=CapabilitySupport.SUPPORTED,
         resume_turn=CapabilitySupport.UNSUPPORTED,
         session_persistence=CapabilitySupport.UNSUPPORTED,
@@ -435,7 +447,7 @@ def _deepseek_definition(
 
 
 def builtin_adapter_definitions() -> tuple[ProviderAdapterDefinition, ...]:
-    common = AdapterCapabilities()
+    common = AdapterCapabilities(model_selection=CapabilitySupport.CONDITIONAL)
     codex = AdapterCapabilities(
         usage=CapabilitySupport.SUPPORTED,
         input_tokens=CapabilitySupport.SUPPORTED,
@@ -446,6 +458,7 @@ def builtin_adapter_definitions() -> tuple[ProviderAdapterDefinition, ...]:
         reasoning_controls=CapabilitySupport.SUPPORTED,
     )
     claude = AdapterCapabilities(
+        reasoning_controls=CapabilitySupport.CONDITIONAL,
         structured_completion=CapabilitySupport.CONDITIONAL,
         usage=CapabilitySupport.CONDITIONAL,
         cached_input_tokens=CapabilitySupport.CONDITIONAL,
@@ -455,12 +468,15 @@ def builtin_adapter_definitions() -> tuple[ProviderAdapterDefinition, ...]:
         model_selection=CapabilitySupport.SUPPORTED,
     )
     return (
-        _deepseek_definition(
+        _managed_definition(
+            "model_api", "Model API", "Direct cloud and local models with tool calling"
+        ),
+        _managed_definition(
             "deepseek_api",
             "DeepSeek API",
             "DeepSeek chat completions with workspace and delegation tools",
         ),
-        _deepseek_definition(
+        _managed_definition(
             "deepseek_harness", "DeepSeek Harness", "Isolated DeepSeek Harness SDK session"
         ),
         _definition(

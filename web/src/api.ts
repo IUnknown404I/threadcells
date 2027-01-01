@@ -81,7 +81,6 @@ const REASON_COPY = {
   FULL_CLEANUP_ADMISSION_BUSY: ['Full Cleanup cannot start', 'An agent admission boundary is busy. Wait for agents to become idle, then build a fresh preview.'],
   FULL_CLEANUP_NOT_IDLE: ['Agents are still working', 'Full Cleanup is available only when every agent is Ready or Exited and no provider or Heavy execution is active.'],
   FULL_CLEANUP_IDLE_INVENTORY_UNKNOWN: ['Idle state could not be proven', 'ThreadCells could not prove that every agent and execution lane is idle, so Full Cleanup was blocked.'],
-  OPERATOR_AUTH_NOT_CONFIGURED: ['Operator authorization unavailable', 'The privileged Full Cleanup helper could not validate the configured operator authority. No files were deleted.'],
   TERMINAL_RUNTIME_ACTIVE: ['Exit terminal first', 'Use Finish and wait until ThreadCells confirms the provider has exited before deleting terminal history.'],
   TERMINAL_EXIT_PENDING: ['Terminal exit is pending', 'ThreadCells has not confirmed provider death yet. Wait for exit reconciliation before deleting terminal history.'],
   TERMINAL_DEATH_UNCONFIRMED: ['Terminal death is not confirmed', 'ThreadCells could not retire the exact exited runtime, so terminal metadata remains protected.'],
@@ -120,7 +119,6 @@ const REASON_COPY_RU = {
   FULL_CLEANUP_ADMISSION_BUSY: ['Полную очистку нельзя запустить', 'Граница допуска агента занята. Дождитесь простоя агентов и постройте новый предпросмотр.'],
   FULL_CLEANUP_NOT_IDLE: ['Агенты ещё работают', 'Полная очистка доступна, только когда каждый агент готов или завершён, а выполнения провайдера и тяжёлые операции простаивают.'],
   FULL_CLEANUP_IDLE_INVENTORY_UNKNOWN: ['Не удалось подтвердить простой', 'ThreadCells не удалось подтвердить простой всех агентов и каналов выполнения, поэтому полная очистка заблокирована.'],
-  OPERATOR_AUTH_NOT_CONFIGURED: ['Авторизация оператора недоступна', 'Привилегированный помощник полной очистки не смог проверить настроенные полномочия оператора. Файлы не удалялись.'],
   TERMINAL_RUNTIME_ACTIVE: ['Сначала завершите терминал', 'Используйте корректное завершение и дождитесь, пока ThreadCells подтвердит остановку провайдера, прежде чем удалять историю терминала.'],
   TERMINAL_EXIT_PENDING: ['Терминал ещё завершается', 'ThreadCells пока не подтвердил остановку провайдера. Дождитесь согласования завершения, прежде чем удалять историю терминала.'],
   TERMINAL_DEATH_UNCONFIRMED: ['Остановка терминала не подтверждена', 'ThreadCells не смог вывести из среды именно этот завершённый процесс, поэтому метаданные терминала остаются защищены.'],
@@ -176,7 +174,6 @@ const REASON_KEYS: Record<string, ErrorKeyPair> = {
   FULL_CLEANUP_ADMISSION_BUSY: ['error.locked.title', 'error.locked.body'],
   FULL_CLEANUP_NOT_IDLE: ['error.operationUnavailable', 'error.conflict.body'],
   FULL_CLEANUP_IDLE_INVENTORY_UNKNOWN: ['error.operationUnavailable', 'error.serviceUnavailable.body'],
-  OPERATOR_AUTH_NOT_CONFIGURED: ['error.unauthorized.title', 'error.unauthorized.body'],
   TERMINAL_RUNTIME_ACTIVE: ['error.operationUnavailable', 'error.conflict.body'],
   TERMINAL_EXIT_PENDING: ['error.conflict.title', 'error.conflict.body'],
   TERMINAL_DEATH_UNCONFIRMED: ['error.operationUnavailable', 'error.conflict.body'],
@@ -380,6 +377,7 @@ export interface SessionDeletionPreflight {
 export type TerminalLifecycle = 'starting' | 'running' | 'recovery_required' | 'exit_pending' | 'exited' | 'recovery_fenced'
 
 export interface AgentSummary {
+  reasoning_level?: string | null
   model?: string | null
   created_at?: string | null
   workspace?: WorkspaceSummary | null
@@ -544,10 +542,12 @@ export interface TerminalMeta {
 
 export interface AgentProfileInfo {
   name: string
+  display_name?: string
   description: string
   provider?: string | null
   provider_config_id?: string | null
   model?: string | null
+  reasoning_level?: ReasoningLevel | null
   source: 'built-in' | 'custom' | 'local' | 'kiro' | 'q_cli'
   enabled?: boolean
   built_in?: boolean
@@ -581,7 +581,14 @@ export interface TelegramSettings {
   updated_at: string | null
 }
 
+export interface DiskPolicy {
+  mode: 'used_percent' | 'free_gib'
+  warning: number
+  danger: number
+  critical: number
+}
 export interface OrchestrationCapacity {
+  disk_policy?: DiskPolicy
   resource_state: 'GREEN' | 'YELLOW' | 'RED'
   reasons: string[]
   resident_supervisors: { active: number; limit: number; available: number; draining?: boolean; certain: boolean }
@@ -688,13 +695,15 @@ export interface ProviderInfo extends ProviderRuntimeInfo {
   capabilities?: Record<string, string>
 }
 
-export const CONNECTION_IDS = ['codex', 'claude_code', 'deepseek_harness', 'deepseek_api', 'gemini_cli', 'copilot_cli', 'opencode_cli', 'kiro_cli', 'kimi_cli', 'q_cli'] as const
+export const CONNECTION_IDS = ['codex', 'claude_code', 'deepseek_harness', 'deepseek_api', 'gemini_cli', 'copilot_cli', 'opencode_cli', 'kiro_cli', 'kimi_cli', 'q_cli', 'model_api'] as const
 export type ConnectionId = typeof CONNECTION_IDS[number]
 export interface ProviderConnection {
   adapter_id: ConnectionId
   display_name: string
   runtime: ProviderRuntimeInfo
-  models: Array<{ id: string; label?: string | null }>
+  configured_model?: string
+  configured_effort?: string
+  models: Array<{ id: string; reasoning_levels?: ReasoningLevel[]; label?: string | null; vendor?:string; name?:string; model?:string; endpoint?:string }>
   default_model?: string | null
   instructions: {
     install_url?: string | null
@@ -716,8 +725,9 @@ export interface ProviderConnections {
 }
 
 export type TeamRole = 'developer' | 'reviewer'
-export type TeamMember = { provider: ConnectionId; model?: string }
-export type AgentLaunchOptions = { provider_override: true; model?: string }
+export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high'
+export type TeamMember = { provider: ConnectionId; model?: string; reasoning_level?: ReasoningLevel }
+export type AgentLaunchOptions = { provider_override: true; model?: string; reasoning_level?: ReasoningLevel }
 export type SessionLaunchOptions = AgentLaunchOptions & { team?: Partial<Record<TeamRole, TeamMember>> }
 
 export interface RegistryRecord {
@@ -860,15 +870,6 @@ export interface FullCleanupOperation {
   completed_at?: string | null
 }
 
-export interface OperatorSessionStatus {
-  configured: boolean
-  configuration_state?: 'missing' | 'invalid' | 'ready'
-  authenticated: boolean
-  expires_in_seconds: number
-  session_ttl_seconds: number
-  verifier_reference: string
-}
-
 export interface UsageAggregate {
   id?: string | null
   label?: string | null
@@ -924,11 +925,8 @@ export const api = {
     }),
   getOrchestrationCapacity: () =>
     fetchJSON<OrchestrationCapacity>('/settings/orchestration-capacity'),
-  updateOrchestrationCapacity: (data: { max_resident_supervisors: number; max_provider_executions: number; max_work_contexts: number; max_heavy_execution_slots: number }) =>
+  updateOrchestrationCapacity: (data: { disk_policy?: DiskPolicy; max_resident_supervisors: number; max_provider_executions: number; max_work_contexts: number; max_heavy_execution_slots: number }) =>
     fetchJSON<OrchestrationCapacity>('/settings/orchestration-capacity', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
-  getOperatorSession: () => fetchJSON<OperatorSessionStatus>('/operator/session'),
-  createOperatorSession: (secret: string) => fetchJSON<{ authenticated: boolean }>('/operator/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret }) }),
-  deleteOperatorSession: () => fetchJSON<{ revoked: boolean }>('/operator/session', { method: 'DELETE' }),
   getTelegramSettings: () => fetchJSON<TelegramSettings>('/api/v1/telegram'),
   updateTelegramSettings: (data: { enabled: boolean; chat_id: string | null; message_thread_id: number | null; bot_token: string | null; clear_bot_token?: boolean }) =>
     fetchJSON<TelegramSettings>('/api/v1/telegram', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
@@ -936,12 +934,15 @@ export const api = {
   sendTelegramTest: () => fetchJSON<{ ok: boolean; status: string; reason_code?: string }>('/api/v1/telegram/test', { method: 'POST' }),
   listRegistryProfiles: (includeDisabled = true) => fetchJSON<RegistryRecord[]>(`/api/v1/profiles?include_disabled=${includeDisabled}`),
   validateProfile: (document: Record<string, unknown>) => fetchJSON<{ valid: boolean; issues: Array<Record<string, string>>; document?: Record<string, unknown> }>('/api/v1/profiles/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document }) }),
-  importProfile: (document: Record<string, unknown>, duplicate_builtin = false) => fetchJSON<RegistryRecord>('/api/v1/profiles/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document, duplicate_builtin }) }),
+  importProfile: (document: Record<string, unknown>, duplicate_builtin = false, expected_revision?: string) => fetchJSON<RegistryRecord>('/api/v1/profiles/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document, duplicate_builtin, expected_revision }) }),
   previewProfile: (profileId: string) => fetchJSON<Record<string, any>>(`/api/v1/profiles/${encodeURIComponent(profileId)}/preview`),
   exportProfile: (profileId: string) => fetchJSON<{ document: Record<string, unknown> }>(`/api/v1/profiles/${encodeURIComponent(profileId)}/export`),
   setProfileEnabled: (profileId: string, enabled: boolean) => fetchJSON<RegistryRecord>(`/api/v1/profiles/${encodeURIComponent(profileId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) }),
   getProfileAiPrompt: () => fetchJSON<{ prompt: string }>('/api/v1/profiles/ai-prompt'),
   getProviderSettings: () => fetchJSON<ProviderSettings>('/api/v1/providers'),
+  addModel: (data: {vendor:string;name:string;model:string;endpoint:string;api_key:string}) =>
+    fetchJSON<{id:string}>('/api/v1/provider-connections/models', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),timeoutMs:null}),
+  removeModel: (identity:string) => fetchJSON<{removed:boolean}>('/api/v1/provider-connections/models/'+encodeURIComponent(identity),{method:'DELETE',timeoutMs:null}),
   getProviderConnections: () => fetchJSON<ProviderConnections>('/api/v1/provider-connections', { cache: 'no-store', timeoutMs: 30000 }),
   runProviderAction: (adapter: ConnectionId, action: 'check' | 'login' | 'install') =>
     fetchJSON<ProviderConnection>(`/api/v1/provider-connections/${adapter}/${action}`, { method: 'POST', timeoutMs: null }),

@@ -1,7 +1,7 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:6ad8dd1d585eb8bb2f0560fd0d506d0a2774f6a0906c7f61197d7c6e60a4bdc7
+source_sha256: sha256:ff484c3ecc41feaf66fbba954c38abc47c6eeda0b57f86c902697de327357b03
 ---
 # ThreadCells aktualisieren
 
@@ -49,7 +49,7 @@ Erwartetes Ergebnis: Settings → About, der Docs-Footer und Release-Metadaten i
 2. Home öffnen und Kapazitäts-/Festplattenstatus prüfen.
 3. Bestehende Agents/Flows öffnen und bestätigen, dass dauerhafte Beziehungen erhalten sind.
 4. Provider-Bereitschaft in Settings und Spawn vergleichen.
-5. Bestätigen, dass Operator-Autorisierung konfiguriert ist und geschützte Mutationen bis zum Entsperren gesperrt bleiben.
+5. Lokalen Zugriff prüfen und öffentlichen Zugriff ausschließen.
 6. Statistics öffnen und bestätigen, dass Aktualisierung/Neustart keine Nutzung dupliziert.
 7. Docs-Routen öffnen und die paketierte Build-Identität prüfen.
 8. Terminal-Streaming/Wiederverbindung prüfen.

@@ -1,11 +1,13 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:18dafc7f6d56678745c9edd280166cbc437c0043b1f82218d75e420be8b307a4
+source_sha256: sha256:927e8084f77cdf41254c101db74cdcc0fa78dc06adac91b4e1891a9f6d5cf338
 ---
 # Dein erstes Projekt und dein erster Agent
 
 Lass ThreadCells nach dem [Schnellstart](getting-started.md) laufen und [verbinde einen Anbieter](providers.md). Lass einen Entwickler die Beispiel-README bearbeiten und anschließend einen Reviewer die Änderungen prüfen. Beim Anbieter können Kosten entstehen.
+
+[Versionshinweise](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Erste Aufgabe · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
 
 ## Test-Repository anlegen
 
@@ -54,13 +56,13 @@ Registriere nur vertrauenswürdige Repositories. Codex kann deren Einstellungen 
 
 Öffne `http://127.0.0.1:9889`. Richte bei einem entfernten Server zuerst den [SSH-Tunnel](remote-access.md) ein.
 
-1. Wähle unter **Settings → General → Projects** die Option **Register New Project**. Gib einen Namen ein und füge den Pfad ein. Lass die Option zum Anlegen des Verzeichnisses deaktiviert. Klicke auf **Register project**, prüfe den Pfad und bestätige ihn.
+1. Wähle unter **Settings → Projects** die Option **Register New Project**. Gib einen Namen ein und füge den Pfad ein. Lass die Option zum Anlegen des Verzeichnisses deaktiviert. Klicke auf **Register project**, prüfe den Pfad und bestätige ihn.
 2. Wähle **Home → Create Session**. Wähle einen verfügbaren Anbieter und ein passendes [Profil](profiles.md).
 3. Wähle unter **Project** das Testprojekt und prüfe den Pfad. Klicke einmal auf **Create Session**, um das Terminal zu starten. Die Aufgabe sendest du im nächsten Schritt.
 
 ## Aufgabe senden
 
-Klappe die neue Sitzung unter **Agents → Sessions** auf, falls sie noch geschlossen ist. Wähle auf der Agentenkarte **Open Workflow Composer**, füge den folgenden Auftrag ein und klicke auf **Send task**.
+Klappe die neue Sitzung unter **Agents → Sessions** auf, falls sie noch geschlossen ist. Wähle auf der Agentenkarte **Task**, füge den folgenden Auftrag ein und klicke auf **Send task**.
 
 ```text
 Add a two-line Usage section to README.md. Change only that file.

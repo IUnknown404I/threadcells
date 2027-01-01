@@ -1,7 +1,7 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:19d88cf337f2c6ec9214e2a7c422fcf91ca7a89168ab756001d6ec79ccbda397
+source_sha256: sha256:4a5593d5f5db816c2bce8539a39129aec371746fc889e8186121fb3d377bb5af
 ---
 # Betrieb
 
@@ -59,7 +59,7 @@ Ein Provider-Finale schließt keine offene Mission. Schließen Sie einen Top-Lev
 
 Settings → Orchestration Capacity übernimmt Änderungen ohne Serverneustart. Reduzierungen laufen aus; sie beenden keine aktiven Sitzungen. Ändern Sie jeweils nur eine Beschränkung und beobachten Sie, ob sich die beabsichtigte Warteschlange verbessert.
 
-Kapazitätsmutationen erfordern eine entsperrte Operator-Sitzung und werden auditiert. Siehe [Kapazitäts- und Ressourcenmodell](resource-model.md).
+Unter Einstellungen → Allgemein werden Änderungen der Startlimits protokolliert. Belegung wählen (70/85/92 %, zusätzliche Warnung unter 10 GiB frei) oder drei absteigende Grenzen für freien Speicher in GiB. [→](resource-model.md)
 
 ## Logs und Nachweise
 
@@ -83,7 +83,7 @@ Für ein Upgrade:
 4. über den kanonischen Deployment-Mechanismus stagen;
 5. den exakt gestagten Kandidaten promoten;
 6. nur erforderliche Dienste neu starten;
-7. Health, UI, Provider-Preflight, Operator-Autorisierung, Workflows, Terminals und konfigurierte globale Telegram-Benachrichtigungen per Smoke-Test prüfen.
+7. Lokalen Zugriff prüfen und öffentlichen Zugriff ausschließen.
 
 Veröffentlichen, pushen, taggen oder öffentliche Exposition ändern Sie nicht als beiläufigen Teil eines lokalen Deployments. Siehe [Upgrading](upgrading.md) und [Deployment](deployment.md).
 

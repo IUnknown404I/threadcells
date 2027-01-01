@@ -8,7 +8,7 @@ Back up, as applicable:
 
 - the ThreadCells SQLite database and its associated SQLite files;
 - configuration and service environment, excluding plaintext secrets from ad hoc archives;
-- the operator verifier file as a separately protected secret-adjacent artifact;
+- Protect the state directory, backups and API keys. Never log credentials.
 - the Telegram bot-token file, if configured, as a separately encrypted credential with ownership and mode preserved;
 - agent context, attachments, and logs required by your retention policy;
 - managed-worktree and release metadata needed to interpret active work;
@@ -27,11 +27,11 @@ Downloaded Web dependencies, browser revisions, package caches, temporary build 
 2. Avoid starting new sessions or mutations during the snapshot window.
 3. Use the canonical database backup mechanism rather than copying a live SQLite file blindly.
 4. Run SQLite integrity verification on the backup.
-5. Copy required configuration, verifier, and configured Telegram-token artifacts with permissions preserved and without printing their contents.
+5. Copy the configuration and Telegram token with original permissions.
 6. Record checksums and store the archive outside the live state root.
 7. Test that the backup can be listed and read by the intended recovery principal.
 
-If the deployment tooling provides a backup command, use it: it understands the actual database path and service coordination. Never place plaintext provider or operator secrets in shell history to build an archive.
+Use a trusted PC or a private SSH tunnel. All local processes can control ThreadCells. Protect remote access with external authentication.
 
 ## Verification
 
@@ -41,7 +41,7 @@ At minimum, verify the copied SQLite database:
 sqlite3 /path/to/backup.db 'PRAGMA integrity_check;'
 ```
 
-Expected result: `ok`. Also record a checksum and confirm that the archive contains the expected configuration, verifier, and build identity without exposing their content in logs.
+`ok` · Check the backup checksum.
 
 An untested backup is only a hypothesis. Periodically rehearse restore into an isolated path and local-only port.
 
@@ -52,7 +52,7 @@ An untested backup is only a hypothesis. Periodically rehearse restore into an i
 3. Install or select the exact compatible candidate.
 4. Restore the database and mutable state with the runtime account's expected ownership.
 5. Restore service configuration.
-6. Restore the operator verifier with a distinct trusted owner, service-readable mode, and trustworthy parent directory chain; restore an applicable Telegram token to `$CAO_HOME_DIR/secrets/telegram-bot-token` as a runtime-owned regular file with mode `0600`.
+6. Restore the private Telegram token if configured (`$CAO_HOME_DIR/secrets/telegram-bot-token`, `0600`).
 7. Run integrity checks before start.
 8. Start on loopback and verify health/build identity.
 9. Inspect active workflows, results, terminals, projects, provider preflight, and Statistics before retrying work.
@@ -68,7 +68,7 @@ After restore, verify:
 - projects and session history are present;
 - delivered results remain attributable;
 - provider availability reflects the restored runtime user's actual installation;
-- operator authorization reports configured and unlocks with the existing secret;
+- Check local access and confirm that the console is not publicly accessible.
 - Telegram reports its expected safe configuration state and, if restored, passes explicit connection and test-message checks before enablement;
 - Statistics totals replay without duplication;
 - active/rollback releases remain correctly identified.

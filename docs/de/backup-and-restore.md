@@ -1,7 +1,7 @@
 ---
 slug: backup-and-restore
 source: docs/BACKUP_AND_RESTORE.md
-source_sha256: sha256:d5f0fb66a4513e8c56a811e1e21c5384f39831b8729af46e22b67896a79e3a66
+source_sha256: sha256:b01a5cfedfc8f15f83d2cd047ed5d4af80470ff6b0d5a3e71b2751c50fb1a2c9
 ---
 # Backup und Wiederherstellung
 
@@ -13,7 +13,7 @@ Sichern Sie, soweit zutreffend:
 
 - die ThreadCells-SQLite-Datenbank und ihre zugehörigen SQLite-Dateien;
 - Konfiguration und Service-Umgebung, ausgenommen Klartext-Geheimnisse in Ad-hoc-Archiven;
-- die Operator-Verifier-Datei als separat geschütztes geheimnisnahes Artefakt;
+- Datenverzeichnis, Sicherungen und API-Schlüssel schützen. Keine Zugangsdaten protokollieren.
 - die Telegram-Bot-Token-Datei, falls konfiguriert, als separat verschlüsselte Zugangsdaten mit erhaltener Inhaberschaft und Modus;
 - Agent-Kontext, Anhänge und Logs, die Ihre Aufbewahrungsrichtlinie erfordert;
 - Metadaten verwalteter Worktrees und Releases, die zur Interpretation aktiver Arbeit nötig sind;
@@ -32,11 +32,11 @@ Heruntergeladene Web-Abhängigkeiten, Browser-Revisionen, Package-Caches, tempor
 2. Während des Snapshot-Fensters keine neuen Sitzungen oder Mutationen starten.
 3. Den kanonischen Datenbank-Backup-Mechanismus verwenden, statt eine laufende SQLite-Datei blind zu kopieren.
 4. SQLite-Integrität auf dem Backup prüfen.
-5. Erforderliche Konfiguration, Verifier und konfigurierte Telegram-Token-Artefakte mit erhaltenen Berechtigungen kopieren, ohne Inhalte auszugeben.
+5. Konfiguration und Telegram-Token mit bestehenden Berechtigungen kopieren.
 6. Prüfsummen aufzeichnen und das Archiv außerhalb des Live-State-Roots speichern.
 7. Testen, ob der vorgesehene Recovery-Prinzipal das Backup auflisten und lesen kann.
 
-Stellt das Deployment-Tooling einen Backup-Befehl bereit, verwenden Sie ihn: Er kennt den tatsächlichen Datenbankpfad und die Service-Koordination. Schreiben Sie niemals Klartext-Provider- oder Operator-Geheimnisse in die Shell-Historie, um ein Archiv zu erstellen.
+Nur auf einem vertrauenswürdigen PC oder per SSH-Tunnel nutzen. Lokale Prozesse können ThreadCells steuern. Fernzugriff extern absichern.
 
 ## Prüfung
 
@@ -46,7 +46,7 @@ Prüfen Sie mindestens die kopierte SQLite-Datenbank:
 sqlite3 /path/to/backup.db 'PRAGMA integrity_check;'
 ```
 
-Erwartetes Ergebnis: `ok`. Zeichnen Sie außerdem eine Prüfsumme auf und bestätigen Sie, dass das Archiv die erwartete Konfiguration, den Verifier und die Build-Identität enthält, ohne Inhalte in Logs offenzulegen.
+`ok` · Prüfsumme der Sicherung prüfen.
 
 Ein ungetestetes Backup ist nur eine Hypothese. Üben Sie die Wiederherstellung regelmäßig in einen isolierten Pfad und auf einen lokalen Port.
 
@@ -57,7 +57,7 @@ Ein ungetestetes Backup ist nur eine Hypothese. Üben Sie die Wiederherstellung 
 3. Den exakten kompatiblen Kandidaten installieren oder auswählen.
 4. Datenbank und veränderlichen Zustand mit der erwarteten Inhaberschaft des Laufzeitkontos wiederherstellen.
 5. Service-Konfiguration wiederherstellen.
-6. Operator-Verifier mit einem eigenen vertrauenswürdigen Owner, für den Dienst lesbarem Modus und vertrauenswürdiger Elternverzeichniskette wiederherstellen; ein zutreffendes Telegram-Token als reguläre, zur Laufzeit gehörende Datei mit Modus `0600` nach `$CAO_HOME_DIR/secrets/telegram-bot-token` wiederherstellen.
+6. Falls vorhanden, privates Telegram-Token wiederherstellen (`$CAO_HOME_DIR/secrets/telegram-bot-token`, `0600`).
 7. Integritätsprüfungen vor dem Start ausführen.
 8. Auf Loopback starten und Health/Build-Identität prüfen.
 9. Aktive Workflows, Ergebnisse, Terminals, Projekte, Provider-Preflight und Statistics prüfen, bevor Arbeit wiederholt wird.
@@ -73,7 +73,7 @@ Prüfen Sie nach der Wiederherstellung:
 - Projekte und Sitzungshistorie sind vorhanden;
 - zugestellte Ergebnisse bleiben zuordenbar;
 - Provider-Verfügbarkeit entspricht der tatsächlichen Installation des wiederhergestellten Laufzeitbenutzers;
-- Operator-Autorisierung meldet konfiguriert und entsperrt mit dem bestehenden Geheimnis;
+- Lokalen Zugriff prüfen und öffentlichen Zugriff ausschließen.
 - Telegram meldet den erwarteten sicheren Konfigurationszustand und besteht, falls wiederhergestellt, explizite Verbindungs- und Testnachrichtenprüfungen vor der Aktivierung;
 - Statistics-Summen werden ohne Duplizierung erneut abgespielt;
 - aktive/Rollback-Releases bleiben korrekt identifiziert.

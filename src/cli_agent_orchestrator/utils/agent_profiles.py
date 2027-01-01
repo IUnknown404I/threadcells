@@ -173,9 +173,11 @@ def list_agent_profiles() -> List[Dict]:
     return [
         {
             "name": item["profile_id"],
+            "display_name": item["display_name"],
             "provider_config_id": item["document"]["provider_config_id"],
             "provider": adapters.get(item["document"]["provider_config_id"]),
             "model": item["document"].get("model"),
+            "reasoning_level": item["document"].get("reasoning_level"),
             "description": item["description"],
             "source": item["source"],
             "enabled": item["enabled"],

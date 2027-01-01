@@ -154,7 +154,7 @@ export function FlowsPanel() {
   const query = search.trim().toLocaleLowerCase()
   const visibleFlows = flows.filter(flow => {
     if (enabledFilter !== null && flow.enabled !== enabledFilter) return false
-    return !query || [flow.name, flow.project_name, flow.agent_profile, roleLabel(flow.agent_profile, t), flow.provider]
+    return !query || [flow.name, flow.project_name, flow.agent_profile, roleLabel(flow.agent_profile, t, profiles), flow.provider]
       .some(value => value?.toLocaleLowerCase().includes(query))
   })
   const filtering = Boolean(query) || enabledFilter !== null
@@ -320,7 +320,7 @@ export function FlowsPanel() {
                         <Clock size={14} className="shrink-0 text-gray-400"/>{cronToLabel(f.schedule, t)}
                       </span>
                       {f.project_name && <span>{f.project_name}</span>}
-                      <span className="text-gray-400">{roleLabel(f.agent_profile, t)}</span>
+                      <span className="text-gray-400">{roleLabel(f.agent_profile, t, profiles)}</span>
                       {f.provider && <span className="text-gray-400">{f.provider}</span>}
                     </span>
                     {f.enabled && f.next_run && <span className="block text-xs text-gray-400">
@@ -355,7 +355,7 @@ export function FlowsPanel() {
                     <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
                       <div>{t('flows.schedule')} <span className="text-gray-300 font-mono">{f.schedule}</span></div>
                       <div>{t('common.provider')}: <span className="text-gray-300">{f.provider || t('common.default')}</span></div>
-                      <div>{t('common.profile')}: <span className="text-gray-300">{roleLabel(f.agent_profile, t)}</span></div>
+                      <div>{t('common.profile')}: <span className="text-gray-300">{roleLabel(f.agent_profile, t, profiles)}</span></div>
                       {f.project_name && <div>{t('common.project')}: <span className="text-gray-300">{f.project_name}</span></div>}
                       {f.project_path && <div className="break-all sm:col-span-2">{t('flows.projectPath')} <span className="text-gray-300 font-mono">{f.project_path}</span></div>}
                       <div>{t('flows.lastRun')} <span className="text-gray-300">{f.last_run ? formatAbsoluteTimestamp(f.last_run, locale, timeZone) : t('flows.never')}</span></div>
@@ -526,7 +526,7 @@ export function FlowsPanel() {
         details={pendingDelete ? [
           { label: t('common.name'), value: pendingDelete.name },
           { label: t('flows.schedule').replace(/:$/, ''), value: pendingDelete.schedule },
-          { label: t('common.profile'), value: roleLabel(pendingDelete.agent_profile, t) },
+          { label: t('common.profile'), value: roleLabel(pendingDelete.agent_profile, t, profiles) },
           { label: t('common.provider'), value: pendingDelete.provider || t('common.default') },
         ] : []}
         confirmLabel={t('flows.deleteTitle')}

@@ -1,7 +1,7 @@
 ---
 slug: troubleshooting
 source: docs/TROUBLESHOOTING.md
-source_sha256: sha256:f6ed11a9ba51cf79c46f46c4e50ce638862a009bcbc3323f875bccfc49ed14a2
+source_sha256: sha256:57b54675276bb80cf65a1a7980a71fe5411d7e06c475f160d16f18e7c25b5028
 ---
 # 故障排除
 
@@ -59,17 +59,17 @@ source_sha256: sha256:f6ed11a9ba51cf79c46f46c4e50ce638862a009bcbc3323f875bccfc49
 
 重启一次受支持运行时，并检查精确的工作流和 Inbox 身份。当前构建会协调其绑定工作流已不再开放的待处理普通 Inbox 传输，然后允许较新的开放所有者回合继续。不要重新绑定或手动编辑 Inbox 行；如果过期传输仍待处理，或任何载荷跨越工作流身份，请保留数据库并报告缺陷。
 
-## 未配置操作员授权
+## 本地访问
 
-确认 `THREADCELLS_OPERATOR_VERIFIER_FILE` 已传递给实际服务器进程，然后重启。如果配置无效，请检查 schema、绝对/规范路径、文件所有者/模式、可读性和每个父目录。服务账户不得拥有或能够替换验证器。
+设置无需单独密码。Windows 提示时，请在系统对话框中确认敏感操作。
 
-## 正确的操作员密钥失败
+## HTTP 403
 
-确认服务器加载了 CLI 生成器所用的同一验证器。最小长度严格为五个字符。检查是否有旧服务器进程或最近替换的验证器；不要记录输入的密钥。
+通过本机地址打开控制台，保持主机与端口一致。出现 403 时检查代理。
 
 ## Telegram 未配置或测试失败
 
-解锁操作员变更后打开 Settings → Telegram。`Not configured` 表示需要有效 bot token 和 chat ID。`Invalid` 表示私有 token 文件未通过所有权、常规文件或模式检查。成功的连接检查会验证 bot 凭据；发送显式测试通知以验证 chat 和可选 topic ID。如果任一操作失败，请检查出站 HTTPS/DNS。安全错误有意省略 Telegram 响应正文和 token。请参阅[Telegram 通知](telegram-notifications.md)。
+Settings → Telegram. `Not configured` 表示需要有效 bot token 和 chat ID。`Invalid` 表示私有 token 文件未通过所有权、常规文件或模式检查。成功的连接检查会验证 bot 凭据；发送显式测试通知以验证 chat 和可选 topic ID。如果任一操作失败，请检查出站 HTTPS/DNS。安全错误有意省略 Telegram 响应正文和 token。请参阅[Telegram 通知](telegram-notifications.md)。
 
 ## Statistics 缺少当前会话
 

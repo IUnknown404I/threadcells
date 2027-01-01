@@ -1,7 +1,7 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:19d88cf337f2c6ec9214e2a7c422fcf91ca7a89168ab756001d6ec79ccbda397
+source_sha256: sha256:4a5593d5f5db816c2bce8539a39129aec371746fc889e8186121fb3d377bb5af
 ---
 # Operações
 
@@ -59,7 +59,7 @@ O encerramento de um provedor não fecha uma missão aberta. Conclua explicitame
 
 Settings → Orchestration Capacity aplica alterações sem reiniciar o servidor. Reduções escoam; elas não encerram sessões ativas. Altere uma restrição por vez e observe se a fila pretendida melhora.
 
-As mutações de capacidade exigem uma sessão de operador desbloqueada e são auditadas. Veja [Modelo de capacidade e recursos](resource-model.md).
+Em Configurações → Geral, as alterações dos limites são registradas. Selecione uso (70/85/92 %, alerta extra abaixo de 10 GiB livres) ou três limites decrescentes em GiB livres. [→](resource-model.md)
 
 ## Logs e evidências
 
@@ -83,7 +83,7 @@ Para uma atualização:
 4. faça o staging pelo mecanismo canônico de implantação;
 5. promova o candidato exato preparado;
 6. reinicie somente os serviços necessários;
-7. faça testes de fumaça de integridade, UI, preflight de provedor, autorização de operador, fluxos de trabalho, terminais e notificações globais configuradas do Telegram.
+7. Verifique o acesso local e confirme que o console não é público.
 
 Não publique, envie, marque nem altere a exposição pública como parte incidental de uma implantação local. Veja [Atualização](upgrading.md) e [Implantação](deployment.md).
 

@@ -1,7 +1,7 @@
 ---
 slug: security-model
 source: docs/SECURITY_MODEL.md
-source_sha256: sha256:02f8670da48a89831da327d72fe629554fde754103a2eae8cee1437e63ea3c9e
+source_sha256: sha256:8603412078f4fa286907f6cb2872744dc05494362ae3615e756e20cba8c88bda
 ---
 # Sicherheitsmodell
 
@@ -21,13 +21,13 @@ Die gewöhnliche UI und die paketierten Docs implementieren keinen allgemeinen B
 
 Eine installierte PWA behält dieselbe Netzwerkvertrauensgrenze bei. Ihr Service Worker kann keinen Offline-Betriebszustand bereitstellen und speichert keine APIs, Terminals, Autorisierung, Workflows, Ergebnisse oder Statistics im Cache.
 
-### Operatorautorisierung
+### Lokaler Zugriff
 
-Sensible Mutationen der Control Plane verwenden einen separaten Operatorverifizierer, der von einem anderen Betriebssystemprinzipal bereitgestellt wird. Die exakte Mindestlänge des Geheimnisses beträgt fünf Zeichen; längere zufällig generierte Werte werden empfohlen.
+Die Einstellungen benötigen kein separates Passwort. Sensible Aktionen bei Aufforderung im Windows-Dialog bestätigen.
 
-ThreadCells speichert einen scrypt-Prüfwert mit Salt und Auditprotokolle. Schützen Sie die Datei und die übergeordneten Verzeichnisse vor Änderungen durch das Dienstkonto. Die fünfminütige Browsersitzung verwendet ein Cookie mit `HttpOnly` und `SameSite=Strict`.
+Die Konsole lokal öffnen und denselben Host und Port verwenden. Bei Fehler 403 die Proxy-Einstellungen prüfen.
 
-Diese Grenze schützt konfigurierte Mutationen. Sie macht nicht die gesamte Web UI zu einer authentifizierten Mehrbenutzeranwendung.
+Nur auf einem vertrauenswürdigen PC oder per SSH-Tunnel nutzen. Lokale Prozesse können ThreadCells steuern. Fernzugriff extern absichern.
 
 ### Agentenzugriff
 
@@ -43,13 +43,13 @@ Terminalbezogene Control-Credentials sind auf den Terminal-/Provider-Prozess beg
 
 ### Telegram-Benachrichtigungen
 
-Die Zustellung an Telegram ist optional, standardmäßig deaktiviert, installationsweit und unabhängig von der Projektkonfiguration. Sein Bot-Token ist eine reine Schreib-Webeinstellung, die außerhalb von SQLite im privaten ThreadCells-Zustandsstamm als reguläre, zur Laufzeit gehörende `0600`-Datei gespeichert wird. Lese-APIs geben nur den sicheren Konfigurationszustand preis. Die Operatorautorisierung schützt Aktualisierungen sowie ausdrückliche Verbindungs-/Testaktionen.
+Telegram · `0600`. Token werden außerhalb von SQLite gespeichert und nicht über die API ausgegeben.
 
 Lebenszyklusmeldungen verwenden feste sichere Zusammenfassungen und lassen Prompts, Terminalausgaben, Exception-Bodies, Pfade und Credentials weg. Die externe Zustellung ist für die Workflow-Ausführung fail-open und dauerhaft dedupliziert; das Aktivieren von Benachrichtigungen spielt keine Ereignisse erneut ab, die im deaktivierten Zustand beobachtet wurden.
 
 ## Datensensibilität
 
-Behandeln Sie die SQLite-Datenbank, Terminallogs, Prompts, Ergebnisse, Anhänge, verwaltete Worktrees, Backups, den Operatorverifizierer und den nativen Provider-Rollout-Verlauf als sensibel. Sie können proprietären Code oder benutzerbereitgestellte Inhalte enthalten, auch wenn ThreadCells selbst die Protokollierung von Credentials vermeidet.
+Datenverzeichnis, Sicherungen und API-Schlüssel schützen. Keine Zugangsdaten protokollieren.
 
 Legen Sie keine Klartext-Operator-/Provider-/Telegram-Geheimnisse in Repositories, Umgebungs-Dumps, Support-Bundles, Telemetrie, Browserspeicher, API-Antworten oder Screenshots ab.
 
@@ -57,9 +57,9 @@ Legen Sie keine Klartext-Operator-/Provider-/Telegram-Geheimnisse in Repositorie
 
 Housekeeping erfolgt planbasiert und schlägt geschlossen fehl. Unbekannte, nicht lesbare, geöffnete, aktive, referenzierte, identitätsveränderte oder mit unvollständigen Metadaten versehene Ressourcen bleiben geschützt. Backups werden niemals automatisch gelöscht.
 
-Full Cleanup ist ein aggressiverer Aufbewahrungsmodus innerhalb derselben Housekeeping-Autorität und kein separates Löschsubsystem. Er verwendet die serverseitige Operatorsitzung und die Bestätigung dauerhafter Aktionen erneut, akzeptiert keinen vom Aufrufer gewählten Dateisystempfad, serialisiert mit Launch-/Provider-/Heavy-Admission und prüft einen vollständigen Leerlauf-Lebenszyklus unmittelbar vor der Mutation erneut. Das aktive Release, SQLite-Zustand, Fortsetzungsautorität von Ready-Agenten, Zugangsdaten/Provider-Zustand, aktuelle Source-/Tool-Autorität und mehrdeutige Ressourcen bleiben geschützt. Nachweislich inaktive lokale Rollback-Releases werden absichtlich nur durch diese ausdrückliche Operation entfernt.
+Full Cleanup · Vor dem Löschen die Vorschau prüfen und den genauen Plan bestätigen. Neue Pläne erneut bestätigen.
 
-Die Löschung anhand von Pfadnamen ist auf den socket-aktivierten Root-Helper beschränkt. Er authentifiziert dieselbe Operatorautorität erneut, akzeptiert nur eine exakte kanonische Plan-ID, setzt voraus, dass der Control-Plane-Prozess alle Admission-Fences hält, und sperrt unter Quarantäne gestellte Verzeichnisidentitäten vor der deskriptorrelativen Löschung gegen Ersetzung durch den Runtime-Benutzer. Die unprivilegierte API besitzt weder eine Operation mit beliebigem Pfad noch einen schwächeren Fallback.
+Nur der Linux-Dienst löscht genehmigte Pfade nach Prüfung von Plan und Leerlauf. Freie Pfadangaben sind gesperrt.
 
 Das Deployment bewahrt eine Rollback-Laufzeitumgebung und ein Datenbank-Backup. Veröffentlichung, öffentliche Netzwerkfreigabe und destruktive Verlaufsänderungen bleiben separate Owner-Entscheidungen.
 
@@ -71,7 +71,7 @@ Das Deployment bewahrt eine Rollback-Laufzeitumgebung und ein Datenbank-Backup. 
 - Sichern Sie den dauerhaften Zustand und testen Sie dessen Wiederherstellung.
 - Prüfen Sie Diffs/Ergebnisse vor Merge, Deployment oder Veröffentlichung.
 - Bewahren Sie Loopback- oder authentifizierte-Proxy-Zugriffskontrollen.
-- Rotieren Sie Provider-Credentials und ersetzen Sie den Operatorverifizierer durch einen sicheren administrativen Prozess.
+- Lokalen Zugriff prüfen und öffentlichen Zugriff ausschließen.
 
 ## Sicherheitsproblem melden
 

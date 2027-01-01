@@ -13,7 +13,9 @@ Ejecuta agentes en un PC con Windows (versión preliminar x64), un equipo Linux 
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[Configuración rápida](getting-started.md)**
 
-**v1.2.1-beta** · **[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256) · [Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
+**v1.2.2-beta** · **[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256) · [Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
+
+[Notas de la versión](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Primera tarea · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
 
 Versión preliminar sin firma digital. Verifica la suma antes de ejecutar el instalador. Para agentes y scripts de instalación · [downloads.json](../../downloads.json)
 
@@ -35,7 +37,7 @@ Abre ThreadCells desde Inicio. Al iniciarlo de nuevo volverás a la misma ventan
 
 Desde la raíz del repositorio, un agente puede ejecutar `python scripts/download_release.py windows` o `python3 scripts/download_release.py linux`. El script verifica el SHA-256, guarda el archivo e imprime la ruta en JSON. No inicia el instalador.
 
-En **Configuración → Proveedores**, [conecta](providers.md) Codex, Claude Code, DeepSeek Harness o DeepSeek API. Para instalar Codex o Harness desde aquí necesitas Node.js y npm. La API directa solo requiere una clave de DeepSeek y funciona sin CLI. En un servidor, desbloquea el acceso de operador antes de iniciar sesión o cambiar claves. Si no hay un operador configurado, la aplicación de Windows solicita confirmación.
+**Settings → [Proveedores](providers.md)**. Para una suscripción compatible inicia sesión por la CLI oficial. Sin CLI, elige Model API y un servicio con ID de modelo y clave API facturada aparte, o conecta Ollama, LM Studio o un servidor Chat Completions local con herramientas. Indica la URL base, por ejemplo `http://127.0.0.1:11434/v1`. La prueba no envía archivos del proyecto. Elige el modelo guardado por rol al iniciar.
 
 Para delegar tareas, crea una sesión con un supervisor. En **Proveedores para tareas delegadas**, conserva su proveedor y modelo o elige otros para desarrollo y revisión.
 
@@ -46,7 +48,7 @@ Para delegar tareas, crea una sesión con un supervisor. En **Proveedores para t
 En Ubuntu o Debian, instala Git, Python 3.11+, uv, Node.js 24 con npm y tmux. Como usuario normal, ejecuta estos comandos en el directorio donde quieras guardar el proyecto.
 
 ```bash
-git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

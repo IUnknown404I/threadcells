@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:3bc7db0f8fa6031527ea54761063bed2b8270543adeb57063af0eaead25532e2
+source_sha256: sha256:758058642d687ae3da0b07a766977522ad235e143603f4bf2c225d5bc6b5fff0
 ---
 # Proceso de lanzamiento
 
@@ -45,6 +45,6 @@ Los paquetes de Python usan `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3
 - `v0.3.3-alpha` añade localización en inglés y ruso a la interfaz autenticada y un único corpus canónico de Docs por idioma para la aplicación y el sitio público.
 - `v0.4.0-alpha` alinea el estado duradero de workflows, recuperación, eliminación y Housekeeping con la interfaz autenticada, los Docs públicos y los medios del lanzamiento.
 - `v1.0.0-beta` requiere que `mypy` verifique todo el directorio `src` en el trabajo Code Quality.
-- `v1.2.1-beta` incluye un instalador para Windows x64, conexiones y equipos mixtos. Genera ambas versiones a partir del mismo commit. Antes de publicar verifica los archivos y las sumas de comprobación que figuran en [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.1-beta/downloads.json).
+- Compila el instalador de Windows y el archivo de Linux para `v1.2.2-beta` a partir del mismo commit. Antes de publicarlos, verifica ambos archivos y sus sumas de comprobación con [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.2-beta/downloads.json).
 
 Nunca mueva una etiqueta existente. Los cambios de gobierno del repositorio por sí solos no desencadenan un aumento de versión ni un lanzamiento. Actualice todas las superficies canónicas que contienen versiones de forma conjunta solo cuando el siguiente contorno de implementación significativo esté listo para publicarse.

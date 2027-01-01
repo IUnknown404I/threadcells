@@ -1,3 +1,6 @@
+import { ProfileEditor, profileRoute, type ProfileAction } from './ProfileEditor'
+import { FolderOpen, Plus } from 'lucide-react'
+import { ProjectsSettings } from './SettingsPanel'
 import { builtinRole, profileCaption, profileLabel } from '../profileCaption'
 import { RoleIcon } from './ProfilePicker'
 import { ChoiceField } from './ChoiceField'
@@ -12,7 +15,6 @@ import { useStore } from '../store'
 import { providerRuntimeLabel } from '../providerAvailability'
 import { useProviderConnections } from '../providerConnections'
 import { ProviderSetup } from './ProviderSetup'
-import { type OperatorAccess, OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
 import { ConfirmModal } from './ConfirmModal'
 import { bytes, categoryLabel, StorageOverview } from './HousekeepingStorage'
 import { actionDetails, HousekeepingFiles, validActions } from './HousekeepingFiles'
@@ -23,10 +25,11 @@ import { useI18n, type TranslationKey } from '../i18n'
 import { resourceStateTranslationKey } from './StatusBadge'
 import { formatAbsoluteTimestamp, useTimeZone } from '../timeZone'
 
-export type SettingsSection = 'general' | 'profiles' | 'providers' | 'housekeeping' | 'telegram' | 'about'
+export type SettingsSection = 'projects' | 'general' | 'profiles' | 'providers' | 'housekeeping' | 'telegram' | 'about'
 
 const SECTIONS: Array<{ key: SettingsSection; labelKey: TranslationKey; path: string; icon: LucideIcon }> = [
   { key: 'general', labelKey: 'settings.section.general', path: '/settings', icon: SlidersHorizontal },
+  { key: 'projects', labelKey: 'settings.section.projects', path: '/settings/projects', icon: FolderOpen },
   { key: 'profiles', labelKey: 'settings.section.profiles', path: '/settings/profiles', icon: Users },
   { key: 'providers', labelKey: 'settings.section.providers', path: '/settings/providers', icon: Plug },
   { key: 'housekeeping', labelKey: 'settings.section.housekeeping', path: '/settings/housekeeping', icon: Wrench },
@@ -78,7 +81,7 @@ function RegistryResult({ value, onClose }: { value: unknown; onClose: () => voi
   </SettingsDialog>
 }
 
-function useRegistry<T>(loadData: () => Promise<T>, initial: T, access: OperatorAccess, failure: TranslationKey) {
+function useRegistry<T>(loadData: () => Promise<T>, initial: T, failure: TranslationKey) {
   const { t } = useI18n()
   const [data, setData] = useState(initial)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -100,8 +103,8 @@ function useRegistry<T>(loadData: () => Promise<T>, initial: T, access: Operator
   }
   useEffect(() => { void load(); return () => { request.current++ } }, [])
 
-  const act = async (operation: () => Promise<unknown>, needsOperator = false, reload = needsOperator) => {
-    if (busy || (needsOperator && !access.status?.authenticated)) return
+  const act = async (operation: () => Promise<unknown>, mutates = false, reload = mutates) => {
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -110,7 +113,6 @@ function useRegistry<T>(loadData: () => Promise<T>, initial: T, access: Operator
       if (reload) await load()
     } catch (reason) {
       setError(reason instanceof SyntaxError ? t('settings.invalidJson') : t(failure))
-      if (needsOperator) await access.refresh()
     } finally { setBusy(false) }
   }
 
@@ -119,13 +121,17 @@ function useRegistry<T>(loadData: () => Promise<T>, initial: T, access: Operator
   const feedback = error ? <SettingsDialog title={t('settings.result')} onClose={() => setError('')}>
     <p role="alert" className="text-sm text-red-300">{error}</p>
   </SettingsDialog> : result !== null ? <RegistryResult value={result} onClose={() => setResult(null)} /> : null
-  return { data, state, busy, act, notice, feedback }
+  return { data, state, busy, act, notice, feedback, load }
 }
 
 function ProfilesSettings() {
   const { t } = useI18n()
-  const access = useOperatorAccess()
-  const { data: profiles, state, busy, act, notice, feedback } = useRegistry<RegistryRecord[]>(() => api.listRegistryProfiles(true), [], access, 'registry.operationFailed')
+  const { data: profiles, state, busy, act, notice, feedback, load } = useRegistry<RegistryRecord[]>(() => api.listRegistryProfiles(true), [], 'registry.operationFailed')
+  const [action, setAction] = useState<ProfileAction>()
+  const { showSnackbar } = useStore()
+  const connections = useProviderConnections(true)
+  const entries = connections.data?.providers
+  const starter = profiles.find(p => builtinRole(p) === 'reviewer') || profiles.find(p => builtinRole(p))
   const editor = useRef<HTMLTextAreaElement>(null)
   const [document, setDocument] = useState('')
   const [duplicate, setDuplicate] = useState(false)
@@ -134,11 +140,18 @@ function ProfilesSettings() {
   const [advanced, setAdvanced] = useState(false)
   const visible = useMemo(() => profiles.filter(profile => {
     const matchesKind = kind === 'all' || (kind === 'built-in' ? profile.built_in : !profile.built_in)
-    const haystack = [profile.profile_id, profile.display_name, profileLabel(profile, t), profileCaption(profile, t),
+    const route = profileRoute(profile, entries)
+    const haystack = [route.provider, route.model, profile.profile_id, profile.display_name, profileLabel(profile, t), profileCaption(profile, t),
       profile.description, profile.document.model].join(' ').toLowerCase()
     return matchesKind && haystack.includes(search.trim().toLowerCase())
-  }), [profiles, search, kind, t])
-  const edit = (profile: RegistryRecord) => act(async () => {
+  }).sort((a,b) => Number(a.built_in)-Number(b.built_in)), [profiles, search, kind, t, entries])
+  const importJson = () => act(async () => {
+    const doc = parseConfiguration(document)
+    const previous = profiles.find(item => item.profile_id === doc.profile_id)
+    const expected = previous && !(previous.built_in && duplicate) ? previous.revision_id : 'new'
+    return api.importProfile(doc,duplicate,expected)
+  }, true)
+  const editJson = (profile: RegistryRecord) => act(async () => {
     const exported = await api.exportProfile(profile.profile_id!)
     setDocument(JSON.stringify(exported.document, null, 2))
     setDuplicate(profile.built_in)
@@ -147,10 +160,17 @@ function ProfilesSettings() {
   })
   const profileAction = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs text-emerald-300 hover:bg-emerald-400/10 focus-visible:ring-2 focus-visible:ring-emerald-400'
   return <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]" aria-labelledby="profiles-settings-heading">
-    <div>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+<div className="min-w-0 flex-1 basis-64">
 <h1 id="profiles-settings-heading" className="text-xl font-semibold text-white">{t('registry.title')}</h1>
-<p className="mt-1 text-sm text-gray-400">{t('registry.help')}</p>
+<p className="mt-1 text-sm leading-5 text-gray-300">{t('registry.help')}</p>
 </div>
+      <button type="button" disabled={!starter || busy || state !== 'ready'} onClick={() => starter && setAction({mode:'new',profile:starter})}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">
+        <Plus size={17} aria-hidden/>{t('builder.add')}
+      </button>
+    </div>
+    {state === 'ready' && !starter && <p role="alert" className="text-sm text-amber-200">{t('builder.noRole')}</p>}
     {notice}
     <fieldset disabled={busy} aria-busy={busy} className="min-w-0 space-y-4">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -164,55 +184,43 @@ function ProfilesSettings() {
       <span className="px-2 text-xs text-gray-400">{t('registry.count', { visible: visible.length, total: profiles.length })}</span>
     </div>
     {visible.some(builtinRole) && <p className="flex items-center gap-2 text-xs text-gray-400">
-      <Info size={15} className="shrink-0 text-emerald-300" aria-hidden="true" />{t('registry.modelAtLaunch')}
+      <Info size={15} className="shrink-0 text-emerald-300" aria-hidden="true" />{t(visible.some(item=>!item.built_in) ? 'builder.roleHint' : 'registry.modelAtLaunch')}
     </p>}
-    <div className="divide-y divide-gray-800 border-y border-gray-800">{visible.map(profile => <article key={profile.profile_id}
+    <div className="divide-y divide-gray-800 border-y border-gray-800">{visible.map(profile => {
+      const route = profileRoute(profile,entries)
+      return <article key={profile.profile_id}
       className="grid min-w-0 items-center gap-x-6 gap-y-2 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
       <div>
         <h2 className="flex min-w-0 items-center gap-2 text-base font-semibold text-gray-100">
           <RoleIcon profile={profile} className="shrink-0 text-emerald-300" />{profileLabel(profile, t)}
         </h2>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-400">
-          {builtinRole(profile) && <code className="select-all text-gray-300">{profile.profile_id}</code>}
-          <span>{t(profile.built_in ? 'registry.builtIn' : 'registry.custom')} · r{profile.revision_number}</span>
+          <span>{t(profile.built_in ? 'builder.shipped' : 'builder.mine')}</span>
+          {!profile.built_in && <span>· {t('builder.version',{number:profile.revision_number})}</span>}
           {!profile.built_in && !profile.enabled && <span className="text-amber-300">{t('flows.disabled')}</span>}
         </div>
       </div>
       <div>
       <p className="text-sm leading-5 text-gray-300">{profileCaption(profile, t)}</p>
-      {!builtinRole(profile) && <dl className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-gray-900/50 p-3 text-xs">
-<div>
-<dt className="text-gray-400">{t('common.provider')}</dt>
-<dd className="mt-1 text-gray-300">{String(profile.document.provider_config_id || '…')}</dd>
-</div>
-<div>
-<dt className="text-gray-400">{t('common.model')}</dt>
-<dd className="mt-1 break-all text-gray-300">{String(profile.document.model || t('registry.providerDefault'))}</dd>
-</div>
-<div>
-<dt className="text-gray-400">{t('common.reasoning')}</dt>
-<dd className="mt-1 capitalize text-gray-300">{String(profile.document.reasoning_level || t('common.default'))}</dd>
-</div>
-<div>
-<dt className="text-gray-400">{t('registry.executionRole')}</dt>
-<dd className="mt-1 text-gray-300">{String(profile.document.execution_mode || t('common.default')).replace(/_/g, ' ')}</dd>
-</div>
-</dl>}
+      {!builtinRole(profile) && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-300">
+        <Plug aria-hidden size={14} className="text-emerald-300"/>
+        {route.provider} · {route.model ?? t('builder.modelMissing')}{route.model === '' && t('registry.providerDefault')}
+      </div>}
       </div>
       <div className="flex flex-wrap items-center gap-x-1 lg:max-w-xs lg:justify-end">
-        <button className={profileAction} onClick={() => void act(() => api.previewProfile(profile.profile_id!))}>
+        <button type="button" className={profileAction} onClick={() => setAction({profile, mode:'view'})}>
           <Eye size={15} aria-hidden="true" />{t('registry.preview')}
         </button>
-        <button className={profileAction + ' min-w-11 justify-center'} aria-label={t(profile.built_in ? 'registry.duplicate' : 'registry.editRevision')}
-          data-tip={t(profile.built_in ? 'registry.duplicate' : 'registry.editRevision')} onClick={() => void edit(profile)}>
+        <button type="button" className={profileAction} onClick={() => setAction({profile, mode:profile.built_in ? 'copy' : 'edit'})}>
           {profile.built_in ? <Copy size={15} aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />}
+          {t(profile.built_in ? 'builder.copy' : 'builder.editShort')}
         </button>
-        <button className={profileAction + ' min-w-11 justify-center'} aria-label={t('registry.redactedExport')}
-          data-tip={t('registry.redactedExport')} onClick={() => void act(() => api.exportProfile(profile.profile_id!))}>
-          <Download size={16} aria-hidden="true" />
-        </button>
-        {!profile.built_in && <button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg border border-gray-600 px-3 text-xs disabled:opacity-40" onClick={() => void act(() => api.setProfileEnabled(profile.profile_id!, !profile.enabled), true)}>{t(profile.enabled ? 'registry.disable' : 'common.enable')}</button>}</div>
-</article>)}</div>
+        {!profile.built_in && <button type="button" className={profileAction + ' min-w-11 justify-center'}
+          aria-label={t('builder.copyAction')} data-tip={t('builder.copyAction')} onClick={()=>setAction({profile,mode:'copy'})}>
+          <Copy size={15} aria-hidden/>
+        </button>}
+        {!profile.built_in && <button disabled={busy} className="min-h-11 rounded-lg border border-gray-600 px-3 text-xs disabled:opacity-40" onClick={() => void act(async () => { await api.setProfileEnabled(profile.profile_id!, !profile.enabled) }, true)}>{t(profile.enabled ? 'registry.disable' : 'common.enable')}</button>}</div>
+</article>})}</div>
     {state === 'ready' && !visible.length && <p role="status" className="rounded-xl border border-dashed border-gray-700 p-6 text-center text-sm text-gray-300">
       {t(profiles.length ? 'registry.noMatches' : 'settings.profiles.empty')}
     </p>}
@@ -224,13 +232,12 @@ function ProfilesSettings() {
 </span>
 <span className="text-gray-400">{advanced ? '−' : '+'}</span>
 </button>{advanced && <div className="space-y-3 border-t border-gray-700/50 p-4">
-      <OperatorAccessCard access={access} compact />
 <textarea ref={editor} aria-label={t('registry.profileJson')} value={document} onChange={event => setDocument(event.target.value)} rows={10} className="w-full rounded-lg border border-gray-700 bg-gray-950 p-3 font-mono text-xs text-gray-200" placeholder={t('registry.jsonPlaceholder')}/>
 <label className="flex min-h-11 items-center gap-3 text-xs text-gray-400">
 <input type="checkbox" checked={duplicate} onChange={event => setDuplicate(event.target.checked)} className="h-4 w-4 accent-emerald-500"/>{t('registry.duplicateBuiltIn')}</label>
 <div className="flex flex-wrap gap-2">
 <button className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm" onClick={() => void act(() => api.validateProfile(parseConfiguration(document)))}>{t('registry.validate')}</button>
-<button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm text-white disabled:opacity-40" onClick={() => void act(() => api.importProfile(parseConfiguration(document), duplicate), true)}>{t('registry.importRevision')}</button>
+<button disabled={busy} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm text-white disabled:opacity-40" onClick={() => void importJson()}>{t('registry.importRevision')}</button>
 <button className="min-h-11 rounded-lg px-4 text-sm text-emerald-300" onClick={() => void act(() => api.getProfileAiPrompt())}>
 <span className="inline-flex items-center gap-2">
 <Sparkles size={14}/>{t('registry.aiPrompt')}</span>
@@ -238,13 +245,21 @@ function ProfilesSettings() {
 </div>
 </div>}</section>
     </fieldset>
+    {action && <ProfileEditor {...action} profiles={profiles} connections={entries} failed={connections.state === 'error'}
+      onTechnical={operation=>{setAction(undefined);void act(()=>operation(action.profile.profile_id!))}}
+      onClose={()=>setAction(undefined)} onJson={()=>{setAction(undefined); void editJson(action.profile)}}
+      onSaved={enabled => {
+        setAction(undefined)
+        setSearch(''); setKind('custom')
+        showSnackbar({type:'success',message:t(enabled?'builder.saved':'builder.disabled')})
+        void load()
+      }}/>}
     {feedback}
   </section>
 }
 
 function ProvidersSettings() {
   const { t } = useI18n()
-  const access = useOperatorAccess()
   const connections = useProviderConnections()
   const [showRegistry, setShowRegistry] = useState(false)
   const connected = Boolean(connections.data?.providers.length)
@@ -255,7 +270,7 @@ function ProvidersSettings() {
       <p className="mt-1 text-sm text-gray-400">{t(modern ? 'connections.help' : 'providers.help')}</p>
     </div>
     {connected ? <>
-      <ProviderSetup connections={connections} access={access} />
+      <ProviderSetup connections={connections} />
       <button type="button" aria-expanded={showRegistry} onClick={() => setShowRegistry(value => !value)}
         className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-gray-700/60 px-4 py-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800">
         {t('connections.other')}<span aria-hidden="true">{showRegistry ? '−' : '+'}</span>
@@ -266,18 +281,17 @@ function ProvidersSettings() {
         {t('connections.refreshFailed')} <button type="button" className="min-h-11 underline" onClick={() => void connections.reload()}>{t('common.retry')}</button>
       </p>}
     {(connected ? showRegistry : connections.state === 'error') &&
-      <ProviderRegistry access={access} showAccess={!connected || Boolean(connections.data?.desktop_confirmation)} />}
+      <ProviderRegistry />}
   </section>
 }
 
-function ProviderRegistry({ access, showAccess }: { access: OperatorAccess; showAccess: boolean }) {
+function ProviderRegistry() {
   const { t } = useI18n()
-  const { data: settings, busy, state, act, notice, feedback } = useRegistry<ProviderSettings | null>(() => api.getProviderSettings(), null, access, 'providers.operationFailed')
+  const { data: settings, busy, state, act, notice, feedback } = useRegistry<ProviderSettings | null>(() => api.getProviderSettings(), null, 'providers.operationFailed')
   const [document, setDocument] = useState('')
   const [advanced, setAdvanced] = useState(false)
   return (
     <div className="min-w-0 space-y-4">
-      {showAccess && <OperatorAccessCard access={access} compact />}
       {notice}
       {state === 'ready' && !settings?.configurations.length && <p role="status" className="rounded-xl border border-dashed border-gray-700 p-5 text-sm text-gray-300">{t('settings.emptyProviders')}</p>}
       <fieldset disabled={busy} aria-busy={busy} className="min-w-0 space-y-4">
@@ -326,7 +340,7 @@ function ProviderRegistry({ access, showAccess }: { access: OperatorAccess; show
         {advanced && <div className="space-y-3 border-t border-gray-700/50 p-4">
 <textarea aria-label={t('providers.configurationJson')} value={document} onChange={event => setDocument(event.target.value)} rows={8} className="w-full rounded-lg border border-gray-700 bg-gray-950 p-3 font-mono text-xs"/>
 <div className="flex flex-wrap gap-2">
-<button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm disabled:opacity-40" onClick={() => void act(() => api.importProvider(parseConfiguration(document)), true)}>{t('registry.importRevision')}</button>
+<button disabled={busy} className="min-h-11 rounded-lg bg-emerald-600 px-4 text-sm disabled:opacity-40" onClick={() => void act(() => api.importProvider(parseConfiguration(document)), true)}>{t('registry.importRevision')}</button>
 <button className="min-h-11 rounded-lg px-4 text-sm text-emerald-300" onClick={() => void act(() => api.getProviderAiPrompt())}>{t('registry.aiPrompt')}</button>
 </div>
 </div>}
@@ -475,7 +489,6 @@ function planningError(reason: unknown, fallback: string) {
 
 function HousekeepingSettingsPage() {
   const { t, tp, locale } = useI18n()
-  const access = useOperatorAccess()
   const [settings, setSettings] = useState<HousekeepingSettings | null>(null)
   const [capacity, setCapacity] = useState<OrchestrationCapacity | null>(null)
   const { timeZone } = useTimeZone()
@@ -486,7 +499,6 @@ function HousekeepingSettingsPage() {
   const windows = settings?.platform === 'windows'
   const fullSupported = Boolean(settings && settings.supported !== false && (settings.supports_full_cleanup ?? !windows))
   const desktop = windows && settings?.desktop_confirmation === true
-  const canChange = desktop || Boolean(access.status?.configured && access.status.authenticated)
   const [savedSettings, setSavedSettings] = useState<HousekeepingSettings | null>(null)
   const [policyRevision, setPolicyRevision] = useState(0)
   const dirty = settings !== savedSettings
@@ -580,7 +592,7 @@ function HousekeepingSettingsPage() {
     }
   }, [fullSupported, fullOperation?.operation_id])
   const save = async () => {
-    if (!settings || !canChange || policyState === 'saving' || planning || running || fullRunning) return
+    if (!settings || policyState === 'saving' || planning || running || fullRunning) return
     setPolicyState('saving')
     try {
       const changed = await api.updateHousekeepingSettings(settings)
@@ -591,7 +603,6 @@ function HousekeepingSettingsPage() {
       setPolicyState('saved')
     } catch (reason) {
       setPolicyState(reason instanceof CaoApiError && reason.reasonCode === 'HOUSEKEEPING_CANCELLED' ? 'cancelled' : 'error')
-      if (!desktop) await access.refresh()
     }
   }
   const startPlanning = (kind: 'normal' | 'full') => {
@@ -651,7 +662,6 @@ function HousekeepingSettingsPage() {
       } else {
         setError(reason.message || t('housekeeping.failed'))
       }
-      if (!desktop) await access.refresh()
     } finally {
       setConfirm(false)
       setRunning(false)
@@ -702,7 +712,6 @@ function HousekeepingSettingsPage() {
       } else {
         setFullError(reason.message || t('housekeeping.fullFailed'))
       }
-      await access.refresh()
     } finally { setFullRunning(false); setFullConfirm(false) }
   }
   if (!settings) return error ? <LoadFailure retry={load} /> : <p role="status" className="text-gray-400">{t('housekeeping.loading')}</p>
@@ -727,11 +736,6 @@ function HousekeepingSettingsPage() {
     || !Array.isArray(plan.candidates)
     || !validActions(planCandidates)
   ) ? t('housekeeping.disabled.invalid') : null
-  const permissionReason = desktop ? null : access.loading
-    ? t('housekeeping.disabled.checkingAuth')
-    : !access.status?.configured
-      ? t('housekeeping.disabled.notConfigured')
-      : !access.status.authenticated ? t('housekeeping.disabled.unlock') : null
   const executeDisabledReason = (() => {
     if (dirty) return t('storage.savedOnly')
     if (planning || policyState === 'saving') return t('housekeeping.disabled.waitInventory')
@@ -741,7 +745,7 @@ function HousekeepingSettingsPage() {
     if (!plan) return t('housekeeping.disabled.noPlan')
     if (invalidPlanReason) return invalidPlanReason
     if (!actionable.length) return t('housekeeping.disabled.noCandidates')
-    return permissionReason
+    return null
   })()
   const fullCandidates = Array.isArray(fullPlan?.candidates) ? fullPlan.candidates : []
   const fullActionable = fullCandidates.filter(candidate => candidate.action !== 'preserve')
@@ -756,7 +760,7 @@ function HousekeepingSettingsPage() {
         !fullPlan.operation_id || !validActions(fullCandidates)) return t('housekeeping.disabled.invalid')
     if (!fullPlan.idle_gate.eligible) return t('housekeeping.full.disabled.notIdle')
     if (!fullActionable.length) return t('housekeeping.full.disabled.noCandidates')
-    return permissionReason
+    return null
   })()
   const fullCleanupDanger = <>
     <section className="overflow-hidden rounded-xl border border-red-800/70 bg-red-950/20" aria-labelledby="full-cleanup-heading">
@@ -895,8 +899,7 @@ function HousekeepingSettingsPage() {
       <p className="text-xs leading-5 text-gray-300">{t('storage.onlyApp')}</p>
       {desktop && <p className="text-xs leading-5 text-amber-200">{t('storage.desktop')}</p>}
     </ConfirmModal>
-    {!desktop && <OperatorAccessCard access={access} />}
-    <HousekeepingPolicy key={policyRevision} settings={settings} state={policyState} disabled={busy} canSave={canChange}
+    <HousekeepingPolicy key={policyRevision} settings={settings} state={policyState} disabled={busy} canSave
       onReset={dirty ? () => {
         setSettings(savedSettings)
         setPolicyState('idle')
@@ -1073,7 +1076,7 @@ function AboutSettings() {
 export function ControlPlaneSettings({ section, navigate }: { section: SettingsSection; navigate: (section: SettingsSection) => void }) {
   const { t } = useI18n()
   return <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
-    <nav aria-label={t('settings.sections')} className="grid grid-cols-2 gap-1 rounded-xl border border-gray-700/50 bg-gray-800/60 p-1.5 sm:grid-cols-3 sm:gap-2 sm:p-2 lg:grid-cols-6">
+    <nav aria-label={t('settings.sections')} className="grid grid-cols-2 gap-1 rounded-xl border border-gray-700/50 bg-gray-800/60 p-1.5 sm:grid-cols-4 sm:gap-2 sm:p-2 xl:grid-cols-7">
       {SECTIONS.map(({ key, path, labelKey, icon: Icon }) => (
         <a key={key} href={path} aria-current={section === key ? 'page' : undefined}
           onClick={event => {
@@ -1081,12 +1084,12 @@ export function ControlPlaneSettings({ section, navigate }: { section: SettingsS
             event.preventDefault()
             navigate(key)
           }}
-          className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium transition-colors sm:gap-2 sm:text-sm ${section === key ? 'bg-emerald-600 text-white' : 'text-gray-300 hover:bg-gray-700 hover:text-white'}`}>
+          className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium transition-colors last:col-span-2 sm:gap-2 sm:text-sm xl:last:col-span-1 ${section === key ? 'bg-emerald-600 text-white' : 'text-gray-300 hover:bg-gray-700 hover:text-white'}`}>
           <Icon size={16} aria-hidden="true" className="shrink-0" />
           {t(labelKey)}
         </a>
       ))}
     </nav>
-    {section === 'profiles' ? <ProfilesSettings/> : section === 'providers' ? <ProvidersSettings/> : section === 'housekeeping' ? <HousekeepingSettingsPage/> : section === 'telegram' ? <TelegramSettings/> : section === 'about' ? <AboutSettings/> : <SettingsPanel/>}
+    {section === 'projects' ? <ProjectsSettings/> : section === 'profiles' ? <ProfilesSettings/> : section === 'providers' ? <ProvidersSettings/> : section === 'housekeeping' ? <HousekeepingSettingsPage/> : section === 'telegram' ? <TelegramSettings/> : section === 'about' ? <AboutSettings/> : <SettingsPanel/>}
   </div>
 }

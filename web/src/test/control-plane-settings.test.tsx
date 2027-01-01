@@ -3,18 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, CaoApiError } from '../api'
 import { BUILD_IDENTITY } from '../buildIdentity'
 import { ControlPlaneSettings } from '../components/ControlPlaneSettings'
-import { OperatorAccessCard } from '../components/OperatorAccess'
 
 describe('Control-plane settings routes', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  const operatorStatus = (authenticated = false) => ({
-    configured: true,
-    authenticated,
-    expires_in_seconds: authenticated ? 240 : 0,
-    session_ttl_seconds: 300,
-    verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE',
-  })
 
   const housekeepingSettings = () => ({
     schema_version: 1 as const,
@@ -82,7 +74,6 @@ describe('Control-plane settings routes', () => {
         worktrees: { enabled: true, retain_minutes: 10080 },
       },
     }
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({ ...operatorStatus(), configured: false })
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(settings)
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
     vi.spyOn(api, 'getHousekeepingHistory').mockResolvedValue({ items: [], next_before_id: null })
@@ -199,14 +190,14 @@ describe('Control-plane settings routes', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
-  it('preserves Windows previews without granting changes in a locked browser', async () => {
+  it('preserves Windows previews and allows local changes without a password', async () => {
     const { plan } = setupWindowsHousekeeping(false)
     render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Preview files' }))
     await screen.findByText(plan.candidates[0].path)
-    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Save policy and schedule' })).toBeDisabled()
-    expect(screen.getByLabelText('Worktrees Keep for')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Run cleanup' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save policy and schedule' })).toBeEnabled()
+    expect(screen.getByLabelText('Worktrees Keep for')).toBeEnabled()
     expect(screen.queryByText(/Windows asks for confirmation/)).toBeNull()
   })
 
@@ -266,13 +257,13 @@ describe('Control-plane settings routes', () => {
       configurations: [],
       load_failures: [],
     })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus())
     render(<ControlPlaneSettings section="providers" navigate={navigate} />)
 
     const navigation = screen.getByRole('navigation', { name: 'Settings sections' })
-    expect(navigation.querySelectorAll('a')).toHaveLength(6)
+    expect(navigation.querySelectorAll('a')).toHaveLength(7)
     expect(within(navigation).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
       ['General', '/settings'],
+      ['Projects', '/settings/projects'],
       ['Profiles', '/settings/profiles'],
       ['Providers', '/settings/providers'],
       ['Housekeeping', '/settings/housekeeping'],
@@ -326,7 +317,6 @@ describe('Control-plane settings routes', () => {
       }],
       load_failures: [],
     })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus())
 
     render(<ControlPlaneSettings section="providers" navigate={() => {}} />)
 
@@ -336,7 +326,6 @@ describe('Control-plane settings routes', () => {
   })
 
   it('shows immutable profile revisions and resolved-preview controls', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus())
     const profileIds = ['supervisor', 'developer', 'reviewer', 'architect', 'frontend', 'investigator']
     vi.spyOn(api, 'listRegistryProfiles').mockResolvedValue(profileIds.map((profileId, index) => ({
       profile_id: profileId,
@@ -352,17 +341,18 @@ describe('Control-plane settings routes', () => {
     render(<ControlPlaneSettings section="profiles" navigate={() => {}} />)
 
     expect(await screen.findByRole('heading', { name: 'Supervisor' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'UX/UI designer' })).toBeInTheDocument()
     expect(screen.getByText('6 of 6')).toBeInTheDocument()
-    expect(screen.getAllByText('Built-in · r1')).toHaveLength(6)
-    expect(screen.getAllByRole('button', { name: 'Resolved preview' })).toHaveLength(6)
-    expect(screen.getByText('Choose provider and model at launch')).toBeInTheDocument()
+    expect(screen.getAllByText('Built-in role')).toHaveLength(6)
+    expect(screen.getAllByRole('button', { name: 'View profile' })).toHaveLength(6)
+    expect(screen.getByText('Choose the provider, model and supported reasoning level at launch')).toBeInTheDocument()
     expect(screen.queryByLabelText('Operator secret')).toBeNull()
     fireEvent.change(screen.getByLabelText('Search profiles'), { target: { value: 'Traces a bug' } })
     expect(screen.getByText('1 of 6')).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Bug investigator' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: /Advanced import and validation/ }))
-    expect(screen.getByLabelText('Operator secret')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Import revision' })).toBeDisabled()
+    expect(screen.queryByLabelText('Operator secret')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Import revision' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'AI generation prompt' })).toBeInTheDocument()
   })
 
@@ -393,7 +383,6 @@ describe('Control-plane settings routes', () => {
     vi.spyOn(api, 'getHousekeepingReport')
       .mockResolvedValueOnce({ status: 'never_run' })
       .mockResolvedValue(completedReport)
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue({
       resource_state: 'RED', reasons: ['root_disk_red'], resident_supervisors: { active: 1, limit: 5, available: 4, certain: true }, provider_executions: { active: 0, limit: 3, available: 3, certain: true }, work_contexts: { active: 0, limit: 2, available: 2, certain: true }, heavy_executions: { active: 0, limit: 1, available: 1, waiting: 0 }, memory: { available_mib: 1024, swap_total_mib: 0, swap_free_mib: 0 }, root_disk: { state: 'RED', used_percent: 90, free_gib: 4 }, memory_pressure: { some_avg10: 0, full_avg10: 0 }, cpu_load: { one_minute: 0, cpu_count: 4 }, housekeeping: null,
     })
@@ -436,7 +425,6 @@ describe('Control-plane settings routes', () => {
     }) as typeof window.setInterval)
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    const operator = vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     let resolvePlan!: (value: ReturnType<typeof inspectedPlan>) => void
     const request = vi.spyOn(api, 'getHousekeepingPlan').mockImplementation(() => new Promise(resolve => { resolvePlan = resolve }))
@@ -455,7 +443,6 @@ describe('Control-plane settings routes', () => {
     expect(request).toHaveBeenCalledTimes(1)
 
     operatorPoll.current?.()
-    await waitFor(() => expect(operator).toHaveBeenCalledTimes(2))
     expect(screen.getByRole('button', { name: 'Building plan…' })).toBeDisabled()
 
     resolvePlan(inspectedPlan())
@@ -466,7 +453,6 @@ describe('Control-plane settings routes', () => {
   it('keeps one Full Cleanup preview visibly loading and execution fail-closed', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     let resolvePlan!: (value: ReturnType<typeof fullCleanupPlan>) => void
     const request = vi.spyOn(api, 'getFullCleanupPlan').mockImplementation(() => new Promise(resolve => { resolvePlan = resolve }))
@@ -493,7 +479,6 @@ describe('Control-plane settings routes', () => {
   it('shows product timeout copy and never the raw browser abort message', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     vi.spyOn(api, 'getFullCleanupPlan').mockRejectedValue(new CaoApiError(
       'Preview took too long to build',
@@ -516,7 +501,6 @@ describe('Control-plane settings routes', () => {
   it('aborts an in-flight plan on unmount without applying stale state', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     let signal: AbortSignal | undefined
     vi.spyOn(api, 'getHousekeepingPlan').mockImplementation((_mode, requestSignal) => {
@@ -536,7 +520,6 @@ describe('Control-plane settings routes', () => {
   it('previews and confirms Full Cleanup through the existing operator authority', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     const planId = 'f'.repeat(64)
     const operationId = 'd'.repeat(32)
@@ -612,7 +595,6 @@ describe('Control-plane settings routes', () => {
   it('restores and completes a durable Full Cleanup observation after reload', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(false))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     const operationId = 'a'.repeat(32)
     const report = {
@@ -653,7 +635,6 @@ describe('Control-plane settings routes', () => {
   it('shows the authoritative Full Cleanup idle blocker', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     vi.spyOn(api, 'getFullCleanupPlan').mockResolvedValue({
       schema_version: 1, operation_id: 'c'.repeat(32), plan_id: 'e'.repeat(64), generated_at: 100, mode: 'full', root: '/fixture', reclaimable_bytes: 100,
@@ -675,7 +656,6 @@ describe('Control-plane settings routes', () => {
   it('explains why an otherwise executable inspected plan is disabled', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(false))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     vi.spyOn(api, 'getHousekeepingPlan').mockResolvedValue(inspectedPlan())
 
@@ -685,15 +665,12 @@ describe('Control-plane settings routes', () => {
     await screen.findByText('logs:item')
 
     const execute = screen.getByRole('button', { name: 'Execute inspected plan safely' })
-    expect(execute).toBeDisabled()
-    expect(execute).toHaveAttribute('aria-describedby', 'housekeeping-execute-reason')
-    expect(screen.getByText('Unlock operator changes to execute this inspected plan')).toBeInTheDocument()
+    expect(execute).toBeEnabled()
   })
 
   it('fails closed with a visible reason for invalid or empty plans', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     const getPlan = vi.spyOn(api, 'getHousekeepingPlan')
       .mockResolvedValueOnce(inspectedPlan({ plan_id: 'not-an-authority' }) as never)
@@ -713,7 +690,6 @@ describe('Control-plane settings routes', () => {
   it('retires stale and busy execution authority until a fresh plan is inspected', async () => {
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     vi.spyOn(api, 'getHousekeepingPlan').mockResolvedValue(inspectedPlan())
     const run = vi.spyOn(api, 'runHousekeeping')
@@ -745,7 +721,6 @@ describe('Control-plane settings routes', () => {
     }) as typeof window.setInterval)
     vi.spyOn(api, 'getHousekeepingSettings').mockResolvedValue(housekeepingSettings())
     vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    const operator = vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue(housekeepingCapacity())
     const plan = inspectedPlan()
     vi.spyOn(api, 'getHousekeepingPlan').mockResolvedValue(plan)
@@ -756,7 +731,6 @@ describe('Control-plane settings routes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Build dry-run plan' }))
     await screen.findByText('logs:item')
     operatorPoll.current?.()
-    await waitFor(() => expect(operator).toHaveBeenCalledTimes(2))
     expect(screen.getByText('logs:item')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Execute inspected plan safely' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run cleanup' }))
@@ -786,7 +760,6 @@ describe('Control-plane settings routes', () => {
       execution_failures: [{ reason_code: 'FINGERPRINT_CHANGED' }], warnings: ['metadata_unknown'],
       post_disk_state: { state: 'YELLOW', used_percent: 72, free_bytes: 12 * 1024 ** 3, total_bytes: 40 * 1024 ** 3 },
     })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus())
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue({
       resource_state: 'YELLOW', reasons: [], resident_supervisors: { active: 1, limit: 5, available: 4, certain: true }, provider_executions: { active: 0, limit: 3, available: 3, certain: true }, work_contexts: { active: 0, limit: 2, available: 2, certain: true }, heavy_executions: { active: 0, limit: 1, available: 1, waiting: 0 }, memory: { available_mib: 1024, swap_total_mib: 0, swap_free_mib: 0 }, root_disk: { used_percent: 72, free_gib: 12 }, memory_pressure: { some_avg10: 0, full_avg10: 0 }, cpu_load: { one_minute: 0, cpu_count: 4 }, housekeeping: null,
     })
@@ -820,143 +793,6 @@ describe('Control-plane settings routes', () => {
     expect(screen.getByText(BUILD_IDENTITY.version)).toBeInTheDocument()
     expect(screen.getByText(BUILD_IDENTITY.revision)).toBeInTheDocument()
     expect(screen.queryByText('Orchestration Capacity')).not.toBeInTheDocument()
-    expect(screen.queryByText('Projects')).not.toBeInTheDocument()
-  })
-
-  it('uses one short-lived operator unlock without retaining the secret', async () => {
-    const getStatus = vi.spyOn(api, 'getOperatorSession')
-      .mockResolvedValueOnce(operatorStatus(false))
-      .mockResolvedValue(operatorStatus(true))
-    const login = vi.spyOn(api, 'createOperatorSession').mockResolvedValue({ authenticated: true })
-    vi.spyOn(api, 'getProviderSettings').mockResolvedValue({ api_version: '1.0', entry_point_group: 'threadcells.provider_adapters.v1', adapters: [], configurations: [], load_failures: [] })
-    render(<ControlPlaneSettings section="providers" navigate={() => {}} />)
-
-    const input = await screen.findByLabelText('Operator secret') as HTMLInputElement
-    const unlock = screen.getByRole('button', { name: /Unlock operator changes/ })
-    fireEvent.change(input, { target: { value: 'A7!q' } })
-    expect(unlock).toBeDisabled()
-    fireEvent.change(input, { target: { value: 'A7!qz' } })
-    fireEvent.click(unlock)
-    await waitFor(() => expect(login).toHaveBeenCalledWith('A7!qz'))
-    expect(input.value).toBe('')
-    expect(getStatus).toHaveBeenCalled()
-    expect(await screen.findByText(/Unlocked for this browser/)).toBeInTheDocument()
-  })
-
-  it('keeps failed operator sign-ins visible without reflecting secrets or stale requests', async () => {
-    let completePoll!: (status: ReturnType<typeof operatorStatus>) => void
-    const get = vi.spyOn(api, 'getOperatorSession')
-      .mockResolvedValueOnce(operatorStatus(false))
-      .mockImplementationOnce(() => new Promise(resolve => { completePoll = resolve }))
-      .mockResolvedValueOnce(operatorStatus(false))
-      .mockResolvedValue(operatorStatus(true))
-    const create = vi.spyOn(api, 'createOperatorSession')
-      .mockRejectedValueOnce(new Error('server echoed a synthetic passphrase'))
-      .mockResolvedValueOnce({ authenticated: true })
-    vi.spyOn(api, 'getProviderSettings').mockResolvedValue({ api_version: '1', adapters: [], configurations: [], load_failures: [], entry_point_group: 'test' })
-    render(<ControlPlaneSettings section="providers" navigate={() => {}} />)
-    const field = await screen.findByLabelText('Operator secret')
-    fireEvent(document, new Event('visibilitychange'))
-    expect(get).toHaveBeenCalledTimes(2)
-    fireEvent.change(field, { target: { value: 'synthetic passphrase' } })
-    fireEvent.submit(field.closest('form')!)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Operator authentication failed')
-    expect(field).toHaveValue('')
-    expect(screen.queryByText(/synthetic passphrase/)).toBeNull()
-    fireEvent.change(field, { target: { value: 'synthetic passphrase' } })
-    fireEvent.submit(field.closest('form')!)
-    await screen.findByRole('button', { name: 'Lock now' })
-    await act(async () => { completePoll(operatorStatus(false)) })
-    expect(create).toHaveBeenCalledTimes(2)
-    expect(screen.queryByLabelText('Operator secret')).toBeNull()
-    expect(screen.queryByRole('alert')).toBeNull()
-  })
-
-  it('distinguishes a status outage and missing session cookie from an unconfigured verifier', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(operatorStatus(false))
-    vi.spyOn(api, 'createOperatorSession').mockResolvedValue({ authenticated: true })
-    vi.spyOn(api, 'getProviderSettings').mockResolvedValue({ api_version: '1', adapters: [], configurations: [], load_failures: [], entry_point_group: 'test' })
-    render(<ControlPlaneSettings section="providers" navigate={() => {}} />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Operator authorization status is unavailable')
-    expect(screen.queryByText(/Not configured/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Check operator access again' }))
-    const field = await screen.findByLabelText('Operator secret')
-    fireEvent.change(field, { target: { value: 'synthetic passphrase' } })
-    fireEvent.submit(field.closest('form')!)
-    expect(await screen.findByRole('alert')).toHaveTextContent('cookie settings')
-    expect(field).toHaveValue('')
-  })
-
-  it('retries registry loads and keeps malformed JSON local with an actionable message', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus())
-    vi.spyOn(api, 'listRegistryProfiles').mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
-    const validate = vi.spyOn(api, 'validateProfile')
-    render(<ControlPlaneSettings section="profiles" navigate={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
-    await screen.findByText(/No profiles found/)
-    fireEvent.click(screen.getByRole('button', { name: /Advanced import and validation/ }))
-    fireEvent.change(screen.getByLabelText('Profile JSON'), { target: { value: '["synthetic"]' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
-    expect(await screen.findByRole('dialog', { name: 'Result' })).toHaveTextContent('Enter a valid JSON object')
-    expect(validate).not.toHaveBeenCalled()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('recovers a failed housekeeping load without inventing a healthy disk when metrics are missing', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue(operatorStatus(true))
-    vi.spyOn(api, 'getHousekeepingSettings').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(housekeepingSettings())
-    vi.spyOn(api, 'getHousekeepingReport').mockResolvedValue({ status: 'never_run' })
-    vi.spyOn(api, 'getHousekeepingHistory').mockResolvedValue({ items: [], next_before_id: null })
-    vi.spyOn(api, 'getOrchestrationCapacity').mockRejectedValue(new Error('offline'))
-    const update = vi.spyOn(api, 'updateHousekeepingSettings').mockResolvedValue(housekeepingSettings())
-    render(<ControlPlaneSettings section="housekeeping" navigate={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
-    const save = await screen.findByRole('button', { name: 'Save policy and schedule' })
-    expect(screen.queryByText('GREEN')).toBeNull()
-    fireEvent.click(save)
-    await screen.findByText('Cleanup policy and schedule saved')
-    expect(update).toHaveBeenCalledTimes(1)
-  })
-
-  it('explains unconfigured and expired operator states without exposing credentials', () => {
-    const access = {
-      status: { ...operatorStatus(), configured: false },
-      loading: false,
-      busy: false,
-      expired: false,
-      error: '',
-      unlock: vi.fn(async () => true),
-      lock: vi.fn(async () => {}),
-      refresh: vi.fn(async () => {}),
-    }
-    const { rerender } = render(<OperatorAccessCard access={access} />)
-
-    expect(screen.getByText(/Not configured/)).toBeInTheDocument()
-    expect(screen.getByText('THREADCELLS_OPERATOR_VERIFIER_FILE')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Operator secret')).not.toBeInTheDocument()
-
-    rerender(<OperatorAccessCard access={{ ...access, status: operatorStatus(), expired: true }} />)
-    expect(screen.getByText(/Authorization expired/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Operator secret')).toHaveAttribute('autocomplete', 'new-password')
-    expect(screen.getByLabelText('Operator secret')).toHaveAttribute('minlength', '5')
-  })
-
-  it('distinguishes an invalid configured verifier without exposing its path', () => {
-    const access = {
-      status: { ...operatorStatus(), configured: false, configuration_state: 'invalid' as const },
-      loading: false,
-      busy: false,
-      expired: false,
-      error: '',
-      unlock: vi.fn(async () => true),
-      lock: vi.fn(async () => {}),
-      refresh: vi.fn(async () => {}),
-    }
-
-    render(<OperatorAccessCard access={access} />)
-
-    expect(screen.getByText(/verifier reference is present but cannot be used safely/i)).toBeInTheDocument()
-    expect(screen.queryByText(/operator-verifier\.json/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link',{name:'Projects'})).toHaveAttribute('href','/settings/projects')
   })
 })

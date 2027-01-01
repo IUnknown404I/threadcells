@@ -171,6 +171,13 @@ class ClaudeCodeProvider(BaseProvider):
                 raise ProviderError("Invalid Claude Code model identifier")
             args.extend(["--model", model])
 
+        effort = (
+            (getattr(profile, "codexConfig", None) or {}).get("model_reasoning_effort")
+            if profile
+            else None
+        )
+        if effort in ("low", "medium", "high"):
+            args.extend(["--effort", str(effort)])
         prompt = (profile.system_prompt or "") if profile else ""
         prompt = self._apply_skill_prompt(prompt)
         if prompt:

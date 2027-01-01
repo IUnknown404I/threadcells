@@ -29,7 +29,7 @@ const server = http.createServer(async (request, response) => {
   if (url.pathname === '/ui/overview') return sendJson(response, { sessions: 0, agents: 0, active: 0, waiting: 0, owner_gate: 0, completed: 0, cancelled: 0 })
   if (url.pathname === '/sessions') return sendJson(response, [])
   if (url.pathname === '/settings/branding') return sendJson(response, { title: 'ThreadCells', subtitle: 'Multi-agent control plane', logoUrl: '/threadcells-symbol.png', customLogo: false })
-  if (url.pathname === '/api/pwa-probe' || url.pathname === '/operator/session') return sendJson(response, { sequence: ++probeCount })
+  if (url.pathname === '/api/pwa-probe' || url.pathname === '/settings/orchestration-capacity') return sendJson(response, { sequence: ++probeCount })
   if (url.pathname === '/manifest.webmanifest') {
     if (!request.headers.cookie?.includes('threadcells_manifest_session=accepted')) {
       response.writeHead(401, { 'content-type': 'text/plain' })
@@ -110,7 +110,7 @@ try {
   const dynamic = await page.evaluate(async () => [
     await fetch('/api/pwa-probe').then(response => response.json()),
     await fetch('/api/pwa-probe').then(response => response.json()),
-    await fetch('/operator/session').then(response => response.json()),
+    await fetch('/settings/orchestration-capacity').then(response => response.json()),
   ])
   assert.equal(dynamic[1].sequence, dynamic[0].sequence + 1, 'API responses must come from the network')
   assert.equal(dynamic[2].sequence, dynamic[1].sequence + 1, 'operator state must come from the network')

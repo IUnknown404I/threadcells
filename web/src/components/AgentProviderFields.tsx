@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight, ChevronDown, LockKeyhole, RefreshCw } from 'lucide-react'
-import type { AgentProfileInfo, ConnectionId, ProviderConnection, ProviderInfo, SessionLaunchOptions, TeamRole } from '../api'
+import type { AgentProfileInfo, ReasoningLevel, ConnectionId, ProviderConnection, ProviderInfo, SessionLaunchOptions, TeamRole } from '../api'
 import { builtinRole } from '../profileCaption'
 import { useI18n } from '../i18n'
 import { canLaunch, connectedAdapter, connectionStatus, usesDeepSeekKey, type useProviderConnections } from '../providerConnections'
@@ -11,36 +11,75 @@ import { CustomSelect } from './CustomSelect'
 
 const roles: TeamRole[] = ['developer', 'reviewer']
 const manualId = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,95}$/
-type Model = { id: string; manual?: boolean }
+export type Model = { id: string; manual?: boolean; effort?: ReasoningLevel }
 type Team = Partial<Record<TeamRole, { provider: ConnectionId; model: Model }>>
 type Connections = ReturnType<typeof useProviderConnections>
 
-function validModel(connection: ProviderConnection, model: Model) {
+function levels(connection: ProviderConnection, model: Model): ReasoningLevel[] {
+  const id = model.id || connection.default_model || connection.configured_model || ''
+  if (connection.adapter_id === 'codex') {
+    return connection.models.find(item => item.id === id)?.reasoning_levels ?? ['low', 'medium', 'high']
+  }
+  if (connection.adapter_id === 'claude_code' && !/^(claude-)?haiku/.test(id)) return ['low', 'medium', 'high']
+  if (usesDeepSeekKey(connection.adapter_id)) return ['low', 'high']
+  return []
+}
+
+function launchModel(model: Model, entry?: ProviderConnection) {
+  const id = model.id || entry?.default_model
+  return { ...(id && { model: id }), ...(model.effort && { reasoning_level: model.effort }) }
+}
+
+export function validModel(connection: ProviderConnection, model: Model) {
+  if (model.effort && !levels(connection, model).includes(model.effort)) return false
+  if (connection.adapter_id === "model_api") return !model.manual && connection.models.some(m=>m.id===model.id)
   if (model.manual) return !usesDeepSeekKey(connection.adapter_id) && manualId.test(model.id)
   return !model.id || connection.models.some(entry => entry.id === model.id)
 }
 
-function ModelField({ connection, value, onChange, label }: {
-  connection: ProviderConnection; value: Model; onChange: (next: Model) => void; label: string
+export function ModelField({ connection, value, onChange, label, role }: {
+  connection: ProviderConnection; value: Model; onChange: (next: Model) => void; label: string; role?: string
 }) {
   const { t } = useI18n()
+  const efforts = levels(connection, value)
+  const configured = connection.configured_model
+  const fallback = configured ? t('launch.configured', { value: configured }) : t('registry.providerDefault')
+  const preset = connection.configured_effort
+  const effortLabel = preset === 'low' || preset === 'medium' || preset === 'high' || preset === 'minimal'
+    ? t(`launch.${preset}`) : preset
+  const effortDefault = connection.adapter_id === 'deepseek_api' ? t('launch.thinkingOff')
+    : effortLabel ? t('launch.configured', { value: effortLabel }) : t('registry.providerDefault')
   const options = [
-    { value: '', label: connection.default_model ? t('launch.defaultModel', { model: connection.default_model }) : t('registry.providerDefault') },
-    ...connection.models.filter(model => model.id !== connection.default_model).map(model => ({ value: model.id, label: model.label || model.id })),
+    { value: '', label: connection.adapter_id === 'model_api' ? t('models.choose') : connection.default_model ? t('launch.defaultModel', { model: connection.default_model }) : fallback },
+    ...connection.models.filter(model => model.id !== connection.default_model || model.id === value.id).map(model => ({ value: model.id, label: model.label || model.id })),
   ]
-  if (!usesDeepSeekKey(connection.adapter_id)) options.push({ value: ':manual', label: t('launch.manualModel') })
+  if (connection.adapter_id !== "model_api" && !usesDeepSeekKey(connection.adapter_id)) options.push({ value: ':manual', label: t('launch.manualModel') })
   const invalid = !validModel(connection, value)
-  return <div className="min-w-0 space-y-1">
+  const update = (next: Model) => {
+    const keep = value.effort && levels(connection, next).includes(value.effort)
+    onChange(keep ? { ...next, effort: value.effort } : next)
+  }
+  return <><div className="min-w-0 space-y-1">
     <p className="text-xs text-gray-400">{t('common.model')}</p>
     <ChoiceField label={label} value={value.manual ? ':manual' : value.id} className="w-full [&>span]:whitespace-normal" options={options}
-      onChange={id => onChange(id === ':manual' ? { id: '', manual: true } : { id })} />
+      onChange={id => update(id === ':manual' ? { id: '', manual: true } : { id })} />
     {value.manual && <input type="text" value={value.id} autoComplete="off" autoCorrect="off" spellCheck={false}
       aria-label={t('launch.modelId', { label })} aria-invalid={invalid} autoCapitalize="none"
-      onChange={event => onChange({ id: event.target.value, manual: true })}
+      onChange={event => update({ id: event.target.value, manual: true })}
       className="min-h-11 w-full rounded-lg border border-gray-600 bg-gray-950 px-3 text-base text-gray-100"
       placeholder={t('launch.modelPlaceholder')} />}
     {invalid && <p className="text-xs leading-5 text-amber-200">{t(value.manual ? 'launch.invalidModel' : 'launch.modelChanged')}</p>}
   </div>
+  {efforts.length > 0 && <div className="min-w-0 space-y-1 sm:col-span-2">
+    <p className="text-xs text-gray-400">{t('common.reasoning')}</p>
+    <ChoiceField className="w-full" label={role ? t('launch.reasoningFor', { role }) : t('common.reasoning')}
+      value={value.effort || ''} options={[{ value: '', label: effortDefault },
+        ...efforts.map(level => ({ value: level, label: t(`launch.${level}`) }))]}
+      onChange={effort => onChange({ ...value, effort: efforts.find(item => item === effort) })}/>
+  </div>}
+  {!role && !value.manual && connection.adapter_id !== 'model_api' && !connection.models.length &&
+    <p className="text-xs leading-5 text-gray-400 sm:col-span-2">{t('launch.noList')}</p>}
+  </>
 }
 
 function RouteFields({ role, provider, setProvider, model, onModel, entries }: {
@@ -63,7 +102,7 @@ function RouteFields({ role, provider, setProvider, model, onModel, entries }: {
       <ChoiceField className="w-full [&>span]:whitespace-normal" value={provider} options={choices} onChange={setProvider}
         label={roleLabel ? t('launch.providerFor', { role: roleLabel }) : t('common.provider')} />
     </div>
-    {entry && <ModelField connection={entry} value={model} onChange={onModel}
+    {entry && <ModelField connection={entry} value={model} onChange={onModel} role={roleLabel}
       label={roleLabel ? t('launch.modelFor', { role: roleLabel }) : t('common.model')} />}
   </div>
 }
@@ -75,7 +114,7 @@ function MixedTeam({ entries, team, setTeam }: { entries: ProviderConnection[]; 
     const member = team[role]
     if (!member) return []
     const connection = entries.find(entry => entry.adapter_id === member.provider)
-    return [[t(role === 'developer' ? 'launch.developer' : 'launch.reviewer'), connection?.display_name || member.provider, member.model.id].filter(Boolean).join(' · ')]
+    return [[t(role === 'developer' ? 'launch.developer' : 'launch.reviewer'), connection?.display_name || member.provider, connection?.models.find(m=>m.id===member.model.id)?.label || member.model.id, member.model.effort && t(`launch.${member.model.effort}`)].filter(Boolean).join(' · ')]
   })
   return <div className="rounded-xl border border-gray-700 bg-gray-900/40">
     <button type="button" aria-expanded={expanded} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left"
@@ -102,10 +141,12 @@ function MixedTeam({ entries, team, setTeam }: { entries: ProviderConnection[]; 
 
 export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers: ProviderInfo[], connections: Connections, newSession: boolean) {
   const { t } = useI18n()
+  const [explain, setExplain] = useState(false)
   const [chosen, setChosen] = useState<string>()
   const [model, setModel] = useState<Model>({ id: '' })
   const [team, setTeam] = useState<Team>({})
   const reset = (keepProvider = false) => {
+    setExplain(false)
     if (!keepProvider) setChosen(undefined)
     setModel({ id: '' })
     setTeam({})
@@ -124,14 +165,20 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
   let blocked = !fixed && connections.state === 'loading'
   let fields
   if (fixed && (pinned || config)) {
-    blocked = Boolean(selected && !canLaunch(selected))
+    const pinnedModel = selected?.models.find(item => item.id === profile.model)
+    const direct = pinned === 'model_api'
+    const missing = direct && !pinnedModel
+    const loading = direct && connections.state === 'loading'
+    blocked = missing || (direct && connections.state !== 'ready') || Boolean(selected && !canLaunch(selected))
+    const modelName = direct ? (pinnedModel?.label || t(loading ? 'common.loading' : 'builder.modelMissing'))
+      : pinnedModel?.label || profile.model || t('registry.providerDefault')
     const name = selected?.display_name || pinned || config
     fields = <div className="flex items-start gap-2 rounded-lg bg-gray-900/60 p-3 text-sm text-gray-300 [overflow-wrap:anywhere]">
       <LockKeyhole className="mt-0.5 shrink-0 text-gray-400" size={15} aria-hidden="true" />
-      <div><p>{[name, profile.model || t('registry.providerDefault')].filter(Boolean).join(' · ')}</p>
+      <div><p>{[name, modelName, profile.reasoning_level && t(`launch.${profile.reasoning_level}`)].filter(Boolean).join(' · ')}</p>
         <p className="mt-1 text-xs text-gray-400">{t('launch.pinned')}</p>
-        {blocked && <a className="inline-flex min-h-11 items-center text-xs text-amber-200 underline" href="/settings/providers"
-          target="_blank" rel="noopener noreferrer">{t('launch.connect')}</a>}
+        {blocked && !loading && <a className="inline-flex min-h-11 items-center text-xs text-amber-200 underline" href={missing ? "/settings/profiles" : "/settings/providers"}
+          target="_blank" rel="noopener noreferrer">{t(missing ? 'builder.edit' : 'launch.connect')}</a>}
       </div>
     </div>
   } else if (!entries && connections.state === 'loading') {
@@ -148,19 +195,28 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
     })
     blocked = !available || !validModel(selected, model) || invalidTeam || connections.state !== 'ready'
     if (profile && !blocked) {
-      selection = { provider_override: true, ...(model.id && { model: model.id }) }
+      selection = { provider_override: true, ...launchModel(model, selected) }
       if (allowTeam) {
         for (const role of roles) {
           const member = team[role]
           if (member) {
             selection.team ??= {}
-            selection.team[role] = { provider: member.provider, ...(member.model.id && { model: member.model.id }) }
+            selection.team[role] = { provider: member.provider, ...launchModel(member.model, entries.find(item => item.adapter_id === member.provider)) }
           }
         }
       }
     }
     fields = <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
       <RouteFields entries={entries} provider={provider} setProvider={setProvider} model={model} onModel={setModel} />
+      <button type="button" aria-expanded={explain} onClick={() => setExplain(!explain)}
+        className="inline-flex min-h-10 items-center gap-1.5 text-left text-xs font-semibold text-gray-300 hover:text-emerald-300">
+        <ChevronDown className={explain ? 'rotate-180' : ''} size={15} aria-hidden="true"/>{t('launch.explain')}
+      </button>
+      {explain && <div className="space-y-1 text-xs leading-5 text-gray-300">
+        <p>{t('launch.once')}</p>
+        {selected && levels(selected, model).length > 0 && <p>{t('launch.reasoningHelp')}</p>}
+        <p>{t(provider === 'codex' ? 'launch.cached' : 'launch.providerList')}</p>
+      </div>}
       {!available && <p role="status" className="text-sm text-amber-200">{t('launch.noConnection')}</p>}
       {allowTeam && <MixedTeam entries={entries} team={team} setTeam={setTeam} />}
       {invalidTeam && <p role="alert" className="text-sm text-amber-200">{t('launch.teamInvalid')}</p>}
@@ -175,7 +231,14 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
       {connections.state === 'error' && <p role="alert" className="text-sm text-amber-200">{t('connections.refreshFailed')}</p>}
     </div>
   } else {
+    if (profile && !fixed) {
+      blocked = !connectedAdapter(provider) || !providers.some(item => item.name === provider && providerIsAvailable(item)) || provider === 'model_api'
+      if (!blocked) selection = { provider_override: true }
+    }
     fields = <div className="min-w-0">
+      {connections.state === 'error' && <button type="button" className="min-h-11 text-sm text-amber-200" onClick={() => void connections.reload()}>
+        {t('connections.refreshFailed')} {t('launch.reload')}
+      </button>}
       <p className="mb-1 text-xs text-gray-400">{t('common.provider')}</p>
       <CustomSelect value={provider} onChange={setProvider} placeholder={t('common.selectProvider')}
         options={providers.map(item => providerSelectOption(item, t))} />

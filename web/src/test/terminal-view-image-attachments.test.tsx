@@ -204,6 +204,18 @@ describe('TerminalView image attachments', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('inserts an editable example without sending it or replacing a draft', () => {
+    renderTerminal()
+    const composer = screen.getByRole('textbox', { name: 'Workflow Composer' })
+    fireEvent.click(screen.getByRole('button', { name: 'Use example' }))
+    expect(composer).toHaveValue('What can you help me with? Suggest one task without changing files')
+    expect(composer).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Use example' })).toBeNull()
+    fireEvent.change(composer, { target: { value: 'My own task' } })
+    expect(screen.queryByRole('button', { name: 'Use example' })).toBeNull()
+    expect(sendWorkflowInput).not.toHaveBeenCalled()
+  })
+
   it('does not send a task on an IME confirmation or repeated shortcut', () => {
     renderTerminal()
     const composer = screen.getByRole('textbox', { name: 'Workflow Composer' })

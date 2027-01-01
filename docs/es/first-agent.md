@@ -1,11 +1,13 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:18dafc7f6d56678745c9edd280166cbc437c0043b1f82218d75e420be8b307a4
+source_sha256: sha256:927e8084f77cdf41254c101db74cdcc0fa78dc06adac91b4e1891a9f6d5cf338
 ---
 # Tu primer proyecto y agente
 
 Después de la [configuración rápida](getting-started.md), deja ThreadCells en ejecución y [conecta un proveedor](providers.md). Pide al desarrollador que edite un README de ejemplo y al revisor que compruebe los cambios. El proveedor puede cobrar por las solicitudes.
+
+[Notas de la versión](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Primera tarea · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
 
 ## Crea un repositorio de prueba
 
@@ -54,13 +56,13 @@ Registra solo repositorios de confianza. Codex puede cargar su configuración y 
 
 Abre `http://127.0.0.1:9889`. Si el servidor es remoto, establece primero el [túnel SSH](remote-access.md).
 
-1. En **Settings → General → Projects**, pulsa **Register New Project**. Introduce un nombre, pega la ruta y deja sin marcar la opción de crear el directorio. Pulsa **Register project**, revisa la ruta y confirma.
+1. En **Settings → Projects**, pulsa **Register New Project**. Introduce un nombre, pega la ruta y deja sin marcar la opción de crear el directorio. Pulsa **Register project**, revisa la ruta y confirma.
 2. Elige **Home → Create Session**. Selecciona un proveedor disponible y un [perfil](profiles.md) compatible.
 3. En **Project**, selecciona el proyecto de prueba y comprueba la ruta. Pulsa **Create Session** una sola vez para iniciar la terminal. Enviarás la tarea en el siguiente paso.
 
 ## Envía la tarea
 
-En **Agents → Sessions**, despliega la nueva sesión si sigue cerrada. En la tarjeta del agente, pulsa **Open Workflow Composer**, pega la petición de abajo y pulsa **Send task**.
+En **Agents → Sessions**, despliega la nueva sesión si sigue cerrada. En la tarjeta del agente, pulsa **Task**, pega la petición de abajo y pulsa **Send task**.
 
 ```text
 Add a two-line Usage section to README.md. Change only that file.

@@ -1,7 +1,7 @@
 ---
 slug: architecture
 source: docs/ARCHITECTURE.md
-source_sha256: sha256:0fa43fdddc696e3203367cd85ab6b0ca6ec9d4c03753ebdfea3fc1d336507447
+source_sha256: sha256:d424d698d6b99d35bee121a7005bdbd60ef88ea611991c1832911266f0b10bbe
 ---
 # Architektur
 
@@ -60,6 +60,6 @@ Residente Supervisoren, Provider-Ausführungen, Arbeitskontexte und Heavy-Ausfü
 
 ## Sicherheitsgrenze
 
-ThreadCells setzt einen vertrauenswürdigen Host und eine vertrauenswürdige Operatorumgebung voraus. Allgemeiner UI-Zugriff wird extern durch Loopback/SSH oder einen authentifizierten Reverse Proxy geschützt. Sensible Settings-Mutationen verwenden eine eigene Operator-Verifier-/Sitzungsgrenze, dies ist jedoch kein allgemeines Login-System.
+Nur auf einem vertrauenswürdigen PC oder per SSH-Tunnel nutzen. Lokale Prozesse können ThreadCells steuern. Fernzugriff extern absichern.
 
 Provider-Pakete und native CLIs sind vertrauenswürdiger ausführbarer Code. Importierte Konfiguration ist eingeschränkte deklarative Daten. Siehe [Sicherheitsmodell](security-model.md).

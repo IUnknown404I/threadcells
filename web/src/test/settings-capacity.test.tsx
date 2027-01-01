@@ -1,3 +1,4 @@
+import { ProjectsSettings } from '../components/SettingsPanel'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
@@ -6,8 +7,7 @@ import { SettingsPanel } from '../components/SettingsPanel'
 describe('Settings orchestration capacity', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('preserves operator access and retries when directories fail to load', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({ configured: true, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
+  it('retries when directories fail to load', async () => {
     vi.spyOn(api, 'getAgentDirs').mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue({ agent_dirs: { codex: '/provider/codex' }, extra_dirs: [] })
     vi.spyOn(api, 'listProfiles').mockResolvedValue([])
@@ -17,24 +17,24 @@ describe('Settings orchestration capacity', () => {
     render(<SettingsPanel />)
     const directoriesError = await screen.findByText('Failed to load profile directories')
     expect(directoriesError).toBeVisible()
-    expect(screen.getByLabelText('Operator secret')).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Projects' })).toBeVisible()
+    expect(screen.queryByLabelText('Operator secret')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Projects' })).toBeNull()
     fireEvent.click(within(directoriesError).getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('/provider/codex')).toBeVisible()
     expect(directoriesError).not.toBeInTheDocument()
     expect(api.getAgentDirs).toHaveBeenCalledTimes(2)
     expect(api.listProfiles).toHaveBeenCalledTimes(1)
     expect(api.getBranding).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('Could not load projects')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Configure' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Reload appearance' })).toBeEnabled()
+    render(<ProjectsSettings />)
+    expect(await screen.findByText('Could not load projects')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Register New Project' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Register New Project' })).toBeEnabled())
   })
 
   it('keeps provider-owned directories read-only and saves only additional directories', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({ configured: false, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
     vi.spyOn(api, 'getAgentDirs').mockResolvedValue({ agent_dirs: { codex: '/provider/codex' }, extra_dirs: ['/extra/one', '/extra/two'] })
     const save = vi.spyOn(api, 'setAgentDirs').mockResolvedValue({ agent_dirs: { codex: '/provider/codex' }, extra_dirs: ['/extra/two'] })
     vi.spyOn(api, 'listProfiles').mockResolvedValue([])
@@ -56,7 +56,6 @@ describe('Settings orchestration capacity', () => {
   })
 
   it('shows effective limits separately from live utilization and has no policy controls', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({ configured: true, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
     vi.spyOn(api, 'getAgentDirs').mockResolvedValue({ agent_dirs: {}, extra_dirs: [] })
     vi.spyOn(api, 'listProfiles').mockResolvedValue([{ name: 'developer', description: 'Default development profile', source: 'built-in' }])
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue({
@@ -110,7 +109,18 @@ describe('Settings orchestration capacity', () => {
     expect(within(limits).getByRole('button', { name: 'Apply capacity' })).toBeDisabled()
     fireEvent.change(field, { target: { value: '7' } })
     expect(field).toHaveAttribute('aria-invalid', 'false')
-    expect(within(limits).getByLabelText('Operator secret')).toBeVisible()
+    expect(within(limits).queryByLabelText('Operator secret')).toBeNull()
+    fireEvent.click(within(limits).getByRole('button',{name:'Free, GiB'}))
+    const warning = within(limits).getByRole('textbox',{name:'Warning'})
+    expect(warning).toHaveValue('30')
+    fireEvent.change(warning,{target:{value:'5'}})
+    expect(within(limits).getByRole('button', { name: 'Apply capacity' })).toBeDisabled()
+    fireEvent.change(warning,{target:{value:'128'}})
+    fireEvent.click(within(limits).getByRole('button',{name:'Used, %'}))
+    expect(warning).toHaveValue('70')
+    fireEvent.click(within(limits).getByRole('button',{name:'Free, GiB'}))
+    expect(warning).toHaveValue('128')
+    expect(within(limits).getByRole('button', { name: 'Apply capacity' })).toBeEnabled()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByRole('button', { name: /apply resource/i })).not.toBeInTheDocument()
@@ -121,7 +131,6 @@ describe('Settings orchestration capacity', () => {
   })
 
   it('shows the authoritative RED reason when root disk health is only YELLOW', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({ configured: true, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
     vi.spyOn(api, 'getAgentDirs').mockResolvedValue({ agent_dirs: {}, extra_dirs: [] })
     vi.spyOn(api, 'listProfiles').mockResolvedValue([])
     vi.spyOn(api, 'getOrchestrationCapacity').mockResolvedValue({
@@ -148,7 +157,6 @@ describe('Settings orchestration capacity', () => {
   })
 
   it('keeps the project list separate from registration and preserves project guidance in both forms', async () => {
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({ configured: false, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
     const project = { projectId: 'project-a', name: 'Project A', path: '/workspace/project-a', description: 'Existing guidance', isDefault: true }
     vi.spyOn(api, 'getAgentDirs').mockResolvedValue({ agent_dirs: {}, extra_dirs: [] })
     vi.spyOn(api, 'listProfiles').mockResolvedValue([])
@@ -157,7 +165,7 @@ describe('Settings orchestration capacity', () => {
     vi.spyOn(api, 'getBranding').mockResolvedValue({ title: 'ThreadCells', subtitle: 'Multi-agent control plane', logoUrl: '/threadcells-symbol.png', customLogo: false })
     const create = vi.spyOn(api, 'createProject').mockResolvedValue({} as never)
     const update = vi.spyOn(api, 'updateProject').mockResolvedValue({ ...project, name: 'ThreadCells core' })
-    render(<SettingsPanel />)
+    render(<ProjectsSettings />)
 
     expect(await screen.findByText('Project A')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('Project name')).not.toBeInTheDocument()

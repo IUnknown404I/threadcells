@@ -1,7 +1,7 @@
 ---
 slug: backup-and-restore
 source: docs/BACKUP_AND_RESTORE.md
-source_sha256: sha256:d5f0fb66a4513e8c56a811e1e21c5384f39831b8729af46e22b67896a79e3a66
+source_sha256: sha256:b01a5cfedfc8f15f83d2cd047ed5d4af80470ff6b0d5a3e71b2751c50fb1a2c9
 ---
 # Backup e restauração
 
@@ -13,7 +13,7 @@ Faça backup, conforme aplicável, de:
 
 - o banco de dados SQLite do ThreadCells e seus arquivos SQLite associados;
 - a configuração e o ambiente do serviço, excluindo segredos em texto simples de arquivos ad hoc;
-- o arquivo de verificador do operador como um artefato separado, protegido e adjacente a segredos;
+- Proteja dados, backups e chaves de API. Não registre credenciais.
 - o arquivo de token do bot do Telegram, se configurado, como uma credencial criptografada separadamente, com proprietário e modo preservados;
 - o contexto dos agentes, anexos e logs exigidos pela política de retenção;
 - os metadados de worktrees gerenciados e de releases necessários para interpretar o trabalho ativo;
@@ -32,11 +32,11 @@ Dependências Web baixadas, revisões de navegador, caches de pacotes, diretóri
 2. Evite iniciar novas sessões ou mutações durante a janela do snapshot.
 3. Use o mecanismo canônico de backup do banco de dados em vez de copiar cegamente um arquivo SQLite em uso.
 4. Execute a verificação de integridade do SQLite no backup.
-5. Copie a configuração necessária, o verificador e os artefatos de token do Telegram configurados com as permissões preservadas e sem imprimir seu conteúdo.
+5. Copie a configuração e o token do Telegram mantendo as permissões.
 6. Registre checksums e armazene o arquivo fora da raiz de estado em uso.
 7. Teste se o backup pode ser listado e lido pelo principal de recuperação pretendido.
 
-Se a ferramenta de deployment fornecer um comando de backup, use-o: ela entende o caminho real do banco de dados e a coordenação do serviço. Nunca coloque segredos de provedores ou do operador em texto simples no histórico do shell para criar um arquivo.
+Use um PC confiável ou túnel SSH privado. Processos locais podem controlar o ThreadCells. Proteja o acesso remoto com autenticação externa.
 
 ## Verificação
 
@@ -46,7 +46,7 @@ No mínimo, verifique o banco de dados SQLite copiado:
 sqlite3 /path/to/backup.db 'PRAGMA integrity_check;'
 ```
 
-Resultado esperado: `ok`. Registre também um checksum e confirme que o arquivo contém a configuração, o verificador e a identidade de build esperados sem expor seu conteúdo nos logs.
+`ok` · Verifique a soma de verificação.
 
 Um backup não testado é apenas uma hipótese. Periodicamente, ensaie a restauração em um caminho isolado e em uma porta somente local.
 
@@ -57,7 +57,7 @@ Um backup não testado é apenas uma hipótese. Periodicamente, ensaie a restaur
 3. Instale ou selecione o candidato compatível exato.
 4. Restaure o banco de dados e o estado mutável com a propriedade esperada pela conta de runtime.
 5. Restaure a configuração do serviço.
-6. Restaure o verificador do operador com um proprietário confiável distinto, modo legível pelo serviço e uma cadeia de diretórios pai confiável; restaure um token do Telegram aplicável em `$CAO_HOME_DIR/secrets/telegram-bot-token` como um arquivo regular pertencente ao runtime com modo `0600`.
+6. Restaure o token privado do Telegram se necessário (`$CAO_HOME_DIR/secrets/telegram-bot-token`, `0600`).
 7. Execute verificações de integridade antes da inicialização.
 8. Inicie no loopback e verifique a integridade/identidade de build.
 9. Inspecione workflows ativos, resultados, terminais, projetos, preflight de provedores e Statistics antes de repetir o trabalho.
@@ -73,7 +73,7 @@ Após a restauração, verifique:
 - projetos e histórico de sessões estão presentes;
 - resultados entregues permanecem atribuíveis;
 - a disponibilidade dos provedores reflete a instalação real do usuário de runtime restaurado;
-- a autorização do operador informa que está configurada e desbloqueia com o segredo existente;
+- Verifique o acesso local e confirme que o console não é público.
 - o Telegram informa o estado de configuração segura esperado e, se restaurado, passa em verificações explícitas de conexão e mensagem de teste antes da ativação;
 - os totais de Statistics são reproduzidos sem duplicação;
 - releases ativos/de rollback permanecem corretamente identificados.

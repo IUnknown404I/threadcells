@@ -1,13 +1,15 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:f4753021706e61e3bcd4daf0ba392baed322a5c6bb0ad531e05a5f0feed3bbd5
+source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
 ---
 # ThreadCells クイックスタート
 
+[リリースノート](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 最初のタスク · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+
 ## Windows x64 プレビュー版
 
-**[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
+**[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
 
 プレビュー版に電子署名はありません。実行前にチェックサムを確認してください。 Git for Windows をインストールし、インストーラーとチェックサムファイルを同じフォルダーに保存します。
 
@@ -30,7 +32,7 @@ source_sha256: sha256:f4753021706e61e3bcd4daf0ba392baed322a5c6bb0ad531e05a5f0fee
 ## リポジトリを複製して起動する
 
 ```bash
-git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -58,8 +60,8 @@ curl -fsS http://127.0.0.1:9889/health
 
 ## エージェントを起動して作業を再開する
 
-サーバーでログインやキーの変更を行う前にオペレーター権限を解除します。オペレーターが設定されていない場合、Windows アプリは確認画面を表示します。
+設定 → プロジェクトでフォルダーを管理します。 設定用のパスワードは不要です。Windows に確認画面が出た場合は操作内容を確認してください。
 
-「設定」→「プロバイダー」で Codex、Claude Code、DeepSeek Harness、DeepSeek API を[接続](providers.md)します。混成チームでは、監督、開発、レビューの役割ごとにプロバイダーを選べます。API を直接利用する場合は DeepSeek のキーだけで接続できます。[最初のプロジェクトとエージェント](first-agent.md)では、練習用の README の編集を依頼し、差分を別のエージェントに送ってレビューを受けます。[委任の例](../../examples/threadcells-starter/README.md)ではスーパーバイザーが作業を割り当てます。
+**設定 → プロバイダー**で Codex や Claude Code などの CLI を[接続](providers.md)します。CLI を使わずにクラウドやローカルのモデルを利用する場合は Model API を選択します。混成チームでは役割ごとにプロバイダーを指定できます。[最初のプロジェクトとエージェント](first-agent.md)では、練習用の README の編集を依頼し、差分を別のエージェントに送ってレビューを受けます。[委任の例](../../examples/threadcells-starter/README.md)ではスーパーバイザーが作業を割り当てます。
 
 `Ctrl-C` でサーバーを停止します。`python3 scripts/quickstart.py` を再実行すると、インストール済みのバージョンが起動します。「エージェント」で tmux 内の稼働中のターミナルを確認してください。データベースと履歴は既定でリポジトリの外に保存されます。[アップグレード](upgrading.md)の前にバックアップを取ってください。

@@ -1,0 +1,89 @@
+.first-steps {
+  --pen: 'Caveat Variable', cursive;
+  position: relative;
+  isolation: isolate;
+  text-align: center;
+  padding: clamp(1.25rem, 3.4vh, 4.5rem) 0 1rem;
+  color: #bdcbd9;
+}
+.first-steps::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(#7594ad2b 1px, transparent 1px) center / 22px 22px;
+  mask-image: radial-gradient(ellipse 65% 72% at 50% 29%, #000 10%, transparent 95%);
+}
+.first-steps h2 {
+  position: relative;
+  display: inline-block;
+  color: #f3f7fc;
+  font-size: clamp(1.9rem, 4vw, 2.75rem);
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.16;
+}
+.first-steps .step-underline { position: absolute; width: 84%; left: 9%; bottom: -.36em; height: .36em; color: #5de6c9; }
+.first-steps header p { margin: 1.45rem auto 0; max-width: 46rem; font-size: 1rem; text-wrap: balance; }
+.first-steps :is(button, a) {
+  display: inline-flex;
+  gap: .42rem;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  border-radius: .65rem;
+  font-size: .875rem;
+  font-weight: 700;
+}
+.first-steps :is(button, a):focus-visible { outline: 2px solid #91dfff; outline-offset: 3px; }
+.start-route {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: clamp(1.75rem, 4.4vh, 4rem) auto;
+  max-width: 75rem;
+}
+.start-route li { position: relative; display: flex; flex-direction: column; align-items: center; color: var(--ink); }
+.start-route [data-step="providers"] { --ink: #8acaff; }
+.start-route [data-step="profiles"] { --ink: #c7afff; }
+.start-route [data-step="projects"] { --ink: #ffd18b; }
+.start-route [data-step="session"] { --ink: #5de6c9; }
+.start-route .step-art { width: 5rem; transform: rotate(-4deg); transition: transform .2s ease; }
+.start-route .step-arrow { position: absolute; width: 38%; left: calc(81% + .625rem); top: 1rem; color: #72879c; }
+.start-route li:nth-child(2) .step-arrow { transform: scaleY(-1); top: 2.2rem; }
+.start-route h3, .start-example h3 { font: 700 2rem/1.12 var(--pen); }
+.start-route h3 { margin: .45rem 0 .65rem; }
+.start-route p { flex: 1; color: #c3d1df; font-size: .9rem; line-height: 1.55; max-width: 28ch; text-wrap: pretty; }
+.start-route button { margin-top: 1rem; padding: .35rem .85rem; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.start-route button::before { content: ''; position: absolute; inset: 0; border-radius: 1.25rem; }
+.start-route [data-step="session"] button { background: var(--ink); color: #071f25; }
+.start-route li:focus-within .step-art { transform: translateY(-4px) rotate(4deg); }
+@media (hover: hover) {
+  .start-route li:hover .step-art { transform: translateY(-4px) rotate(4deg); }
+  .start-route li:hover button { background: var(--ink); color: #071f25; }
+  .start-route [data-step="session"]:hover button { background: #87f7db; }
+}
+.start-example { max-width: 43rem; margin: auto; text-align: left; }
+.start-example h3 { font-size: 1.6rem; color: #8ee6d2; margin: 0 0 .5rem .25rem; }
+.start-example > div { display: flex; gap: .5rem; align-items: center; padding: .8rem .6rem .8rem 1.1rem; background: #17232f; border-radius: .9rem; }
+.start-example blockquote { color: #edf6ff; font-size: .95rem; line-height: 1.55; user-select: text; flex: 1; }
+.start-example button { width: 44px; color: #87efd8; }
+.start-example button:hover { background: #29404b; }
+.start-example p { margin: .75rem .25rem 0; font-size: .875rem; line-height: 1.6; color: #acbed0; }
+.first-steps footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.6rem; margin-top: 1rem; }
+.first-steps footer :is(button, a):hover { color: #85f5da; text-decoration: underline; text-underline-offset: .25rem; }
+@media (max-width: 940px) {
+  .first-steps { padding-top: .75rem; }
+  .first-steps header p { max-width: 32rem; font-size: .92rem; }
+  .start-route { grid-template-columns: 1fr; gap: 1.35rem; margin: 2rem auto; max-width: 33rem; text-align: left; }
+  .start-route li { display: grid; grid-template-columns: clamp(3rem, 15vw, 4.4rem) 1fr; column-gap: 1rem; align-items: start; }
+  .start-route .step-art { width: 100%; grid-row: 1 / 4; margin-top: .1rem; }
+  .start-route h3 { margin: 0 0 .28rem; font-size: 1.8rem; }
+  .start-route p { max-width: none; }
+  .start-route button { justify-self: start; margin-top: .5rem; padding-inline: .7rem; }
+  .start-route li .step-arrow, .start-route li:nth-child(2) .step-arrow {
+    top: auto; bottom: 1.25rem; left: calc(clamp(3rem, 15vw, 4.4rem) / 2 - 1.5rem); width: 3rem; transform: rotate(90deg);
+  }
+  .start-example { max-width: 33rem; }
+  .first-steps footer { gap: 0 1rem; }
+}

@@ -68,7 +68,7 @@ export default function App() {
   const [navigationSearch, setNavigationSearch] = useState(window.location.search)
   const readSettingsSection = (): SettingsSection => {
     const value = window.location.pathname.split('/')[2]
-    return ['profiles', 'providers', 'housekeeping', 'telegram', 'about'].includes(value) ? value as SettingsSection : 'general'
+    return ['projects', 'profiles', 'providers', 'housekeeping', 'telegram', 'about'].includes(value) ? value as SettingsSection : 'general'
   }
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(readSettingsSection)
   const [agentIntent, setAgentIntent] = useState<'create-session' | null>(null)
@@ -138,6 +138,10 @@ export default function App() {
   const navigateHome = (destination: HomeNavigation) => {
     if (typeof destination === 'string') {
       navigate(destination as TabKey, '')
+      return
+    }
+    if (destination.tab === 'settings') {
+      navigateSettings(destination.section)
       return
     }
     if (destination.intent === 'create-session') {

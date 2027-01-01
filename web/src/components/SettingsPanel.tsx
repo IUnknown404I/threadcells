@@ -1,12 +1,12 @@
 import { launchProfiles, profileCaption, profileLabel } from '../profileCaption'
 import { ChoiceField } from './ChoiceField'
 import { type ReactNode, useState, useEffect, useRef } from 'react'
-import { api, AgentDirsSettings, OrchestrationCapacity, AgentProfileInfo, Project, RuntimeBranding } from '../api'
+import { DiskEditor, defaultDisk, validDisk } from "./DiskEditor"
+import { api, type DiskPolicy, AgentDirsSettings, OrchestrationCapacity, AgentProfileInfo, Project, RuntimeBranding } from '../api'
 import { useStore } from '../store'
 import { Activity, Clock3, FolderOpen, Save, Plus, X, RefreshCw, CheckCircle, Maximize2, Minimize2, Upload, RotateCcw, Pencil, Star, Trash2 } from 'lucide-react'
 import { useDialogFocus } from './useDialogFocus'
 import { ConfirmModal } from './ConfirmModal'
-import { OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
 import { useI18n, type TranslationKey } from '../i18n'
 import { resourceStateTranslationKey } from './StatusBadge'
 import { AUTO_TIME_ZONE, formatAbsoluteTimestamp, isValidTimeZone, useTimeZone } from '../timeZone'
@@ -121,7 +121,6 @@ export function TimeZoneSettingsCard() {
 
 export function SettingsPanel() {
   const { t } = useI18n()
-  const operatorAccess = useOperatorAccess()
   const [loadFailed, setLoadFailed] = useState(false)
   const [settings, setSettings] = useState<AgentDirsSettings | null>(null)
   const [dirs, setDirs] = useState<string[]>([])
@@ -141,20 +140,9 @@ export function SettingsPanel() {
   const [capacity, setCapacity] = useState<OrchestrationCapacity | null>(null)
   const [capacityOpen, setCapacityOpen] = useState(false)
   const [capacityDraft, setCapacityDraft] = useState({ max_resident_supervisors: '', max_provider_executions: '', max_work_contexts: '', max_heavy_execution_slots: '' })
+  const [disk, setDisk] = useState<DiskPolicy>(defaultDisk)
   const validCapacity = Object.entries(capacityDraft).every(([key, value]) => withinLimit(key, value))
   const [capacityBusy, setCapacityBusy] = useState(false)
-  const [projects, setProjects] = useState<Project[]>([])
-  const [projectState, setProjectState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const projectRequest = useRef(0)
-  const [createProjectOpen, setCreateProjectOpen] = useState(false)
-  const [projectName, setProjectName] = useState('')
-  const [projectPath, setProjectPath] = useState('')
-  const [projectDescription, setProjectDescription] = useState('')
-  const [createProjectDirectory, setCreateProjectDirectory] = useState(false)
-  const [pendingProject, setPendingProject] = useState<{ name: string; path: string; description: string; createDirectory: boolean } | null>(null)
-  const [pendingProjectDelete, setPendingProjectDelete] = useState<Project | null>(null)
-  const [projectBusy, setProjectBusy] = useState(false)
-  const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [branding, setBranding] = useState<RuntimeBranding | null>(null)
   const [brandingTitle, setBrandingTitle] = useState('ThreadCells')
   const [brandingSubtitle, setBrandingSubtitle] = useState('Multi-agent control plane')
@@ -199,6 +187,7 @@ export function SettingsPanel() {
   const openCapacity = () => {
     if (!capacity) return
     setCapacityError('')
+    setDisk(capacity.disk_policy ?? defaultDisk)
     setCapacityDraft({
       max_resident_supervisors: String(capacity.resident_supervisors.limit),
       max_provider_executions: String(capacity.provider_executions.limit),
@@ -209,11 +198,12 @@ export function SettingsPanel() {
   }
 
   const saveCapacity = async () => {
-    if (!capacity || !validCapacity || !operatorAccess.status?.authenticated || capacityBusy) return
+    if (!capacity || !validCapacity || !validDisk(disk) || capacityBusy) return
     setCapacityBusy(true)
     setCapacityError('')
     try {
       const updated = await api.updateOrchestrationCapacity({
+        disk_policy: disk,
         max_resident_supervisors: Number(capacityDraft.max_resident_supervisors),
         max_provider_executions: Number(capacityDraft.max_provider_executions),
         max_work_contexts: Number(capacityDraft.max_work_contexts),
@@ -225,22 +215,9 @@ export function SettingsPanel() {
       showSnackbar({ type: 'success', message: t('settings.capacity.updated') })
     } catch {
       setCapacityError(t('settings.capacity.updateFailed'))
-      await operatorAccess.refresh()
     } finally { setCapacityBusy(false) }
   }
 
-  const refreshProjects = async () => {
-    const request = ++projectRequest.current
-    setProjectState('loading')
-    try {
-      const next = await api.listProjects()
-      if (request !== projectRequest.current) return
-      setProjects(next)
-      setProjectState('ready')
-    } catch {
-      if (request === projectRequest.current) setProjectState('error')
-    }
-  }
   const refreshBranding = async () => {
     setBrandingFailed(false)
     try {
@@ -258,7 +235,6 @@ export function SettingsPanel() {
     load()
     refreshProfiles()
     refreshCapacity()
-    refreshProjects()
     refreshBranding()
   }
 
@@ -302,48 +278,6 @@ export function SettingsPanel() {
     setDirs(dirs.filter((_, i) => i !== idx))
   }
 
-  const requestProjectCreate = () => {
-    const name = projectName.trim(); const path = projectPath.trim()
-    if (!name || !path || projectBusy) return
-    setPendingProject({ name, path, description: projectDescription.trim(), createDirectory: createProjectDirectory })
-    setCreateProjectOpen(false)
-  }
-
-  const confirmProjectCreate = async () => {
-    if (!pendingProject) return
-    setProjectBusy(true)
-    try {
-      // Only the database can tell which registration is first under concurrent requests.
-      await api.createProject({ ...pendingProject, isDefault: false })
-      setProjectName(''); setProjectPath(''); setProjectDescription(''); setCreateProjectDirectory(false); setPendingProject(null)
-      await refreshProjects()
-      showSnackbar({ type: 'success', message: t('settings.projects.registeredNotice') })
-    } catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.registerFailed') }) }
-    finally { setProjectBusy(false) }
-  }
-
-  const makeDefault = async (project: Project) => {
-    try { await api.setDefaultProject(project.projectId); await refreshProjects(); showSnackbar({ type: 'success', message: t('settings.projects.defaultNotice', { name: project.name }) }) }
-    catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.defaultFailed') }) }
-  }
-
-  const confirmProjectDelete = async () => {
-    if (!pendingProjectDelete) return
-    setProjectBusy(true)
-    try { await api.deleteProject(pendingProjectDelete.projectId); await refreshProjects(); setPendingProjectDelete(null); showSnackbar({ type: 'success', message: t('settings.projects.removedNotice') }) }
-    catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.removeFailed') }) }
-    finally { setProjectBusy(false) }
-  }
-
-  const saveProjectEdit = async () => {
-    if (!editingProject?.name.trim() || !editingProject.path.trim() || projectBusy) return
-    setProjectBusy(true)
-    try {
-      await api.updateProject(editingProject.projectId, { name: editingProject.name.trim(), path: editingProject.path.trim(), description: editingProject.description || null })
-      setEditingProject(null); await refreshProjects(); showSnackbar({ type: 'success', message: t('settings.projects.updated') })
-    } catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.updateFailed') }) }
-    finally { setProjectBusy(false) }
-  }
 
   const saveBranding = async () => {
     setBrandingBusy(true)
@@ -369,7 +303,6 @@ export function SettingsPanel() {
     <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
       <h1 className="sr-only">{t('settings.section.general')}</h1>
       <TimeZoneSettingsCard />
-      <OperatorAccessCard access={operatorAccess} />
       {/* Effective policy and live operational utilization are read-only. */}
       <div className="border-t border-gray-800 pt-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -435,20 +368,6 @@ export function SettingsPanel() {
             <ProfileCard count={profileCount} onClick={() => { setProfileFilter(''); setProfilesOpen(true) }} />
           </div>
         )}
-      </div>
-
-      <div className="border-t border-gray-800 pt-6">
-        <div className="flex items-center justify-between gap-3 mb-2"><h2 className="text-base font-semibold text-gray-100">{t('settings.projects.title')}</h2>{projectState === 'ready' && <span className="text-xs text-gray-400">{t('settings.projects.registered', { count: projects.length })}</span>}</div>
-        <p className="text-xs text-gray-400 mb-4">{t('settings.projects.help')}</p>
-        {projectState === 'error' ? (
-          <div role="alert" className="mb-4 flex items-center gap-3 text-sm text-amber-200">
-            {t('settings.projects.loadFailed')}
-            <button onClick={refreshProjects} className="ml-auto min-h-11 px-2 font-semibold underline">{t('common.retry')}</button>
-          </div>
-        ) : projectState === 'loading' ? (
-          <p role="status" className="mb-4 text-sm text-gray-400">{t('agents.loadingProjects')}</p>
-        ) : projects.length === 0 ? <div role="alert" className="mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 px-3 py-3 text-sm text-amber-200">{t('settings.projects.none')}</div> : <div className="space-y-2 mb-4">{projects.map(project => <div key={project.projectId} className="flex flex-col gap-2 rounded-lg border border-gray-700/40 bg-gray-900/50 px-3 py-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><div className="text-sm text-gray-200">{project.name} {project.isDefault && <span className="ml-1 text-xs text-emerald-400">{t('settings.projects.default')}</span>}</div><div className="break-all font-mono text-xs text-gray-400" data-tip={project.path}>{project.path}</div>{project.description && <div className="text-xs text-gray-400 mt-1">{project.description}</div>}</div><div className="flex gap-1"><button type="button" aria-label={t('settings.projects.editNamed', { name: project.name })} data-tip={t('settings.projects.edit')} onClick={() => setEditingProject({ ...project })} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"><Pencil size={16} aria-hidden="true" /></button><button type="button" aria-label={t('settings.projects.setDefaultNamed', { name: project.name })} data-tip={project.isDefault ? t('settings.projects.defaultProject') : t('settings.projects.setDefault')} onClick={() => makeDefault(project)} disabled={project.isDefault} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-gray-800 text-amber-300 transition-colors hover:bg-gray-700 disabled:cursor-default disabled:opacity-35"><Star size={16} aria-hidden="true" fill={project.isDefault ? 'currentColor' : 'none'} /></button><button type="button" aria-label={t('settings.projects.removeNamed', { name: project.name })} data-tip={t('settings.projects.remove')} onClick={() => setPendingProjectDelete(project)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-300 transition-colors hover:bg-red-950/30 hover:text-red-200"><Trash2 size={16} aria-hidden="true" /></button></div></div>)}</div>}
-        <button type="button" disabled={projectState !== 'ready' || projectBusy} onClick={() => setCreateProjectOpen(true)} className="min-h-11 disabled:opacity-50 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"><Plus size={14} /> {t('settings.projects.registerNew')}</button>
       </div>
 
       <div className="border-t border-gray-800 pt-6">
@@ -566,35 +485,25 @@ export function SettingsPanel() {
       </div>
       </>}
       {capacityOpen && <SettingsDialog title={t('settings.capacity.configureTitle')} closeLabel={t('settings.capacity.close')}
-        busy={capacityBusy || operatorAccess.busy} onClose={() => setCapacityOpen(false)}
+        busy={capacityBusy} onClose={() => setCapacityOpen(false)}
         actions={<button type="button" ref={applyCapacity} className={actionClass} onClick={saveCapacity}
-          disabled={!capacity || !operatorAccess.status?.authenticated || operatorAccess.busy || capacityBusy || !validCapacity}>
+          disabled={!capacity || capacityBusy || !validCapacity || !validDisk(disk)}>
           {capacityBusy ? t('common.saving') : t('settings.capacity.apply')}
         </button>}>
         <p className="text-sm text-gray-300">{t('settings.capacity.configureHelp')}</p>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           {Object.entries(capacityDraft).map(([key, value]) =>
-            <label key={key} className="min-w-0 text-sm text-gray-300">{t(CAPACITY_FIELD_KEYS[key])}
+            <label key={key} className="flex min-w-0 flex-col justify-between gap-1 text-sm text-gray-300"><span>{t(CAPACITY_FIELD_KEYS[key])}</span>
               <input type="number" inputMode="numeric" min={minimumCapacity(key)} max={50} step={1} required disabled={capacityBusy}
                 aria-invalid={!withinLimit(key, value)} aria-describedby={!validCapacity ? 'capacity-limit-help' : undefined}
                 value={value} onChange={event => setCapacityDraft(current => ({ ...current, [key]: event.target.value }))}
                 className={fieldClass} />
             </label>)}
         </div>
+        <DiskEditor policy={disk} change={setDisk} disabled={capacityBusy} />
         {!validCapacity && <p role="alert" className="text-sm text-amber-200" id="capacity-limit-help">{t('settings.capacity.invalid')}</p>}
         {!capacity && <p role="alert" className="text-sm text-amber-200">{t('settings.capacity.unavailable')}</p>}
         {capacityError && <p role="alert" className="text-sm text-red-300">{capacityError}</p>}
-        {operatorAccess.status?.authenticated
-          ? <p className="text-sm text-emerald-200">{t('settings.capacity.unlocked')}</p>
-          : <OperatorAccessCard access={operatorAccess} compact onUnlocked={() => {
-              const button = applyCapacity.current
-              if (!button) return
-              if (!button.disabled) return button.focus()
-              const dialog = button.closest('[role="dialog"]')
-              const invalid = dialog?.querySelector<HTMLElement>('[aria-invalid="true"]')
-              const target = invalid ?? dialog?.querySelector('button')
-              target?.focus()
-            }} />}
       </SettingsDialog>}
       {profilesOpen && <SettingsDialog title={t('settings.profiles.title')} allowFullscreen onClose={() => setProfilesOpen(false)}>
         <label className="block text-sm text-gray-300">{t('registry.search')}
@@ -609,41 +518,6 @@ export function SettingsPanel() {
           <p className="mt-1 text-sm leading-5 text-gray-300">{profileCaption(profile, t) || t('common.noDescription')}</p>
         </div>)}
       </SettingsDialog>}
-      <ConfirmModal open={!!pendingProject} title={t('settings.projects.registerTitle')} message={t(pendingProject?.createDirectory ? 'settings.projects.createDirectoryMessage' : 'settings.projects.existingDirectoryMessage')} details={pendingProject ? [{ label: t('common.name'), value: pendingProject.name }, { label: t('common.path'), value: pendingProject.path }] : []} confirmLabel={t('settings.projects.registerTitle')} variant="warning" loading={projectBusy} onConfirm={confirmProjectCreate} onCancel={() => { setPendingProject(null); setCreateProjectOpen(true) }} />
-      <ConfirmModal open={!!pendingProjectDelete} title={t('settings.projects.remove')} message={t('settings.projects.removeMessage')} details={pendingProjectDelete ? [{ label: t('common.project'), value: pendingProjectDelete.name }, { label: t('common.path'), value: pendingProjectDelete.path }] : []} confirmLabel={t('settings.projects.remove')} variant="danger" loading={projectBusy} onConfirm={confirmProjectDelete} onCancel={() => setPendingProjectDelete(null)} />
-      {createProjectOpen && <SettingsDialog title={t('settings.projects.registerNew')} closeLabel={t('settings.projects.closeRegister')}
-        onClose={() => setCreateProjectOpen(false)}
-        actions={<button type="submit" form="register-project-form" disabled={!projectName.trim() || !projectPath.trim()} className={actionClass}>
-          <Plus size={16} aria-hidden="true" />{t('settings.projects.registerTitle')}
-        </button>}>
-        <p className="text-sm leading-5 text-gray-300">{t('settings.projects.registerDescription')}</p>
-        <form noValidate id="register-project-form" className="space-y-3 text-sm text-gray-300" onSubmit={event => { event.preventDefault(); requestProjectCreate() }}>
-          <label className="block">{t('common.name')}
-            <input aria-label={t('settings.projects.newName')} value={projectName} required onChange={e => setProjectName(e.target.value)}
-              placeholder={t('settings.projects.namePlaceholder')} className={fieldClass} />
-          </label>
-          <label className="block">{t('common.path')}
-            <input aria-label={t('settings.projects.newPath')} value={projectPath} required onChange={e => setProjectPath(e.target.value)}
-              spellCheck={false} autoCapitalize="none" placeholder={t('settings.projects.pathPlaceholder')} className={fieldClass} />
-          </label>
-          <label className="flex min-h-11 items-center gap-3">
-            <input type="checkbox" checked={createProjectDirectory} onChange={e => setCreateProjectDirectory(e.target.checked)} className="size-5 shrink-0 accent-emerald-400" />
-            {t('settings.projects.createDirectory')}
-          </label>
-          <label className="block">{t('common.description')} <span className="text-gray-400">({t('common.optional')})</span>
-            <textarea aria-label={t('settings.projects.newDescription')} aria-describedby="project-guidance"
-              value={projectDescription} onChange={e => setProjectDescription(e.target.value)} className={fieldClass + ' min-h-20 py-2'} />
-          </label>
-          <p id="project-guidance" className="text-xs leading-5 text-gray-400">{t('settings.projects.guidanceHelp')}</p>
-        </form>
-      </SettingsDialog>}
-      <ConfirmModal open={!!editingProject} title={t('settings.projects.edit')} message={t('settings.projects.editMessage')} confirmLabel={t('settings.projects.save')} variant="warning" loading={projectBusy} confirmDisabled={!editingProject?.name.trim() || !editingProject.path.trim()} onConfirm={saveProjectEdit} onCancel={() => setEditingProject(null)}>
-        <label className="block text-xs text-gray-400">{t('common.name')}<input aria-label={t('settings.projects.nameAria')} value={editingProject?.name || ''} onChange={e => setEditingProject(current => current ? { ...current, name: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
-        <label className="block text-xs text-gray-400">{t('common.path')}<input aria-label={t('settings.projects.pathAria')} value={editingProject?.path || ''} onChange={e => setEditingProject(current => current ? { ...current, path: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' font-mono'} /></label>
-        <label className="block text-xs text-gray-400">{t('common.description')}<textarea aria-label={t('settings.projects.descriptionAria')} value={editingProject?.description || ''} onChange={e => setEditingProject(current => current ? { ...current, description: e.target.value || null } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
-        {editingProject && (!editingProject.name.trim() || !editingProject.path.trim()) && <p role="alert" className="text-sm text-amber-200">{t('settings.projects.required')}</p>}
-        <p className="text-xs text-gray-400">{t('settings.projects.guidanceHelp')}</p>
-      </ConfirmModal>
     </div>
   )
 }
@@ -685,4 +559,156 @@ function ProfileCard({ count, onClick }: { count: number | null; onClick: () => 
       </div>
     </button>
   )
+}
+
+
+export function ProjectsSettings() {
+  const { t } = useI18n()
+  const { showSnackbar } = useStore()
+  const [query, setQuery] = useState('')
+  const [projects, setProjects] = useState<Project[]>([])
+  const [projectState, setProjectState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const projectRequest = useRef(0)
+  const [createProjectOpen, setCreateProjectOpen] = useState(false)
+  const [projectName, setProjectName] = useState('')
+  const [projectPath, setProjectPath] = useState('')
+  const [projectDescription, setProjectDescription] = useState('')
+  const [createProjectDirectory, setCreateProjectDirectory] = useState(false)
+  const [pendingProject, setPendingProject] = useState<{ name: string; path: string; description: string; createDirectory: boolean } | null>(null)
+  const [pendingProjectDelete, setPendingProjectDelete] = useState<Project | null>(null)
+  const [projectBusy, setProjectBusy] = useState(false)
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
+  const refreshProjects = async () => {
+    const request = ++projectRequest.current
+    setProjectState('loading')
+    try {
+      const next = await api.listProjects()
+      if (request !== projectRequest.current) return
+      setProjects(next)
+      setProjectState('ready')
+    } catch {
+      if (request === projectRequest.current) setProjectState('error')
+    }
+  }
+  const requestProjectCreate = () => {
+    const name = projectName.trim(); const path = projectPath.trim()
+    if (!name || !path || projectBusy) return
+    setPendingProject({ name, path, description: projectDescription.trim(), createDirectory: createProjectDirectory })
+    setCreateProjectOpen(false)
+  }
+
+  const confirmProjectCreate = async () => {
+    if (!pendingProject) return
+    setProjectBusy(true)
+    try {
+      // Only the database can tell which registration is first under concurrent requests.
+      await api.createProject({ ...pendingProject, isDefault: false })
+      setProjectName(''); setProjectPath(''); setProjectDescription(''); setCreateProjectDirectory(false); setPendingProject(null)
+      await refreshProjects()
+      showSnackbar({ type: 'success', message: t('settings.projects.registeredNotice') })
+    } catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.registerFailed') }) }
+    finally { setProjectBusy(false) }
+  }
+
+  const makeDefault = async (project: Project) => {
+    try { await api.setDefaultProject(project.projectId); await refreshProjects(); showSnackbar({ type: 'success', message: t('settings.projects.defaultNotice', { name: project.name }) }) }
+    catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.defaultFailed') }) }
+  }
+
+  const confirmProjectDelete = async () => {
+    if (!pendingProjectDelete) return
+    setProjectBusy(true)
+    try { await api.deleteProject(pendingProjectDelete.projectId); await refreshProjects(); setPendingProjectDelete(null); showSnackbar({ type: 'success', message: t('settings.projects.removedNotice') }) }
+    catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.removeFailed') }) }
+    finally { setProjectBusy(false) }
+  }
+
+  const saveProjectEdit = async () => {
+    if (!editingProject?.name.trim() || !editingProject.path.trim() || projectBusy) return
+    setProjectBusy(true)
+    try {
+      await api.updateProject(editingProject.projectId, { name: editingProject.name.trim(), path: editingProject.path.trim(), description: editingProject.description || null })
+      setEditingProject(null); await refreshProjects(); showSnackbar({ type: 'success', message: t('settings.projects.updated') })
+    } catch (error: any) { showSnackbar({ type: 'error', message: error.message || t('settings.projects.updateFailed') }) }
+    finally { setProjectBusy(false) }
+  }
+
+  useEffect(() => { void refreshProjects(); return () => { projectRequest.current++ } }, [])
+  const visible = projects.filter(p => [p.name,p.path,p.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a,b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name))
+  return <section className="min-w-0 space-y-5 [overflow-wrap:anywhere]" aria-labelledby="project-heading">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="min-w-0 flex-1 basis-72">
+        <h1 id="project-heading" className="text-xl font-semibold">{t('settings.projects.title')} <span className="ml-2 text-sm font-normal text-gray-400">{projectState === 'ready' && projects.length}</span></h1>
+        <p className="mt-1 text-sm leading-6 text-gray-300">{t('settings.projects.help')}</p>
+      </div>
+        <button type="button" disabled={projectState !== 'ready' || projectBusy} onClick={() => setCreateProjectOpen(true)} className="min-h-11 disabled:opacity-50 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"><Plus size={14} /> {t('settings.projects.registerNew')}</button>
+
+    </div>
+    {projects.length > 1 && <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('projects.search')} aria-label={t('projects.search')} className={fieldClass}/>}
+        {projectState === 'error' ? (
+          <div role="alert" className="mb-4 flex items-center gap-3 text-sm text-amber-200">
+            {t('settings.projects.loadFailed')}
+            <button onClick={refreshProjects} className="ml-auto min-h-11 px-2 font-semibold underline">{t('common.retry')}</button>
+          </div>
+        ) : projectState === 'loading' ? (
+          <p role="status" className="mb-4 text-sm text-gray-400">{t('agents.loadingProjects')}</p>
+
+        ) : !visible.length ? <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-gray-300">
+          <FolderOpen className="text-emerald-300" size={36} aria-hidden="true" />
+          <p>{t(projects.length ? 'projects.noMatches' : 'settings.projects.none')}</p>
+          {projects.length > 0 && <button className="min-h-11 text-emerald-300" onClick={() => setQuery('')}>{t('projects.reset')}</button>}
+        </div> : <div className="divide-y divide-gray-800 border-y border-gray-800">
+        {visible.map(project => <article key={project.projectId} className="flex min-w-0 flex-wrap items-center gap-3 py-4">
+          <FolderOpen size={22} className={project.isDefault ? 'text-emerald-300' : 'text-sky-300'} aria-hidden="true"/>
+          <div className="min-w-0 flex-1 basis-48">
+            <h2 className="flex flex-wrap items-center gap-2 font-semibold">{project.name}
+              {project.isDefault && <span className="rounded-full bg-emerald-400/10 px-2 py-1 text-xs font-medium text-emerald-300">{t('settings.projects.default')}</span>}
+            </h2>
+            <p className="mt-1 break-all font-mono text-xs leading-5 text-gray-300">{project.path}</p>
+            {project.description && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-400">{project.description}</p>}
+          </div>
+          <div className="ml-auto flex gap-1">
+<button type="button" aria-label={t('settings.projects.editNamed', { name: project.name })} data-tip={t('settings.projects.edit')} onClick={() => setEditingProject({ ...project })} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"><Pencil size={16} aria-hidden="true" /></button>
+            <button type="button" aria-label={t('settings.projects.setDefaultNamed', { name: project.name })} data-tip={project.isDefault ? t('settings.projects.defaultProject') : t('settings.projects.setDefault')} onClick={() => makeDefault(project)} disabled={project.isDefault} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-amber-300 transition-colors hover:bg-gray-700 disabled:cursor-default disabled:opacity-35"><Star size={16} aria-hidden="true" fill={project.isDefault ? 'currentColor' : 'none'} /></button>
+            <button type="button" aria-label={t('settings.projects.removeNamed', { name: project.name })} data-tip={t('settings.projects.remove')} onClick={() => setPendingProjectDelete(project)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-300 transition-colors hover:bg-red-950/30 hover:text-red-200"><Trash2 size={16} aria-hidden="true" /></button>
+          </div>
+        </article>)}</div>}
+      <ConfirmModal open={!!pendingProject} title={t('settings.projects.registerTitle')} message={t(pendingProject?.createDirectory ? 'settings.projects.createDirectoryMessage' : 'settings.projects.existingDirectoryMessage')} details={pendingProject ? [{ label: t('common.name'), value: pendingProject.name }, { label: t('common.path'), value: pendingProject.path }] : []} confirmLabel={t('settings.projects.registerTitle')} variant="warning" loading={projectBusy} onConfirm={confirmProjectCreate} onCancel={() => { setPendingProject(null); setCreateProjectOpen(true) }} />
+      <ConfirmModal open={!!pendingProjectDelete} title={t('settings.projects.remove')} message={t('settings.projects.removeMessage')} details={pendingProjectDelete ? [{ label: t('common.project'), value: pendingProjectDelete.name }, { label: t('common.path'), value: pendingProjectDelete.path }] : []} confirmLabel={t('settings.projects.remove')} variant="danger" loading={projectBusy} onConfirm={confirmProjectDelete} onCancel={() => setPendingProjectDelete(null)} />
+      {createProjectOpen && <SettingsDialog title={t('settings.projects.registerNew')} closeLabel={t('settings.projects.closeRegister')}
+        onClose={() => setCreateProjectOpen(false)}
+        actions={<button type="submit" form="register-project-form" disabled={!projectName.trim() || !projectPath.trim()} className={actionClass}>
+          <Plus size={16} aria-hidden="true" />{t('settings.projects.registerTitle')}
+        </button>}>
+        <p className="text-sm leading-5 text-gray-300">{t('settings.projects.registerDescription')}</p>
+        <form noValidate id="register-project-form" className="space-y-3 text-sm text-gray-300" onSubmit={event => { event.preventDefault(); requestProjectCreate() }}>
+          <label className="block">{t('common.name')}
+            <input aria-label={t('settings.projects.newName')} value={projectName} required onChange={e => setProjectName(e.target.value)}
+              placeholder={t('settings.projects.namePlaceholder')} className={fieldClass} />
+          </label>
+          <label className="block">{t('common.path')}
+            <input aria-label={t('settings.projects.newPath')} value={projectPath} required onChange={e => setProjectPath(e.target.value)}
+              spellCheck={false} autoCapitalize="none" placeholder={t('settings.projects.pathPlaceholder')} className={fieldClass} />
+          </label>
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" checked={createProjectDirectory} onChange={e => setCreateProjectDirectory(e.target.checked)} className="shrink-0 cursor-pointer" />
+            {t('settings.projects.createDirectory')}
+          </label>
+          <label className="block">{t('common.description')} <span className="text-gray-400">({t('common.optional')})</span>
+            <textarea aria-label={t('settings.projects.newDescription')} aria-describedby="project-guidance"
+              value={projectDescription} onChange={e => setProjectDescription(e.target.value)} className={fieldClass + ' min-h-20 py-2'} />
+          </label>
+          <p id="project-guidance" className="text-xs leading-5 text-gray-400">{t('settings.projects.guidanceHelp')}</p>
+        </form>
+      </SettingsDialog>}
+      <ConfirmModal open={!!editingProject} title={t('settings.projects.edit')} message={t('settings.projects.editMessage')} confirmLabel={t('settings.projects.save')} variant="warning" loading={projectBusy} confirmDisabled={!editingProject?.name.trim() || !editingProject.path.trim()} onConfirm={saveProjectEdit} onCancel={() => setEditingProject(null)}>
+        <label className="block text-xs text-gray-400">{t('common.name')}<input aria-label={t('settings.projects.nameAria')} value={editingProject?.name || ''} onChange={e => setEditingProject(current => current ? { ...current, name: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
+        <label className="block text-xs text-gray-400">{t('common.path')}<input aria-label={t('settings.projects.pathAria')} value={editingProject?.path || ''} onChange={e => setEditingProject(current => current ? { ...current, path: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' font-mono'} /></label>
+        <label className="block text-xs text-gray-400">{t('common.description')}<textarea aria-label={t('settings.projects.descriptionAria')} value={editingProject?.description || ''} onChange={e => setEditingProject(current => current ? { ...current, description: e.target.value || null } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
+        {editingProject && (!editingProject.name.trim() || !editingProject.path.trim()) && <p role="alert" className="text-sm text-amber-200">{t('settings.projects.required')}</p>}
+        <p className="text-xs text-gray-400">{t('settings.projects.guidanceHelp')}</p>
+      </ConfirmModal>
+
+  </section>
 }

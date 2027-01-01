@@ -13,7 +13,9 @@
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[快速设置](getting-started.md)**
 
-**v1.2.1-beta** · **[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256) · [Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
+**v1.2.2-beta** · **[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256) · [Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
+
+[发行说明](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 第一个任务 · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
 
 此预览版未签名。运行安装程序前请核对校验和。 供安装智能体和脚本使用 · [downloads.json](../../downloads.json)
 
@@ -35,7 +37,7 @@
 
 智能体可在仓库根目录运行 `python scripts/download_release.py windows` 或 `python3 scripts/download_release.py linux`。脚本验证 SHA-256，保存文件并以 JSON 输出路径，不会自动运行安装程序。
 
-在**设置 → 提供商**中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。从此页面安装 Codex 或 Harness 需要 Node.js 和 npm。直接使用 API 只需要 DeepSeek 密钥，无需安装 CLI。 在服务器上登录或更改密钥前，请先解锁操作员权限。若未配置操作员，Windows 桌面应用将弹窗确认。
+**Settings → [提供商](providers.md)**. 支持订阅时通过官方 CLI 登录。不使用 CLI 时，选择 Model API，输入云服务的模型 ID 和单独计费的 API 密钥，或连接 Ollama、LM Studio 和支持工具调用的本地 Chat Completions 服务。填写基础地址，例如 `http://127.0.0.1:11434/v1`。检查时不发送项目文件。启动时按角色选择保存的模型。
 
 如需委派任务，请创建协调者会话。在**委派任务的提供商**中，开发者和审查者可沿用协调者的提供商和模型，也可分别设置。
 
@@ -46,7 +48,7 @@
 在 Ubuntu 或 Debian 上安装 Git、Python 3.11+、uv、Node.js 24（含 npm）和 tmux。以普通用户身份进入存放项目的目录，执行以下命令。
 
 ```bash
-git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

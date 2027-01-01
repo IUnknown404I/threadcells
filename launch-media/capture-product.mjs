@@ -117,6 +117,16 @@ async function screens() {
     await page.getByText(text, { exact: true }).first().waitFor()
     await shot(page, surface)
   }
+  await page.setViewportSize({ width: 1440, height: 860 })
+  await page.goto(origin + '/settings/providers')
+  await page.locator('#provider-panel').waitFor()
+  await page.getByText('Claude Code', { exact: true }).first().waitFor()
+  await verify(page)
+  if (mode !== 'check') {
+    const screenshot = await page.screenshot({ animations: 'disabled' })
+    await sharp(screenshot).png({ compressionLevel: 9 }).toFile(path.join(root, 'docs/assets/provider-connections.png'))
+    console.log('Captured provider-connections')
+  }
   await page.context().close()
 }
 

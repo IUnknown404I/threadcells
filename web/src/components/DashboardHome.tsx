@@ -2,10 +2,10 @@ import { AgentRow } from './AgentRow'
 import { roleLabel } from '../profileCaption'
 import { WorkspaceMetrics } from './WorkspaceMetrics'
 import { ProjectMark, RecordedTime, SessionWorkspace, WriterHistory } from './WorkspaceInfo'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { AgentSummary, SessionSummary, TerminalMeta, UiOverview, api } from '../api'
-import { ArrowUpRight, ChevronDown, ChevronRight, ListTodo, History, Plus, Search, Trash2, LoaderCircle, Zap, X } from 'lucide-react'
+import { AgentProfileInfo, AgentSummary, SessionSummary, TerminalMeta, UiOverview, api } from '../api'
+import { ChevronDown, ChevronRight, ListTodo, History, Plus, Search, Trash2, LoaderCircle, Zap, X } from 'lucide-react'
 import { ConfirmModal } from './ConfirmModal'
 import { InboxPanel, inboxTarget, type InboxTarget } from './InboxPanel'
 import { sessionStatusTranslationKey } from './StatusBadge'
@@ -14,6 +14,7 @@ import { OutputViewer } from './OutputViewer'
 import { HomeAgentFilter } from '../agentFilters'
 import { sessionDisplayName } from '../sessionDisplayName'
 import { useAgentSummaryFeed, useNearViewport, useDebouncedSearch, useSessionSummaryFeed, useUiOverview } from '../uiReadModels'
+import { FirstSteps } from './FirstSteps'
 import { AgentViewControls } from './AgentViewControls'
 import { useI18n } from '../i18n'
 import { InteractionHistoryDrawer } from './InteractionHistoryDrawer'
@@ -22,7 +23,7 @@ import { SessionDeletionDialog } from './SessionDeletionDialog'
 
 const TerminalView = lazy(() => import('./TerminalView').then(module => ({ default: module.TerminalView })))
 
-export type HomeNavigation = string | { tab: 'agents'; filter?: HomeAgentFilter; intent?: 'create-session' }
+export type HomeNavigation = string | { tab: 'settings'; section: 'providers' | 'profiles' | 'projects' } | { tab: 'agents'; filter?: HomeAgentFilter; intent?: 'create-session' }
 
 function toTerminalMeta(agent: AgentSummary): TerminalMeta {
   return {
@@ -40,6 +41,7 @@ function toTerminalMeta(agent: AgentSummary): TerminalMeta {
 }
 
 function ExpandedSessionAgents({
+  profiles,
   session,
   view,
   onInbox,
@@ -52,6 +54,7 @@ function ExpandedSessionAgents({
   closingTerminal,
   refreshKey,
 }: {
+  profiles: AgentProfileInfo[]
   session: SessionSummary
   view: 'list' | 'grid'
   onInbox: (agent: AgentSummary) => void
@@ -71,7 +74,7 @@ function ExpandedSessionAgents({
     <SessionWorkspace session={session}/>
     {feed.error && <p role="alert" className="text-xs text-red-300">{t('home.agentLoadFailed')}</p>}
     {feed.loading && feed.items.length === 0 ? <p className="text-xs text-gray-400">{t('home.loadingAgentDetails')}</p> : <div data-testid="session-agent-container" className={view === 'grid' ? 'space-y-2 md:grid md:grid-cols-2 md:gap-2 md:space-y-0' : 'space-y-2'}>{feed.items.map(agent => (
-      <AgentRow key={agent.id} home agent={agent} parent={session}
+      <AgentRow profiles={profiles} key={agent.id} home agent={agent} parent={session}
         exiting={exitingTerminal === agent.id} deleting={closingTerminal === agent.id}
         onHistory={() => onHistory(agent)} onInbox={() => onInbox(agent)} onOutput={() => onOutput(agent.id)}
         onTerminal={() => onTerminal(agent)} onExit={() => onExit(agent)} onDelete={() => onClose(agent)} />
@@ -87,9 +90,18 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
   const localOverviewState = useUiOverview(!overviewState)
   const { overview, error: overviewError } = overviewState || localOverviewState
   const [sessionSearch, setSessionSearch] = useState('')
-  const sessionFeed = useSessionSummaryFeed(useDebouncedSearch(sessionSearch))
+  const query = useDebouncedSearch(sessionSearch)
+  const sessionFeed = useSessionSummaryFeed(query)
   const sessionSentinelRef = useNearViewport(sessionFeed.loadMore, sessionFeed.nextOffset !== null && !sessionFeed.loading)
   const [expandedSession, setExpandedSession] = useState<string | null>(null)
+  const [profiles,setProfiles] = useState<AgentProfileInfo[]>([])
+  const showAgents = Boolean(expandedSession)
+  useEffect(() => {
+    if (!showAgents) return
+    let active = true
+    api.listProfiles().then(list => { if (active) setProfiles(list) }).catch(() => {})
+    return () => { active = false }
+  }, [showAgents])
   const [agentViews, setAgentViews] = useState<Record<string, 'list' | 'grid'>>({})
   const [liveTerminal, setLiveTerminal] = useState<AgentSummary | null>(null)
   const [pendingClose, setPendingClose] = useState<TerminalMeta | null>(null)
@@ -146,8 +158,14 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
     handleDeleteSession, openDeleteSession, closeDeletion,
   } = useSessionDeletion(() => sessionFeed.reload())
 
-  const firstRun = overview?.sessions === 0 && !sessionSearch && !sessionFeed.items.length
-    && !sessionFeed.error && !overviewError
+  const emptyWorkspace = !sessionSearch && !query && !sessionFeed.items.length && !sessionFeed.error && !overviewError
+  if (emptyWorkspace && (!overview || (overview.sessions === 0 && sessionFeed.loading))) {
+    return <div role="status" className="flex min-h-64 items-center justify-center gap-3 text-sm text-gray-300">
+      <LoaderCircle size={22} aria-hidden="true" className="animate-spin text-emerald-300"/>
+      {t('home.loadingSessions')}
+    </div>
+  }
+  if (emptyWorkspace && overview?.sessions === 0) return <FirstSteps onNavigate={onNavigate}/>
 
   return <WriterHistory.Provider value={agent => setInteractionTarget({
     sessionId: agent.session_id, sessionName: agent.session_name, terminalId: agent.id, initialMode: 'history',
@@ -161,17 +179,6 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
       </div>
     </div>
     {(overviewError || sessionFeed.error) && <p role="alert" className="rounded-xl border border-red-800/50 bg-red-950/20 p-3 text-sm text-red-300">{t('home.refreshFailed')}</p>}
-    {firstRun ? <section className="welcome-panel">
-      <div>
-        <h3>{t('home.firstSession')}</h3>
-        <p>{t('home.firstSteps')}</p>
-        <button type="button" onClick={() => onNavigate('settings')}>{t('home.configure')} <ArrowUpRight size={16}/></button>
-      </div>
-      <div>
-        <p>{t('home.nextTask')}</p>
-        <a href="/docs/first-agent">{t('home.firstGuide')} <ChevronRight size={16}/></a>
-      </div>
-    </section> : <>
     <WorkspaceMetrics overview={overview} onNavigate={onNavigate}/>
     <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
       <div>
@@ -186,8 +193,7 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
         {sessionSearch && <button onClick={() => setSessionSearch('')} aria-label={t('home.clearSearch')} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-gray-400 hover:text-white"><X size={16}/></button>}
       </div>
     </div>
-    </>}
-    {!firstRun && (sessionFeed.loading || !overview && !overviewError) && sessionFeed.items.length === 0 ? <div className="rounded-xl border border-gray-700/50 bg-gray-800/60 p-8 text-center text-sm text-gray-400">{t('home.loadingSessions')}</div> : !firstRun && sessionFeed.items.length === 0 ? <div className="rounded-2xl border border-gray-700/60 bg-gray-900 p-8 text-center">
+    {(sessionFeed.loading || !overview && !overviewError) && sessionFeed.items.length === 0 ? <div className="rounded-xl border border-gray-700/50 bg-gray-800/60 p-8 text-center text-sm text-gray-400">{t('home.loadingSessions')}</div> : sessionFeed.items.length === 0 ? <div className="rounded-2xl border border-gray-700/60 bg-gray-900 p-8 text-center">
       {sessionFeed.error ? <button onClick={sessionFeed.reload} className="min-h-11 text-emerald-300">{t('common.retry')}</button>
         : sessionSearch.trim() ? <><p>{t('home.noSessions')}</p><button onClick={() => setSessionSearch('')} className="min-h-11 text-emerald-300">{t('home.clearSearch')}</button></>
           : <><p className="font-semibold text-white">{t('home.firstSession')}</p><p className="mx-auto my-2 max-w-lg text-sm text-gray-400">{t('home.firstSteps')}</p><a className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-300 hover:underline" href="/docs/first-agent">{t('home.firstGuide')}</a></>}
@@ -240,7 +246,7 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
           </div>
         </div>
         {expanded && (
-          <ExpandedSessionAgents
+          <ExpandedSessionAgents profiles={profiles}
             session={session}
             view={agentViews[session.id] || 'list'}
             onInbox={agent => setInboxTerminal(inboxTarget(agent))}
@@ -260,8 +266,8 @@ export function DashboardHome({ onNavigate, overviewState }: { onNavigate: (dest
     {interactionTarget && <InteractionHistoryDrawer {...interactionTarget} onClose={() => setInteractionTarget(null)}/>}
     {liveTerminal && <Suspense fallback={null}><TerminalView terminalId={liveTerminal.id} provider={liveTerminal.provider} agentProfile={liveTerminal.agent_profile} inbox={inboxTarget(liveTerminal)} onClose={() => setLiveTerminal(null)} /></Suspense>}
     {outputTerminalId && <OutputViewer terminalId={outputTerminalId} onClose={() => setOutputTerminalId(null)}/>}
-    <ConfirmModal open={!!pendingClose} title={t('home.deleteTerminalTitle')} message={t('home.deleteTerminalMessage')} details={pendingClose ? [{ label: t('home.terminalDetail'), value: `${pendingClose.agent_profile ? roleLabel(pendingClose.agent_profile, t) : t('common.default')} (${pendingClose.id})` }, { label: t('home.sessionDetail'), value: sessionDisplayName(pendingClose.tmux_session) }] : []} confirmLabel={t('home.deleteTerminalConfirm')} variant="danger" loading={!!closingTerminal} onConfirm={handleDeleteTerminal} onCancel={() => setPendingClose(null)}/>
-    <ConfirmModal open={!!pendingExit} title={t('home.gracefulExit')} message={t('home.exitMessage')} details={pendingExit ? [{ label: t('home.terminalDetail'), value: `${pendingExit.agent_profile ? roleLabel(pendingExit.agent_profile, t) : t('common.default')} (${pendingExit.id})` }, { label: t('common.provider'), value: pendingExit.provider }] : []} confirmLabel={t('home.sendExit')} variant="warning" loading={!!exitingTerminal} onConfirm={handleExitTerminal} onCancel={() => setPendingExit(null)}/>
+    <ConfirmModal open={!!pendingClose} title={t('home.deleteTerminalTitle')} message={t('home.deleteTerminalMessage')} details={pendingClose ? [{ label: t('home.terminalDetail'), value: `${pendingClose.agent_profile ? roleLabel(pendingClose.agent_profile, t, profiles) : t('common.default')} (${pendingClose.id})` }, { label: t('home.sessionDetail'), value: sessionDisplayName(pendingClose.tmux_session) }] : []} confirmLabel={t('home.deleteTerminalConfirm')} variant="danger" loading={!!closingTerminal} onConfirm={handleDeleteTerminal} onCancel={() => setPendingClose(null)}/>
+    <ConfirmModal open={!!pendingExit} title={t('home.gracefulExit')} message={t('home.exitMessage')} details={pendingExit ? [{ label: t('home.terminalDetail'), value: `${pendingExit.agent_profile ? roleLabel(pendingExit.agent_profile, t, profiles) : t('common.default')} (${pendingExit.id})` }, { label: t('common.provider'), value: pendingExit.provider }] : []} confirmLabel={t('home.sendExit')} variant="warning" loading={!!exitingTerminal} onConfirm={handleExitTerminal} onCancel={() => setPendingExit(null)}/>
     <SessionDeletionDialog open={!!pendingDeleteSession} sessionId={pendingDeleteSession?.id} sessionName={pendingDeleteSession ? sessionDisplayName(pendingDeleteSession.name) : ''} statusLabel={pendingDeleteSession ? t(sessionStatusTranslationKey(pendingDeleteSession.status)) : ''} preflight={deletePreflight} loading={deletingSession} onConfirm={handleDeleteSession} onCancel={closeDeletion}/>
   </div>
   </WriterHistory.Provider>

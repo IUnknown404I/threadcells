@@ -1,11 +1,11 @@
+import { ModelConnections } from './ModelConnections'
 import { brands, ProviderLogo } from './ProviderLogo'
 import { type FormEvent, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Download, LoaderCircle, LogIn, RefreshCw, Search, ShieldCheck, Trash2, X } from 'lucide-react'
+import { Cloud, Cpu, ArrowUpRight, Check, Copy, Download, LoaderCircle, LogIn, RefreshCw, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import { api, CaoApiError, type ConnectionId, type ProviderConnection } from '../api'
 import { useI18n, type TranslationKey } from '../i18n'
 import { connectionStatus, usesDeepSeekKey, type useProviderConnections } from '../providerConnections'
 import { ConfirmModal } from './ConfirmModal'
-import { OperatorAccessCard, type OperatorAccess } from './OperatorAccess'
 
 const links = new Set([
   'code.claude.com', 'developers.openai.com', 'github.com', 'platform.deepseek.com',
@@ -13,6 +13,7 @@ const links = new Set([
   'www.deepseek.com', 'api-docs.deepseek.com', 'nodejs.org',
 ])
 const help: Record<ConnectionId, TranslationKey> = {
+  model_api: 'models.about',
   gemini_cli: 'connections.gemini',
   copilot_cli: 'connections.copilot',
   opencode_cli: 'connections.opencode',
@@ -78,8 +79,8 @@ function Command({ value }: { value: string }) {
   </div>
 }
 
-function DeepSeekKey({ item, enabled, busy, run }: {
-  item: ProviderConnection; enabled: boolean; busy: boolean
+function DeepSeekKey({ item, busy, run }: {
+  item: ProviderConnection; busy: boolean
   run: RunAction
 }) {
   const { t } = useI18n()
@@ -89,7 +90,7 @@ function DeepSeekKey({ item, enabled, busy, run }: {
   const saved = item.api_key_configured
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!field.current || !enabled || busy) return
+    if (!field.current || busy) return
     const value = field.current.value.trim()
     field.current.value = ''
     if (!value) return
@@ -108,21 +109,21 @@ function DeepSeekKey({ item, enabled, busy, run }: {
     {item.key_source === 'environment' ? <p className="text-sm text-sky-200">{t('connections.managed')}</p>
       : saved && !editing ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="mr-auto text-sm text-gray-200">{t('connections.stored')}</span>
-        <button type="button" className={secondary} disabled={!enabled || busy} onClick={() => {
+        <button type="button" className={secondary} disabled={busy} onClick={() => {
           setEditing(true)
           requestAnimationFrame(() => field.current?.focus())
         }}>{t('connections.replace')}</button>
-        <button type="button" disabled={!enabled || busy} className="flex min-h-11 items-center gap-1.5 text-sm text-rose-300 disabled:opacity-60"
+        <button type="button" disabled={busy} className="flex min-h-11 items-center gap-1.5 text-sm text-rose-300 disabled:opacity-60"
           onClick={() => setRemoving(true)}><Trash2 size={15} aria-hidden="true" />{t('connections.remove')}</button>
       </div> : <form onSubmit={submit} autoComplete="off" className="flex flex-wrap items-center gap-2">
         <input ref={field} aria-label={t('connections.apiKey')} placeholder={t('connections.keyHint')}
           type="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false}
           className="min-h-11 min-w-0 flex-1 basis-40 rounded-lg border border-gray-600 bg-gray-950 px-3 text-base text-gray-100"
-          required pattern=".*\S.*" disabled={!enabled || busy} />
-        <button className={primary} type="submit" disabled={!enabled || busy}>{t('connections.save')}</button>
+          required pattern=".*\S.*" disabled={busy} />
+        <button className={primary} type="submit" disabled={busy}>{t('connections.save')}</button>
         {editing && <button type="button" className={secondary} onClick={() => setEditing(false)} disabled={busy}>{t('common.cancel')}</button>}
       </form>}
-    <ConfirmModal open={removing && enabled} title={t('connections.removeTitle')} message={t('connections.removeBody')}
+    <ConfirmModal open={removing} title={t('connections.removeTitle')} message={t('connections.removeBody')}
       onCancel={() => setRemoving(false)} confirmLabel={t('connections.remove')} loading={busy}
       onConfirm={() => { void run('remove').finally(() => setRemoving(false)) }} />
   </div>
@@ -140,30 +141,31 @@ function Status({ item }: { item: ProviderConnection }) {
   </span>
 }
 
-export function ProviderSetup({ connections, access }: {
-  connections: ReturnType<typeof useProviderConnections>; access: OperatorAccess
+export function ProviderSetup({ connections }: {
+  connections: ReturnType<typeof useProviderConnections>
 }) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
+  const [preset, setPreset] = useState('openai')
   const [id, setId] = useState<ConnectionId>()
   const [pending, setPending] = useState<Action>()
   const [note, setNote] = useState<{ error: boolean; message: TranslationKey }>()
   const running = useRef(false)
-  const operator = useRef<HTMLDivElement>(null)
   const detail = useRef<HTMLElement>(null)
   const { data, state, reload, replace } = connections
   if (!data?.providers.length) return null
   const terms = query.toLowerCase().trim().split(/\s+/)
   const matches = data.providers.filter(p => {
-    const names = [p.display_name, p.adapter_id, brands[p.adapter_id][2]].join(' ').toLowerCase()
+    const names = [p.adapter_id === "model_api" ? p.models.map(m=>m.label).join(" ") : "", p.display_name, p.adapter_id, brands[p.adapter_id][2]].join(' ').toLowerCase()
     return terms.every(term => names.includes(term))
   })
   const item = matches.find(p => p.adapter_id === id) || matches[0] || data.providers[0]
   const { adapter_id: adapter, runtime, instructions } = item
   const desktop = data.desktop_confirmation
-  const enabled = desktop || Boolean(access.status?.authenticated && !access.busy)
   const busy = Boolean(pending)
   const apiOnly = adapter === 'deepseek_api'
+  const direct = ({codex:'openai',claude_code:'anthropic',gemini_cli:'gemini',kimi_cli:'moonshot',opencode_cli:'openrouter'} as Partial<Record<ConnectionId,string>>)[adapter]
+  const models = data.providers.find(entry => entry.adapter_id === "model_api")
   const needsKey = usesDeepSeekKey(adapter)
   const linuxOnly = runtime.reason_code === 'KIMI_MCP_LINUX_ONLY'
   const needsInstall = !linuxOnly && !apiOnly && !runtime.installed
@@ -184,7 +186,7 @@ export function ProviderSetup({ connections, access }: {
       : undefined
 
   const run: RunAction = async (...[action, key]) => {
-    if (!enabled || running.current) return false
+    if (running.current) return false
     setId(adapter)
     running.current = true
     setPending(action)
@@ -200,7 +202,6 @@ export function ProviderSetup({ connections, access }: {
     } catch (reason) {
       const code = reason instanceof CaoApiError ? reason.reasonCode : undefined
       setNote({ error: true, message: code && Object.prototype.hasOwnProperty.call(errors, code) ? errors[code] : 'providers.operationFailed' })
-      if (!desktop) void access.refresh()
       if (needsKey && action === 'check' && code !== 'PROVIDER_ACTION_DECLINED') await reload()
       return false
     } finally {
@@ -221,6 +222,14 @@ export function ProviderSetup({ connections, access }: {
           {query && <button type="button" disabled={busy} aria-label={t('connections.clear')} className="grid size-10 place-items-center text-gray-300"
             onClick={() => { setQuery(''); setNote(undefined) }}><X size={16} aria-hidden="true"/></button>}
         </div>
+        {models && <div className="grid grid-cols-2 gap-2">
+          {([['openai','models.cloud', Cloud],['ollama','models.local',Cpu]] as const).map(([value,label,Icon]) =>
+            <button key={value} type="button" disabled={busy} aria-controls="provider-panel"
+              className="flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl bg-emerald-950/70 px-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-900"
+              onClick={()=>{ setPreset(value); setQuery(''); selectProvider(models) }}>
+              <Icon size={17} className="shrink-0" aria-hidden/>{t(label)}
+            </button>)}
+        </div>}
         {!matches.length && <p role="status" className="p-3 text-sm text-gray-300">{t('connections.noMatches')}</p>}
         <div role="group" aria-label={t('common.provider')} className="grid max-h-[42dvh] min-w-0 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-3 lg:max-h-none lg:grid-cols-2">
           {matches.map(entry => {
@@ -250,6 +259,9 @@ export function ProviderSetup({ connections, access }: {
           </div>
           <p className="text-sm leading-6 text-gray-300">{t(help[adapter])}</p>
         </div>
+        {adapter === 'model_api' ? <ModelConnections key={preset} item={item} vendor={preset} setVendor={setPreset} reload={reload}/> : <>
+        {!needsKey && adapter !== 'opencode_cli' && <p className="text-sm text-gray-300">{t('models.account')}</p>}
+        {direct && data.providers.some(p => p.adapter_id === 'model_api') && <button type="button" className={subtleLink} onClick={()=>{setPreset(direct);setQuery('');setId('model_api');setNote(undefined)}}>{t('models.direct')}</button>}
         {adapter === 'opencode_cli' && <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
             {Object.entries({ OpenRouter: 'openrouter', Ollama: 'ollama', Mistral: 'mistral-color', Groq: 'groq', 'xAI · Grok': 'grok' }).map(([name, icon]) =>
@@ -260,18 +272,10 @@ export function ProviderSetup({ connections, access }: {
           <OfficialLink url="https://opencode.ai/docs/providers/" labelKey="connections.routes" />
           {runtime.installed && <Command value="opencode models"/>}
         </div>}
-        {desktop ? <p className="text-xs leading-5 text-gray-400">{t('connections.confirmDesktop')}</p>
-          : !enabled && access.status?.configured === false
-            ? <p className="text-xs leading-5 text-gray-300">{t('connections.serverHelp')} <a href="/docs/operator-authorization" className="block text-emerald-300 underline underline-offset-2">{t('operator.details')}</a></p>
-          : !enabled && <a href="#provider-operator" className={subtleLink} onClick={event => {
-            event.preventDefault()
-            operator.current?.scrollIntoView?.({ block: 'nearest' })
-            const target = operator.current?.querySelector('input') || operator.current
-            target?.focus()
-          }}>{t('connections.unlock')}</a>}
+        {desktop && <p className="text-xs leading-5 text-gray-400">{t('connections.confirmDesktop')}</p>}
         {needsInstall && <div className="space-y-2">
           <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {item.can_install && <button type="button" disabled={!enabled || busy} className={primary} onClick={() => void run('install')}>
+            {item.can_install && <button type="button" disabled={busy} className={primary} onClick={() => void run('install')}>
               <Download size={16} aria-hidden="true" />{t('connections.install')}
             </button>}
             <OfficialLink url={instructions.install_url} labelKey="connections.installGuide" />
@@ -283,12 +287,12 @@ export function ProviderSetup({ connections, access }: {
             <Command key={instructions.install_command} value={instructions.install_command} />
           </>}
         </div>}
-        {needsKey && <DeepSeekKey key={adapter + String(enabled)} item={item} enabled={enabled} busy={busy} run={run} />}
+        {needsKey && <DeepSeekKey key={adapter} item={item} busy={busy} run={run} />}
         {runtime.availability === 'UNKNOWN' && runtime.installed && !needsKey && !linuxOnly &&
           <p className="text-sm text-amber-200">{t('connections.checkCli')}</p>}
         {signIn && <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            {item.can_login && <button type="button" className={primary} disabled={!enabled || busy} onClick={() => void run('login')}>
+            {item.can_login && <button type="button" className={primary} disabled={busy} onClick={() => void run('login')}>
               <LogIn size={16} aria-hidden="true" />{t('connections.login')}
             </button>}
             <OfficialLink url={instructions.login_url} labelKey="connections.loginGuide" />
@@ -300,7 +304,7 @@ export function ProviderSetup({ connections, access }: {
         </div>}
         <div className="space-y-2 border-t border-gray-700/70 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" className={secondary} disabled={linuxOnly || busy || !enabled || (needsKey && !item.api_key_configured)} onClick={() => void run('check')}>
+            <button type="button" className={secondary} disabled={linuxOnly || busy || (needsKey && !item.api_key_configured)} onClick={() => void run('check')}>
               <RefreshCw size={15} aria-hidden="true" />{t(needsKey && item.api_key_configured ? 'connections.checkBalance' : 'connections.check')}
             </button>
             <Status item={item} />
@@ -311,17 +315,15 @@ export function ProviderSetup({ connections, access }: {
           {note && <p role={note.error ? 'alert' : 'status'} className={note.error ? 'text-sm text-red-300' : 'text-sm text-emerald-300'}>{t(note.message)}</p>}
           {state === 'error' && <p role="alert" className="text-sm text-amber-200">{t('connections.refreshFailed')} <button className="min-h-11 underline" onClick={() => void reload()}>{t('common.retry')}</button></p>}
         </div>
-        {enabled && item.limits && <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-gray-300">
+        {item.limits && <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-gray-300">
           {t('connections.balance')}<strong className="text-lg font-semibold tabular-nums text-gray-100">{item.limits.balance} {item.limits.currency}</strong>
         </p>}
         {permission && <div className="flex items-start gap-2 text-sm leading-5 text-gray-300">
           <ShieldCheck size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-gray-400" />
           <p>{t(permission)}</p>
         </div>}
+        </>}
       </article>}
     </div>
-    {!desktop && <div id="provider-operator" ref={operator} tabIndex={-1}>
-      <OperatorAccessCard compact access={access} onUnlocked={() => detail.current?.focus()} />
-    </div>}
   </>
 }

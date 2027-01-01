@@ -21,7 +21,7 @@ ThreadCells coordinates coding agents on a single trusted computer. These bounda
 
 - The ordinary UI has no built-in general user login.
 - The server must remain loopback-only unless protected by an external authenticated HTTPS proxy.
-- Operator authorization protects sensitive settings; it is not a replacement for external access control.
+- Use a trusted PC or a private SSH tunnel. All local processes can control ThreadCells. Protect remote access with external authentication.
 - The installable PWA is network-dependent and does not provide offline agent control.
 
 ## Providers and telemetry

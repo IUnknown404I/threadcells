@@ -113,6 +113,40 @@ describe('Home render stability', () => {
     expect(api.getTerminalStatus).not.toHaveBeenCalled()
   })
 
+  it('guides a fresh workspace through setup and returns to the dashboard once a session exists', async () => {
+    vi.spyOn(api, 'listSessionSummaries').mockResolvedValue(page([]))
+    const navigate = vi.fn()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const empty = { overview: { ...overview, sessions: 0, agents: 0, active: 0 }, error: null }
+    const view = render(<DashboardHome overviewState={empty} onNavigate={navigate}/>)
+    expect(await screen.findByRole('heading', { name: 'Your first task' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Workspace overview' })).toBeNull()
+    for (const [name, section] of [['Connect AI', 'providers'], ['View profiles', 'profiles'], ['Open projects', 'projects']]) {
+      fireEvent.click(screen.getByRole('button', { name }))
+      expect(navigate).toHaveBeenLastCalledWith({ tab: 'settings', section })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session & Spawn Agent' }))
+    expect(navigate).toHaveBeenLastCalledWith({ tab: 'agents', intent: 'create-session' })
+    expect(screen.getByRole('link', { name: /Quick guide/ })).toHaveAttribute('href', '/threadcells-start-en.pdf')
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy example' })) })
+      expect(writeText).toHaveBeenCalledWith(screen.getByRole('blockquote').textContent)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    view.rerender(<DashboardHome overviewState={{ overview, error: null }} onNavigate={navigate}/>)
+    expect(screen.queryByRole('heading', { name: 'Your first task' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Workspace overview' })).toBeVisible()
+  })
+
+  it('never presents a failed session request as a fresh workspace', async () => {
+    vi.spyOn(api, 'listSessionSummaries').mockRejectedValue(new Error('offline'))
+    render(<DashboardHome overviewState={{ overview: { ...overview, sessions: 0 }, error: null }} onNavigate={vi.fn()}/>)
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Your first task' })).toBeNull()
+  })
+
   it('renders a successful empty durable snapshot without inventing a live session', async () => {
     vi.spyOn(api, 'listSessionSummaries').mockResolvedValue(page([]))
     const listAgents = vi.spyOn(api, 'listAgentSummaries').mockResolvedValue(agentPage([]))

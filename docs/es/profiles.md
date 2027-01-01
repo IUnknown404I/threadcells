@@ -1,7 +1,7 @@
 ---
 slug: profiles
 source: docs/PROFILES.md
-source_sha256: sha256:781f4982d9b1c254c2ba3d806cf713b53697398f49e61d527cc56625f8e8a0f6
+source_sha256: sha256:5ba0d5e686209b3425e22884038f7086f5c2172a94f22b84c04e44aa6c3e26e4
 ---
 
 # Perfiles
@@ -18,18 +18,18 @@ La tabla muestra las herramientas de cada rol. El entorno aislado de Codex para 
 | `developer` | Corregir un fallo y añadir una prueba de regresión | Escritura en el área de trabajo |
 | `reviewer` | Buscar regresiones y pruebas pendientes en los cambios | Solo lectura |
 | `architect` | Comparar opciones de migración y planificar el cambio | Solo lectura |
-| `frontend` | Crear un formulario accesible para escritorio y móvil | Escritura en el área de trabajo |
+| Diseño UX/UI (`frontend`) | Diseñar el proceso de compra en móvil y, si se solicita, implementarlo y comprobar la navegación con teclado | Escritura en el área de trabajo |
 | `investigator` | Localizar la causa de un fallo y explicar cómo reproducirlo | Solo lectura |
 
 Al crear una sesión o añadir un agente puedes elegir proveedor y modelo para cualquiera de los seis perfiles integrados. Usa un modelo disponible en tu cuenta. Las herramientas del proveedor determinan las acciones disponibles.
 
-ThreadCells inicia agentes sin contraseña de operador. Inicia sesión con tu proveedor antes del primer uso. Los cambios protegidos en Ajustes requieren autorización.
+Inicia sesión antes de ejecutar el agente. Puedes guardar un perfil antes de conectar la CLI.
 
 ## Personaliza un perfil
 
-En **Ajustes → Perfiles**, duplica un perfil integrado. Pon nombre a la copia, edita las instrucciones y revisa las herramientas y permisos en la vista previa. Haz una prueba con una tarea pequeña.
+En **Ajustes → Perfiles**, crea un perfil o usa un rol como plantilla. Escribe el nombre, elige el rol y revisa sus permisos e instrucciones. Añade tus instrucciones, selecciona proveedor y modelo y guarda. Al crear la sesión, selecciona tu perfil personalizado.
 
-Cada inicio registra la versión del perfil. Las sesiones existentes conservan sus ajustes. Se mantienen los identificadores anteriores de perfiles sin privilegios especiales.
+El editor admite Codex, Claude Code, Gemini CLI, Kimi CLI (Linux), DeepSeek API, DeepSeek Harness y conexiones Model API guardadas. Otras CLI necesitan un agente propio. Usa el supervisor integrado para equipos mixtos. Los agentes en curso conservan su versión.
 
 ## Importar y exportar
 

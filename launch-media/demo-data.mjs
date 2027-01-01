@@ -66,7 +66,26 @@ const history = [
   event('task-1', 'delegation', 'Test checkout with a keyboard and report any focus traps.', 'supervisor', 'reviewer', 'acknowledged', 33, true),
   event('turn-1', 'workflow_turn', 'Review the new checkout form before release.', 'ui', 'supervisor', 'processed', 23),
 ]
-const profiles = agents.map(agent => ({ name: agent.name, enabled: true, source: 'built-in', description: agent.agent_profile }))
+const builtins = ['supervisor', 'developer', 'reviewer', 'investigator', 'architect', 'frontend']
+const profiles = [...new Set([...builtins, ...agents.map(agent => agent.agent_profile)])].map(name => ({
+  name, enabled: true, built_in: builtins.includes(name),
+  source: builtins.includes(name) ? 'built-in' : 'custom', description: name,
+}))
+const providers = [
+  ['codex', 'Codex', 'ready'], ['claude_code', 'Claude Code', 'ready'],
+  ['deepseek_harness', 'DeepSeek Harness', 'missing'], ['deepseek_api', 'DeepSeek API', 'key'],
+  ['gemini_cli', 'Gemini CLI', 'ready'], ['copilot_cli', 'GitHub Copilot CLI', 'login'],
+  ['opencode_cli', 'OpenCode', 'missing'], ['kiro_cli', 'Kiro CLI', 'missing'],
+  ['kimi_cli', 'Kimi CLI', 'missing'], ['q_cli', 'Amazon Q Developer', 'missing'],
+  ['model_api', 'Model API', 'key'],
+].map(([adapter_id, display_name, state]) => ({
+  adapter_id, display_name, runtime: {
+    installed: state !== 'missing', available: state === 'ready',
+    availability: state === 'ready' ? 'INSTALLED_AND_READY' : state === 'missing' ? 'NOT_INSTALLED' : 'INSTALLED_NOT_AUTHENTICATED',
+  },
+  instructions: {}, models: [], can_install: false, can_login: state === 'login',
+  api_key_configured: false, permissions: adapter_id === 'claude_code' ? 'ask' : null,
+}))
 const result = { id: 'review', status: 'complete', delegation_kind: 'assign', delivery_status: 'result_acknowledged', authorship: 'child_submission', document: { summary, body_markdown: body }, created_at: timestamp(33), finalized_at: timestamp(36) }
 const aggregate = (id, runs, total) => ({
   id, label: id, provider_run_count: runs, input_tokens: total * .8, cached_input_tokens: total * .2,
@@ -116,12 +135,12 @@ const resources = {
   '/settings/branding': { title: 'ThreadCells', subtitle: 'Demo workspace', logoUrl: '/threadcells-symbol.png', customLogo: false },
   '/settings/orchestration-capacity': capacity,
   '/settings/agent-dirs': { agent_dirs: {}, extra_dirs: [] },
-  '/operator/session': { configured: false, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300 },
   '/sessions': sessions, '/projects': ['Storefront', 'Billing', 'Editor'].map((name, i) =>
     ({ name, projectId: name.toLowerCase(), path: '/example/' + name.toLowerCase(), isDefault: i === 0 })), '/flows': [], '/agents/profiles': profiles,
   '/agents/providers': [{ name: 'codex', binary: 'codex', installed: true }],
   '/api/v1/profiles': profiles.map(p => ({ ...p, profile_id: p.name, display_name: p.name, document: { provider_config_id: 'codex' } })),
   '/api/v1/updates': { status: 'current' },
+  '/api/v1/provider-connections': { providers, platform: 'linux', desktop_confirmation: false },
   '/api/v1/providers': { api_version: '1.0', adapters: [], configurations: [], load_failures: [] },
   '/api/v1/housekeeping/storage': {
     total_bytes: 256 * 1024 ** 3, used_bytes: 96 * 1024 ** 3, free_bytes: 160 * 1024 ** 3, partial: false,

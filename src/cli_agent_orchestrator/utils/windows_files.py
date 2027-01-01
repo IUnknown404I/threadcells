@@ -75,47 +75,6 @@ if sys.platform == "win32":
             if kind != win32con.ACCESS_ALLOWED_ACE_TYPE or ace[-1] not in trusted:
                 raise PermissionError("Runtime file is accessible to another principal")
 
-    def _check_operator_acl(handle: pywintypes.HANDLEType, *, volume_root: bool) -> None:
-        """Only the trusted OS principals may be able to replace the verifier."""
-        trusted = (
-            win32security.CreateWellKnownSid(win32security.WinBuiltinAdministratorsSid),
-            win32security.CreateWellKnownSid(win32security.WinLocalSystemSid),
-            win32security.ConvertStringSidToSid(_TRUSTED_INSTALLER),
-        )
-        if any(win32security.CheckTokenMembership(0, sid) for sid in trusted):
-            raise PermissionError("The runtime must be distinct from the provisioning principal")
-        security = win32security.GetSecurityInfo(
-            int(handle),
-            win32security.SE_FILE_OBJECT,
-            win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION,
-        )
-        acl = security.GetSecurityDescriptorDacl()
-        if security.GetSecurityDescriptorOwner() not in trusted or acl is None:
-            raise PermissionError("Operator provisioning requires an OS-controlled path")
-        mutable = (
-            win32con.WRITE_DAC
-            | win32con.WRITE_OWNER
-            | win32con.DELETE
-            | ntsecuritycon.FILE_DELETE_CHILD
-            | ntsecuritycon.FILE_WRITE_ATTRIBUTES
-            | ntsecuritycon.FILE_WRITE_EA
-            | win32con.GENERIC_WRITE
-            | win32con.GENERIC_ALL
-        )
-        # On the drive root, users can normally add new folders. This grants
-        # no authority to remove/replace the protected, already existing child.
-        if not volume_root:
-            mutable |= ntsecuritycon.FILE_WRITE_DATA | ntsecuritycon.FILE_APPEND_DATA
-        for index in range(acl.GetAceCount()):
-            ace = acl.GetAce(index)
-            kind, flags = ace[0]
-            if flags & win32con.INHERIT_ONLY_ACE or kind == win32con.ACCESS_DENIED_ACE_TYPE:
-                continue
-            if kind != win32con.ACCESS_ALLOWED_ACE_TYPE or (
-                ace[1] & mutable and ace[-1] not in trusted
-            ):
-                raise PermissionError("Untrusted write access to the operator verifier path")
-
     @contextmanager
     def _open(
         path: Path,
@@ -127,7 +86,6 @@ if sys.platform == "win32":
         private: bool = False,
         single_link: bool = False,
         allow_symlink: bool = False,
-        operator: bool = False,
     ) -> Iterator[pywintypes.HANDLEType]:
         reserved = (
             os.path.isreserved(path.name) if hasattr(os.path, "isreserved") else path.is_reserved()
@@ -137,7 +95,7 @@ if sys.platform == "win32":
         flags = win32file.FILE_FLAG_OPEN_REPARSE_POINT
         if directory:
             flags |= win32con.FILE_FLAG_BACKUP_SEMANTICS
-        if owned or private or operator:
+        if owned or private:
             access |= win32con.READ_CONTROL
         # Keep the handle open without FILE_SHARE_DELETE. A checked parent
         # cannot be renamed out from under a traversal or replaced by a junction.
@@ -165,8 +123,6 @@ if sys.platform == "win32":
                     raise PermissionError("Unexpected runtime hard link")
                 if owned or private:
                     _check_owner(handle, private=private)
-                if operator:
-                    _check_operator_acl(handle, volume_root=not path.name)
                 yield handle
             finally:
                 handle.Close()
@@ -174,9 +130,7 @@ if sys.platform == "win32":
             raise ctypes.WinError(exc.winerror) from exc
 
     @contextmanager
-    def directory_guard(
-        path: Path, *, owned: bool = False, create: bool = False, operator: bool = False
-    ) -> Iterator[Path]:
+    def directory_guard(path: Path, *, owned: bool = False, create: bool = False) -> Iterator[Path]:
         """Pin every local directory while working with children by name."""
         path = path.absolute()
         if (
@@ -187,28 +141,15 @@ if sys.platform == "win32":
             raise PermissionError("Expected a local absolute path")
         with ExitStack() as stack:
             for item in (*reversed(path.parents), path):
-                if item.anchor == str(item) and not operator:
+                if item.anchor == str(item):
                     continue
                 if create and not item.exists():
                     try:
                         item.mkdir(mode=0o700)
                     except FileExistsError:
                         pass
-                stack.enter_context(
-                    _open(item, directory=True, owned=owned and item == path, operator=operator)
-                )
+                stack.enter_context(_open(item, directory=True, owned=owned and item == path))
             yield path
-
-    def read_operator_verifier(path: Path) -> bytes:
-        """Read through a pinned and ACL-checked chain without reopening the file."""
-        with (
-            directory_guard(path.parent, operator=True),
-            _open(
-                path, directory=False, access=win32con.GENERIC_READ, single_link=True, operator=True
-            ) as handle,
-        ):
-            _, payload = win32file.ReadFile(int(handle), 4097)
-            return bytes(payload)
 
     def open_file(
         path: Path,

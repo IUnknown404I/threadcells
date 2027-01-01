@@ -39,7 +39,7 @@ def test_operator_can_set_or_replace_token_without_response_reflection(client):
     with (
         patch(
             "cli_agent_orchestrator.api.main._require_operator",
-            return_value="operator_session:test",
+            return_value="local_browser",
         ),
         patch(
             "cli_agent_orchestrator.api.main.telegram_notification_service.update_settings",
@@ -50,9 +50,7 @@ def test_operator_can_set_or_replace_token_without_response_reflection(client):
 
     assert response.status_code == 200
     assert token not in response.text
-    update.assert_called_once_with(
-        {**payload, "clear_bot_token": False}, actor="operator_session:test"
-    )
+    update.assert_called_once_with({**payload, "clear_bot_token": False}, actor="local_browser")
 
 
 def test_operator_can_clear_token_without_response_reflection(client):
@@ -73,7 +71,7 @@ def test_operator_can_clear_token_without_response_reflection(client):
     with (
         patch(
             "cli_agent_orchestrator.api.main._require_operator",
-            return_value="operator_session:test",
+            return_value="local_browser",
         ),
         patch(
             "cli_agent_orchestrator.api.main.telegram_notification_service.update_settings",
@@ -85,14 +83,14 @@ def test_operator_can_clear_token_without_response_reflection(client):
     assert response.status_code == 200
     assert response.json() == cleared
     assert "bot_token" not in response.text
-    update.assert_called_once_with(payload, actor="operator_session:test")
+    update.assert_called_once_with(payload, actor="local_browser")
 
 
 def test_check_and_test_are_explicit_operator_actions(client):
     with (
         patch(
             "cli_agent_orchestrator.api.main._require_operator",
-            return_value="operator_session:test",
+            return_value="local_browser",
         ) as authorize,
         patch(
             "cli_agent_orchestrator.api.main.telegram_notification_service.check_connection",
@@ -118,7 +116,7 @@ def test_invalid_settings_fail_without_reflecting_secret(client):
     with (
         patch(
             "cli_agent_orchestrator.api.main._require_operator",
-            return_value="operator_session:test",
+            return_value="local_browser",
         ),
         patch(
             "cli_agent_orchestrator.api.main.telegram_notification_service.update_settings",
@@ -144,7 +142,7 @@ def test_invalid_token_shape_is_rejected_without_response_reflection(client):
     token = "short-secret"
     with patch(
         "cli_agent_orchestrator.api.main._require_operator",
-        return_value="operator_session:test",
+        return_value="local_browser",
     ):
         response = client.put(
             "/api/v1/telegram",
@@ -168,7 +166,7 @@ def test_malformed_token_type_is_rejected_without_response_reflection(client):
     token = "123456789:abcdefghijklmnopqrstuvwxyz"
     with patch(
         "cli_agent_orchestrator.api.main._require_operator",
-        return_value="operator_session:test",
+        return_value="local_browser",
     ):
         response = client.put(
             "/api/v1/telegram",

@@ -1,7 +1,7 @@
 ---
 slug: profiles
 source: docs/PROFILES.md
-source_sha256: sha256:781f4982d9b1c254c2ba3d806cf713b53697398f49e61d527cc56625f8e8a0f6
+source_sha256: sha256:5ba0d5e686209b3425e22884038f7086f5c2172a94f22b84c04e44aa6c3e26e4
 ---
 
 # Profile
@@ -18,18 +18,18 @@ Die Tabelle zeigt, welche Werkzeuge den Rollen zur Verfügung stehen. Die Codex-
 | `developer` | Fehler beheben und Regressionstest ergänzen | Schreibzugriff im Arbeitsbereich |
 | `reviewer` | Änderungen auf Fehler und Testlücken prüfen | Nur Lesen |
 | `architect` | Migrationsoptionen vergleichen und Umstellung planen | Nur Lesen |
-| `frontend` | Barrierefreies Formular für Desktop und Mobilgeräte erstellen | Schreibzugriff im Arbeitsbereich |
+| UX/UI-Designer (`frontend`) | Den Bestellablauf auf dem Smartphone gestalten, auf Wunsch umsetzen und die Tastaturbedienung prüfen | Schreibzugriff im Arbeitsbereich |
 | `investigator` | Fehlerursache ermitteln und Schritte zur Reproduktion beschreiben | Nur Lesen |
 
 Beim Erstellen einer Sitzung oder Hinzufügen eines Agenten können Sie für jedes der sechs integrierten Profile Anbieter und Modell wählen. Wählen Sie ein für Ihr Konto verfügbares Modell. Die Werkzeuge des Anbieters bestimmen die möglichen Aktionen.
 
-ThreadCells startet Agenten ohne Operatorpasswort. Melden Sie sich vor dem ersten Start beim Anbieter an. Geschützte Änderungen in den Einstellungen erfordern weiterhin eine Autorisierung.
+Vor dem Start beim Anbieter anmelden. Profile lassen sich bereits vor der CLI-Verbindung speichern.
 
 ## Profil anpassen
 
-Duplizieren Sie unter **Einstellungen → Profile** ein integriertes Profil. Benennen Sie die Kopie, passen Sie die Anweisungen an und prüfen Sie Werkzeuge und Rechte in der Vorschau. Starten Sie eine kleine Testaufgabe.
+Unter **Einstellungen → Profile** ein Profil erstellen oder eine Rolle als Vorlage wählen. Namen und Rolle festlegen, Rechte und Anweisungen der Rolle prüfen. Eigene Anweisungen ergänzen, Anbieter und Modell wählen und speichern. Beim Sitzungsstart das eigene Profil auswählen.
 
-Jeder Start speichert die Profilversion. Bestehende Sitzungen behalten ihre Einstellungen. Frühere Profil-IDs ohne Sonderrechte bleiben kompatibel.
+Der Editor unterstützt Codex, Claude Code, Gemini CLI, Kimi CLI (Linux), DeepSeek API, DeepSeek Harness und gespeicherte Model API-Verbindungen. Andere CLIs benötigen eigene Agenten. Für gemischte Teams die integrierte Koordinatorrolle nutzen. Laufende Agenten behalten ihre Version.
 
 ## Import und Export
 

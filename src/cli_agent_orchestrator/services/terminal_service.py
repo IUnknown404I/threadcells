@@ -2240,7 +2240,11 @@ def create_terminal(
             inherited = team_selection(session_lifetime_id, agent_profile)
             if inherited is not None:
                 provider = inherited.provider
-                selection = LaunchSelection(provider_override=True, model=inherited.model)
+                selection = LaunchSelection(
+                    provider_override=True,
+                    model=inherited.model,
+                    reasoning_level=inherited.reasoning_level,
+                )
         if selection is not None:
             launch_resolution = resolve_launch(
                 agent_profile, fallback_provider=provider, selection=selection

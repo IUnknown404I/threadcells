@@ -1,7 +1,7 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:c9d009740a5494f2285b6152b780c07bd13d8ffd50f8a0eeb4895f0e57518b6a
+source_sha256: sha256:b8b0aab81ad39026f548e487a326877d83580f77a2114064de521f9db847f0ef
 ---
 # Telegram 通知
 
@@ -13,7 +13,7 @@ ThreadCells 可以向一个 Telegram 目标发送低噪声的生命周期通知�
 
 1. 使用 Telegram 支持的机器人管理流程创建或选择一个 Telegram 机器人。
 2. 获取目标聊天 ID。对于论坛主题，还要获取其正数消息线程 ID。
-3. 打开 **Settings → Telegram** 并解锁操作员变更。
+3. **Settings → Telegram**
 4. 输入机器人 token、聊天 ID，以及可选的主题/线程 ID。
 5. 在通知禁用时保存。
 6. 使用 **Check connection** 验证机器人凭据，然后使用 **Send test notification** 验证目标。
@@ -65,4 +65,4 @@ Telegram 投递对代理工作采用故障开放。超时、被拒绝的凭据�
 - **无效的 token 存储：**确认 token 是运行时账户拥有的普通、非符号链接文件，且没有组或其他用户权限。
 - **连接失败：**检查出站 HTTPS/DNS，并轮换或替换被拒绝的机器人 token；安全 UI 错误会刻意省略 Telegram 响应详情。
 - **连接成功但测试失败：**确认机器人属于目标并可在其中发帖；检查聊天和可选主题 ID。
-- **没有生命周期消息：**确认已启用，并记住只有顶层完成、所有者关注和意外的顶层失败才会通知。禁用期间发生的事件不会重放。
+3. **Settings → Telegram**

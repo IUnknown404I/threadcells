@@ -182,6 +182,17 @@ try {
   const composer = page.getByRole('textbox', { name: 'Workflow Composer' })
   await composer.waitFor({ state: 'visible' })
 
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 720 })
+    const surface = page.getByTestId('workflow-composer-surface')
+    assert(await surface.evaluate(el => el.scrollWidth <= el.clientWidth), `example overflow at ${width}`)
+    await page.getByRole('button', { name: 'Use example' }).click()
+    assert.match(await composer.inputValue(), /without changing files/)
+    assert.equal(await page.getByRole('button', { name: 'Use example' }).count(), 0)
+    await composer.fill('')
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
   // Simulate a dropped socket without closing the task draft. Exercise
   // small screens before switching back to a normal terminal geometry.
   await composer.fill('keep this draft')

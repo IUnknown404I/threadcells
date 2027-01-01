@@ -1,7 +1,7 @@
 ---
 slug: backup-and-restore
 source: docs/BACKUP_AND_RESTORE.md
-source_sha256: sha256:d5f0fb66a4513e8c56a811e1e21c5384f39831b8729af46e22b67896a79e3a66
+source_sha256: sha256:b01a5cfedfc8f15f83d2cd047ed5d4af80470ff6b0d5a3e71b2751c50fb1a2c9
 ---
 
 # Copia de seguridad y restauración
@@ -14,7 +14,7 @@ Haga copia de seguridad, según corresponda, de:
 
 - la base de datos SQLite de ThreadCells y sus archivos SQLite asociados;
 - la configuración y el entorno de servicio, excluyendo secretos en texto plano de archivos ad hoc;
-- el archivo de verificador del operador como artefacto adyacente a secretos protegido por separado;
+- Protege los datos, copias y claves API. No registres credenciales.
 - el archivo de token de bot de Telegram, si está configurado, como credencial cifrada por separado con propiedad y modo preservados;
 - el contexto del agente, adjuntos y registros requeridos por su política de retención;
 - los metadatos de worktrees administrados y releases necesarios para interpretar el trabajo activo;
@@ -33,11 +33,11 @@ Las dependencias Web descargadas, las revisiones de navegador, las cachés de pa
 2. Evite iniciar nuevas sesiones o mutaciones durante la ventana de snapshot.
 3. Use el mecanismo canónico de backup de la base de datos en vez de copiar a ciegas un archivo SQLite activo.
 4. Ejecute la verificación de integridad de SQLite en la copia de seguridad.
-5. Copie los artefactos requeridos de configuración, verificador y token de Telegram configurado con permisos preservados y sin imprimir su contenido.
+5. Copia la configuración y el token de Telegram conservando los permisos.
 6. Registre checksums y almacene el archivo fuera de la raíz de estado activa.
 7. Pruebe que el principal de recuperación previsto puede listar y leer la copia de seguridad.
 
-Si las herramientas de despliegue proporcionan un comando de backup, úselo: comprende la ruta real de la base de datos y la coordinación del servicio. Nunca coloque secretos de proveedor u operador en texto plano en el historial del shell para crear un archivo.
+Usa un equipo de confianza o un túnel SSH privado. Los procesos locales pueden controlar ThreadCells. Protege el acceso remoto con autenticación externa.
 
 ## Verificación
 
@@ -47,7 +47,7 @@ Como mínimo, verifique la base de datos SQLite copiada:
 sqlite3 /path/to/backup.db 'PRAGMA integrity_check;'
 ```
 
-Resultado esperado: `ok`. Registre también un checksum y confirme que el archivo contiene la configuración, el verificador y la identidad de compilación esperados sin exponer su contenido en los registros.
+`ok` · Verifica la suma de comprobación.
 
 Una copia de seguridad no probada es solo una hipótesis. Ensaye periódicamente la restauración en una ruta aislada y un puerto solo local.
 
@@ -58,7 +58,7 @@ Una copia de seguridad no probada es solo una hipótesis. Ensaye periódicamente
 3. Instale o seleccione el candidato compatible exacto.
 4. Restaure la base de datos y el estado mutable con la propiedad esperada de la cuenta de runtime.
 5. Restaure la configuración del servicio.
-6. Restaure el verificador del operador con un propietario de confianza distinto, modo legible por el servicio y una cadena de directorios padre confiable; restaure un token de Telegram aplicable en `$CAO_HOME_DIR/secrets/telegram-bot-token` como archivo regular propiedad del runtime con modo `0600`.
+6. Restaura el token privado de Telegram si procede (`$CAO_HOME_DIR/secrets/telegram-bot-token`, `0600`).
 7. Ejecute comprobaciones de integridad antes de iniciar.
 8. Inicie en loopback y verifique la identidad de salud/compilación.
 9. Inspeccione los flujos de trabajo activos, resultados, terminales, proyectos, preflight de proveedores y Statistics antes de reintentar trabajo.
@@ -74,7 +74,7 @@ Después de restaurar, verifique:
 - los proyectos y el historial de sesiones están presentes;
 - los resultados entregados siguen siendo atribuibles;
 - la disponibilidad de proveedores refleja la instalación real del usuario de runtime restaurado;
-- la autorización de operador informa que está configurada y se desbloquea con el secreto existente;
+- Comprueba el acceso local y que la consola no sea pública.
 - Telegram informa su estado esperado de configuración segura y, si se restauró, supera las comprobaciones explícitas de conexión y mensaje de prueba antes de habilitarse;
 - los totales de Statistics se reproducen sin duplicación;
 - los releases activos/de rollback siguen identificados correctamente.

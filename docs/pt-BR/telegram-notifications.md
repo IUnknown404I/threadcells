@@ -1,7 +1,7 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:c9d009740a5494f2285b6152b780c07bd13d8ffd50f8a0eeb4895f0e57518b6a
+source_sha256: sha256:b8b0aab81ad39026f548e487a326877d83580f77a2114064de521f9db847f0ef
 ---
 
 # Notificações do Telegram
@@ -14,7 +14,7 @@ O ThreadCells pode enviar notificações discretas de ciclo de vida para um dest
 
 1. Crie ou escolha um bot do Telegram usando o fluxo compatível de gerenciamento de bots do Telegram.
 2. Obtenha o ID do chat de destino. Para um tópico de fórum, obtenha também seu ID positivo de thread de mensagem.
-3. Abra **Settings → Telegram** e desbloqueie as alterações de operador.
+3. **Settings → Telegram**
 4. Informe o token do bot, o ID do chat e o ID opcional do tópico/thread.
 5. Salve enquanto as notificações estão desativadas.
 6. Use **Check connection** para validar a credencial do bot e, depois, **Send test notification** para validar o destino.
@@ -66,4 +66,4 @@ Após restaurar, verifique o caminho e as permissões do segredo, mantenha inici
 - **Armazenamento de token inválido:** verifique se o token é um arquivo regular, não symlink, pertencente à conta de runtime e sem permissões de grupo/outros.
 - **Falha de conexão:** verifique HTTPS/DNS de saída e faça rotação ou substitua um token de bot rejeitado; erros seguros da UI omitem deliberadamente detalhes da resposta do Telegram.
 - **A conexão funciona, mas o teste falha:** confirme que o bot pertence ao destino e pode publicar nele; verifique os IDs do chat e do tópico opcional.
-- **Não há mensagem de ciclo de vida:** confirme que Enabled está ligado e lembre-se de que somente conclusão de nível superior, atenção do proprietário e falha inesperada de nível superior notificam. Eventos ocorridos enquanto estava desativado não são repetidos.
+3. **Settings → Telegram**

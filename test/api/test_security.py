@@ -5,7 +5,21 @@ from fastapi.testclient import TestClient
 
 from cli_agent_orchestrator.api.main import app
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 43210))
+
+
+def test_loopback_peer_required_even_with_local_host_header():
+    remote = TestClient(app, base_url="http://localhost", client=("192.0.2.12", 1234))
+    assert remote.get("/health").status_code == 403
+    assert remote.post("/sessions").status_code == 403
+    assert remote.post("/terminals/abcd1234/input").status_code == 403
+
+
+def test_foreign_browser_cannot_issue_commands():
+    for headers in [{"Origin": "https://example.org"}, {"Sec-Fetch-Site": "cross-site"}]:
+        response = client.post("http://localhost/sessions", headers=headers)
+        assert response.status_code == 403
+        assert response.json()["detail"]["reason_code"] == "LOCAL_ACCESS_REQUIRED"
 
 
 class TestDNSRebindingProtection:

@@ -1,14 +1,16 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:f524ab3093a25128a0fd4959858bcbce1d764c4109bc05f3471c84e0fd235137
+source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
 ---
 
 # Anbieter
 
 Öffnen Sie **Settings → Providers** und wählen Sie eine Verbindung. Codex, Claude Code und DeepSeek Harness starten eine CLI auf dem Rechner, auf dem ThreadCells läuft. Der integrierte Client für [DeepSeek API](https://api-docs.deepseek.com/) verbindet sich direkt mit DeepSeek und benötigt keine CLI.
 
-Entsperren Sie auf einem Server den [Operatorzugang](operator-authorization.md), um Programme zu installieren, die Anmeldung zu öffnen, Verbindungen zu prüfen oder Schlüssel zu ändern. Ist in der Windows-Desktop-App kein Operator eingerichtet, bestätigen Sie die Aktion im Windows-Dialog. Die Anleitungen bleiben ohne Freischaltung lesbar.
+[Lokaler Zugriff](operator-authorization.md) · Die Einstellungen benötigen kein separates Passwort. Sensible Aktionen bei Aufforderung im Windows-Dialog bestätigen.
+
+Für ein unterstütztes Abo die offizielle CLI-Anmeldung nutzen. Ohne CLI unter Model API einen Cloud-Dienst mit Modell-ID und separat abgerechnetem API-Schlüssel oder Ollama, LM Studio bzw. einen lokalen Chat-Completions-Server mit Werkzeugaufrufen wählen. Basisadresse z. B. `http://127.0.0.1:11434/v1`. Der Test sendet keine Projektdateien. Beim Start das Modell je Rolle auswählen.
 
 Suche nach Produkt oder Unternehmen. ChatGPT findet Codex, Google findet Gemini CLI. Bestätigte Verbindungen stehen oben. Zeigt die CLI keinen Anmeldestatus an, prüfe dein Konto im Terminal. Wähle für OpenRouter oder Ollama OpenCode und gib die vollständige Modell-ID aus `opencode models` ein. Verwaltete Kimi-CLI-Sitzungen erfordern Linux. Verwende für Neuinstallationen von Amazon Q die Kiro CLI.
 
@@ -38,7 +40,9 @@ Beim Erstellen einer Sitzung oder Hinzufügen eines Agenten können Sie für jed
 
 Öffnen Sie bei einer neuen Supervisor-Sitzung **Providers for delegated tasks**. Verwenden Sie zum Beispiel Codex für die Koordination, DeepSeek API für die Entwicklung und Claude Code für die Prüfung. Unveränderte Rollen übernehmen Anbieter und Modell des Supervisors. Die Agenten starten bei der Delegation.
 
-Codex und Claude Code verwenden die Modell-ID Ihres Kontos oder das Standardmodell der CLI. Wählen Sie bei DeepSeek ein Modell aus der Liste. Prüfen Sie nach Änderungen die Verbindung und aktualisieren Sie die Liste im Startformular. Eine einsatzbereite Verbindung garantiert keinen Zugriff auf jedes Modell.
+Codex und Claude Code verwenden die Modell-ID Ihres Kontos oder das Standardmodell der CLI. Wählen Sie bei DeepSeek ein Modell aus der Liste. Prüfen Sie nach Änderungen die Verbindung und aktualisieren Sie die Liste im Startformular. Eine einsatzbereite Verbindung garantiert keinen Zugriff auf jedes Modell. Modell und Denkaufwand gelten für den neuen Agenten. Starten Sie zum Wechseln einen weiteren Agenten. Speichern Sie häufige Einstellungen unter Settings → Profiles. Codex nutzt seinen lokalen Modellcache. Der Denkaufwand lässt sich auch bei kompatiblen Claude Code- und DeepSeek-Modellen wählen. Höhere Stufen können Zeit und Kosten erhöhen.
+
+Die Modellauswahl nutzt lokale CLI-Einstellungen, zwischengespeicherte Einträge und unterstützte Aliasse. Der Zugriff hängt vom Tarif ab. Bei leerer Liste kannst du die CLI-Vorgabe verwenden oder die genaue ID aus der CLI eingeben. Wähle für Model API eine gespeicherte Verbindung. Wenn du sie löschst, ersetze sie vor dem nächsten Start in allen betroffenen Profilen.
 
 ## Integrierte Anbieter
 
@@ -50,6 +54,7 @@ Unter **Other providers and adapter settings** finden Sie die vollständige List
 | Claude Code | `claude` |
 | Codex | `codex` |
 | DeepSeek API | Integrierter HTTP-Client |
+| Model API | Integrierter HTTP-Client |
 | DeepSeek Harness | `dsh` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
@@ -64,9 +69,10 @@ Diese Matrix beschreibt den Adaptervertrag in diesem Release; sie verspricht nic
 | Anbieter | Start/Abbruch | Fortsetzen und Persistenz | Strukturierter Abschluss | Nutzungstelemetrie | Modell-/Reasoning-Steuerung | Bereitschaftsprüfung |
 | --- | --- | --- | --- | --- | --- | --- |
 | Codex | Unterstützt | Bedingtes Fortsetzen; unterstützte Persistenz | Bedingt | Unterstützte anbietereigene Tokenfelder | Unterstützt | Befehl, Version und Authentifizierung |
-| Claude Code | Unterstützt | Bedingt | Bedingt | Bedingte anbietereigene Felder | Modellauswahl unterstützt; andere Steuerungen adapterabhängig | Befehl, Version und Authentifizierung |
-| DeepSeek API | Unterstützt | Nicht unterstützt | Bedingt | Bedingt | Modellauswahl | Schlüsselprüfung |
-| DeepSeek Harness | Unterstützt | Nicht unterstützt | Bedingt | Bedingt | Modellauswahl | DSH-Version und Schlüsselprüfung |
+| Claude Code | Unterstützt | Bedingt | Bedingt | Bedingte anbietereigene Felder | Modell und unterstützte Denkstufen | Befehl, Version und Authentifizierung |
+| DeepSeek API | Unterstützt | Nicht unterstützt | Bedingt | Bedingt | Modell und unterstützte Denkstufen | Schlüsselprüfung |
+| Model API | Unterstützt | Nicht unterstützt | Bedingt | Bedingt | Gespeicherte Verbindung | Test des Werkzeugaufrufs beim Speichern |
+| DeepSeek Harness | Unterstützt | Nicht unterstützt | Bedingt | Bedingt | Modell und unterstützte Denkstufen | DSH-Version und Schlüsselprüfung |
 | Amazon Q Developer | Unterstützt | Bedingt | Bedingt | Nicht gemeldet | Bedingt | Befehl und Version; Authentifizierung nicht geprüft |
 | Gemini CLI | Unterstützt | Bedingt | Bedingt | Nicht gemeldet | Bedingt | Befehl und Version; Authentifizierung nicht geprüft |
 | GitHub Copilot CLI | Unterstützt | Bedingt | Bedingt | Nicht gemeldet | Bedingt | Befehl und Version; Authentifizierung nicht geprüft |

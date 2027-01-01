@@ -1,7 +1,7 @@
 ---
 slug: security-model
 source: docs/SECURITY_MODEL.md
-source_sha256: sha256:02f8670da48a89831da327d72fe629554fde754103a2eae8cee1437e63ea3c9e
+source_sha256: sha256:8603412078f4fa286907f6cb2872744dc05494362ae3615e756e20cba8c88bda
 ---
 
 # Modelo de segurança
@@ -22,13 +22,13 @@ A UI comum e a Docs empacotada não implementam login geral de usuários. Faça 
 
 Uma PWA instalada mantém o mesmo limite de confiança de rede. Seu service worker não pode fornecer estado operacional offline e não armazena em cache APIs, terminais, autorização, fluxos de trabalho, resultados ou Statistics.
 
-### Autorização do operador
+### Acesso local
 
-Mutações sensíveis do plano de controle usam um verificador de operador separado, provisionado por um principal distinto do sistema operacional. O comprimento mínimo exato do segredo é cinco caracteres; valores aleatórios mais longos são recomendados.
+As configurações não exigem senha separada. Confirme ações sensíveis na janela do Windows quando solicitado.
 
-O ThreadCells guarda um verificador scrypt com salt e registros de auditoria. Proteja o arquivo e as pastas superiores contra alterações pela conta do serviço. A sessão de cinco minutos usa um cookie `HttpOnly`, `SameSite=Strict`.
+Abra o console local com o mesmo host e porta. Se houver erro 403, verifique o proxy.
 
-Esse limite protege as mutações configuradas. Ele não transforma toda a Web UI em uma aplicação autenticada multiusuário.
+Use um PC confiável ou túnel SSH privado. Processos locais podem controlar o ThreadCells. Proteja o acesso remoto com autenticação externa.
 
 ### Acesso dos agentes
 
@@ -44,13 +44,13 @@ As credenciais de controle por terminal têm escopo para o processo de terminal/
 
 ### Notificações do Telegram
 
-A entrega pelo Telegram é opcional, desativada por padrão, global à instalação e independente da configuração do projeto. Seu token de bot é uma configuração Web somente para escrita, armazenada fora do SQLite na raiz privada de estado do ThreadCells como um arquivo regular `0600` de propriedade do runtime. APIs de leitura expõem apenas o estado seguro da configuração. A autorização do operador protege atualizações e ações explícitas de conexão/teste.
+Telegram · `0600`. Os tokens ficam fora do SQLite e não são enviados pela API.
 
 Mensagens de ciclo de vida usam resumos seguros fixos e omitem prompts, saída de terminal, corpos de exceções, caminhos e credenciais. A entrega externa falha de forma aberta para a execução de fluxos de trabalho e é desduplicada de maneira durável; habilitar notificações não reproduz eventos observados enquanto estavam desativadas.
 
 ## Sensibilidade dos dados
 
-Trate o banco de dados SQLite, logs de terminal, prompts, resultados, anexos, worktrees gerenciados, backups, verificador do operador e histórico de rollout nativo do provedor como sensíveis. Eles podem conter código proprietário ou conteúdo fornecido pelo usuário, mesmo quando o próprio ThreadCells evita registrar credenciais.
+Proteja dados, backups e chaves de API. Não registre credenciais.
 
 Não coloque segredos do operador/provedor/Telegram em texto simples em repositórios, dumps de ambiente, bundles de suporte, telemetria, armazenamento do navegador, respostas de API ou capturas de tela.
 
@@ -58,9 +58,9 @@ Não coloque segredos do operador/provedor/Telegram em texto simples em reposit�
 
 O Housekeeping é orientado por plano e falha de forma fechada. Recursos desconhecidos, ilegíveis, abertos, ativos, referenciados, com identidade alterada ou metadados incompletos permanecem protegidos. Backups nunca são excluídos automaticamente.
 
-O Full Cleanup é um modo de retenção mais agressivo dentro da mesma autoridade de Housekeeping, não um subsistema de exclusão separado. Ele reutiliza a sessão de operador no servidor e a confirmação de ação permanente, não aceita nenhum caminho de sistema de arquivos selecionado pelo chamador, serializa com a admissão de inicialização/provedor/Heavy e revalida um ciclo de vida totalmente ocioso imediatamente antes da mutação. A release ativa, o estado do SQLite, a autoridade de continuação de agentes Ready, as credenciais/estado do provedor, a autoridade atual de código-fonte/ferramentas e os recursos ambíguos permanecem protegidos. Releases locais inativas comprovadas de rollback são removidas intencionalmente somente por essa operação explícita.
+Full Cleanup · Revise a prévia e confirme o plano antes da exclusão. Confirme novamente se houver alterações.
 
-A exclusão baseada em caminhos é limitada ao root helper ativado por socket. Ele reautentica a mesma autoridade do operador, aceita somente um ID de plano canônico exato, exige que o processo do plano de controle mantenha todos os limites de admissão e bloqueia as identidades dos diretórios em quarentena contra substituição pelo usuário de runtime antes da exclusão relativa a descritores. A API sem privilégios não oferece nenhuma operação de caminho arbitrário nem um fallback mais fraco.
+Só o serviço Linux remove caminhos aprovados após verificar o plano e a inatividade. Caminhos arbitrários são rejeitados.
 
 A implantação preserva um runtime de rollback e um backup do banco de dados. Publicação, exposição à rede pública e mudanças destrutivas de histórico continuam sendo decisões separadas do proprietário.
 
@@ -72,7 +72,7 @@ A implantação preserva um runtime de rollback e um backup do banco de dados. P
 - Faça backup e teste a restauração do estado durável.
 - Inspecione diffs/resultados antes de merge, implantação ou publicação.
 - Preserve controles de acesso por loopback ou proxy autenticado.
-- Gire as credenciais dos provedores e substitua o verificador do operador por um processo administrativo seguro.
+- Verifique o acesso local e confirme que o console não é público.
 
 ## Reportar um problema de segurança
 

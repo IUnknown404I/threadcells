@@ -1,7 +1,7 @@
 ---
 slug: limitations
 source: docs/LIMITATIONS.md
-source_sha256: sha256:8ae4303267f9f3443cde1ba572427f260b6689854cbb7d58632ea792ab859da5
+source_sha256: sha256:2746df94642ce8915613dff9c69acc5068bf59441bf2568ee1b02861eff7b08a
 ---
 # Aktuelle Einschränkungen
 
@@ -26,7 +26,7 @@ Starte Agenten auf einem Windows-PC (x64-Vorschau), einem Linux-Rechner oder ein
 
 - Die gewöhnliche UI verfügt über keinen eingebauten allgemeinen Benutzer-Login.
 - Der Server muss auf Loopback beschränkt bleiben, sofern er nicht durch einen externen authentifizierten HTTPS-Proxy geschützt ist.
-- Die Operatorautorisierung schützt sensible Einstellungen; sie ersetzt keine externe Zugriffskontrolle.
+- Nur auf einem vertrauenswürdigen PC oder per SSH-Tunnel nutzen. Lokale Prozesse können ThreadCells steuern. Fernzugriff extern absichern.
 - Die installierbare PWA ist netzwerkabhängig und stellt keine Offline-Agentensteuerung bereit.
 
 ## Provider und Telemetrie

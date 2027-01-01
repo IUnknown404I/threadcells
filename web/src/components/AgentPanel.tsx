@@ -149,8 +149,8 @@ export function AgentPanel({
   )
   const hasSupervisor = activeSessionFeed.items.some(agent => agent.session_id === activeSessionIdentifier &&
     (agent.context_role === 'supervisor' || agent.agent_profile === 'supervisor' || agent.agent_profile === 'code_supervisor'))
-  const addProfiles = hasSupervisor ? profiles.filter(item => builtinRole(item) !== 'supervisor') : profiles
-  const addProfile = addProfileChoice || addProfiles.find(item => builtinRole(item) === 'developer')?.name || ''
+  const addProfiles = hasSupervisor ? profiles.filter(item => item.execution_mode !== 'orchestrator' && builtinRole(item) !== 'supervisor') : profiles
+  const addProfile = addProfiles.find(item => item.name === addProfileChoice)?.name || addProfiles.find(item => builtinRole(item) === 'developer')?.name || ''
   const selectedAddProfile = addProfiles.find(item => item.name === addProfile)
   const add = useAgentLaunch(selectedAddProfile, launchProviders, connections, false)
   const addProvider = add.provider
@@ -451,7 +451,7 @@ export function AgentPanel({
   }
 
   const renderAgentCard = (terminal: AgentSummary, parent?: SessionSummary) => (
-    <AgentRow key={terminal.id} agent={terminal} parent={parent}
+    <AgentRow profiles={profiles} key={terminal.id} agent={terminal} parent={parent}
       exiting={exitingTerminal === terminal.id} deleting={closingTerminal === terminal.id}
       onHistory={() => setInteractionTarget({ sessionId: terminal.session_id, sessionName: terminal.session_name, terminalId: terminal.id, initialMode: 'history' })}
       onInbox={() => setInboxTerminal(inboxTarget(terminal))} onOutput={() => setOutputTerminalId(terminal.id)}
@@ -790,7 +790,7 @@ export function AgentPanel({
         details={pendingClose ? [
           { label: t('agents.terminalId'), value: pendingClose.id },
           { label: t('common.provider'), value: pendingClose.provider },
-          { label: t('common.profile'), value: pendingClose.agent_profile ? roleLabel(pendingClose.agent_profile, t) : t('common.none') },
+          { label: t('common.profile'), value: pendingClose.agent_profile ? filterProfileLabel(pendingClose.agent_profile) : t('common.none') },
           { label: t('statistics.session'), value: sessionDisplayName(pendingClose.tmux_session) },
         ] : []}
         confirmLabel={t('agents.deleteTerminal')}
@@ -818,7 +818,7 @@ export function AgentPanel({
         details={pendingExit ? [
           { label: t('agents.terminalId'), value: pendingExit.id },
           { label: t('common.provider'), value: pendingExit.provider },
-          { label: t('common.profile'), value: pendingExit.agent_profile ? roleLabel(pendingExit.agent_profile, t) : t('common.none') },
+          { label: t('common.profile'), value: pendingExit.agent_profile ? filterProfileLabel(pendingExit.agent_profile) : t('common.none') },
           { label: t('statistics.session'), value: sessionDisplayName(pendingExit.tmux_session) },
         ] : []}
         confirmLabel={t('agents.sendExit')}

@@ -41,11 +41,15 @@ def codex_default_model() -> str | None:
     return model if len(value) < 100 and re.fullmatch(MODEL_ID, model) else None
 
 
+ReasoningLevel = Literal["minimal", "low", "medium", "high"]
+
+
 class AgentChoice(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     provider: Literal[
         "codex",
         "claude_code",
+        "model_api",
         "deepseek_api",
         "deepseek_harness",
         "gemini_cli",
@@ -55,10 +59,29 @@ class AgentChoice(BaseModel):
         "kimi_cli",
         "q_cli",
     ]
+    reasoning_level: ReasoningLevel | None = None
     model: str | None = Field(default=None, pattern=MODEL_ID)
 
     @model_validator(mode="after")
     def valid_model(self) -> Self:
+        if self.reasoning_level:
+            levels = {
+                "codex": ("minimal", "low", "medium", "high"),
+                "claude_code": (
+                    ()
+                    if (self.model or "").startswith(("haiku", "claude-haiku"))
+                    else ("low", "medium", "high")
+                ),
+                "deepseek_api": ("low", "high"),
+                "deepseek_harness": ("low", "high"),
+            }
+            if self.reasoning_level not in levels.get(self.provider, ()):
+                raise ValueError("Unsupported reasoning level for provider")
+        if self.provider == "model_api":
+            from cli_agent_orchestrator.providers.model_api import IDENTITY
+
+            if not self.model or not re.fullmatch(IDENTITY, self.model):
+                raise ValueError("Choose a saved model connection")
         if self.provider == "kimi_cli" and sys.platform != "linux":
             raise ValueError("Managed Kimi CLI requires Linux")
         if self.provider in DEEPSEEK_IDS and self.model and self.model not in DEEPSEEK_MODELS:
@@ -77,17 +100,22 @@ class AgentChoice(BaseModel):
 class LaunchSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     provider_override: StrictBool = False
+    reasoning_level: ReasoningLevel | None = None
     model: str | None = Field(default=None, max_length=96)
     team: dict[Literal["developer", "reviewer"], AgentChoice] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def explicit_choice(self) -> Self:
-        if not self.provider_override and (self.team or self.model is not None):
+        if not self.provider_override and (
+            self.team or self.model is not None or self.reasoning_level
+        ):
             raise ValueError("An explicit provider selection is required")
         return self
 
     def choice(self, provider: str) -> AgentChoice:
-        return AgentChoice.model_validate({"provider": provider, "model": self.model})
+        return AgentChoice.model_validate(
+            {"provider": provider, "model": self.model, "reasoning_level": self.reasoning_level}
+        )
 
 
 class SelectionArgs(TypedDict, total=False):

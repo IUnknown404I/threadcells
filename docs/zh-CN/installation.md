@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:72822f39a8f2eb3af1b7e85f2b86610ffe2693e681749dd91fc6f1b0ae55c2d3
+source_sha256: sha256:5a5684b2f2a08a897004e61bc8ad64e21540ddd1f100eb60097acca3eeddd627
 ---
 # 安装
 
@@ -9,7 +9,7 @@ source_sha256: sha256:72822f39a8f2eb3af1b7e85f2b86610ffe2693e681749dd91fc6f1b0ae
 
 ## Windows x64 预览版
 
-**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
+**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
 
 此预览版未签名。运行安装程序前请核对校验和。 安装 Git for Windows，将安装程序和校验文件下载到同一文件夹。
 
@@ -17,7 +17,7 @@ source_sha256: sha256:72822f39a8f2eb3af1b7e85f2b86610ffe2693e681749dd91fc6f1b0ae
 
 ```powershell
 & {
-  $file = "ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe"
+  $file = "ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe"
   $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
   $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
   if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -101,14 +101,14 @@ ThreadCells 可以注册其 CLI 缺失的适配器。这不是安装失败；只
 
 ## 使用 Linux 归档安装
 
-[Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
+[Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
 
 将两个文件下载到空文件夹。在该文件夹中打开 Bash 并执行以下检查。如有错误请停止。验证通过后，跳过构建步骤，在同一终端中继续预览安装。
 
 ```bash
-candidate="$PWD/threadcells-1.2.1b0-local" &&
-sha256sum -c threadcells-1.2.1b0-local.tar.gz.sha256 &&
-tar -xzf threadcells-1.2.1b0-local.tar.gz &&
+candidate="$PWD/threadcells-1.2.2b0-local" &&
+sha256sum -c threadcells-1.2.2b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.2.2b0-local.tar.gz &&
 python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
 ```
 

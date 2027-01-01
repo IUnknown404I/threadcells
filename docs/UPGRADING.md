@@ -44,7 +44,7 @@ Expected result: Settings → About, the Docs footer, and release metadata ident
 2. Open Home and inspect capacity/disk status.
 3. Open existing Agents/Flows and confirm durable relationships remain.
 4. Compare provider readiness in Settings and Spawn.
-5. Confirm operator authorization is configured and protected mutations remain locked until unlock.
+5. Check local access and confirm that the console is not publicly accessible.
 6. Open Statistics and confirm a refresh/restart does not duplicate usage.
 7. Open Docs routes and verify the packaged build identity.
 8. Check terminal streaming/reconnect.

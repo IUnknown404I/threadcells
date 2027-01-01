@@ -4,7 +4,7 @@ import type { TranslationKey } from './i18n'
 export const builtinRoles = ['supervisor', 'developer', 'reviewer', 'architect', 'frontend', 'investigator'] as const
 type Role = typeof builtinRoles[number]
 type Translate = (key: TranslationKey) => string
-type Profile = { name?: string; profile_id?: string; description?: string | null; source?: string; built_in?: boolean }
+type Profile = { name?: string; display_name?: string; profile_id?: string; description?: string | null; source?: string; built_in?: boolean }
 
 export function builtinRole(profile: Profile): Role | undefined {
   if (!(profile.built_in ?? profile.source === 'built-in')) return undefined
@@ -13,10 +13,12 @@ export function builtinRole(profile: Profile): Role | undefined {
 
 export function profileLabel(profile: Profile, t: Translate) {
   const role = builtinRole(profile)
-  return role ? t(`launch.${role}`) : profile.name || profile.profile_id || ''
+  return role ? t(`launch.${role}`) : profile.display_name || profile.name || profile.profile_id || ''
 }
 
-export function roleLabel(id: string, t: Translate) {
+export function roleLabel(id: string, t: Translate, profiles?: AgentProfileInfo[]) {
+  const profile = profiles?.find(item => item.name === id)
+  if (profile) return profileLabel(profile,t)
   return profileLabel({ name: id === 'code_supervisor' ? 'supervisor' : id, built_in: true }, t)
 }
 

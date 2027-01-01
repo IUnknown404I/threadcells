@@ -1,7 +1,7 @@
 ---
 slug: deployment
 source: docs/DEPLOYMENT.md
-source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a75e8e9a
+source_sha256: sha256:e54610d07eb905458519a8492452f281c3c32a02c1eea7a52b7b140b6902fd80
 ---
 # Lokales Deployment
 
@@ -63,7 +63,7 @@ Prüfen Sie mindestens:
 - Health und Build-Identität in Settings → About;
 - Home, Agents, Flows, Statistics, Settings, Docs und Spawn Agent;
 - Provider-Inventar und einen sicheren Preflight;
-- Verhalten für Operator konfiguriert/gesperrt/entsperren/geschützte Mutation;
+- Lokalen Zugriff prüfen und öffentlichen Zugriff ausschließen.
 - sicheren globalen Telegram-Konfigurationszustand und, nur wenn native Zugangsdaten bereits konfiguriert sind, explizites Verbindungs-/Testverhalten;
 - Terminalverbindung und Wiederverbindung;
 - Fortsetzung von Workflow/Ergebnis;

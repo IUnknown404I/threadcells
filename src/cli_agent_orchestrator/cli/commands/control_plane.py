@@ -1,4 +1,4 @@
-"""Public control-plane profile, provider, schema, and operator commands."""
+"""Public control-plane profile, provider, and schema commands."""
 
 from __future__ import annotations
 
@@ -50,11 +50,6 @@ def _write_json(value: Any, output: Optional[Path]) -> None:
         raise click.ClickException(f"Could not write {output}: {exc}") from exc
 
 
-def _operator_headers() -> dict[str, str]:
-    secret = click.prompt("Operator secret", hide_input=True)
-    return {"Authorization": f"Bearer {secret}"}
-
-
 def _artifact_commands(group_name: str, api_path: str):
     @click.group(name=group_name)
     def group() -> None:
@@ -79,7 +74,7 @@ def _artifact_commands(group_name: str, api_path: str):
         result = _request(
             "POST",
             f"{api_path}/import",
-            headers=_operator_headers(),
+            headers={"X-ThreadCells-Client": "cli"},
             json={
                 "document": _read_json(document),
                 "duplicate_builtin": duplicate_builtin,
@@ -110,34 +105,3 @@ def _artifact_commands(group_name: str, api_path: str):
 
 profiles = _artifact_commands("profiles", "/api/v1/profiles")
 providers = _artifact_commands("providers", "/api/v1/providers")
-
-
-@click.group()
-def operator() -> None:
-    """Provision the local OS-backed operator boundary."""
-
-
-@operator.command("create-verifier")
-@click.option(
-    "--output",
-    required=True,
-    type=click.Path(dir_okay=False, path_type=Path),
-    help="New verifier JSON file; run as the OS operator/root principal.",
-)
-def create_operator_verifier(output: Path) -> None:
-    """Create a scrypt verifier; plaintext is never written or printed."""
-    from cli_agent_orchestrator.services.operator_auth_service import build_operator_verifier
-
-    first = click.prompt("New operator secret", hide_input=True, confirmation_prompt=True)
-    try:
-        verifier = build_operator_verifier(first)
-    except ValueError as exc:
-        raise click.ClickException(str(exc)) from exc
-    rendered = json.dumps(verifier, indent=2, sort_keys=True) + "\n"
-    try:
-        with output.open("x", encoding="utf-8") as handle:
-            handle.write(rendered)
-        output.chmod(0o440)
-    except OSError as exc:
-        raise click.ClickException(f"Could not create verifier: {exc}") from exc
-    click.echo(f"Created verifier at {output}; configure THREADCELLS_OPERATOR_VERIFIER_FILE.")

@@ -111,8 +111,40 @@ class Model(BaseHTTPRequestHandler):
             else:
                 reply(self.wfile, body, text="Review delivered")
             return
-        assert self.headers.get("Authorization") == "Bearer " + KEY
-        assert self.path == "/chat/completions" and body["model"] == "deepseek-v4-pro"
+        if self.path == "/v1/chat/completions":
+            assert not self.headers.get("Authorization") and "thinking" not in body
+            assert body["model"] == "local-coordinator"
+            if body["tools"][0]["function"]["name"] == "check_connection":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(
+                    json.dumps(
+                        {
+                            "choices": [
+                                {
+                                    "finish_reason": "tool_calls",
+                                    "message": {
+                                        "tool_calls": [
+                                            {
+                                                "id": "verify",
+                                                "type": "function",
+                                                "function": {
+                                                    "name": "check_connection",
+                                                    "arguments": "{}",
+                                                },
+                                            }
+                                        ]
+                                    },
+                                }
+                            ]
+                        }
+                    ).encode()
+                )
+                return
+        else:
+            assert self.headers.get("Authorization") == "Bearer " + KEY
+            assert self.path == "/chat/completions" and body["model"] == "deepseek-v4-pro"
         latest = max(i for i, m in enumerate(messages) if m["role"] == "user")
         content = messages[latest]["content"]
         turn = int(re.search(r"logical-turn=(\d+)", content)[1])
@@ -184,7 +216,7 @@ def run(home, env, api_port, local_port, python):
         req = Request(
             f"http://127.0.0.1:{api_port}{path}" + ("?" + urlencode(params) if params else ""),
             data=None if data is None else json.dumps(data).encode(),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "X-ThreadCells-Client": "cli"},
         )
         try:
             with API.open(req, timeout=105) as response:
@@ -324,7 +356,7 @@ def prepare_runtime(home, runtime, python):
     assert (target / "node_modules/@deepseek-ai/dsh/lib/bin.js").is_file()
 
 
-def exercise(home, runtime, installer):
+def exercise(home, runtime, installer, local_model=False):
     import socket
 
     from offline_handoff import setup, verify_exit, verify_history, verify_logs
@@ -354,19 +386,31 @@ def exercise(home, runtime, installer):
             project_id = request(
                 "/projects", {"path": str(project), "name": "Mixed team", "isDefault": True}
             )["projectId"]
+            coordinator = "model_api" if local_model else "deepseek_api"
+            model = "deepseek-v4-pro"
+            if local_model:
+                model = request(
+                    "/api/v1/provider-connections/models",
+                    {
+                        "vendor": "local",
+                        "endpoint": f"http://127.0.0.1:{llm.server_port}/v1",
+                        "name": "Offline coordinator",
+                        "model": "local-coordinator",
+                    },
+                )["id"]
             choice = {
                 "provider_override": True,
-                "model": "deepseek-v4-pro",
+                "model": model,
                 "team": {"reviewer": {"provider": "deepseek_harness", "model": "deepseek-flash"}},
             }
             root = request(
                 "/sessions",
                 choice,
-                provider="deepseek_api",
+                provider=coordinator,
                 agent_profile="supervisor",
                 projectId=project_id,
             )
-            assert root["provider"] == "deepseek_api" and root["model"] == choice["model"]
+            assert root["provider"] == coordinator and root["model"] == choice["model"]
             agent, session = root["id"], root["session_id"]
             accepted = request(
                 f"/terminals/{agent}/workflow-input",
@@ -399,7 +443,7 @@ def exercise(home, runtime, installer):
             assert verify_history(request, session, agent, head) == proof
             items = request("/ui/agents", limit=100)["items"]
             assert {item["provider"]: item["model"] for item in items} == {
-                "deepseek_api": "deepseek-v4-pro",
+                coordinator: model,
                 "deepseek_harness": "deepseek-flash",
             }
         llm.shutdown()
@@ -420,6 +464,7 @@ if __name__ == "__main__":
         source.add_argument("--runtime", type=Path)
         source.add_argument("--install", action="store_true")
         parser.add_argument("--installer", type=Path)
+        parser.add_argument("--local-model", action="store_true")
         options = parser.parse_args()
         if options.installer and not WIN:
             parser.error("The desktop installer requires Windows")
@@ -428,7 +473,7 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory(prefix="tc-mixed-") as tmp:
             home = Path(tmp)
             try:
-                exercise(home, options.runtime, options.installer)
+                exercise(home, options.runtime, options.installer, options.local_model)
             finally:
                 if not WIN:
                     sock = home / f"tmux-{os.getuid()}/default"

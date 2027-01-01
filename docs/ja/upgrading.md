@@ -1,7 +1,7 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:6ad8dd1d585eb8bb2f0560fd0d506d0a2774f6a0906c7f61197d7c6e60a4bdc7
+source_sha256: sha256:ff484c3ecc41feaf66fbba954c38abc47c6eeda0b57f86c902697de327357b03
 ---
 # ThreadCells のアップグレード
 
@@ -49,7 +49,7 @@ python3 scripts/verify_local_candidate.py --candidate "$candidate"
 2. Home を開き、容量／ディスク状態を確認する。
 3. 既存の Agents／Flows を開き、永続的な関係が残っていることを確認する。
 4. Settings と Spawn でプロバイダーの準備状態を比較する。
-5. オペレーター認可が設定済みで、保護された変更がロック解除までロックされたままであることを確認する。
+5. ローカル接続を確認し、外部からアクセスできないことを確認します。
 6. Statistics を開き、更新／再起動で使用量が重複しないことを確認する。
 7. Docs ルートを開き、パッケージ化されたビルド ID を検証する。
 8. 端末ストリーミング／再接続を確認する。

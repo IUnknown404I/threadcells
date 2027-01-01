@@ -1,7 +1,7 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
+source_sha256: sha256:7011d07c05d7ec6bae84c4f7d6e59d6971ef49bddd1ede2ebb13ab51670f9146
 ---
 
 # Capacidad y modelo de recursos
@@ -98,7 +98,7 @@ La admisión vuelve a comprobarse en los límites de lanzamiento y continuación
 
 ## Configurar y observar
 
-Usa Settings → Orchestration Capacity para ver el uso actual, los límites, las recomendaciones y el estado de drenaje. Los cambios de capacidad están protegidos por [Autorización del operador](operator-authorization.md) y se auditan.
+En Ajustes → General se registran los cambios de límites. Elige uso (70/85/92 %, aviso adicional con menos de 10 GiB libres) o tres límites descendentes en GiB libres. [Acceso local](operator-authorization.md)
 
 La vista de estado de línea de comandos es:
 

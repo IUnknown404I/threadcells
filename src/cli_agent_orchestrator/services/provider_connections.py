@@ -34,6 +34,7 @@ from cli_agent_orchestrator.providers.installation import install, installable
 from cli_agent_orchestrator.providers.manager import provider_manager
 
 NAMES = {
+    "model_api": "Model API",
     "codex": "Codex",
     "claude_code": "Claude Code",
     "deepseek_harness": "DeepSeek Harness",
@@ -72,6 +73,7 @@ INSTALL_COMMANDS = {
     "opencode_cli": "npm install -g opencode-ai",
 }
 URLS = {
+    "model_api": "/docs/providers",
     "codex": "https://developers.openai.com/codex/cli/",
     "claude_code": "https://code.claude.com/docs/en/setup",
     "deepseek_harness": "https://github.com/deepseek-ai/deepseek-harness",
@@ -88,14 +90,7 @@ _checked: tuple[bytes, float, tuple[str, ...], dict[str, str] | None] | None = N
 
 
 def desktop_confirmation() -> bool:
-    return (
-        sys.platform == "win32"
-        and os.environ.get("THREADCELLS_DESKTOP_PID") == str(os.getpid())
-        and not any(
-            os.environ.get(k)
-            for k in ("THREADCELLS_OPERATOR_VERIFIER_FILE", "THREADMESH_OPERATOR_VERIFIER_FILE")
-        )
-    )
+    return sys.platform == "win32" and os.environ.get("THREADCELLS_DESKTOP_PID") == str(os.getpid())
 
 
 def confirm_desktop_action(provider_id: str, action: str) -> bool:
@@ -103,6 +98,8 @@ def confirm_desktop_action(provider_id: str, action: str) -> bool:
         import ctypes
 
         labels = {
+            "model_add": "Run a small tool test and save this model",
+            "model_delete": "Remove this model connection and its stored key",
             "install": "Download and install the official CLI in ThreadCells storage",
             "login": "Start sign-in in a separate terminal",
             "check": "Verify the connection with the provider",
@@ -182,6 +179,22 @@ def describe(provider_id: str, *, include_limits: bool = False) -> dict[str, Any
         "can_install": not runtime.installed and bool(binary and installable(binary)),
         "can_login": provider_id in LOGIN and runtime.installed and desktop_confirmation(),
     }
+    if provider_id == "model_api":
+        from cli_agent_orchestrator.providers.model_api import entries
+
+        record["models"] = entries()
+        return record
+    if provider_id in {
+        "gemini_cli",
+        "kimi_cli",
+        "copilot_cli",
+        "q_cli",
+        "kiro_cli",
+        "opencode_cli",
+    }:
+        from cli_agent_orchestrator.providers.cli_catalog import catalog as cli_catalog
+
+        record.update(cli_catalog(provider_id))
     if provider_id in INSTALL_COMMANDS:
         instructions["install_command"] = INSTALL_COMMANDS[provider_id]
     if provider_id in LOGIN and binary:
@@ -206,10 +219,9 @@ def describe(provider_id: str, *, include_limits: bool = False) -> dict[str, Any
         )
         record["can_login"] = False
     if provider_id == "codex":
-        from cli_agent_orchestrator.models.provider_selection import codex_default_model
+        from cli_agent_orchestrator.providers.codex_catalog import catalog as codex_catalog
 
-        if default := codex_default_model():
-            record.update(default_model=default, models=[{"id": default}])
+        record.update(codex_catalog())
     if provider_id == "claude_code":
         record.update(permissions="ask", models=[{"id": x} for x in ("sonnet", "opus", "haiku")])
     if provider_id in DEEPSEEK_IDS:
@@ -291,7 +303,11 @@ def perform(
     provider_id: str, action: str, *, key: str | None = None, desktop: bool = False
 ) -> dict[str, Any]:
     global _checked
-    if provider_id not in NAMES or action not in ("install", "login", "check", "save", "remove"):
+    if (
+        provider_id == "model_api"
+        or provider_id not in NAMES
+        or action not in ("install", "login", "check", "save", "remove")
+    ):
         raise ConnectionFailure("PROVIDER_ACTION_UNAVAILABLE")
     if action in {"save", "remove"} and provider_id not in DEEPSEEK_IDS:
         raise ConnectionFailure("PROVIDER_ACTION_UNAVAILABLE")

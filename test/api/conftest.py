@@ -29,4 +29,4 @@ class TestClientWithHost(TestClient):
 def client():
     """Test client with proper Host header for security middleware."""
     app.state.plugin_registry = PluginRegistry()
-    return TestClientWithHost(app)
+    return TestClientWithHost(app, client=("127.0.0.1", 43210))

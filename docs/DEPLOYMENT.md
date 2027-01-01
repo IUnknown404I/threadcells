@@ -58,7 +58,7 @@ Check at least:
 - health and Settings → About build identity;
 - Home, Agents, Flows, Statistics, Settings, Docs, and Spawn Agent;
 - provider inventory and one safe preflight;
-- operator configured/locked/unlock/protected mutation behavior;
+- Check local access and confirm that the console is not publicly accessible.
 - global Telegram safe configuration state and, only when native credentials are already configured, explicit connection/test behavior;
 - terminal connection and reconnect;
 - workflow/result continuation;

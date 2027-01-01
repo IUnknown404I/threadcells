@@ -81,7 +81,7 @@ def _load_legacy_operations_config(path: Path | None = None) -> dict[str, Any]:
     # Rolling-upgrade aliases are input compatibility only. Every projection
     # and new deployment uses the execution/residency terminology below.
     data = _canonical_capacity_config(data)
-    # Disk health is a product invariant, not a host-tunable capacity value.
+    # Persisted disk policy takes precedence over these legacy defaults.
     # Ignore legacy 80/85 files during rolling upgrade and project 70/85/92.
     data.update(
         root_used_yellow_percent=70,
@@ -124,6 +124,8 @@ def load_operations_config(path: Path | None = None) -> dict[str, Any]:
     from cli_agent_orchestrator.clients.database import ensure_capacity_settings
 
     persisted = ensure_capacity_settings(data)
+    if "disk_policy" in persisted:
+        data["disk_policy"] = persisted["disk_policy"]
     for key in (
         "max_resident_supervisors",
         "max_provider_executions",
@@ -304,19 +306,24 @@ def _root_disk_status(
     """Return the canonical rounded root-disk health projection."""
     disk = disk_usage or _runtime_disk_usage(config)
     used_percent = round((disk.used * 100 / disk.total) if disk.total else 100.0, 1)
-    state = (
-        "CRITICAL"
-        if used_percent >= int(config.get("root_used_critical_percent", 92))
-        else (
-            "RED"
-            if used_percent >= int(config.get("root_used_red_percent", 85))
-            else (
-                "YELLOW"
-                if used_percent >= int(config.get("root_used_yellow_percent", 70))
-                else "GREEN"
-            )
-        )
+    from cli_agent_orchestrator.models.disk_policy import DiskPolicy
+
+    policy = DiskPolicy.model_validate(
+        config.get("disk_policy")
+        or {
+            "mode": "used_percent",
+            "warning": config.get("root_used_yellow_percent", 70),
+            "danger": config.get("root_used_red_percent", 85),
+            "critical": config.get("root_used_critical_percent", 92),
+        }
     )
+    state = policy.state(used_percent, disk.free) if disk.total else "CRITICAL"
+    if (
+        state == "GREEN"
+        and policy.mode == "used_percent"
+        and disk.free < int(config.get("root_free_green_gib", 10)) * 1024**3
+    ):
+        state = "YELLOW"
     return {
         "state": state,
         "used_percent": used_percent,
@@ -340,6 +347,8 @@ def get_resource_status(
     heavy_utilization: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Return the single machine-readable operational truth projection."""
+    from cli_agent_orchestrator.models.disk_policy import DEFAULT_DISK_POLICY
+
     cfg = _canonical_capacity_config(config or load_operations_config())
     if sys.platform == "win32" and meminfo_text is None:
         swap = psutil.swap_memory()
@@ -377,13 +386,15 @@ def get_resource_status(
         red_reasons.append("memory_below_red")
     elif mem_available_mib < int(cfg["memory_green_mib"]):
         yellow_reasons.append("memory_below_green")
-    if root_used_percent >= int(cfg["root_used_critical_percent"]):
+    if root_disk["state"] == "CRITICAL":
         red_reasons.extend((_ROOT_DISK_PRESSURE_REASON, _DISK_CRITICAL_REASON))
-    elif root_used_percent >= int(cfg["root_used_red_percent"]):
+    elif root_disk["state"] == "RED":
         red_reasons.append(_ROOT_DISK_PRESSURE_REASON)
-    elif root_used_percent >= int(cfg["root_used_yellow_percent"]):
+    elif root_disk["state"] == "YELLOW":
         yellow_reasons.append(_ROOT_DISK_PRESSURE_REASON)
-    if root_free_gib < int(cfg["root_free_green_gib"]):
+    if (cfg.get("disk_policy") or {}).get("mode") != "free_gib" and disk.free < int(
+        cfg["root_free_green_gib"]
+    ) * 1024**3:
         yellow_reasons.append(_ROOT_FREE_BELOW_GREEN_REASON)
     if full_avg10 >= float(cfg["memory_pressure_full_red_avg10"]):
         red_reasons.append("critical_memory_pressure")
@@ -483,6 +494,7 @@ def get_resource_status(
             "swap_total_mib": memory.get("SwapTotal", 0) // (1024 * 1024),
             "swap_free_mib": memory.get("SwapFree", 0) // (1024 * 1024),
         },
+        "disk_policy": cfg.get("disk_policy") or DEFAULT_DISK_POLICY.model_dump(),
         "root_disk": {
             "state": root_disk["state"],
             "used_percent": root_used_percent,

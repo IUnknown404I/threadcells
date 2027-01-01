@@ -54,7 +54,7 @@ A provider final does not close an open mission. Explicitly complete a top-level
 
 Settings → Orchestration Capacity applies changes without server restart. Reductions drain; they do not kill active sessions. Change one constraint at a time and watch whether the intended queue improves.
 
-Capacity mutations require an unlocked operator session and are audited. See [Capacity and resource model](RESOURCE_MODEL.md).
+Settings → General → Configure records changes to launch limits. Choose used space (70/85/92% by default, with an additional warning below 10 GiB free) or remaining space in GiB only. Set three decreasing values for free space. [→](RESOURCE_MODEL.md)
 
 ## Logs and evidence
 
@@ -78,7 +78,7 @@ For an upgrade:
 4. stage through the canonical deployment mechanism;
 5. promote the exact staged candidate;
 6. restart only required services;
-7. smoke-test health, UI, provider preflight, operator authorization, workflows, terminals, and configured global Telegram notifications.
+7. Check local access and confirm that the console is not publicly accessible.
 
 Do not publish, push, tag, or change public exposure as an incidental part of local deployment. See [Upgrading](UPGRADING.md) and [Deployment](DEPLOYMENT.md).
 

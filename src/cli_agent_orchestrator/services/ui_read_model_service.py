@@ -73,6 +73,7 @@ def _public_agent_summary(terminal: Dict[str, Any]) -> Dict[str, Any]:
         "session_name",
         "agent_profile",
         "model",
+        "reasoning_level",
         "activity",
         "execution_state",
         "lifecycle",

@@ -1,15 +1,14 @@
-import { Blocks, Bug, CodeXml, ListChecks, PanelsTopLeft, Workflow } from 'lucide-react'
+import { UserRound, Blocks, Bug, CodeXml, ListChecks, PenTool, Workflow } from 'lucide-react'
 import { builtinRole, profileCaption, profileLabel } from '../profileCaption'
 import { AgentProfileInfo } from '../api'
 import { SearchPicker } from './SearchPicker'
 import { useI18n } from '../i18n'
 
-const roleIcons = { supervisor: Workflow, developer: CodeXml, reviewer: ListChecks, architect: Blocks, frontend: PanelsTopLeft, investigator: Bug }
+const roleIcons = { supervisor: Workflow, developer: CodeXml, reviewer: ListChecks, architect: Blocks, frontend: PenTool, investigator: Bug }
 
 export function RoleIcon({ profile, className = '' }: { profile: Parameters<typeof builtinRole>[0]; className?: string }) {
   const role = builtinRole(profile)
-  if (!role) return null
-  const Icon = roleIcons[role]
+  const Icon = role ? roleIcons[role] : UserRound
   return <Icon aria-hidden="true" size={16} className={`shrink-0 ${className}`} />
 }
 

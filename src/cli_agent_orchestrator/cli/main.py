@@ -2,7 +2,7 @@
 
 import click
 
-from cli_agent_orchestrator.cli.commands.control_plane import operator, profiles, providers
+from cli_agent_orchestrator.cli.commands.control_plane import profiles, providers
 from cli_agent_orchestrator.cli.commands.doctor import doctor
 from cli_agent_orchestrator.cli.commands.env import env
 from cli_agent_orchestrator.cli.commands.flow import flow
@@ -35,7 +35,6 @@ cli.add_command(skills)
 cli.add_command(session)
 cli.add_command(profiles)
 cli.add_command(providers)
-cli.add_command(operator)
 
 
 if __name__ == "__main__":

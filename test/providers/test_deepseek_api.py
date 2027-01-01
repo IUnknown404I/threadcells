@@ -4,9 +4,10 @@ import httpx
 import pytest
 
 from cli_agent_orchestrator.providers.connections import ConnectionFailure
-from cli_agent_orchestrator.providers.deepseek_api import create_driver
+from cli_agent_orchestrator.providers.deepseek_api import DeepSeekDriver, create_driver
 from cli_agent_orchestrator.providers.deepseek_terminal import TurnContext
 from cli_agent_orchestrator.providers.deepseek_tools import AgentTools, Workspace
+from cli_agent_orchestrator.providers.model_api import ModelConnection
 
 
 def context(root, role="reviewer"):
@@ -28,7 +29,8 @@ def context(root, role="reviewer"):
 
 
 @pytest.mark.asyncio
-async def test_conversation_round_trip_and_accounting(tmp_path, monkeypatch):
+@pytest.mark.parametrize("effort", [None, "off", "low", "high"])
+async def test_conversation_round_trip_and_accounting(tmp_path, monkeypatch, effort, caplog):
     (tmp_path / "README.md").write_text("unique content", encoding="utf-8")
     steps = []
 
@@ -53,6 +55,7 @@ async def test_conversation_round_trip_and_accounting(tmp_path, monkeypatch):
                     }
                 ]
             }
+        answer["reasoning_content"] = f"private-{len(steps)}"
         return httpx.Response(
             200,
             json={
@@ -68,6 +71,7 @@ async def test_conversation_round_trip_and_accounting(tmp_path, monkeypatch):
         lambda **kwargs: real(transport=httpx.MockTransport(respond), **kwargs),
     )
     ctx = context(tmp_path)
+    ctx.reasoning_effort = effort
     driver = create_driver(ctx)
     await driver.start()
     try:
@@ -76,6 +80,93 @@ async def test_conversation_round_trip_and_accounting(tmp_path, monkeypatch):
         assert ctx._usage == (20, 8)
         assert await driver.handle_turn("Continue") == "Finished"
         assert steps[-1]["messages"][-2]["content"] == "Finished"
+        for body in steps:
+            if effort in ("low", "high"):
+                assert body["thinking"] == {"type": "enabled"}
+                assert body["reasoning_effort"] == effort
+            else:
+                assert body["thinking"] == {"type": "disabled"}
+                assert "reasoning_effort" not in body
+                assert "reasoning_content" not in json.dumps(body)
+        if effort in ("low", "high"):
+            assert steps[1]["messages"][-2]["reasoning_content"] == "private-1"
+            assert [
+                m["reasoning_content"] for m in steps[2]["messages"] if m["role"] == "assistant"
+            ] == ["private-1", "private-2"]
+        assert "private-" not in caplog.text
+        assert ctx._usage == (30, 12)
+    finally:
+        await driver.close()
+    assert not driver._history
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("external", [False, True])
+async def test_no_reasoning_replay_without_tools_or_on_other_connections(
+    tmp_path, monkeypatch, external
+):
+    def respond(request):
+        body = json.loads(request.content)
+        assert "private-data" not in json.dumps(body)
+        if external:
+            assert "tools" in body
+            assert "thinking" not in body and "reasoning_effort" not in body
+        else:
+            assert "tools" not in body
+            assert body["thinking"] == {"type": "enabled"}
+            assert body["reasoning_effort"] == "low"
+        message = {"content": "Public", "reasoning_content": "private-data"}
+        return httpx.Response(
+            200, json={"choices": [{"finish_reason": "stop", "message": message}]}
+        )
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kwargs: real(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    ctx = context(tmp_path)
+    ctx.reasoning_effort = "low"
+    connection = None
+    if external:
+        connection = ModelConnection(
+            vendor="local", model=ctx.model, name="Test", endpoint="http://127.0.0.1:9123/v1"
+        )
+    else:
+        ctx.allowed_tools = frozenset()
+    driver = DeepSeekDriver(ctx, connection=connection)
+    try:
+        await driver.start()
+        assert await driver.handle_turn("First") == "Public"
+        assert await driver.handle_turn("Second") == "Public"
+    finally:
+        await driver.close()
+
+
+@pytest.mark.asyncio
+async def test_malformed_reasoning_is_not_reported_or_retained(tmp_path, monkeypatch, caplog):
+    def respond(_request):
+        message = {"content": "Reply", "reasoning_content": {"private-value": 1}}
+        return httpx.Response(
+            200, json={"choices": [{"finish_reason": "stop", "message": message}]}
+        )
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kwargs: real(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    ctx = context(tmp_path)
+    ctx.reasoning_effort = "high"
+    driver = create_driver(ctx)
+    try:
+        await driver.start()
+        with pytest.raises(ConnectionFailure, match="DEEPSEEK_REQUEST_FAILED") as exc:
+            await driver.handle_turn("First")
+        assert not driver._history
+        assert "private-value" not in str(exc.value) + caplog.text
     finally:
         await driver.close()
 

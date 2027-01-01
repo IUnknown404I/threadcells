@@ -1,4 +1,4 @@
-"""Single-terminal transport for the two managed DeepSeek drivers.
+"""Single-terminal transport for managed model drivers.
 
 The terminal process owns the driver for the entire conversation. Commands, user
 input and model output never share a control channel. State is scoped to a fresh
@@ -224,7 +224,7 @@ class DeepSeekProvider(BaseProvider):
         from cli_agent_orchestrator.constants import CAO_HOME_DIR
         from cli_agent_orchestrator.providers.connections import DEEPSEEK_IDS
 
-        if adapter_id not in DEEPSEEK_IDS or not re.fullmatch(
+        if adapter_id not in DEEPSEEK_IDS | {"model_api"} or not re.fullmatch(
             r"[A-Za-z0-9_-]{1,96}", launch.terminal_id
         ):
             raise ValueError("Invalid terminal identity")
@@ -269,7 +269,13 @@ class DeepSeekProvider(BaseProvider):
         _private_directory(self.directory)
         folder.mkdir(mode=0o700)
         config = folder / "launch.json"
-        ticket = make_deepseek_ticket(self.terminal_id)
+        if self.adapter_id == "model_api":
+            from cli_agent_orchestrator.providers.model_api import load
+
+            load(params["model"])
+            ticket = make_deepseek_ticket(self.terminal_id, connection_id=params["model"])
+        else:
+            ticket = make_deepseek_ticket(self.terminal_id)
         try:
             _write(config, dict(**params, ticket=ticket, adapter_id=self.adapter_id))
             argv = python_argv(_MODULE, config)
@@ -283,13 +289,13 @@ class DeepSeekProvider(BaseProvider):
             while time.monotonic() < deadline:
                 state = self._state()
                 if state.get("stopped") is True or state.get("status") == TerminalStatus.ERROR:
-                    raise RuntimeError("DeepSeek could not start. Check the provider connection.")
+                    raise RuntimeError("Provider could not start. Check the provider connection.")
                 if state.get("status") == TerminalStatus.IDLE:
                     _write(self.directory / "current.json", {"session_id": self._session})
                     self._update_status(TerminalStatus.IDLE)
                     return True
                 time.sleep(0.1)
-            raise TimeoutError("DeepSeek did not start in time")
+            raise TimeoutError("Provider did not start in time")
         finally:
             cleanup_deepseek_ticket(ticket)
             config.unlink(missing_ok=True)
@@ -367,8 +373,19 @@ def _load_driver(config: Path) -> tuple[TurnContext, Driver]:
     terminal_id = folder.parent.name
     if os.environ.get("CAO_TERMINAL_ID") != terminal_id:
         raise ValueError("Unexpected terminal")
-    key = connections.consume_deepseek_ticket(terminal_id, options.pop("ticket"))
     adapter = options.pop("adapter_id")
+    ticket = options.pop("ticket")
+    spec = None
+    if adapter == "model_api":
+        from cli_agent_orchestrator.providers.model_api import load
+
+        model_id = options["model"]
+        spec = load(model_id)
+        connections.consume_deepseek_ticket(terminal_id, ticket, connection_id=model_id)
+        options["model"] = spec.model
+        key = spec.api_key.get_secret_value()
+    else:
+        key = connections.consume_deepseek_ticket(terminal_id, ticket)
     for name in ("allowed_tools", "mcp_methods"):
         options[name] = frozenset(options[name])
     if options["mcp_methods"]:
@@ -380,6 +397,10 @@ def _load_driver(config: Path) -> tuple[TurnContext, Driver]:
         api_key=key,
         **options,
     )
+    if spec is not None:
+        from cli_agent_orchestrator.providers.deepseek_api import DeepSeekDriver
+
+        return context, DeepSeekDriver(context, connection=spec)
     if adapter == "deepseek_harness":
         from cli_agent_orchestrator.providers import deepseek_harness
 
@@ -487,7 +508,7 @@ async def _interactive(context: TurnContext, driver: Driver, state: Path) -> Non
                 asyncio.run_coroutine_threadsafe(queue.put(None), loop)
 
     threading.Thread(target=reader, name="DeepSeek input", daemon=True).start()
-    print(f"DeepSeek · {context.model}\nCtrl+C or /exit to stop\n{_READY}", flush=True)
+    print(f"Agent · {context.model}\nCtrl+C or /exit to stop\n{_READY}", flush=True)
     _write(state, {"status": TerminalStatus.IDLE})
     pending = asyncio.create_task(queue.get())
     task: asyncio.Task[str] | None = None
@@ -522,11 +543,11 @@ async def _interactive(context: TurnContext, driver: Driver, state: Path) -> Non
                 return
             pending = asyncio.create_task(queue.get())
             if task is not None:
-                print("\nDeepSeek is busy. Wait for the current reply.", flush=True)
+                print("\nAgent is busy. Wait for the current reply.", flush=True)
                 continue
             context._usage = None
             _write(state, {"status": TerminalStatus.PROCESSING})
-            print("\nDeepSeek is working", flush=True)
+            print("\nAgent is working", flush=True)
             task = asyncio.create_task(
                 asyncio.wait_for(driver.handle_turn(text), _MAX_TURN_SECONDS)
             )
@@ -568,9 +589,11 @@ def _error_code(error: BaseException) -> str:
 def main() -> int:
     config = Path(sys.argv[1])
     state_file = config.with_name("state.json")
+    model_api = False
     try:
+        model_api = _read(config).get("adapter_id") == "model_api"
         with _terminal():
-            print("\033[?2004hStarting DeepSeek", flush=True)
+            print("\033[?2004hStarting agent", flush=True)
             asyncio.run(_run(config))
         state = _read(state_file)
         if state.get("status") == TerminalStatus.PROCESSING:
@@ -579,9 +602,11 @@ def main() -> int:
         return 0
     except (Exception, KeyboardInterrupt) as error:
         code = _error_code(error)
+        if model_api:
+            code = code.replace("DEEPSEEK_", "MODEL_")
         with suppress(OSError):
             _write(state_file, {"status": TerminalStatus.ERROR, "reason": code, "stopped": True})
-        print(f"\nDeepSeek stopped ({code}). Check the connection, model and terminal settings.")
+        print(f"\nAgent stopped ({code}). Check the connection, model and terminal settings.")
         return 1
     finally:
         print("\033[?2004l", flush=True)

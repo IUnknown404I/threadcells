@@ -39,7 +39,6 @@ from typing import Any, Callable, Dict, Optional
 from cli_agent_orchestrator.clients.database import (
     TERMINAL_RUNTIME_DEATH_AUTHORITY_FIELDS,
     AmbiguousTerminalIdentity,
-    OwnerGrantRejected,
     SessionPrimarySupervisorConflict,
     UnreconciledTerminalAuthority,
     WorktreeWriterLeaseConflict,
@@ -74,8 +73,6 @@ from cli_agent_orchestrator.clients.database import (
     list_exited_terminal_provider_execution_candidates,
     mark_handoff_child_input_received,
     mark_managed_attempt_prompt_delivered,
-    mark_recovery_takeover_completed,
-    mark_recovery_takeover_dispatch_uncertain,
     mark_terminal_runtime_exited,
     mark_terminal_runtime_exited_with_workflow_ids,
     mark_terminal_runtime_recovery_required_with_workflow_ids,
@@ -97,7 +94,6 @@ from cli_agent_orchestrator.clients.database import (
     requeue_settled_unadmitted_workflow_turn,
     reserve_workflow_turn_provider_outcome_cursor_bootstrap,
     reserve_writable_work_context,
-    reset_recovery_takeover_after_confirmed_prestart_failure,
     resolve_session_lifetime,
     review_worktree_preparation_owned,
     terminal_deletion_receipt_exists,
@@ -105,7 +101,6 @@ from cli_agent_orchestrator.clients.database import (
     terminal_runtime_operation_owned,
     transition_writable_work_context,
     update_last_active,
-    validate_owner_launch_grant,
     workflow_turn_transport_fence,
 )
 from cli_agent_orchestrator.clients.terminal_types import matches_runtime_target
@@ -1341,12 +1336,7 @@ def _retire_observed_dead_runtime(
 ) -> tuple[bool, str | None]:
     """Fence the exact old process tree before durable writer release.
 
-    The #95 takeover boundary already owns the canonical fail-closed proof for
-    a missing tmux window and the exact retirement path for an idle pane.  Keep
-    runtime-death reconciliation on that same authority instead of treating a
-    missing window as proof that an orphaned writer process also disappeared.
-    The import is intentionally local because the takeover service uses the
-    terminal creation primitives from this module.
+    A missing tmux window does not prove an orphaned writer has stopped.
     """
     from cli_agent_orchestrator.services.recovery_takeover_service import (
         _retire_recovery_runtime,
@@ -1401,8 +1391,7 @@ def reconcile_terminal_runtime(
         _retire_recovery_required_terminal_runtime(metadata)
         return False
     if metadata.get("runtime_operation_kind") == "recovery_takeover":
-        # The owner-authorized saga won the terminal-row claim. It alone owns
-        # exact runtime retirement and writer-generation transfer from here.
+        # Legacy takeover claims must stay fenced until writer ownership is resolved.
         return False
     if metadata.get("runtime_operation_kind") == "reconnect":
         # The exact-session recovery intentionally crosses a shell gap.  That
@@ -1702,7 +1691,7 @@ def _resolve_context_role(*, new_session: bool, context_role: str | None) -> str
     """Resolve residency from launch topology, never model/profile semantics.
 
     A session's initial terminal is its resident conductor (ordinary
-    supervisor or owner-executor). Every additional/delegated terminal is a
+    supervisor). Every additional/delegated terminal is a
     work context unless a trusted internal caller supplies an explicit role.
     """
     if context_role is not None:
@@ -1762,22 +1751,14 @@ def _create_terminal_after_admission(
     workspace_classification: str | None = None,
     project_context: Dict[str, str] | None = None,
     terminal_id_override: str | None = None,
-    privileged_launch: bool = False,
-    structured_owner_authorized: bool | None = None,
-    owner_grant_token: str | None = None,
-    owner_grant_launch_id: str | None = None,
-    owner_grant_requested_session_name: str | None = None,
-    owner_grant_scope: Dict[str, object] | None = None,
     profile_revision_id: str | None = None,
     provider_config_revision_id: str | None = None,
     launch_snapshot: Dict[str, Any] | None = None,
     provider_configuration: Dict[str, Any] | None = None,
     resolved_profile: Any | None = None,
-    owner_grant_canonical_worktree: str | None = None,
     session_lifetime_id: str | None = None,
     window_name_override: str | None = None,
     runtime_generation_override: str | None = None,
-    recovery_takeover_id: str | None = None,
 ) -> Terminal:
     """Create a new terminal with an initialized CLI agent.
 
@@ -1817,8 +1798,6 @@ def _create_terminal_after_admission(
     session_lifetime_id = (
         session_lifetime_id or str(uuid.uuid4()) if new_session else session_lifetime_id
     )
-    if structured_owner_authorized is None:
-        structured_owner_authorized = privileged_launch
     try:
         # Step 1: Generate unique identifiers
         terminal_id = terminal_id_override or generate_terminal_id()
@@ -1943,15 +1922,9 @@ def _create_terminal_after_admission(
                 project_name=project_context.get("name") if project_context else None,
                 project_path=project_context.get("path") if project_context else None,
                 project_description=project_context.get("description") if project_context else None,
-                privileged_launch=privileged_launch,
-                owner_grant_token=owner_grant_token,
-                owner_grant_launch_id=owner_grant_launch_id,
-                owner_grant_requested_session_name=owner_grant_requested_session_name,
-                owner_grant_scope=owner_grant_scope,
                 profile_revision_id=profile_revision_id,
                 provider_config_revision_id=provider_config_revision_id,
                 launch_snapshot=launch_snapshot,
-                owner_grant_canonical_worktree=owner_grant_canonical_worktree,
                 session_lifetime_id=session_lifetime_id,
                 runtime_pane_id=runtime_target.pane_id,
                 runtime_pane_pid=runtime_target.pane_pid,
@@ -1962,11 +1935,9 @@ def _create_terminal_after_admission(
                 provider_runtime_compatibility_generation=(
                     ACTIVE_RUNTIME_GENERATION if provider == ProviderType.CODEX.value else None
                 ),
-                recovery_takeover_id=recovery_takeover_id,
             )
             metadata_persisted = True
         except (
-            OwnerGrantRejected,
             SessionPrimarySupervisorConflict,
             UnreconciledTerminalAuthority,
             WritableWorkContextConflict,
@@ -1974,8 +1945,6 @@ def _create_terminal_after_admission(
         ) as exc:
             from cli_agent_orchestrator.services.operations_service import AdmissionDenied
 
-            if isinstance(exc, OwnerGrantRejected):
-                raise AdmissionDenied(exc.reason_code, {}) from exc
             if isinstance(exc, UnreconciledTerminalAuthority):
                 raise AdmissionDenied(
                     "WORKTREE_AUTHORITY_UNRECONCILED",
@@ -2000,8 +1969,15 @@ def _create_terminal_after_admission(
                 profile = load_agent_profile(agent_profile)
             except FileNotFoundError:
                 profile = None
+        if resolved_profile is None and profile is not None:
+            from cli_agent_orchestrator.services.launch_authority import is_privileged_revision
+
+            if is_privileged_revision(profile):
+                from cli_agent_orchestrator.services.operations_service import AdmissionDenied
+
+                raise AdmissionDenied("PRIVILEGED_PROFILE_UNSUPPORTED", {})
         skill_prompt = build_runtime_skill_prompt(
-            provider, project_context, managed_worktree_kind, launch_worktree, recovery_takeover_id
+            provider, project_context, managed_worktree_kind, launch_worktree, None
         )
 
         # Step 3c: Resolve allowed_tools from profile if not explicitly provided
@@ -2038,7 +2014,6 @@ def _create_terminal_after_admission(
                 model=profile.model if profile else None,
                 provider_configuration=provider_configuration,
                 resolved_profile=profile,
-                structured_owner_authorized=structured_owner_authorized,
             )
             instance.initialize()
 
@@ -2105,15 +2080,11 @@ def _create_terminal_after_admission(
             writable_work_context_id,
             expected_states=("launching",),
             state="admitted",
-            event_type=(
-                "recovery_supervisor_admitted" if recovery_takeover_id else "supervisor_admitted"
-            ),
+            event_type="supervisor_admitted",
         ):
             raise RuntimeError(
                 f"Could not publish admitted work-context lifecycle for {terminal_id}"
             )
-        if recovery_takeover_id and not mark_recovery_takeover_completed(recovery_takeover_id):
-            raise RuntimeError("Could not publish completed recovery takeover authority")
 
         # Build and return the Terminal object
         terminal = Terminal(
@@ -2192,14 +2163,7 @@ def _create_terminal_after_admission(
                         )
             except Exception:
                 death_confirmed = False
-        if recovery_takeover_id:
-            if death_confirmed:
-                reset_recovery_takeover_after_confirmed_prestart_failure(recovery_takeover_id)
-            else:
-                mark_recovery_takeover_dispatch_uncertain(
-                    recovery_takeover_id, "RECOVERY_PROVIDER_DISPATCH_UNCERTAIN"
-                )
-        elif metadata_persisted and terminal_id is not None and death_confirmed:
+        if metadata_persisted and terminal_id is not None and death_confirmed:
             try:
                 if managed_worktree_kind is not None:
                     # The outer launch boundary owns managed-worktree cleanup.
@@ -2231,8 +2195,6 @@ def create_terminal(
     context_role: str | None = None,
     managed_worktree_kind: str | None = None,
     project_context: Dict[str, str] | None = None,
-    owner_grant_token: str | None = None,
-    owner_grant_launch_id: str | None = None,
     session_lifetime_id: str | None = None,
     work_context_request_id: str | None = None,
     selection: LaunchSelection | None = None,
@@ -2245,6 +2207,10 @@ def create_terminal(
     if new_session and session_name:
         session_name = validate_session_name(session_name)
 
+    from cli_agent_orchestrator.services.launch_authority import (
+        is_privileged_profile,
+        is_privileged_revision,
+    )
     from cli_agent_orchestrator.services.managed_worktree_service import (
         create_managed_worktree,
         plan_managed_worktree,
@@ -2252,6 +2218,10 @@ def create_terminal(
     )
     from cli_agent_orchestrator.services.operations_service import context_launch_admission
 
+    if is_privileged_profile(agent_profile):
+        from cli_agent_orchestrator.services.operations_service import AdmissionDenied
+
+        raise AdmissionDenied("PRIVILEGED_PROFILE_UNSUPPORTED", {})
     resolved_role = _resolve_context_role(new_session=new_session, context_role=context_role)
     launch_resolution = None
     from cli_agent_orchestrator.services.control_plane_registry import (
@@ -2281,6 +2251,10 @@ def create_terminal(
                 raise InvalidProviderSelection()
         else:
             launch_resolution = resolve_launch(agent_profile, fallback_provider=provider)
+        if is_privileged_revision(launch_resolution.profile):
+            from cli_agent_orchestrator.services.operations_service import AdmissionDenied
+
+            raise AdmissionDenied("PRIVILEGED_PROFILE_UNSUPPORTED", {})
         provider = launch_resolution.provider_adapter_id
         if allowed_tools is None:
             allowed_tools = list(launch_resolution.profile.allowedTools or [])
@@ -2354,46 +2328,6 @@ def create_terminal(
                 "WORK_CONTEXT_PROVIDER_LAUNCH_UNCERTAIN",
                 {"work_context_id": existing_context["id"]},
             )
-    requested_session_name = session_name
-    from cli_agent_orchestrator.services.launch_authority import is_privileged_profile
-
-    privileged_launch = (
-        launch_resolution.owner_grant_required
-        if launch_resolution is not None
-        else is_privileged_profile(agent_profile)
-    )
-    owner_grant_scope: Dict[str, object] = {
-        "profile_revision_id": (
-            launch_resolution.profile_revision_id if launch_resolution is not None else None
-        ),
-        "provider_config_revision_id": (
-            launch_resolution.provider_config_revision_id if launch_resolution is not None else None
-        ),
-        "project_id": project_id,
-        "launch_mode": "new_session" if new_session else "existing_session",
-        "delegation_depth": 0,
-    }
-    if privileged_launch:
-        if (
-            not owner_grant_token
-            or not owner_grant_launch_id
-            or not validate_owner_launch_grant(
-                owner_grant_token,
-                launch_id=owner_grant_launch_id,
-                agent_profile=agent_profile,
-                provider=provider,
-                canonical_worktree=source_worktree,
-                requested_session_name=requested_session_name,
-                grant_scope=owner_grant_scope,
-            )
-        ):
-            from cli_agent_orchestrator.services.operations_service import AdmissionDenied
-
-            raise AdmissionDenied("OWNER_GRANT_REQUIRED", {})
-    elif owner_grant_token or owner_grant_launch_id:
-        from cli_agent_orchestrator.services.operations_service import AdmissionDenied
-
-        raise AdmissionDenied("OWNER_GRANT_SCOPE_MISMATCH", {})
     write_enabled = _write_enabled_lane(provider, agent_profile, allowed_tools)
     if existing_context is None:
         terminal_id = generate_terminal_id()
@@ -2564,12 +2498,6 @@ def create_terminal(
                 ),
                 project_context=project_context,
                 terminal_id_override=terminal_id,
-                privileged_launch=privileged_launch,
-                structured_owner_authorized=privileged_launch,
-                owner_grant_token=owner_grant_token,
-                owner_grant_launch_id=owner_grant_launch_id,
-                owner_grant_requested_session_name=requested_session_name,
-                owner_grant_scope=owner_grant_scope,
                 profile_revision_id=(
                     launch_resolution.profile_revision_id if launch_resolution is not None else None
                 ),
@@ -2594,7 +2522,6 @@ def create_terminal(
                 resolved_profile=(
                     launch_resolution.profile if launch_resolution is not None else None
                 ),
-                owner_grant_canonical_worktree=source_worktree,
                 session_lifetime_id=session_lifetime_id,
             )
         except Exception as error:
@@ -3776,7 +3703,7 @@ def exit_terminal(
         if outcome == "busy":
             raise ExitAuthorityError(
                 "EXIT_RUNTIME_OPERATION_BUSY",
-                "Owner-authorized recovery takeover is in progress; retry exit safely",
+                "Unresolved legacy recovery operation protects this workspace",
                 inventory_uncertain=True,
             )
         if outcome not in {"exited"}:

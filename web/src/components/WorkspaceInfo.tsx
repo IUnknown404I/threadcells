@@ -1,3 +1,4 @@
+import { roleLabel } from '../profileCaption'
 import { createPortal } from 'react-dom'
 import { createContext, useContext, useRef, useState } from 'react'
 import { ArrowUpRight, FolderOpen, PenLine, X } from 'lucide-react'
@@ -70,7 +71,7 @@ function WriterDetails({ writer, close }: { writer: Writer; close: () => void })
       {feed.error ? <p role="alert">{t('space.offline')} <button onClick={feed.reload} className="min-h-11 text-emerald-300">{t('common.retry')}</button></p>
         : !agent ? <p role="status">{t(feed.loading ? 'common.loading' : 'space.missing')}</p>
         : <>
-          <p className="text-lg font-semibold">{agent.agent_profile || agent.name} <code className="text-sm text-gray-400">{agent.id}</code></p>
+          <p className="text-lg font-semibold">{agent.agent_profile ? roleLabel(agent.agent_profile, t) : agent.name} <code className="text-sm text-gray-400">{agent.id}</code></p>
           <p>{[agent.project_name, sessionDisplayName(agent.session_name), agent.workspace?.name].filter(Boolean).join(' · ')}</p>
           <RecordedTime record={agent}/>
           {openHistory && <button className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-300 px-4 font-semibold text-gray-950" onClick={() => { close(); openHistory(agent) }}>
@@ -125,22 +126,19 @@ export function SessionWorkspace({ session }: { session: SessionSummary }) {
   if (!session.workspace && !multiple) return null
   return <div className="session-workspace">
     {session.workspace && <WorkspaceLine workspace={session.workspace} multiple={multiple}/>}
-    {multiple && <p className="text-xs text-gray-400">{t('space.folders')} {session.workspace_count} · {t('space.other')}</p>}
+    {multiple && <p className="flex items-center gap-2 text-xs text-gray-400"><FolderOpen size={14} aria-hidden="true"/> {t('space.folders')} {session.workspace_count}</p>}
   </div>
 }
 
 export function AgentContext({ agent, parent }: { agent: AgentSummary; parent?: SessionSummary }) {
-  const { t } = useI18n()
   const workspace = agent.workspace
   const shared = workspace && parent?.workspace && (workspace.id
     ? parent.workspace.id === workspace.id : parent.workspace_count === 1)
-  const writer = workspace?.writer_status === 'held' && workspace.writer?.id === agent.id
   const retired = agent.workspace_state === 'retiring' || agent.workspace_state === 'retired'
   return <div className="agent-context">
     <RecordedTime record={agent}/>
     {agent.created_at && agent.last_active && agent.last_active !== agent.created_at &&
       <RecordedTime record={{ last_active: agent.last_active }}/>}
-    {!retired && workspace && (!shared ? <WorkspaceLine workspace={workspace} agentId={agent.id}/>
-      : writer && <span className="writer-current"><PenLine size={13}/>{t('space.current')}</span>)}
+    {!retired && workspace && !shared && <WorkspaceLine workspace={workspace} agentId={agent.id}/>}
   </div>
 }

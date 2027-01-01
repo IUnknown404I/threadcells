@@ -31,6 +31,7 @@ from cli_agent_orchestrator.providers.contracts import (
     ProviderPreflight,
     ProviderState,
 )
+from cli_agent_orchestrator.providers.portable_roles import native_role
 
 try:
     IMPLEMENTATION_VERSION = metadata.version("threadcells")
@@ -143,6 +144,9 @@ def _safe_version(program: list[str]) -> Optional[str]:
 def _auth_command(program: list[str], adapter_id: str) -> AuthenticationState:
     commands = {
         "codex": [*program, "login", "status"],
+        "kiro_cli": [*program, "whoami"],
+        "q_cli": [*program, "whoami"],
+        "opencode_cli": [*program, "auth", "list", "--format", "json"],
         "claude_code": [*program, "auth", "status", "--json"],
     }
     command = commands.get(adapter_id)
@@ -162,6 +166,17 @@ def _auth_command(program: list[str], adapter_id: str) -> AuthenticationState:
             timeout=8,
         )
     except (OSError, subprocess.TimeoutExpired):
+        return AuthenticationState.UNKNOWN
+    if adapter_id == "opencode_cli":
+        if completed.returncode:
+            return AuthenticationState.UNKNOWN
+        try:
+            accounts = json.loads(completed.stdout or "null")
+        except ValueError:
+            return AuthenticationState.UNKNOWN
+        # Local models also work without any stored cloud accounts.
+        if isinstance(accounts, list) and accounts:
+            return AuthenticationState.AUTHENTICATED
         return AuthenticationState.UNKNOWN
     if adapter_id == "claude_code":
         try:
@@ -256,11 +271,12 @@ def _require_profile(context: ProviderLaunchContext, adapter_id: str) -> str:
 def _factory_q(context: ProviderLaunchContext, _settings: AdapterSettings) -> BaseProvider:
     from cli_agent_orchestrator.providers.q_cli import QCliProvider
 
+    _require_profile(context, "q_cli")
     return QCliProvider(
         context.terminal_id,
         context.tmux_session,
         context.tmux_window,
-        _require_profile(context, "q_cli"),
+        native_role(context, "q_cli")[0],
         context.allowed_tools,
     )
 
@@ -268,12 +284,14 @@ def _factory_q(context: ProviderLaunchContext, _settings: AdapterSettings) -> Ba
 def _factory_kiro(context: ProviderLaunchContext, _settings: AdapterSettings) -> BaseProvider:
     from cli_agent_orchestrator.providers.kiro_cli import KiroCliProvider
 
+    _require_profile(context, "kiro_cli")
     return KiroCliProvider(
         context.terminal_id,
         context.tmux_session,
         context.tmux_window,
-        _require_profile(context, "kiro_cli"),
+        native_role(context, "kiro_cli")[0],
         context.allowed_tools,
+        model=context.model,
     )
 
 
@@ -288,7 +306,6 @@ def _factory_claude(context: ProviderLaunchContext, _settings: AdapterSettings) 
         context.allowed_tools,
         skill_prompt=context.skill_prompt,
         resolved_profile=context.resolved_profile,
-        structured_owner_authorized=context.structured_owner_authorized,
         model=context.model,
     )
 
@@ -304,7 +321,6 @@ def _factory_codex(context: ProviderLaunchContext, _settings: AdapterSettings) -
         context.allowed_tools,
         skill_prompt=context.skill_prompt,
         resolved_profile=context.resolved_profile,
-        structured_owner_authorized=context.structured_owner_authorized,
     )
 
 
@@ -315,9 +331,10 @@ def _factory_copilot(context: ProviderLaunchContext, _settings: AdapterSettings)
         context.terminal_id,
         context.tmux_session,
         context.tmux_window,
-        context.agent_profile,
+        native_role(context, "copilot_cli")[0] or None,
         context.allowed_tools,
         model=context.model,
+        interactive_permissions=context.resolved_profile is not None,
     )
 
 
@@ -331,6 +348,7 @@ def _factory_gemini(context: ProviderLaunchContext, _settings: AdapterSettings) 
         context.agent_profile,
         context.allowed_tools,
         skill_prompt=context.skill_prompt,
+        resolved_profile=context.resolved_profile,
     )
 
 
@@ -344,19 +362,22 @@ def _factory_kimi(context: ProviderLaunchContext, _settings: AdapterSettings) ->
         context.agent_profile,
         context.allowed_tools,
         skill_prompt=context.skill_prompt,
+        resolved_profile=context.resolved_profile,
     )
 
 
 def _factory_opencode(context: ProviderLaunchContext, _settings: AdapterSettings) -> BaseProvider:
     from cli_agent_orchestrator.providers.opencode_cli import OpenCodeCliProvider
 
+    agent_name, config_path = native_role(context, "opencode_cli")
     return OpenCodeCliProvider(
         context.terminal_id,
         context.tmux_session,
         context.tmux_window,
-        context.agent_profile,
+        agent_name or None,
         context.allowed_tools,
         model=context.model,
+        config_path=config_path,
     )
 
 

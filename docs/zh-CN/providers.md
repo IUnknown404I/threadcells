@@ -1,13 +1,15 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c72ffaf
+source_sha256: sha256:f524ab3093a25128a0fd4959858bcbce1d764c4109bc05f3471c84e0fd235137
 ---
 # 提供商
 
 打开 **Settings → Providers**，选择一个连接。Codex、Claude Code 和 DeepSeek Harness 在运行 ThreadCells 的计算机上启动 CLI。内置的 [DeepSeek API](https://api-docs.deepseek.com/) 客户端直接连接 DeepSeek，无需安装 CLI。
 
 在服务器上，先解锁[操作员权限](operator-authorization.md)，再安装程序、打开登录窗口、检查连接或更改密钥。Windows 桌面版如果没有配置操作员，会弹出系统对话框请你确认。查看操作说明无需解锁。
+
+可按产品或公司名称搜索。例如，输入 ChatGPT 可找到 Codex，输入 Google 可找到 Gemini CLI。已验证的连接排在前面。如果 CLI 无法显示登录状态，请在终端中确认账号。使用 OpenRouter 或 Ollama 时，请选择 OpenCode 并输入 `opencode models` 列出的完整模型 ID。托管的 Kimi CLI 会话需要 Linux。全新安装 Amazon Q 时请选择 Kiro CLI。
 
 ![ThreadCells 提供商设置](../assets/provider-connections.png)
 
@@ -31,7 +33,7 @@ Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `060
 
 ## 按角色选择提供商和模型
 
-创建会话或添加智能体时，选择内置的 `code_supervisor`、`developer` 或 `reviewer` 配置，然后为该智能体选择提供商和模型。其他配置保留原有设置。
+创建会话或添加智能体时，可以为六个内置配置文件中的任意一个选择提供商和模型。请选择账户可用的模型。智能体能执行的操作取决于提供商的工具。
 
 新建主管会话时，展开 **Providers for delegated tasks**。例如，用 Codex 协调任务，用 DeepSeek API 开发，用 Claude Code 审查。未单独设置的角色继承主管的提供商和模型。委派任务时才会启动相应的智能体。
 

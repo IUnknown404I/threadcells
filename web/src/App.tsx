@@ -1,4 +1,5 @@
 import { AppTooltip } from './components/AppTooltip'
+import { StatisticsHeader, StatisticsLoading } from './components/StatisticsLoading'
 import { lazy, useEffect, useState, Suspense } from 'react'
 import { useStore } from './store'
 import { api, RuntimeBranding } from './api'
@@ -11,6 +12,7 @@ import { NAVIGATION_ITEMS, PrimaryNavigation, type TabKey } from './components/P
 import { useUiOverview } from './uiReadModels'
 import { appLocales, useI18n } from './i18n'
 import { LanguageSelector } from './components/LanguageSelector'
+import { UpdateBanner, UpdateProvider } from './components/Updates'
 
 const AgentPanel = lazy(() => import('./components/AgentPanel').then(module => ({ default: module.AgentPanel })))
 const FlowsPanel = lazy(() => import('./components/FlowsPanel').then(module => ({ default: module.FlowsPanel })))
@@ -190,7 +192,7 @@ export default function App() {
         <div className="app-header-inner mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex items-center gap-2 min-w-0">
             <img src={branding.logoUrl} alt={`${branding.title} logo`} className="h-10 w-10 rounded-xl object-cover sm:h-12 sm:w-12" />
-            <div className="min-w-0">
+            <div className="min-w-0 app-brand-copy">
               <h1 className="text-base sm:text-lg font-bold text-white truncate" data-tip={branding.title}>{branding.title}</h1>
               <p className="hidden truncate text-xs text-gray-400 sm:block">{branding.subtitle}</p>
             </div>
@@ -220,9 +222,13 @@ export default function App() {
       </header>
 
       {/* Content */}
+      <UpdateProvider>
       <main id="content" tabIndex={-1} className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6">
+        {!(tab === 'settings' && settingsSection === 'about') && <UpdateBanner/>}
         <ErrorBoundary>
-          <Suspense fallback={<div className="text-gray-500 text-sm py-12 text-center">{t('common.loading')}</div>}>
+          <Suspense fallback={tab === 'statistics'
+            ? <div className="space-y-4"><StatisticsHeader busy /><StatisticsLoading /></div>
+            : <div className="text-gray-500 text-sm py-12 text-center">{t('common.loading')}</div>}>
             {tab === 'home' && <DashboardHome onNavigate={navigateHome} overviewState={overviewState} />}
             {tab === 'agents' && <AgentPanel navigationSearch={navigationSearch} onNavigationSearchChange={setNavigationSearch} navigationIntent={agentIntent} onNavigationIntentConsumed={() => setAgentIntent(null)} />}
             {tab === 'flows' && <FlowsPanel />}
@@ -232,6 +238,7 @@ export default function App() {
           </Suspense>
         </ErrorBoundary>
       </main>
+      </UpdateProvider>
 
       <footer className="mt-6 border-t border-gray-800">
         <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-3 px-4 py-[2px] text-center text-xs sm:px-6 md:flex-row md:text-left">

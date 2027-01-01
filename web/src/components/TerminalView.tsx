@@ -1,3 +1,4 @@
+import { roleLabel } from '../profileCaption'
 import { ChangeEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -489,7 +490,7 @@ export function TerminalView({ terminalId, provider, model, agentProfile, inbox,
           {(provider || agentProfile) && <div className="flex min-w-0 items-center gap-2 text-xs text-gray-300">
             {provider && <span className="max-w-[40%] truncate" data-tip={provider}>{provider}</span>}
             {model && <span className="truncate" data-tip={model}>{model}</span>}
-            {agentProfile && <span data-tip={agentProfile} className="truncate text-emerald-300">{agentProfile}</span>}
+            {agentProfile && <span data-tip={agentProfile} className="truncate text-emerald-300">{roleLabel(agentProfile, t)}</span>}
           </div>}
         </div>
         <button type="button" onClick={requestClose} disabled={busy}

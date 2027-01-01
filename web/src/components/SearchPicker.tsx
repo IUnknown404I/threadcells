@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 
-export interface SearchPickerItem { value: string; label: string; detail?: string }
+export interface SearchPickerItem { value: string; label: string; detail?: string; icon?: React.ReactNode }
 
 export function SearchPicker({ items, value, onChange, placeholder, searchPlaceholder, emptyLabel, disabled }: {
   items: SearchPickerItem[]; value: string; onChange: (value: string) => void
@@ -17,7 +17,7 @@ export function SearchPicker({ items, value, onChange, placeholder, searchPlaceh
   const root = useRef<HTMLDivElement>(null)
   const listId = useId()
   const search = query.trim().toLowerCase()
-  const matches = items.filter(item => `${item.label} ${item.detail || ''}`.toLowerCase().includes(search))
+  const matches = items.filter(item => `${item.value} ${item.label} ${item.detail || ''}`.toLowerCase().includes(search))
   const selected = items.find(item => item.value === value)
 
   useLayoutEffect(() => {
@@ -80,7 +80,7 @@ export function SearchPicker({ items, value, onChange, placeholder, searchPlaceh
         }}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-gray-700 bg-gray-900 px-3 text-left text-sm text-gray-200 hover:border-emerald-400 aria-expanded:border-emerald-400 disabled:opacity-50"
       >
-        <span className="min-w-0 [overflow-wrap:anywhere]">{selected?.label || placeholder}</span>
+        <span className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">{selected?.icon}{selected?.label || placeholder}</span>
         <ChevronDown size={15} className={`shrink-0 text-gray-400 ${open ? 'rotate-180' : ''}`} aria-hidden="true"/>
       </button>
       {open && (
@@ -102,6 +102,7 @@ export function SearchPicker({ items, value, onChange, placeholder, searchPlaceh
                 onClick={() => select(item.value)}
                 className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left hover:bg-gray-800 focus:bg-gray-800 aria-pressed:bg-emerald-900/30"
               >
+                {item.icon}
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <span className="block text-sm text-gray-200">{item.label}</span>
                   {item.detail && <span className="block text-xs text-gray-400">{item.detail}</span>}

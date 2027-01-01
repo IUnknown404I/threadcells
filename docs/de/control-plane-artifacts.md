@@ -1,7 +1,7 @@
 ---
 slug: control-plane-artifacts
 source: docs/CONTROL_PLANE_ARTIFACTS.md
-source_sha256: sha256:9a43d7868a01d22da42f42f0004a21cccb23b041bd690140c93a8cd03e1f09d2
+source_sha256: sha256:2dd3638b7c2793cbe2d3e78e457029422ecf19fb5951b444bf02f2cf594b01ce
 ---
 # Control-Plane-Artefakte und KI-Workflow
 
@@ -15,7 +15,7 @@ Verwenden Sie `threadcells profiles schema|example` oder `threadcells providers 
 2. Bitten Sie das Modell, genau ein JSON-Objekt zurückzugeben. Geben Sie keine Zugangsdaten, privaten Pfade, ausführbaren Befehle, Shell-Flags oder ungeprüften MCP-Befehle an.
 3. Prüfen Sie Kennungen, Provider-Referenzen, Autorität, Tools, Timeouts und Anweisungen manuell.
 4. Führen Sie `validate` aus; beheben Sie jedes JSON-Pointer-Problem.
-5. Importieren Sie erst nach Operatorprüfung. Importe, die Platzhalter-Tools oder andere privilegierte Autorität erfordern, benötigen den separaten Pfad für vertrauenswürdige Operatoren.
+5. Prüfen Sie vor dem Import die Datei und listen Sie alle benötigten Werkzeuge einzeln auf.
 6. Verwenden Sie vor dem Start die aufgelöste Vorschau und exportieren Sie nach dem Import, um das redigierte kanonische Artefakt zu bestätigen.
 
-KI-generiertes JSON ist nicht vertrauenswürdige Eingabe. Ein plausibles Dokument installiert keinen Adaptercode, registriert keine MCP-Fähigkeit, verleiht keine Owner-Autorisierung und umgeht keine Repository-Richtlinie. Eingebaute Profile bleiben unveränderlich, und Exporte enthalten niemals Provider-Zugangsdaten oder Startberechtigungen.
+Prüfen Sie KI-generiertes JSON wie jede externe Eingabe. Ein Profil kann auf registrierte MCP-Funktionen verweisen. Integrierte Profile sind unveränderlich. Verwenden Sie die Anmeldung des Anbieters. Exporte enthalten keine Zugangsdaten.

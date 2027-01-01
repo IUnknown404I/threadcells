@@ -21,3 +21,6 @@ export const ZoomIn = (props: IconProps) => <Svg {...props}><circle cx="11" cy="
 export const ZoomOut = (props: IconProps) => <Svg {...props}><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6"/></Svg>
 export const X = (props: IconProps) => <Svg {...props}><path d="M18 6 6 18M6 6l12 12"/></Svg>
 export const Copy = (props: IconProps) => <Svg {...props}><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></Svg>
+
+export const Tray = (props: IconProps) => <Svg {...props}><path d="m8 10 4-4 4 4M3 13v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5M3 14h5l2 2h4l2-2h5"/></Svg>
+export const Update = (props: IconProps) => <Svg {...props}><path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6M12 8v8m-3-3 3 3 3-3"/></Svg>

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import math
 import os
 import re
 import shutil
@@ -907,13 +908,23 @@ def _write_status(root: Path, summary: HousekeepingSummary) -> None:
 
 
 def _schedule_receipt_path(root: Path) -> Path:
+    if sys.platform == "win32":
+        return root / "housekeeping-schedule-receipts.json"
     return root / "state" / "cao" / "housekeeping-schedule-receipts.json"
 
 
 def _read_schedule_receipts(root: Path) -> tuple[dict[str, float], bool]:
     path = _schedule_receipt_path(root)
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        if sys.platform == "win32":
+            from cli_agent_orchestrator.utils.windows_files import open_file
+
+            with os.fdopen(open_file(path, owned=True), "rb") as stream:
+                value = json.loads(stream.read(4097))
+        else:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError("invalid schedule receipt")
         runs = value.get("last_successful_run")
         if value.get("schema_version") != 1 or not isinstance(runs, dict):
             raise ValueError("invalid schedule receipt")
@@ -921,13 +932,18 @@ def _read_schedule_receipts(root: Path) -> tuple[dict[str, float], bool]:
         for mode in ("frequent", "weekly"):
             item = runs.get(mode)
             if item is not None:
-                if isinstance(item, bool) or not isinstance(item, (int, float)) or item < 0:
+                if (
+                    isinstance(item, bool)
+                    or not isinstance(item, (int, float))
+                    or item < 0
+                    or not math.isfinite(item)
+                ):
                     raise ValueError("invalid schedule receipt time")
                 result[mode] = float(item)
         return result, True
     except FileNotFoundError:
         return {}, True
-    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+    except (OSError, TypeError, ValueError, OverflowError, json.JSONDecodeError):
         # Running a safely planned cleanup is preferable to silently disabling
         # maintenance forever because scheduling metadata became unreadable.
         return {}, False
@@ -937,6 +953,20 @@ def _write_schedule_receipt(root: Path, mode: str, completed_at: float) -> None:
     receipts, _certain = _read_schedule_receipts(root)
     receipts[mode] = completed_at
     path = _schedule_receipt_path(root)
+    if sys.platform == "win32":
+        from cli_agent_orchestrator.utils.windows_files import directory_guard
+
+        with directory_guard(root, owned=True):
+            with tempfile.NamedTemporaryFile(dir=root, delete=False) as handle:
+                temporary = Path(handle.name)
+                handle.write(
+                    json.dumps({"schema_version": 1, "last_successful_run": receipts}).encode()
+                )
+            try:
+                os.replace(temporary, path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}")
     temporary.write_text(
@@ -1170,6 +1200,11 @@ def get_housekeeping_settings(config: Mapping[str, Any] | None = None) -> dict[s
         validate_settings,
     )
 
+    if sys.platform == "win32":
+        from .housekeeping.windows import settings
+
+        return settings()
+
     cfg = dict(config or load_operations_config())
     stored = ensure_housekeeping_settings(default_settings(cfg))
     if stored.get("schedule") == {
@@ -1195,6 +1230,14 @@ def set_housekeeping_settings(values: Mapping[str, Any], *, actor: str) -> dict[
         validate_settings,
     )
 
+    if sys.platform == "win32":
+        from .housekeeping.windows import settings, validate
+
+        values = validate(values)
+        with housekeeping_mutation_fence():
+            settings()
+            return validate(update_housekeeping_settings(values, actor=actor))
+
     cfg = load_operations_config()
     ensure_housekeeping_settings(default_settings(cfg))
     validated = validate_settings(values)
@@ -1216,6 +1259,11 @@ def plan_housekeeping(
     current = time.time() if now is None else now
     if sys.platform == "win32":
         from cli_agent_orchestrator.services.housekeeping.models import finalize_plan
+
+        if mode == "frequent":
+            from .housekeeping.windows import build
+
+            return build(Path(str(cfg["root"])), current, get_housekeeping_settings(cfg)["policy"])
 
         # A missing Linux process inventory never makes a file eligible for removal.
         return finalize_plan(
@@ -1516,7 +1564,7 @@ def _complete_housekeeping_summary(
     completed_at: float,
 ) -> HousekeepingSummary:
     """Attach immutable timing, outcome, and post-run disk evidence."""
-    disk = shutil.disk_usage("/")
+    disk = shutil.disk_usage(str(config["root"]) if sys.platform == "win32" else "/")
     root_disk = _root_disk_status(config, disk_usage=disk)
     summary.disk_after = disk.free
     summary.observed_disk_free_delta = summary.disk_after - summary.disk_before
@@ -1735,29 +1783,32 @@ def run_housekeeping(
 ) -> HousekeepingSummary:
     """Run maintenance and persist exactly one bounded non-preview history row."""
     started = time.time() if now is None else now
-    if sys.platform == "win32":
-        if not dry_run and not scheduled:
-            raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
-        plan = plan_housekeeping(config=config, mode=mode, now=started, proc_root=proc_root)
-        return HousekeepingSummary(
-            dry_run=dry_run,
-            mode=mode,
-            full_cleanup=mode == "full",
-            plan_id=plan.plan_id,
-            warnings=list(plan.warnings),
-            final_status="skipped",
-        )
     try:
-        summary = _run_housekeeping_impl(
-            config=config,
-            dry_run=dry_run,
-            mode=mode,
-            now=now,
-            proc_root=proc_root,
-            scheduled=scheduled,
-            expected_plan_id=expected_plan_id,
-            privileged_cleanup_executor=privileged_cleanup_executor,
-        )
+        if sys.platform == "win32":
+            from .housekeeping.windows import run
+
+            if mode != "frequent":
+                raise RuntimeError("HOUSEKEEPING_UNSUPPORTED_PLATFORM")
+            summary = run(
+                config or load_operations_config(),
+                dry_run=dry_run,
+                scheduled=scheduled,
+                expected_plan_id=expected_plan_id,
+                now=now,
+            )
+            if summary.final_status == "skipped":
+                return summary
+        else:
+            summary = _run_housekeeping_impl(
+                config=config,
+                dry_run=dry_run,
+                mode=mode,
+                now=now,
+                proc_root=proc_root,
+                scheduled=scheduled,
+                expected_plan_id=expected_plan_id,
+                privileged_cleanup_executor=privileged_cleanup_executor,
+            )
     except Exception as exc:
         if not dry_run:
             from cli_agent_orchestrator.clients.database import record_housekeeping_run
@@ -1815,8 +1866,9 @@ def housekeeping_main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if sys.platform == "win32" and not args.dry_run:
-        print("HOUSEKEEPING_SKIPPED reason=HOUSEKEEPING_UNSUPPORTED_PLATFORM")
-        return 0 if args.scheduled else 1
+        # Only the server owns the native terminal inventory and desktop consent.
+        print("Use Settings > Maintenance in the running Windows app")
+        return 1
     invoked_at = time.time()
     try:
         summary = run_housekeeping(

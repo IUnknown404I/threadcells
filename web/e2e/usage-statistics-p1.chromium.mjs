@@ -49,13 +49,23 @@ try {
   const pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(origin)
+  const pending = page.waitForEvent('request', request => request.url() === origin + '/usage/statistics')
+  let release
+  const ready = new Promise(resolve => { release = resolve })
+  await page.route('**/usage/statistics', async route => { await ready; await route.continue() })
   const statisticsLink = page.getByRole('link', { name: 'Statistics' })
   try {
     await statisticsLink.click()
   } catch (error) {
     throw new Error(`Statistics navigation unavailable: ${JSON.stringify({ pageErrors, body: (await page.locator('body').innerText()).slice(0, 500) })}`, { cause: error })
   }
+  await pending
+  const loading = page.getByRole('status').filter({ hasText: 'Loading statistics' })
+  await loading.locator('svg').waitFor()
+  await page.screenshot({ path: path.join(screenshotDir, 'statistics-loading.png') })
+  release()
   await page.getByText('Unknown project').waitFor()
+  await loading.waitFor({ state: 'hidden' })
   await page.getByText('By project').scrollIntoViewIfNeeded()
   for (const width of [1440, 834, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })

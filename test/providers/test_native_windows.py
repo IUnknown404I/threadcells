@@ -185,6 +185,7 @@ def test_desktop_protocol_permission_is_limited_to_role_and_bundled_sidecar(
     assert server["args"] == []
     methods = server["tools"]
     assert methods["claim_workflow_turn_receipt"] == {"approval_mode": "approve"}
+    assert methods["load_skill"] == {"approval_mode": "approve"}
     assert ("handoff" in methods) == (role == "supervisor")
     assert ("submit_handoff_result_v1" in methods) == (role != "supervisor")
     assert "send_message" not in methods

@@ -159,3 +159,11 @@ def test_failed_storage_cannot_hide_other_providers(monkeypatch):
     data = service.describe("deepseek_api")
     assert data["runtime"]["availability"] == "INSTALLED_BUT_UNHEALTHY"
     assert not data["runtime"]["available"]
+
+
+def test_local_codex_preference_is_visible(tmp_path, monkeypatch):
+    from cli_agent_orchestrator.models import provider_selection
+
+    monkeypatch.setattr(provider_selection, "CAO_HOME_DIR", tmp_path)
+    (tmp_path / "codex-model.txt").write_text("local-model")
+    assert service.describe("codex")["default_model"] == "local-model"

@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d872392f
+source_sha256: sha256:72822f39a8f2eb3af1b7e85f2b86610ffe2693e681749dd91fc6f1b0ae55c2d3
 ---
 # インストール
 
@@ -9,7 +9,7 @@ source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d8
 
 ## Windows x64 プレビュー版
 
-**[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+**[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
 
 プレビュー版に電子署名はありません。実行前にチェックサムを確認してください。 Git for Windows をインストールし、インストーラーとチェックサムファイルを同じフォルダーに保存します。
 
@@ -17,7 +17,7 @@ source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d8
 
 ```powershell
 & {
-  $file = "ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe"
+  $file = "ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe"
   $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
   $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
   if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -28,17 +28,22 @@ source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d8
 ![Windows での ThreadCells のインストール](../assets/windows-installer.png)
 
 1. 確認後、普段の Windows アカウントでインストーラーを実行します。言語とローカルドライブ上の空フォルダーを選び、スタートメニューから ThreadCells を開きます。Python と ConPTY が同梱されており、コンソールの起動に WSL、Docker、Node.js は不要です。
-2. `http://127.0.0.1:9889` の **設定 → 一般 → プロジェクト** を開き、信頼できるリポジトリの絶対パス（例 `D:\Projects\Storefront`）を指定して登録します。
+2. **設定 → 一般 → プロジェクト** を開き、信頼できるリポジトリの絶対パス（例 `D:\Projects\Storefront`）を指定して登録します。
 3. **設定 → プロバイダー** で Codex、Claude Code、DeepSeek Harness または DeepSeek API に[接続](providers.md)します。ここから Codex や Harness をインストールするには Node.js と npm が必要です。API に直接接続する場合は DeepSeek のキーだけで利用できます。
-4. `code_supervisor` でセッションを作成するときに、**委任タスクのプロバイダー** で役割ごとにプロバイダーとモデルを選びます。変更しなければ開発担当とレビュー担当は監督役の設定を引き継ぎ、タスクを割り当てられると起動します。
-5. エージェントを起動します。ブラウザーを閉じてもエージェントは動作します
+4. タスクを委任するには、監督役のセッションを作成します。**委任タスクのプロバイダー** で監督役と同じプロバイダーとモデルを使うか、開発担当とレビュー担当に別々の設定を選べます。
+5. エージェントを起動し、履歴でタスクと結果を確認します。
+
+では、Microsoft Edge WebView2 Runtime を使って専用ウィンドウが開きます。もう一度起動すると同じウィンドウが前面に表示されます。閉じるときに **トレイに格納** を選ぶとエージェントは動作を続けます。**ThreadCells を終了** を選ぶとサーバーと端末が停止します。選択内容は保存できます。
+
+歯車アイコンをクリックするか、トレイのアイコンを右クリックすると、サーバーの起動、停止、再起動ができます。コンソールをブラウザーで開くこともできます。アプリの設定では、閉じるときの動作、言語、通知、起動方法を変更できます。コンソールが開かないときは WebView2 Runtime を確認し、設定からログを開いてください。
 
 ### データと更新
 
 - データ `%LOCALAPPDATA%\ThreadCells\State`
-- 更新前に作業を終了し、スタートメニューで Stop ThreadCells を選択してバックアップを作成してください。同じフォルダーに更新版をインストールします
+- 更新前にタスクを完了し、上記の手順で ThreadCells を終了して、データとプロジェクトをバックアップします。元のフォルダーに更新版をインストールします。
 - `/PORTABLE` では `app` と同じ階層の `ThreadCellsData` にデータを保存します。ショートカットは作成されません。`app\ThreadCells.exe` で起動し、`app\ThreadCells.exe --stop` で停止します。ワークツリーは絶対パスのままです。
-- アンインストール後も履歴は残ります。Linux のクリーンアップと Kimi の管理対象 MCP は Windows では利用できません
+- 「設定 → バージョン情報」で現在のバージョンを確認できます。更新があると GitHub へのリンクが表示されます。インストールの時期は自分で選べます。
+- インストール先の **Uninstall.exe** を実行します。既定ではデータを保持します。削除を選び確認すると、履歴、設定、未保存の変更を含む管理下の作業フォルダーを削除します。外部プロジェクトと別のバックアップは残ります。 サイレント削除ではデータを保持します (`/S`)
 - VPN はプロバイダーごとに確認し、コンソールへのアクセスはローカルに限定してください
 - ローカルディスクのフォルダーを選び、まずサンプルで動作を確認してください
 
@@ -96,14 +101,14 @@ ThreadCells は、CLI が存在しないアダプターを登録できます。�
 
 ## Linux 用アーカイブからインストールする
 
-[Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+[Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
 
 両方のファイルを空のフォルダーに保存します。そこで Bash を開き、次の検証を実行します。エラーがあれば中止してください。検証に成功したらビルドを飛ばし、同じシェルでインストールのプレビューに進みます。
 
 ```bash
-candidate="$PWD/threadcells-1.1.0b0-local" &&
-sha256sum -c threadcells-1.1.0b0-local.tar.gz.sha256 &&
-tar -xzf threadcells-1.1.0b0-local.tar.gz &&
+candidate="$PWD/threadcells-1.2.1b0-local" &&
+sha256sum -c threadcells-1.2.1b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.2.1b0-local.tar.gz &&
 python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
 ```
 

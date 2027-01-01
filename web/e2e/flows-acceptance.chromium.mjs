@@ -19,7 +19,6 @@ function readJson(request) { return new Promise((resolve, reject) => { const chu
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost')
-  if (request.method === 'POST' && url.pathname === '/recovery-takeovers/capabilities') return json(response, { capabilities: [] })
   if (request.method === 'GET' && url.pathname === '/ui/overview') return json(response, { sessions: executionState ? 1 : 0, agents: executionState ? 3 : 0, active: executionState === 'active' ? 1 : 0, waiting: 0, owner_gate: 0, cancelled: executionState ? 1 : 0, completed: executionState ? 1 : 0 })
   if (request.method === 'GET' && url.pathname === '/ui/sessions') {
     const items = executionState ? [{ id: 'flow-run-session', name: 'flow-run-session', status: 'active', created_at: '2026-08-22T02:00:00Z', agent_count: 3, active_agent_count: executionState === 'active' ? 1 : 0, workflow_counts: executionState === 'active' ? { active: 1, completed: 1, cancelled: 1 } : { completed: 2, cancelled: 1 }, activity_counts: executionState === 'active' ? { ready: 1, exited: 2 } : { exited: 3 }, project_name: project.name, last_active: '2026-08-22T02:00:00Z', first_agent: { id: `flow-agent-0-${executionState}`, activity: executionState === 'active' ? 'ready' : 'exited', execution_state: 'ready', lifecycle: executionState === 'active' ? 'running' : 'exited', workflow_state: executionState }, last_agent: { id: 'flow-agent-2-cancelled', activity: 'exited', execution_state: 'ready', lifecycle: 'exited', workflow_state: 'cancelled' } }] : []
@@ -92,7 +91,7 @@ try {
   await page.getByText('Pick a schedule...', { exact: true }).click()
   await page.getByRole('button', { name: 'Every hour 0 * * * *', exact: true }).click()
   await page.getByText('Select a profile...', { exact: true }).click()
-  await page.getByRole('button', { name: 'developer Implements and reviews code', exact: true }).click()
+  await page.getByRole('button', { name: 'Developer Implements features, fixes bugs and runs tests', exact: true }).click()
   await page.getByPlaceholder('Describe what this flow should do...').fill('Run the bounded release review.')
   await page.getByRole('button', { name: 'Create Flow', exact: true }).last().click()
   await page.getByText('release-review', { exact: true }).waitFor()
@@ -125,7 +124,9 @@ try {
 
   await page.getByRole('link', { name: 'Agents' }).click()
   await page.getByRole('button', { name: 'Expand flow-run-session', exact: true }).click()
-  await page.getByTestId('agent-detail-card-flow-agent-0-active').getByText('In progress / Active', { exact: true }).waitFor()
+  const activeAgent = page.getByTestId('agent-detail-card-flow-agent-0-active')
+  await activeAgent.getByText('Active', { exact: true }).waitFor()
+  assert.equal(await activeAgent.locator('[data-tip="Workflow · In progress / Active"]').count(), 1)
   await page.getByTestId('agent-detail-card-flow-agent-1-completed').getByText('Completed', { exact: true }).waitFor()
   await page.getByTestId('agent-detail-card-flow-agent-2-cancelled').getByText('Cancelled', { exact: true }).waitFor()
   executionState = 'completed'

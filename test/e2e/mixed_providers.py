@@ -363,7 +363,7 @@ def exercise(home, runtime, installer):
                 "/sessions",
                 choice,
                 provider="deepseek_api",
-                agent_profile="code_supervisor",
+                agent_profile="supervisor",
                 projectId=project_id,
             )
             assert root["provider"] == "deepseek_api" and root["model"] == choice["model"]

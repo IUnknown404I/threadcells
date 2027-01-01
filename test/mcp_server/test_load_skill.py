@@ -33,7 +33,9 @@ class TestLoadSkillImpl:
         result = _load_skill_impl("python-testing")
 
         assert result == "# Use pytest"
-        mock_get.assert_called_once_with("http://127.0.0.1:9889/skills/python-testing")
+        mock_get.assert_called_once_with(
+            "http://127.0.0.1:9889/skills/python-testing", timeout=10, allow_redirects=False
+        )
 
     @patch("cli_agent_orchestrator.mcp_server.server.requests.get")
     def test_returns_error_dict_for_404(self, mock_get):
@@ -52,18 +54,11 @@ class TestLoadSkillImpl:
         assert result == {"success": False, "error": "Skill not found: missing-skill"}
 
     @patch("cli_agent_orchestrator.mcp_server.server.requests.get")
-    def test_returns_error_dict_for_400(self, mock_get):
-        """A 400 response should surface the invalid name detail."""
+    def test_rejects_traversal_before_request(self, mock_get):
         from cli_agent_orchestrator.mcp_server.server import _load_skill_impl
 
-        response = MagicMock()
-        response.json.return_value = {"detail": "Invalid skill name: ../secret"}
-        http_error = requests.HTTPError("400 Client Error")
-        http_error.response = response
-        response.raise_for_status.side_effect = http_error
-        mock_get.return_value = response
-
         result = _load_skill_impl("../secret")
+        mock_get.assert_not_called()
 
         assert result == {"success": False, "error": "Invalid skill name: ../secret"}
 

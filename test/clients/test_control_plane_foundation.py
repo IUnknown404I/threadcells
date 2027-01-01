@@ -1,6 +1,5 @@
 import hashlib
 import threading
-import unicodedata
 
 import pytest
 from sqlalchemy import create_engine
@@ -12,8 +11,6 @@ from cli_agent_orchestrator.clients.database import (
     CapacitySettingsAuditModel,
     MigrationReceiptModel,
     OperatorSessionModel,
-    OwnerGrantRejected,
-    OwnerLaunchGrantModel,
     TerminalModel,
 )
 from cli_agent_orchestrator.runtime_generation import ACTIVE_RUNTIME_GENERATION
@@ -160,181 +157,13 @@ def test_capacity_update_and_provider_count_share_one_transaction_boundary(contr
     assert len(database.list_provider_execution_leases()) in {2, 3}
 
 
-def test_owner_grant_is_digest_only_scoped_and_consumed_with_terminal_metadata(
-    control_plane_db, tmp_path
-):
-    worktree = str(tmp_path.resolve())
-    token = database.issue_owner_launch_grant(
-        launch_id="manual-launch-1",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree=worktree,
-        requested_session_name=None,
-    )
-    assert database.validate_owner_launch_grant(
-        token,
-        launch_id="manual-launch-1",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree=worktree,
-        requested_session_name=None,
-    )
-    assert not database.validate_owner_launch_grant(
-        token,
-        launch_id="different-launch",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree=worktree,
-        requested_session_name=None,
-    )
-    assert not database.validate_owner_launch_grant(
-        "OWNER_GATE: APPROVED_XHIGH",
-        launch_id="manual-launch-1",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree=worktree,
-        requested_session_name=None,
-    )
-
-    created = database.create_terminal(
-        "owner-terminal",
-        "cao-owner",
-        "owner-window",
-        "codex",
-        "critical_sol_xhigh_owner",
-        launch_worktree=worktree,
-        write_enabled=False,
-        context_role="supervisor",
-        privileged_launch=True,
-        owner_grant_token=token,
-        owner_grant_launch_id="manual-launch-1",
-    )
+def test_retired_profile_cannot_be_created_or_authorized(control_plane_db):
+    assert not hasattr(database, "issue_owner_launch_grant")
+    assert not hasattr(database, "validate_owner_launch_grant")
+    with pytest.raises(ValueError, match="PRIVILEGED_PROFILE_UNSUPPORTED"):
+        database.create_terminal("agent", "session", "window", "codex", "critical_sol_xhigh_owner")
     with control_plane_db() as db:
-        grant = db.query(OwnerLaunchGrantModel).one()
-        terminal = db.get(TerminalModel, "owner-terminal")
-        assert grant.token_sha256 == hashlib.sha256(token.encode()).hexdigest()
-        assert token not in " ".join(
-            str(value)
-            for value in (
-                grant.id,
-                grant.token_sha256,
-                grant.launch_id,
-                grant.agent_profile,
-                grant.provider,
-                grant.canonical_worktree,
-                grant.issued_by,
-            )
-        )
-        assert grant.consumed_terminal_id == "owner-terminal"
-        assert terminal.owner_grant_id == grant.id
-        assert created["id"] == "owner-terminal"
-
-    with pytest.raises(OwnerGrantRejected):
-        database.create_terminal(
-            "replay-terminal",
-            "cao-owner",
-            "replay-window",
-            "codex",
-            "critical_sol_xhigh_owner",
-            launch_worktree=worktree,
-            write_enabled=False,
-            context_role="supervisor",
-            privileged_launch=True,
-            owner_grant_token=token,
-            owner_grant_launch_id="manual-launch-1",
-        )
-
-
-def test_owner_grant_preserves_exact_unicode_scope(control_plane_db, tmp_path):
-    worktree = tmp_path / "Проект café"
-    worktree.mkdir()
-    scope = {
-        "launch_id": "запуск-1",
-        "agent_profile": "владелец",
-        "provider": "codex",
-        "canonical_worktree": str(worktree.resolve()),
-        "requested_session_name": None,
-    }
-    token = database.issue_owner_launch_grant(**scope)
-    alternate = unicodedata.normalize("NFD", scope["canonical_worktree"])
-    assert alternate != scope["canonical_worktree"]
-    assert not database.validate_owner_launch_grant(
-        token, **{**scope, "canonical_worktree": alternate}
-    )
-    assert database.validate_owner_launch_grant(token, **scope)
-    database.create_terminal(
-        "owner-terminal",
-        "cao-owner",
-        "owner-window",
-        scope["provider"],
-        scope["agent_profile"],
-        launch_worktree=scope["canonical_worktree"],
-        write_enabled=False,
-        context_role="supervisor",
-        privileged_launch=True,
-        owner_grant_token=token,
-        owner_grant_launch_id=scope["launch_id"],
-    )
-    assert not database.validate_owner_launch_grant(token, **scope)
-
-
-def test_owner_grant_authorizes_one_exact_existing_session_add_without_secret_metadata(
-    control_plane_db, tmp_path
-):
-    worktree = str(tmp_path.resolve())
-    scope = {
-        "profile_revision_id": "profile-revision",
-        "provider_config_revision_id": "provider-revision",
-        "project_id": None,
-        "launch_mode": "existing_session",
-        "delegation_depth": 0,
-    }
-    database.create_terminal(
-        "ordinary-terminal",
-        "cao-existing",
-        "ordinary-window",
-        "codex",
-        "developer",
-        launch_worktree=worktree,
-        write_enabled=False,
-        context_role="work",
-    )
-    token = database.issue_owner_launch_grant(
-        launch_id="existing-add-launch",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree=worktree,
-        requested_session_name="cao-existing",
-        grant_scope=scope,
-    )
-
-    created = database.create_terminal(
-        "owner-add-terminal",
-        "cao-existing",
-        "owner-window",
-        "codex",
-        "critical_sol_xhigh_owner",
-        launch_worktree=worktree,
-        write_enabled=False,
-        context_role="work",
-        privileged_launch=True,
-        owner_grant_token=token,
-        owner_grant_launch_id="existing-add-launch",
-        owner_grant_requested_session_name="cao-existing",
-        owner_grant_scope=scope,
-        owner_grant_canonical_worktree=worktree,
-    )
-
-    assert created["id"] == "owner-add-terminal"
-    assert token not in repr(created)
-    with control_plane_db() as db:
-        owner = db.get(TerminalModel, "owner-add-terminal")
-        ordinary = db.get(TerminalModel, "ordinary-terminal")
-        grant = db.query(OwnerLaunchGrantModel).filter_by(launch_id="existing-add-launch").one()
-        assert owner.session_id == ordinary.session_id
-        assert owner.owner_grant_id == grant.id
-        assert grant.consumed_terminal_id == owner.id
-        assert token not in repr(owner.__dict__)
+        assert db.get(database.TerminalModel, "agent") is None
 
 
 def test_operator_session_is_short_lived_digest_only_and_revocable(control_plane_db):
@@ -356,7 +185,7 @@ def test_residency_reconciliation_uses_session_topology_and_child_parentage(
     roots = (
         ("terra-root", "supervisor_terra_medium"),
         ("sol-root", "supervisor_sol_medium"),
-        ("owner-root", "critical_sol_xhigh_owner"),
+        ("owner-root", "supervisor"),
     )
     for terminal_id, profile in roots:
         database.create_terminal(
@@ -394,49 +223,3 @@ def test_residency_reconciliation_uses_session_topology_and_child_parentage(
         "terra-root": "supervisor",
         "worker": "work",
     }
-
-
-def test_concurrent_owner_grant_consumption_creates_exactly_one_terminal(
-    control_plane_db, tmp_path
-):
-    worktree = str(tmp_path.resolve())
-    token = database.issue_owner_launch_grant(
-        launch_id="concurrent-launch",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree=worktree,
-        requested_session_name=None,
-    )
-    barrier = threading.Barrier(2)
-    outcomes = []
-
-    def consume(index):
-        barrier.wait()
-        try:
-            database.create_terminal(
-                f"concurrent-{index}",
-                "cao-owner",
-                f"window-{index}",
-                "codex",
-                "critical_sol_xhigh_owner",
-                launch_worktree=worktree,
-                write_enabled=False,
-                context_role="supervisor",
-                privileged_launch=True,
-                owner_grant_token=token,
-                owner_grant_launch_id="concurrent-launch",
-            )
-        except OwnerGrantRejected:
-            outcomes.append("rejected")
-        else:
-            outcomes.append("created")
-
-    threads = [threading.Thread(target=consume, args=(index,)) for index in range(2)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(5)
-
-    assert sorted(outcomes) == ["created", "rejected"]
-    with control_plane_db() as db:
-        assert db.query(TerminalModel).count() == 1

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 from datetime import datetime, timedelta
@@ -200,12 +199,6 @@ def _fence_kwargs(attempt: dict, **overrides) -> dict:
     return values
 
 
-def _owner_fence_kwargs(attempt: dict, **overrides) -> dict:
-    values = _fence_kwargs(attempt, **overrides)
-    values["caller_terminal_id"] = attempt["parent"]
-    return values
-
-
 def _expire_initial_admission(attempt: dict, now: datetime) -> None:
     with database.SessionLocal() as db:
         lifecycle = db.get(ManagedAttemptLifecycleModel, attempt["assignment_id"])
@@ -231,7 +224,7 @@ def _exhaust_recovery(attempt: dict, now: datetime) -> None:
 
 
 def _claim_and_complete_fence(attempt: dict) -> tuple[dict, dict]:
-    claim = database.claim_managed_attempt_fence(**_owner_fence_kwargs(attempt))
+    claim = database.claim_managed_attempt_fence(**_fence_kwargs(attempt))
     completed = database.complete_managed_attempt_fence(
         attempt["assignment_id"],
         claim["fence_claim_token"],
@@ -380,6 +373,7 @@ def test_atomic_fence_revokes_only_exact_authority_and_parent_wakes_once(attempt
 def test_fenced_attempt_allows_exactly_one_replacement(attempt_db):
     """Regression 9: replacement registration is a one-time fenced CAS."""
     attempt = _create_attempt()
+    _exhaust_recovery(attempt, datetime.now())
     _claim_and_complete_fence(attempt)
     _add_terminal("replacement-one", writer=True)
     replacement_effect = database.claim_workflow_effect(
@@ -415,6 +409,7 @@ def test_fenced_attempt_allows_exactly_one_replacement(attempt_db):
 def test_late_callback_and_late_result_from_fenced_attempt_are_rejected(attempt_db):
     """Regressions 10 and 11: old bearer and result relation cannot revive a fence."""
     attempt = _create_attempt()
+    _exhaust_recovery(attempt, datetime.now())
     _claim_and_complete_fence(attempt)
     document = HandoffResultDocumentV1(
         format="v1",
@@ -458,7 +453,8 @@ def test_restart_before_delivery_ack_preserves_truthful_state(attempt_db, monkey
 def test_restart_after_fence_claim_resumes_wake_without_duplicates(attempt_db, monkeypatch):
     """Regression 14: interrupted physical fence resumes and publishes one wake."""
     attempt = _create_attempt()
-    claim = database.claim_managed_attempt_fence(**_owner_fence_kwargs(attempt))
+    _exhaust_recovery(attempt, datetime.now())
+    claim = database.claim_managed_attempt_fence(**_fence_kwargs(attempt))
     monkeypatch.setattr(database, "_managed_attempt_lifecycle_schema_ready", False)
     candidates = database.list_managed_attempt_fence_candidates()
     assert [candidate["assignment_id"] for candidate in candidates] == [attempt["assignment_id"]]
@@ -477,6 +473,7 @@ def test_restart_after_fence_claim_resumes_wake_without_duplicates(attempt_db, m
 def test_runtime_fence_saga_can_resume_after_physical_retirement_failure(attempt_db):
     """The physical phase is retryable while all logical authority stays revoked."""
     attempt = _create_attempt()
+    _exhaust_recovery(attempt, datetime.now())
     metadata = {
         "id": attempt["child"],
         "tmux_session": "cao-synthetic-attempt",
@@ -505,7 +502,7 @@ def test_runtime_fence_saga_can_resume_after_physical_retirement_failure(attempt
         ),
     ):
         interrupted = managed_attempt_service.fence_managed_attempt(
-            **_owner_fence_kwargs(attempt), timeout=0
+            **_fence_kwargs(attempt), timeout=0
         )
     assert interrupted["accepted"] is False
     assert interrupted["state"] == "fence_claimed"
@@ -522,9 +519,7 @@ def test_runtime_fence_saga_can_resume_after_physical_retirement_failure(attempt
         ),
         patch.object(managed_attempt_service, "_retire_claimed_runtime"),
     ):
-        resumed = managed_attempt_service.fence_managed_attempt(
-            **_owner_fence_kwargs(attempt), timeout=0
-        )
+        resumed = managed_attempt_service.fence_managed_attempt(**_fence_kwargs(attempt), timeout=0)
     assert resumed["accepted"] is True
     assert resumed["state"] == "fenced"
 
@@ -557,8 +552,9 @@ def test_runtime_fence_exactly_retires_after_provider_registry_loss():
 def test_duplicate_fence_is_idempotent(attempt_db):
     """Regression 15: repeated exact fencing is a stable success, never a 500."""
     attempt = _create_attempt()
+    _exhaust_recovery(attempt, datetime.now())
     _claim_and_complete_fence(attempt)
-    duplicate = database.claim_managed_attempt_fence(**_owner_fence_kwargs(attempt))
+    duplicate = database.claim_managed_attempt_fence(**_fence_kwargs(attempt))
     assert duplicate["accepted"] is True
     assert duplicate["duplicate"] is True
     assert duplicate["state"] == "fenced"
@@ -566,6 +562,7 @@ def test_duplicate_fence_is_idempotent(attempt_db):
 
 def test_fenced_lifecycle_resolves_exact_owner_effect_without_rewriting_transport(attempt_db):
     attempt = _create_attempt()
+    _exhaust_recovery(attempt, datetime.now())
     _claim_and_complete_fence(attempt)
     identity = _fence_kwargs(attempt)
     with database.SessionLocal() as db:
@@ -622,80 +619,24 @@ def test_fenced_lifecycle_resolves_exact_owner_effect_without_rewriting_transpor
     )
 
 
-def test_owner_mcp_fence_is_machine_readable_and_idempotent(attempt_db, monkeypatch):
-    """The public owner primitive returns stable success for an exact replay."""
-    attempt = _create_attempt()
-    monkeypatch.setenv("CAO_TERMINAL_ID", attempt["parent"])
-    metadata = {
-        "id": attempt["child"],
-        "tmux_session": "cao-synthetic-attempt",
-        "tmux_window": f"window-{attempt['child']}",
-        "runtime_pane_id": "%e",
-        "runtime_pane_pid": 4100 + len(attempt["child"]),
-        "runtime_generation": RUNTIME_GENERATION,
-        "runtime_generation_origin": "launch",
-        "runtime_process_start_ticks": 9000 + len(attempt["child"]),
-        "runtime_process_group_id": 5100 + len(attempt["child"]),
-        "runtime_process_session_id": 6100 + len(attempt["child"]),
-        "provider": "codex",
-    }
-    admitted_effect = {"id": 999, "claim_token": "owner-fence-effect"}
-    with (
-        patch.object(
-            mcp_server,
-            "_claim_privileged_effect",
-            side_effect=[admitted_effect, None],
-        ),
-        patch.object(mcp_server, "_finish_privileged_effect") as finish,
-        patch.object(
-            managed_attempt_service.terminal_service,
-            "get_terminal_metadata",
-            return_value=metadata,
-        ),
-        patch.object(managed_attempt_service, "_retire_claimed_runtime"),
-    ):
-        first = asyncio.run(mcp_server.fence_managed_attempt(3591, **_fence_kwargs(attempt)))
-        duplicate = asyncio.run(mcp_server.fence_managed_attempt(3591, **_fence_kwargs(attempt)))
-    assert first["success"] is True and first["state"] == "fenced", first
-    assert duplicate["success"] is True and duplicate["duplicate"] is True
-    finish.assert_called_once_with(admitted_effect, "completed")
-
-
-def test_cross_terminal_owner_requires_exact_gated_parent_scope(attempt_db):
-    """A project owner cannot inspect or fence another still-running parent."""
+def test_historical_owner_receipt_no_longer_grants_fence_or_read_access(attempt_db):
     attempt = _create_attempt()
     _add_terminal("recovery-owner", owner=True)
-    assert not database.managed_attempt_fence_caller_is_authorized(
-        "recovery-owner",
-        assignment_id=attempt["assignment_id"],
-        parent_terminal_id=attempt["parent"],
-        reason_code=FENCE_REASON,
+    _exhaust_recovery(attempt, datetime.now())
+    assert not hasattr(mcp_server, "fence_managed_attempt")
+    assert not database.managed_attempt_lifecycle_caller_is_authorized(
+        "recovery-owner", attempt["assignment_id"]
     )
-    assert database.set_workflow_terminal_state(
-        attempt["parent"], database.WORKFLOW_OWNER_GATE, FENCE_REASON
-    )
-    assert database.managed_attempt_fence_caller_is_authorized(
-        "recovery-owner",
-        assignment_id=attempt["assignment_id"],
-        parent_terminal_id=attempt["parent"],
-        reason_code=FENCE_REASON,
-    )
-    _add_terminal("foreign-owner", owner=True, project_id="foreign-project")
-    assert not database.managed_attempt_fence_caller_is_authorized(
-        "foreign-owner",
-        assignment_id=attempt["assignment_id"],
-        parent_terminal_id=attempt["parent"],
-        reason_code=FENCE_REASON,
-    )
-    _add_terminal("legacy-owner", owner=True)
-    with database.SessionLocal() as db:
-        db.get(TerminalModel, "legacy-owner").profile_revision_id = None
-        db.commit()
-    assert not database.managed_attempt_fence_caller_is_authorized(
-        "legacy-owner",
-        assignment_id=attempt["assignment_id"],
-        parent_terminal_id=attempt["parent"],
-        reason_code=FENCE_REASON,
+    for caller in ("recovery-owner", attempt["parent"]):
+        with pytest.raises(
+            ManagedAttemptFenceError, match="MANAGED_ATTEMPT_FENCE_CALLER_SCOPE_MISMATCH"
+        ):
+            database.claim_managed_attempt_fence(
+                caller_terminal_id=caller, **_fence_kwargs(attempt)
+            )
+    assert (
+        database.get_managed_attempt_lifecycle(assignment_id=attempt["assignment_id"])["state"]
+        == "fence_pending"
     )
 
 
@@ -712,14 +653,10 @@ def test_owner_gate_terminalizes_timeout_and_suppresses_fence_wake(attempt_db):
         "recovery_scheduled": 0,
         "fence_pending": 0,
     }
-    claim = database.claim_managed_attempt_fence(**_owner_fence_kwargs(attempt))
-    completed = database.complete_managed_attempt_fence(
-        attempt["assignment_id"],
-        claim["fence_claim_token"],
-        reason_code=FENCE_REASON,
-    )
-    assert completed["state"] == "fenced"
-    assert completed["parent_wake_message_id"] is None
+    with pytest.raises(
+        ManagedAttemptFenceError, match="MANAGED_ATTEMPT_FENCE_CALLER_SCOPE_MISMATCH"
+    ):
+        database.claim_managed_attempt_fence(**_fence_kwargs(attempt))
     with database.SessionLocal() as db:
         assert db.query(InboxModel).filter_by(kind="managed_attempt_failure").count() == 0
         workflows = db.query(WorkflowModel).filter_by(root_terminal_id=attempt["parent"]).all()
@@ -788,7 +725,7 @@ def test_wrong_assignment_or_effect_identity_cannot_fence(attempt_db):
         {"request_workflow_effect_id": attempt["effect_id"] + 1},
     ):
         with pytest.raises(ManagedAttemptFenceError) as exc_info:
-            database.claim_managed_attempt_fence(**_owner_fence_kwargs(attempt, **overrides))
+            database.claim_managed_attempt_fence(**_fence_kwargs(attempt, **overrides))
         assert exc_info.value.reason_code == "MANAGED_ATTEMPT_IDENTITY_MISMATCH"
     assert (
         database.get_managed_attempt_lifecycle(assignment_id=attempt["assignment_id"])["state"]
@@ -799,13 +736,14 @@ def test_wrong_assignment_or_effect_identity_cannot_fence(attempt_db):
 def test_foreign_writer_authority_is_untouched(attempt_db):
     """Regression 17: a changed/foreign writer fails closed without mutation."""
     attempt = _create_attempt()
+    _exhaust_recovery(attempt, datetime.now())
     with database.SessionLocal() as db:
         terminal = db.get(TerminalModel, attempt["child"])
         writer = db.get(WorktreeWriterLeaseModel, terminal.launch_worktree)
         writer.terminal_id = "foreign-terminal"
         db.commit()
     with pytest.raises(ManagedAttemptFenceError) as exc_info:
-        database.claim_managed_attempt_fence(**_owner_fence_kwargs(attempt))
+        database.claim_managed_attempt_fence(**_fence_kwargs(attempt))
     assert exc_info.value.reason_code == "MANAGED_ATTEMPT_FOREIGN_WRITER_AUTHORITY"
     with database.SessionLocal() as db:
         terminal = db.get(TerminalModel, attempt["child"])

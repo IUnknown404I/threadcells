@@ -478,3 +478,40 @@ img { display: block; max-width: 100%; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .001ms !important; }
 }
+
+.desktop-app {
+  display: grid;
+  grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr);
+  align-items: center;
+  gap: clamp(30px, 5vw, 76px);
+  padding-block: clamp(44px, 6vw, 90px);
+  border-top: 1px solid var(--line);
+}
+.app-platform, .desktop-caption { font: 500 13px/1.5 var(--mono); color: var(--green); }
+.desktop-copy h2 { font-size: clamp(32px, 3.1vw, 50px); margin: 14px 0 28px; text-wrap: balance; }
+.desktop-feature { display: flex; gap: 16px; margin-block: 21px; }
+.desktop-feature svg { flex: none; color: var(--green); margin-top: 2px; }
+.desktop-feature h3 { margin: 0 0 5px; font-size: 18px; line-height: 1.35; }
+.desktop-feature p { margin: 0; color: var(--ink-soft); line-height: 1.55; font-size: 16px; }
+.desktop-copy .text-link { margin-left: 37px; }
+.desktop-stage { position: relative; isolation: isolate; padding: 40px 0; }
+.desktop-stage::before {
+  content: ""; position: absolute; inset: -6% -2%; z-index: -1;
+  background: radial-gradient(circle, #81ffc64a 1px, transparent 1.35px) 50% 50% / 15px 15px,
+              radial-gradient(ellipse, #14b88968, transparent 73%);
+  mask-image: radial-gradient(ellipse, black 46%, transparent 74%);
+}
+.desktop-frame {
+  background: #101921; border: 1px solid #415750; border-radius: 13px;
+  box-shadow: 0 35px 60px #0008, 0 0 56px #31e69c10;
+}
+.desktop-bar { display: flex; align-items: center; gap: 8px; padding: 11px 15px; font-size: 13px; color: var(--ink-soft); }
+.desktop-bar svg:first-child { color: var(--green); }
+.desktop-bar svg:last-child { margin-left: auto; }
+.desktop-shot { border-radius: 0 0 12px 12px; display: block; width: 100%; }
+.desktop-caption { position: absolute; bottom: 5px; right: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 860px) {
+  .desktop-app { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .desktop-stage { padding-top: 0; }
+  .desktop-copy h2 { overflow-wrap: anywhere; }
+}

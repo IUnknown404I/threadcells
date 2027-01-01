@@ -67,6 +67,17 @@ describe('Telegram settings', () => {
     expect(screen.getByText('Telegram settings saved')).toBeInTheDocument()
   })
 
+  it('allows retry and prevents tests going to the previously saved destination', async () => {
+    operator()
+    vi.spyOn(api, 'getTelegramSettings').mockRejectedValueOnce(new Error()).mockResolvedValue(settings)
+    render(<TelegramSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    fireEvent.change(await screen.findByLabelText('Telegram chat ID'), { target: { value: '@another' } })
+    expect(screen.getByRole('button', { name: 'Check connection' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Send test notification' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeEnabled()
+  })
+
   it('keeps connection check and test delivery explicit', async () => {
     operator()
     vi.spyOn(api, 'getTelegramSettings').mockResolvedValue(settings)

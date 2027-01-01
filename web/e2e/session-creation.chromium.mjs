@@ -12,7 +12,7 @@ const terminalId = 'codex-terminal'
 const sessions = []
 const projects = []
 const project = { projectId: 'bf15611b-126a-4ebc-8cca-f5997ab0ca38', name: 'Scratch project', path: '/example/source', isDefault: true }
-const worktree = '/example/worktrees/first'
+const worktree = 'C:/Example/ThreadCells/State/worktrees/4871587f9760c819/reviewer-e3c4363e'.replaceAll('/', '\\')
 const agent = {
   id: terminalId, name: '0', session_id: sessionId, session_name: sessionId,
   provider: 'codex', agent_profile: 'developer', lifecycle: 'running',
@@ -140,8 +140,7 @@ async function checkCreation(browser, withProject) {
     await page.getByRole('link', { name: 'Agents' }).click()
     await create.click()
   }
-  await page.getByText('Select a profile...').click()
-  await page.getByRole('button', { name: 'developer Implements and fixes code', exact: true }).click()
+  await page.getByRole('button', { name: 'Developer', exact: true }).click()
   const pending = once(server, 'session-requested', { signal: AbortSignal.timeout(30_000) })
   await page.getByRole('button', { name: 'Create Session', exact: true }).click()
   await page.getByRole('button', { name: 'Creating...' }).waitFor({ state: 'visible' })
@@ -166,8 +165,25 @@ async function checkCreation(browser, withProject) {
   await session.getByRole('button', { name: 'Collapse slow-codex', exact: true }).waitFor()
   const card = session.getByTestId(`agent-detail-card-${terminalId}`)
   if (withProject) {
+    const details = card.getByRole('button', { name: /^Agent details/ })
+    assert.equal(await details.getAttribute('aria-expanded'), 'false')
+    await details.click()
     await card.getByText('Isolated managed workspace', { exact: false }).waitFor()
-    await card.getByText(worktree, { exact: true }).waitFor()
+    const path = card.getByText(worktree, { exact: true })
+    const copy = card.getByRole('button', { name: 'Copy workspace path' })
+    await path.waitFor()
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.copiedPath = text } },
+    }))
+    for (const width of [320, 620, 1440, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      const [text, button, bounds] = await Promise.all([path.boundingBox(), copy.boundingBox(), card.boundingBox()])
+      assert.ok(button.x >= text.x + text.width - 1 && button.x + button.width <= bounds.x + bounds.width)
+      assert.ok(Math.abs(text.y + text.height / 2 - button.y - button.height / 2) < 1, 'copy stays beside the path')
+      assert.ok(button.width <= 36 && button.height <= 36)
+    }
+    await copy.click()
+    assert.equal(await page.evaluate(() => window.copiedPath), worktree)
   }
   await card.getByRole('button', { name: 'Open Workflow Composer' }).click()
   await page.getByRole('textbox', { name: 'Workflow Composer' }).fill('first Codex task')

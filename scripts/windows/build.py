@@ -24,6 +24,12 @@ PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-
 PYTHON_SHA = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
 NSIS_URL = f"https://downloads.sourceforge.net/project/nsis/NSIS%203/{NSIS}/nsis-{NSIS}.zip"
 NSIS_SHA = "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
+WEBVIEW2 = "1.0.4402.50"
+WEBVIEW2_URL = (
+    f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW2}/"
+    f"microsoft.web.webview2.{WEBVIEW2}.nupkg"
+)
+WEBVIEW2_SHA = "ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b"
 
 
 def check(condition: object, message: str) -> None:
@@ -53,6 +59,12 @@ def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
+BUILTIN_FILES = {
+    f"src/cli_agent_orchestrator/agent_store/{name}.md"
+    for name in ("supervisor", "developer", "reviewer", "investigator", "frontend", "architect")
+}
+
+
 def stage_source(stage: Path, include_untracked: bool) -> str:
     # Never copy local state, .git, node_modules, .env or an existing build.
     roots = [
@@ -75,12 +87,22 @@ def stage_source(stage: Path, include_untracked: bool) -> str:
     files = set(git("ls-files", "-z", "--", *roots).decode().split("\0")) - {""}
     scripts = {
         "scripts/windows/build.py",
+        "scripts/windows/AssemblyInfo.cs",
         "scripts/windows/Launcher.cs",
+        "scripts/windows/Launcher.manifest",
+        "scripts/windows/Launcher.config",
         "scripts/windows/WizardBanner.cs",
         "scripts/windows/setup.nsi",
         "scripts/windows/strings.nsh",
     }
+    scripts.update(
+        path.relative_to(ROOT).as_posix() for path in (ROOT / "scripts/windows").glob("Desktop*.cs")
+    )
     new_scripts = scripts - set(git("ls-files", "-z", "--", "scripts/windows").decode().split("\0"))
+    check(
+        include_untracked or not new_scripts,
+        f"Review and add {sorted(new_scripts)} or use --include-untracked for a local preview.",
+    )
     files.update(scripts)
     for tool in ("dsh", "codex"):
         for file in ("package.json", "package-lock.json"):
@@ -94,12 +116,24 @@ def stage_source(stage: Path, include_untracked: bool) -> str:
             "--",
             "src/cli_agent_orchestrator",
             "web/src",
+            "web/public/providers",
         )
         .decode()
         .split("\0")
     ) - {""}
     for name in sorted(extras):
-        if Path(name).suffix.lower() in {".py", ".ts", ".tsx", ".css", ".svg"}:
+        if (
+            name == "web/public/providers/LICENSE.txt"
+            or name in BUILTIN_FILES
+            or Path(name).suffix.lower()
+            in {
+                ".py",
+                ".ts",
+                ".tsx",
+                ".css",
+                ".svg",
+            }
+        ):
             check(
                 include_untracked,
                 f"Review {name} and commit it or explicitly pass --include-untracked for a local preview.",
@@ -218,15 +252,36 @@ def prepare_runtime(app: Path, cache: Path, stage: Path, uv: str, env: dict[str,
     check(any(site.glob("pyte-*.dist-info/LICENSE")), "pyte license missing")
 
 
-def compile_launchers(app: Path, stage: Path, compiler: Path) -> None:
+def compile_launchers(app: Path, stage: Path, compiler: Path, cache: Path) -> None:
     (app / "bin").mkdir()
     icon = stage / "web/public/favicon.ico"
     source = stage / "scripts/windows/Launcher.cs"
+    desktop_sources = sorted(source.parent.glob("Desktop*.cs"))
+    check(desktop_sources, "Missing Windows desktop sources")
+    desktop_sources.append(source.with_name("AssemblyInfo.cs"))
+    # Only the two managed bindings and the x64 loader ship with the shell.
+    # WebView2 uses the machine's shared Evergreen Runtime.
+    sdk = stage.parent / "webview2"
+    unpack(WEBVIEW2_URL, WEBVIEW2_SHA, cache, sdk)
+    for name in ("LICENSE", "NOTICE"):
+        shutil.copyfile(sdk / f"{name}.txt", app / f"WEBVIEW2-{name}.txt")
+    shutil.copyfile(sdk / "runtimes/win-x64/native/WebView2Loader.dll", app / "WebView2Loader.dll")
+    shutil.copyfile(source.with_suffix(".config"), app / "ThreadCells.exe.config")
+    desktop_options = [
+        "/reference:System.Drawing.dll",
+        "/reference:System.Web.Extensions.dll",
+        f"/win32manifest:{source.with_suffix('.manifest')}",
+    ]
+    for component in ("Core", "WinForms"):
+        library = app / f"Microsoft.Web.WebView2.{component}.dll"
+        shutil.copyfile(sdk / "lib/net462" / library.name, library)
+        desktop_options.append(f"/reference:{library}")
     for mode, output in (("winexe", app / "ThreadCells.exe"), ("exe", app / "bin/threadcells.exe")):
         subprocess.run(
             [
                 compiler,
                 "/nologo",
+                "/codepage:65001",
                 "/optimize+",
                 "/platform:x64",
                 f"/target:{mode}",
@@ -234,7 +289,9 @@ def compile_launchers(app: Path, stage: Path, compiler: Path) -> None:
                 f"/win32icon:{icon}",
                 "/reference:System.Windows.Forms.dll",
                 "/define:DESKTOP" if mode == "winexe" else "/define:CLI",
+                *(desktop_options if mode == "winexe" else []),
                 source,
+                *(desktop_sources if mode == "winexe" else []),
             ],
             check=True,
         )
@@ -366,7 +423,7 @@ def build(out: Path, uv: str, cache: Path, include_untracked: bool) -> None:
         unpack(NSIS_URL, NSIS_SHA, cache, tmp)
         nsis = tmp / f"nsis-{NSIS}"
         prepare_runtime(app, cache, stage, uv, env)
-        compile_launchers(app, stage, compiler)
+        compile_launchers(app, stage, compiler, cache)
         wheels = tmp / "wheel"
         subprocess.run(
             [uv, "build", "--wheel", "--out-dir", wheels], cwd=stage, env=env, check=True
@@ -375,7 +432,16 @@ def build(out: Path, uv: str, cache: Path, include_untracked: bool) -> None:
         site = app / "runtime/Lib/site-packages"
         with zipfile.ZipFile(wheel) as package:
             package.extractall(site)
+        for profile_file in BUILTIN_FILES:
+            check(
+                (site / profile_file.removeprefix("src/")).is_file(),
+                f"Missing packaged role: {profile_file}",
+            )
         ui = site / "cli_agent_orchestrator/web_ui"
+        for asset in (stage / "web/public/providers").iterdir():
+            check(
+                (ui / "providers" / asset.name).is_file(), f"Missing provider asset: {asset.name}"
+            )
         docs = json.loads((ui / "docs-bundle.json").read_bytes())
         check(
             (ui / "index.html").is_file() and docs["commit"] == revision, "Missing or stale web UI"
@@ -397,6 +463,7 @@ def build(out: Path, uv: str, cache: Path, include_untracked: bool) -> None:
                     "displayVersion": display,
                     "revision": revision,
                     "python": PYTHON,
+                    "webview2Sdk": WEBVIEW2,
                     "dependencies": packages,
                     "sourceKind": "snapshot-sha256" if len(revision) == 64 else "git-commit",
                 },

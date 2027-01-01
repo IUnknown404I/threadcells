@@ -627,7 +627,7 @@ class MigrationReceiptModel(Base):
 
 
 class OwnerLaunchGrantModel(Base):
-    """Short-lived, digest-only authority for one privileged terminal launch."""
+    """Legacy digest receipts retained for history and session-deletion accounting."""
 
     __tablename__ = "owner_launch_grants"
 
@@ -776,22 +776,6 @@ class UnreconciledTerminalAuthority(RuntimeError):
     def __init__(self, terminal_id: str):
         self.terminal_id = terminal_id
         super().__init__(f"terminal authority is unreconciled for {terminal_id}")
-
-
-class OwnerGrantRejected(RuntimeError):
-    """A privileged launch lacks matching, live, one-use owner authority."""
-
-    def __init__(self, reason_code: str = "OWNER_GRANT_REQUIRED"):
-        self.reason_code = reason_code
-        super().__init__(reason_code)
-
-
-class RecoveryTakeoverRejected(RuntimeError):
-    """A recovery request failed one exact durable eligibility fence."""
-
-    def __init__(self, reason_code: str):
-        self.reason_code = reason_code
-        super().__init__(reason_code)
 
 
 class InboxModel(Base):
@@ -2513,47 +2497,6 @@ def finish_telegram_delivery(event_key: str, state: str, error_code: Optional[st
         return updated == 1
 
 
-def issue_owner_launch_grant(
-    *,
-    launch_id: str,
-    agent_profile: str,
-    provider: str,
-    canonical_worktree: str,
-    requested_session_name: Optional[str],
-    issued_by: str = "local_operator_cli",
-    ttl_seconds: int = 60,
-    grant_scope: Optional[Mapping[str, Any]] = None,
-) -> str:
-    """Persist only a token digest and return plaintext once to the issuing process."""
-    if not 10 <= ttl_seconds <= 300:
-        raise ValueError("owner grant ttl must be between 10 and 300 seconds")
-    if not launch_id or len(launch_id) > 128:
-        raise ValueError("launch_id is required")
-    if not Path(canonical_worktree).is_absolute():
-        raise ValueError("owner grant worktree must be absolute")
-    token = secrets.token_urlsafe(32)
-    now = datetime.now()
-    serialized_scope = json.dumps(dict(grant_scope or {}), sort_keys=True, separators=(",", ":"))
-    with SessionLocal() as db:
-        db.add(
-            OwnerLaunchGrantModel(
-                id=str(uuid.uuid4()),
-                token_sha256=hashlib.sha256(token.encode("utf-8", "strict")).hexdigest(),
-                launch_id=launch_id,
-                agent_profile=agent_profile,
-                provider=provider,
-                canonical_worktree=canonical_worktree,
-                requested_session_name=requested_session_name,
-                scope_json=serialized_scope,
-                issued_by=issued_by,
-                created_at=now,
-                expires_at=now + timedelta(seconds=ttl_seconds),
-            )
-        )
-        db.commit()
-    return token
-
-
 def create_operator_session(ttl_seconds: int = 300) -> str:
     if not 30 <= ttl_seconds <= 900:
         raise ValueError("operator session ttl must be between 30 and 900 seconds")
@@ -2603,41 +2546,6 @@ def revoke_operator_session(token: str) -> bool:
         )
         db.commit()
         return changed == 1
-
-
-def _grant_text_matches(stored: str, supplied: str) -> bool:
-    """Compare exact UTF-8 values, including non-ASCII paths and profile names."""
-    return hmac.compare_digest(stored.encode("utf-8"), supplied.encode("utf-8"))
-
-
-def validate_owner_launch_grant(
-    token: str,
-    *,
-    launch_id: str,
-    agent_profile: str,
-    provider: str,
-    canonical_worktree: str,
-    requested_session_name: Optional[str],
-    grant_scope: Optional[Mapping[str, Any]] = None,
-    now: Optional[datetime] = None,
-) -> bool:
-    """Side-effect-free preflight; terminal insertion performs the real consume."""
-    digest = hashlib.sha256(token.encode("utf-8", "strict")).hexdigest()
-    now = now or datetime.now()
-    serialized_scope = json.dumps(dict(grant_scope or {}), sort_keys=True, separators=(",", ":"))
-    with SessionLocal() as db:
-        row = db.query(OwnerLaunchGrantModel).filter_by(token_sha256=digest).first()
-        return bool(
-            row
-            and row.consumed_at is None
-            and row.expires_at >= now
-            and _grant_text_matches(row.launch_id, launch_id)
-            and _grant_text_matches(row.agent_profile, agent_profile)
-            and _grant_text_matches(row.provider, provider)
-            and _grant_text_matches(row.canonical_worktree, canonical_worktree)
-            and row.requested_session_name == requested_session_name
-            and _grant_text_matches(row.scope_json or "{}", serialized_scope)
-        )
 
 
 def _ensure_usage_schema() -> None:
@@ -6329,15 +6237,9 @@ def create_terminal(
     project_name: Optional[str] = None,
     project_path: Optional[str] = None,
     project_description: Optional[str] = None,
-    privileged_launch: bool = False,
-    owner_grant_token: Optional[str] = None,
-    owner_grant_launch_id: Optional[str] = None,
-    owner_grant_requested_session_name: Optional[str] = None,
-    owner_grant_scope: Optional[Mapping[str, Any]] = None,
     profile_revision_id: Optional[str] = None,
     provider_config_revision_id: Optional[str] = None,
     launch_snapshot: Optional[Mapping[str, Any]] = None,
-    owner_grant_canonical_worktree: Optional[str] = None,
     session_lifetime_id: Optional[str] = None,
     runtime_pane_id: Optional[str] = None,
     runtime_pane_pid: Optional[int] = None,
@@ -6347,10 +6249,19 @@ def create_terminal(
     runtime_process_group_id: Optional[int] = None,
     runtime_process_session_id: Optional[int] = None,
     provider_runtime_compatibility_generation: Optional[str] = None,
-    recovery_takeover_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Create metadata and atomically acquire any required writer lease."""
     import json as _json
+
+    from cli_agent_orchestrator.services.launch_authority import (
+        is_privileged_profile,
+        is_privileged_revision,
+    )
+
+    if (agent_profile and is_privileged_profile(agent_profile)) or (
+        launch_snapshot and is_privileged_revision(launch_snapshot)
+    ):
+        raise ValueError("PRIVILEGED_PROFILE_UNSUPPORTED")
 
     _ensure_terminal_worktree_authority_schema()
     _ensure_terminal_deletion_receipt_schema()
@@ -6454,10 +6365,8 @@ def create_terminal(
         # boundary. Historical rows may be temporarily misclassified as a
         # supervisor until topology reconciliation repairs them, so the
         # additive migration cannot impose this check on legacy rows.
-        if (
-            context_role == "supervisor"
-            and recovery_takeover_id is None
-            and (writable_work_context_id is not None or managed_worktree_kind == "supervisor")
+        if context_role == "supervisor" and (
+            writable_work_context_id is not None or managed_worktree_kind == "supervisor"
         ):
             existing_primary = (
                 db.query(TerminalModel.id)
@@ -6484,53 +6393,20 @@ def create_terminal(
             )
             if unresolved is not None:
                 raise UnreconciledTerminalAuthority(str(unresolved[0]))
-        owner_grant_id = None
-        recovery_takeover = None
         writable_context = None
         writer_authority_generation = uuid.uuid4().hex
-        if recovery_takeover_id is not None:
-            recovery_takeover = db.get(RecoveryTakeoverModel, recovery_takeover_id)
-            if not (
-                recovery_takeover
-                and recovery_takeover.state == "dispatching"
-                and recovery_takeover.new_terminal_id == terminal_id
-                and recovery_takeover.new_session_name == tmux_session
-                and recovery_takeover.new_session_id == session_id
-                and recovery_takeover.new_window_name == tmux_window
-                and recovery_takeover.new_runtime_generation == runtime_generation
-                and recovery_takeover.canonical_worktree == launch_worktree
-            ):
-                db.rollback()
-                raise OwnerGrantRejected("RECOVERY_TAKEOVER_AUTHORITY_CHANGED")
-            reserved_lease = db.get(WorktreeWriterLeaseModel, launch_worktree)
-            if not (
-                reserved_lease
-                and reserved_lease.terminal_id == terminal_id
-                and reserved_lease.authority_generation
-                == recovery_takeover.new_authority_generation
-            ):
-                db.rollback()
-                raise OwnerGrantRejected("RECOVERY_TAKEOVER_WRITER_FENCE_LOST")
-            owner_grant_id = recovery_takeover.owner_grant_id
-            writer_authority_generation = recovery_takeover.new_authority_generation
         if writable_work_context_id is not None:
             writable_context = db.get(WritableWorkContextModel, writable_work_context_id)
             if writable_context is None:
                 db.rollback()
                 raise WritableWorkContextConflict("WORK_CONTEXT_AUTHORITY_CHANGED")
             normal_context_valid = bool(
-                recovery_takeover is None
-                and writable_context.state == "provisioned"
+                writable_context.state == "provisioned"
                 and writable_context.terminal_id == terminal_id
                 and writable_context.session_id == session_id
             )
-            recovery_context_valid = bool(
-                recovery_takeover is not None
-                and writable_context.state == "admitted"
-                and writable_context.terminal_id == recovery_takeover.old_terminal_id
-            )
             if not (
-                (normal_context_valid or recovery_context_valid)
+                normal_context_valid
                 and writable_context.project_id == project_id
                 and writable_context.canonical_worktree == launch_worktree
                 and writable_context.canonical_source == managed_worktree_source
@@ -6557,50 +6433,6 @@ def create_terminal(
                 else:
                     db.rollback()
                 raise WritableWorkContextConflict("WORK_CONTEXT_AUTHORITY_CHANGED")
-        if privileged_launch:
-            if not owner_grant_token or not owner_grant_launch_id:
-                raise OwnerGrantRejected()
-            digest = hashlib.sha256(owner_grant_token.encode("utf-8", "strict")).hexdigest()
-            grant = db.query(OwnerLaunchGrantModel).filter_by(token_sha256=digest).first()
-            now = datetime.now()
-            serialized_scope = json.dumps(
-                dict(owner_grant_scope or {}), sort_keys=True, separators=(",", ":")
-            )
-            if not (
-                grant
-                and grant.consumed_at is None
-                and grant.expires_at >= now
-                and _grant_text_matches(grant.launch_id, owner_grant_launch_id)
-                and _grant_text_matches(grant.agent_profile, agent_profile or "")
-                and _grant_text_matches(grant.provider, provider)
-                and _grant_text_matches(
-                    grant.canonical_worktree,
-                    owner_grant_canonical_worktree or launch_worktree or "",
-                )
-                and grant.requested_session_name == owner_grant_requested_session_name
-                and _grant_text_matches(grant.scope_json or "{}", serialized_scope)
-            ):
-                raise OwnerGrantRejected("OWNER_GRANT_INVALID_OR_EXPIRED")
-            consumed = (
-                db.query(OwnerLaunchGrantModel)
-                .filter(
-                    OwnerLaunchGrantModel.id == grant.id,
-                    OwnerLaunchGrantModel.consumed_at.is_(None),
-                )
-                .update(
-                    {
-                        OwnerLaunchGrantModel.consumed_at: now,
-                        OwnerLaunchGrantModel.consumed_terminal_id: terminal_id,
-                    },
-                    synchronize_session=False,
-                )
-            )
-            if consumed != 1:
-                db.rollback()
-                raise OwnerGrantRejected("OWNER_GRANT_ALREADY_CONSUMED")
-            owner_grant_id = grant.id
-        elif owner_grant_token or owner_grant_launch_id:
-            raise OwnerGrantRejected("OWNER_GRANT_SCOPE_MISMATCH")
 
         # BEGIN IMMEDIATE above serializes new members of a session. Never
         # reuse a timestamp by tmux name, or infer one from mutable activity.
@@ -6624,7 +6456,6 @@ def create_terminal(
             agent_profile=agent_profile,
             allowed_tools=_json.dumps(allowed_tools) if allowed_tools else None,
             auth_token_sha256=auth_token_sha256,
-            owner_grant_id=owner_grant_id,
             profile_revision_id=profile_revision_id,
             provider_config_revision_id=provider_config_revision_id,
             provider_model=(
@@ -6677,33 +6508,14 @@ def create_terminal(
             runtime_process_group_id=runtime_process_group_id,
             runtime_process_session_id=runtime_process_session_id,
             provider_runtime_compatibility_generation=(provider_runtime_compatibility_generation),
-            recovery_takeover_id=recovery_takeover_id,
         )
         db.add(terminal)
-        if write_enabled is True and recovery_takeover is None:
+        if write_enabled is True:
             db.add(
                 WorktreeWriterLeaseModel(
                     canonical_worktree=launch_worktree,
                     terminal_id=terminal_id,
                     authority_generation=writer_authority_generation,
-                )
-            )
-        if recovery_takeover is not None:
-            recovery_takeover.state = "admitted"
-            recovery_takeover.admitted_at = datetime.now()
-            recovery_takeover.updated_at = recovery_takeover.admitted_at
-            db.add(
-                RecoveryTakeoverAuditModel(
-                    takeover_id=recovery_takeover.id,
-                    event_key=f"{recovery_takeover.id}:admitted",
-                    event_type="new_recovery_supervisor_admitted",
-                    old_terminal_id=recovery_takeover.old_terminal_id,
-                    new_terminal_id=terminal_id,
-                    detail_json=json.dumps(
-                        {"authority_generation": writer_authority_generation},
-                        sort_keys=True,
-                        separators=(",", ":"),
-                    ),
                 )
             )
         if writable_context is not None:
@@ -6719,11 +6531,7 @@ def create_terminal(
                 WritableWorkContextAuditModel(
                     work_context_id=writable_context.id,
                     event_key=f"{writable_context.id}:writer-lease:{terminal_id}",
-                    event_type=(
-                        "recovery_writer_lease_granted"
-                        if recovery_takeover is not None
-                        else "writer_lease_granted"
-                    ),
+                    event_type="writer_lease_granted",
                     terminal_id=terminal_id,
                     detail_json=json.dumps(
                         {"writer_authority_generation": writer_authority_generation},
@@ -6888,39 +6696,6 @@ def terminal_auth_token_matches(terminal_id: str, token: str) -> bool:
             terminal is not None
             and terminal[0]
             and hmac.compare_digest(str(terminal[0]), token_digest)
-        )
-
-
-def terminal_consumed_owner_grant(terminal_id: str) -> bool:
-    """Check the persisted grant receipt bound to this terminal, including takeover."""
-    with SessionLocal() as db:
-        return (
-            db.query(OwnerLaunchGrantModel.id)
-            .join(TerminalModel, TerminalModel.owner_grant_id == OwnerLaunchGrantModel.id)
-            .filter(
-                TerminalModel.id == terminal_id,
-                OwnerLaunchGrantModel.consumed_terminal_id == terminal_id,
-                OwnerLaunchGrantModel.consumed_at.is_not(None),
-            )
-            .first()
-            is not None
-        )
-
-
-def terminal_has_critical_owner_authority(terminal_id: str) -> bool:
-    """Verify the immutable owner-executor launch receipt without exposing it."""
-    if not isinstance(terminal_id, str) or not terminal_id:
-        return False
-    with SessionLocal() as db:
-        authority = (
-            db.query(TerminalModel.agent_profile, TerminalModel.owner_grant_id)
-            .filter(TerminalModel.id == terminal_id)
-            .one_or_none()
-        )
-        return bool(
-            authority is not None
-            and authority.agent_profile == "critical_sol_xhigh_owner"
-            and authority.owner_grant_id
         )
 
 
@@ -9440,6 +9215,35 @@ def list_terminal_ui_summary_page(
             "profiles": json.loads(meta["profiles_json"] or "[]"),
         },
     }
+
+
+def desktop_agent_activity() -> dict[str, tuple[bool, int | None, int]]:
+    """Read the tray's lifecycle, current owner decision and completion totals in one snapshot.
+
+    Match the Home lifecycle predicates without projecting workspaces, task text or
+    provider state. A queued successor can already be active by the next tray poll,
+    so count completed workflows even when they are no longer the latest.
+    """
+    sql = text("""
+        SELECT t.id,
+               COALESCE(t.runtime_lifecycle, 'starting') NOT IN ('exited', 'recovery_fenced'),
+               CASE WHEN latest.status = 'owner_gate'
+                    AND NULLIF(TRIM(latest.terminal_reason), '') IS NOT NULL THEN latest.id END,
+               (SELECT COUNT(*) FROM workflows w
+                WHERE w.root_terminal_id = t.id AND w.status = 'terminal')
+        FROM terminals t
+        LEFT JOIN workflows latest ON latest.id = (
+            SELECT MAX(w.id) FROM workflows w WHERE w.root_terminal_id = t.id
+        )
+        WHERE NOT EXISTS (
+            SELECT 1 FROM session_deletion_receipts deleted
+            WHERE deleted.session_id = COALESCE(t.session_id, 'legacy:' || t.tmux_session)
+        )
+    """)
+    with SessionLocal() as db:
+        return {
+            key: (bool(active), gate, completed) for key, active, gate, completed in db.execute(sql)
+        }
 
 
 def get_terminal_ui_overview_counts() -> Dict[str, int]:
@@ -13075,799 +12879,11 @@ def _add_recovery_audit(
     )
 
 
-def record_recovery_takeover_rejection(
-    *, request_id: str, old_terminal_id: str, reason_code: str
-) -> None:
-    """Persist a bounded rejection without recording request secrets or paths."""
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        key = f"request:{request_id}:rejected"
-        if (
-            db.query(RecoveryTakeoverAuditModel.id)
-            .filter(RecoveryTakeoverAuditModel.event_key == key)
-            .first()
-            is None
-        ):
-            _add_recovery_audit(
-                db,
-                event_key=key,
-                event_type="takeover_rejected",
-                old_terminal_id=old_terminal_id,
-                reason_code=reason_code,
-            )
-            db.commit()
-
-
 def get_recovery_takeover(takeover_id: str) -> Optional[Dict[str, Any]]:
     _ensure_terminal_worktree_authority_schema()
     with SessionLocal() as db:
         row = db.get(RecoveryTakeoverModel, takeover_id)
         return _recovery_takeover_dict(row) if row is not None else None
-
-
-def get_recovery_takeover_by_request_id(request_id: str) -> Optional[Dict[str, Any]]:
-    """Resolve an idempotent client request without re-consuming its owner grant."""
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        row = (
-            db.query(RecoveryTakeoverModel)
-            .filter(RecoveryTakeoverModel.request_id == request_id)
-            .first()
-        )
-        return _recovery_takeover_dict(row) if row is not None else None
-
-
-def list_reconcilable_recovery_takeovers() -> List[Dict[str, Any]]:
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        rows = (
-            db.query(RecoveryTakeoverModel)
-            .filter(
-                RecoveryTakeoverModel.state.in_(("claimed", "fenced", "dispatching", "admitted"))
-            )
-            .order_by(RecoveryTakeoverModel.created_at.asc(), RecoveryTakeoverModel.id.asc())
-            .all()
-        )
-        return [_recovery_takeover_dict(row) for row in rows]
-
-
-def recovery_takeover_durable_eligibility(
-    old_terminal_id: str,
-    *,
-    expected_authority_generation: Optional[str] = None,
-    expected_runtime_generation: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Evaluate only durable fences; physical runtime death is proved by the service."""
-    _ensure_terminal_worktree_authority_schema()
-    _ensure_provider_execution_schema()
-    _ensure_child_assignment_schema()
-    _ensure_workflow_schema()
-    _ensure_terminal_deletion_receipt_schema()
-    _ensure_session_deletion_receipt_schema()
-    with SessionLocal() as db:
-        terminal = db.get(TerminalModel, old_terminal_id)
-        reason = None
-        if _terminal_deletion_fence_exists_in_transaction(db, old_terminal_id):
-            reason = "RECOVERY_TARGET_DELETED"
-        elif terminal is None:
-            reason = "RECOVERY_TARGET_NOT_FOUND"
-        elif (
-            db.query(RecoveryTakeoverModel.id)
-            .filter(
-                RecoveryTakeoverModel.old_terminal_id == old_terminal_id,
-                or_(
-                    RecoveryTakeoverModel.state != "failed",
-                    RecoveryTakeoverModel.fenced_at.is_not(None),
-                ),
-            )
-            .first()
-            is not None
-        ):
-            reason = "RECOVERY_TAKEOVER_ALREADY_CLAIMED"
-        elif terminal.context_role != "supervisor" or not terminal.project_id:
-            reason = "RECOVERY_TARGET_IDENTITY_MISMATCH"
-        elif not terminal.session_id or not terminal.launch_worktree:
-            reason = "RECOVERY_TARGET_AUTHORITY_AMBIGUOUS"
-        elif terminal.runtime_lifecycle in {"recovery_fenced", "exited", "exit_pending"}:
-            reason = "RECOVERY_TARGET_NOT_TAKEOVER_ELIGIBLE"
-        elif terminal.runtime_lifecycle not in {"starting", "running", "recovery_required"}:
-            reason = "RECOVERY_TARGET_AUTHORITY_AMBIGUOUS"
-        elif not terminal.writer_authority_generation or not terminal.runtime_generation:
-            reason = "RECOVERY_TARGET_AUTHORITY_AMBIGUOUS"
-        elif expected_authority_generation is not None and not hmac.compare_digest(
-            terminal.writer_authority_generation,
-            expected_authority_generation,
-        ):
-            reason = "RECOVERY_AUTHORITY_GENERATION_STALE"
-        elif expected_runtime_generation is not None and not hmac.compare_digest(
-            terminal.runtime_generation, expected_runtime_generation
-        ):
-            reason = "RECOVERY_RUNTIME_GENERATION_STALE"
-        elif terminal.runtime_operation_kind or terminal.runtime_operation_token:
-            reason = "RECOVERY_RUNTIME_OPERATION_ACTIVE"
-        elif db.get(ProviderExecutionLeaseModel, old_terminal_id) is not None:
-            reason = "RECOVERY_PROVIDER_EXECUTION_ACTIVE"
-        elif (
-            db.query(WorkflowModel.id)
-            .filter(
-                WorkflowModel.root_terminal_id == old_terminal_id,
-                WorkflowModel.status == WORKFLOW_OWNER_GATE,
-                workflow_current_execution_authority_predicate(WorkflowModel),
-            )
-            .first()
-            is not None
-        ):
-            reason = "RECOVERY_GENUINE_OWNER_GATE"
-        elif (
-            db.query(WorkflowEffectModel.id)
-            .join(WorkflowModel, WorkflowModel.id == WorkflowEffectModel.workflow_id)
-            .filter(
-                WorkflowModel.root_terminal_id == old_terminal_id,
-                WorkflowEffectModel.state.in_(("claimed", "indeterminate")),
-            )
-            .first()
-            is not None
-        ):
-            reason = "RECOVERY_PRIVILEGED_EFFECT_UNRESOLVED"
-        elif (
-            db.query(ChildAssignmentModel.id)
-            .filter(
-                ChildAssignmentModel.parent_terminal_id == old_terminal_id,
-                ChildAssignmentModel.status.notin_(
-                    (
-                        ChildAssignmentStatus.RESULT_ACKNOWLEDGED.value,
-                        ChildAssignmentStatus.HANDOFF_RESULT_ACKNOWLEDGED.value,
-                        ChildAssignmentStatus.CANCELLED.value,
-                    )
-                ),
-            )
-            .first()
-            is not None
-        ):
-            reason = "RECOVERY_CHILD_WORK_ACTIVE"
-        lease = (
-            db.get(WorktreeWriterLeaseModel, terminal.launch_worktree)
-            if terminal is not None and terminal.launch_worktree
-            else None
-        )
-        if reason is None and terminal is not None:
-            if terminal.runtime_lifecycle == "recovery_required":
-                if lease is not None:
-                    reason = "RECOVERY_WRITER_AUTHORITY_AMBIGUOUS"
-            elif not (
-                lease
-                and lease.terminal_id == old_terminal_id
-                and lease.authority_generation == terminal.writer_authority_generation
-            ):
-                reason = "RECOVERY_WRITER_AUTHORITY_AMBIGUOUS"
-        return {
-            "eligible": reason is None,
-            "reason_code": reason,
-            "terminal": (
-                {
-                    "id": terminal.id,
-                    "session_id": terminal.session_id,
-                    "tmux_session": terminal.tmux_session,
-                    "tmux_window": terminal.tmux_window,
-                    "project_id": terminal.project_id,
-                    "project_name": terminal.project_name,
-                    "project_path": terminal.project_path,
-                    "launch_worktree": terminal.launch_worktree,
-                    "managed_worktree_kind": terminal.managed_worktree_kind,
-                    "managed_worktree_source": terminal.managed_worktree_source,
-                    "managed_worktree_branch": terminal.managed_worktree_branch,
-                    "managed_worktree_commit": terminal.managed_worktree_commit,
-                    "managed_worktree_origin_terminal_id": (
-                        terminal.managed_worktree_origin_terminal_id
-                    ),
-                    "provider": terminal.provider,
-                    "agent_profile": terminal.agent_profile,
-                    "runtime_lifecycle": terminal.runtime_lifecycle,
-                    "runtime_generation": terminal.runtime_generation,
-                    "runtime_generation_origin": terminal.runtime_generation_origin,
-                    "runtime_pane_id": terminal.runtime_pane_id,
-                    "runtime_pane_pid": terminal.runtime_pane_pid,
-                    "runtime_process_start_ticks": terminal.runtime_process_start_ticks,
-                    "runtime_process_group_id": terminal.runtime_process_group_id,
-                    "runtime_process_session_id": terminal.runtime_process_session_id,
-                    "writer_authority_generation": terminal.writer_authority_generation,
-                }
-                if terminal is not None
-                else None
-            ),
-        }
-
-
-def claim_recovery_takeover(
-    *,
-    request_id: str,
-    old_terminal_id: str,
-    expected_authority_generation: str,
-    expected_runtime_generation: str,
-    agent_profile: str,
-    provider: str,
-    profile_revision_id: Optional[str],
-    provider_config_revision_id: Optional[str],
-    owner_grant_token: str,
-    owner_grant_launch_id: str,
-    owner_grant_scope: Mapping[str, Any],
-    new_terminal_id: str,
-    new_session_name: str,
-    new_session_id: str,
-    new_window_name: str,
-    new_runtime_generation: str,
-) -> Dict[str, Any]:
-    """Consume one owner grant and durably win the exact takeover claim."""
-    _ensure_terminal_worktree_authority_schema()
-    _ensure_provider_execution_schema()
-    _ensure_child_assignment_schema()
-    _ensure_workflow_schema()
-    _ensure_terminal_deletion_receipt_schema()
-    _ensure_session_deletion_receipt_schema()
-    with SessionLocal() as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        if _terminal_deletion_fence_exists_in_transaction(db, old_terminal_id):
-            db.rollback()
-            raise RecoveryTakeoverRejected("RECOVERY_TARGET_DELETED")
-        if _terminal_deletion_fence_exists_in_transaction(db, new_terminal_id):
-            db.rollback()
-            raise RecoveryTakeoverRejected("RECOVERY_REPLACEMENT_TERMINAL_DELETED")
-        duplicate = (
-            db.query(RecoveryTakeoverModel)
-            .filter(RecoveryTakeoverModel.request_id == request_id)
-            .first()
-        )
-        if duplicate is not None:
-            db.commit()
-            return _recovery_takeover_dict(duplicate)
-        terminal = db.get(TerminalModel, old_terminal_id)
-        if terminal is None:
-            db.rollback()
-            raise RecoveryTakeoverRejected("RECOVERY_TARGET_NOT_FOUND")
-        if (
-            db.query(RecoveryTakeoverModel.id)
-            .filter(
-                RecoveryTakeoverModel.old_terminal_id == old_terminal_id,
-                or_(
-                    RecoveryTakeoverModel.state != "failed",
-                    RecoveryTakeoverModel.fenced_at.is_not(None),
-                ),
-            )
-            .first()
-            is not None
-        ):
-            db.rollback()
-            raise RecoveryTakeoverRejected("RECOVERY_TAKEOVER_ALREADY_CLAIMED")
-        # Re-run the complete durable matrix inside the winning write fence.
-        blockers = []
-        if terminal.context_role != "supervisor" or not terminal.project_id:
-            blockers.append("RECOVERY_TARGET_IDENTITY_MISMATCH")
-        if not terminal.session_id or not terminal.launch_worktree:
-            blockers.append("RECOVERY_TARGET_AUTHORITY_AMBIGUOUS")
-        if terminal.runtime_lifecycle not in {"starting", "running", "recovery_required"}:
-            blockers.append("RECOVERY_TARGET_NOT_TAKEOVER_ELIGIBLE")
-        if not terminal.writer_authority_generation or not hmac.compare_digest(
-            terminal.writer_authority_generation,
-            expected_authority_generation,
-        ):
-            blockers.append("RECOVERY_AUTHORITY_GENERATION_STALE")
-        if not terminal.runtime_generation or not hmac.compare_digest(
-            terminal.runtime_generation, expected_runtime_generation
-        ):
-            blockers.append("RECOVERY_RUNTIME_GENERATION_STALE")
-        if terminal.runtime_operation_kind or terminal.runtime_operation_token:
-            blockers.append("RECOVERY_RUNTIME_OPERATION_ACTIVE")
-        if db.get(ProviderExecutionLeaseModel, old_terminal_id) is not None:
-            blockers.append("RECOVERY_PROVIDER_EXECUTION_ACTIVE")
-        if (
-            db.query(WorkflowModel.id)
-            .filter(
-                WorkflowModel.root_terminal_id == old_terminal_id,
-                WorkflowModel.status == WORKFLOW_OWNER_GATE,
-                workflow_current_execution_authority_predicate(WorkflowModel),
-            )
-            .first()
-            is not None
-        ):
-            blockers.append("RECOVERY_GENUINE_OWNER_GATE")
-        if (
-            db.query(WorkflowEffectModel.id)
-            .join(WorkflowModel, WorkflowModel.id == WorkflowEffectModel.workflow_id)
-            .filter(
-                WorkflowModel.root_terminal_id == old_terminal_id,
-                WorkflowEffectModel.state.in_(("claimed", "indeterminate")),
-            )
-            .first()
-            is not None
-        ):
-            blockers.append("RECOVERY_PRIVILEGED_EFFECT_UNRESOLVED")
-        if (
-            db.query(ChildAssignmentModel.id)
-            .filter(
-                ChildAssignmentModel.parent_terminal_id == old_terminal_id,
-                ChildAssignmentModel.status.notin_(
-                    (
-                        ChildAssignmentStatus.RESULT_ACKNOWLEDGED.value,
-                        ChildAssignmentStatus.HANDOFF_RESULT_ACKNOWLEDGED.value,
-                        ChildAssignmentStatus.CANCELLED.value,
-                    )
-                ),
-            )
-            .first()
-            is not None
-        ):
-            blockers.append("RECOVERY_CHILD_WORK_ACTIVE")
-        lease = db.get(WorktreeWriterLeaseModel, terminal.launch_worktree)
-        if terminal.runtime_lifecycle == "recovery_required":
-            if lease is not None:
-                blockers.append("RECOVERY_WRITER_AUTHORITY_AMBIGUOUS")
-        elif not (
-            lease
-            and lease.terminal_id == old_terminal_id
-            and lease.authority_generation == expected_authority_generation
-        ):
-            blockers.append("RECOVERY_WRITER_AUTHORITY_AMBIGUOUS")
-        digest = hashlib.sha256(owner_grant_token.encode("utf-8", "strict")).hexdigest()
-        grant = db.query(OwnerLaunchGrantModel).filter_by(token_sha256=digest).first()
-        serialized_scope = json.dumps(
-            dict(owner_grant_scope), sort_keys=True, separators=(",", ":")
-        )
-        now = datetime.now()
-        if not (
-            grant
-            and grant.consumed_at is None
-            and grant.expires_at >= now
-            and _grant_text_matches(grant.launch_id, owner_grant_launch_id)
-            and _grant_text_matches(grant.agent_profile, agent_profile)
-            and _grant_text_matches(grant.provider, provider)
-            and terminal.launch_worktree is not None
-            and _grant_text_matches(grant.canonical_worktree, terminal.launch_worktree)
-            and grant.requested_session_name is None
-            and _grant_text_matches(grant.scope_json or "{}", serialized_scope)
-        ):
-            blockers.append("OWNER_GRANT_INVALID_OR_EXPIRED")
-        if blockers:
-            db.rollback()
-            raise RecoveryTakeoverRejected(blockers[0])
-        valid_grant = cast(OwnerLaunchGrantModel, grant)
-        takeover_id = uuid.uuid4().hex
-        new_authority_generation = uuid.uuid4().hex
-        consumed = (
-            db.query(OwnerLaunchGrantModel)
-            .filter(
-                OwnerLaunchGrantModel.id == valid_grant.id,
-                OwnerLaunchGrantModel.consumed_at.is_(None),
-            )
-            .update(
-                {
-                    OwnerLaunchGrantModel.consumed_at: now,
-                    OwnerLaunchGrantModel.consumed_terminal_id: new_terminal_id,
-                },
-                synchronize_session=False,
-            )
-        )
-        if consumed != 1:
-            db.rollback()
-            raise RecoveryTakeoverRejected("OWNER_GRANT_ALREADY_CONSUMED")
-        row = RecoveryTakeoverModel(
-            id=takeover_id,
-            request_id=request_id,
-            old_terminal_id=old_terminal_id,
-            new_terminal_id=new_terminal_id,
-            old_session_id=terminal.session_id,
-            expected_authority_generation=expected_authority_generation,
-            expected_runtime_generation=expected_runtime_generation,
-            new_authority_generation=new_authority_generation,
-            canonical_worktree=terminal.launch_worktree,
-            project_id=terminal.project_id,
-            agent_profile=agent_profile,
-            provider=provider,
-            profile_revision_id=profile_revision_id,
-            provider_config_revision_id=provider_config_revision_id,
-            owner_grant_id=valid_grant.id,
-            new_session_name=new_session_name,
-            new_session_id=new_session_id,
-            new_window_name=new_window_name,
-            new_runtime_generation=new_runtime_generation,
-            state="claimed",
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(row)
-        # The claim itself must fence runtime-death reconciliation. Without
-        # this terminal-row CAS, a reconciler can win after the owner grant is
-        # consumed but before the takeover saga fences/transfers authority.
-        terminal.runtime_operation_kind = "recovery_takeover"
-        terminal.runtime_operation_token = takeover_id
-        terminal.runtime_operation_claimed_at = now
-        terminal.runtime_operation_expires_at = None
-        _add_recovery_audit(
-            db,
-            event_key=f"{takeover_id}:requested",
-            event_type="takeover_requested",
-            takeover_id=takeover_id,
-            old_terminal_id=old_terminal_id,
-            new_terminal_id=new_terminal_id,
-            detail={
-                "expected_authority_generation": expected_authority_generation,
-                "expected_runtime_generation": expected_runtime_generation,
-            },
-        )
-        _add_recovery_audit(
-            db,
-            event_key=f"{takeover_id}:claimed",
-            event_type="takeover_claim_acquired",
-            takeover_id=takeover_id,
-            old_terminal_id=old_terminal_id,
-            new_terminal_id=new_terminal_id,
-        )
-        try:
-            db.commit()
-        except IntegrityError as exc:
-            db.rollback()
-            raise RecoveryTakeoverRejected("RECOVERY_TAKEOVER_ALREADY_CLAIMED") from exc
-        return _recovery_takeover_dict(row)
-
-
-def fence_claimed_recovery_takeover(takeover_id: str) -> Optional[Dict[str, Any]]:
-    """Atomically fence the claimed old authority and transfer its writer epoch."""
-    _ensure_terminal_worktree_authority_schema()
-    _ensure_provider_execution_schema()
-    _ensure_child_assignment_schema()
-    _ensure_workflow_schema()
-    _ensure_terminal_deletion_receipt_schema()
-    _ensure_session_deletion_receipt_schema()
-    with SessionLocal() as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        row = db.get(RecoveryTakeoverModel, takeover_id)
-        if row is None:
-            db.rollback()
-            return None
-        if row.state != "claimed":
-            db.commit()
-            return _recovery_takeover_dict(row)
-        terminal = db.get(TerminalModel, row.old_terminal_id)
-        blockers = []
-        if _terminal_deletion_fence_exists_in_transaction(db, row.old_terminal_id):
-            blockers.append("RECOVERY_TARGET_DELETED")
-        if _terminal_deletion_fence_exists_in_transaction(db, row.new_terminal_id):
-            blockers.append("RECOVERY_REPLACEMENT_TERMINAL_DELETED")
-        if terminal is None and not blockers:
-            blockers.append("RECOVERY_TARGET_NOT_FOUND")
-        elif terminal is not None:
-            if terminal.context_role != "supervisor" or terminal.project_id != row.project_id:
-                blockers.append("RECOVERY_TARGET_IDENTITY_MISMATCH")
-            if (
-                terminal.session_id != row.old_session_id
-                or terminal.launch_worktree != row.canonical_worktree
-            ):
-                blockers.append("RECOVERY_TARGET_AUTHORITY_AMBIGUOUS")
-            if terminal.runtime_lifecycle not in {"starting", "running", "recovery_required"}:
-                blockers.append("RECOVERY_TARGET_NOT_TAKEOVER_ELIGIBLE")
-            if not terminal.writer_authority_generation or not hmac.compare_digest(
-                terminal.writer_authority_generation,
-                row.expected_authority_generation,
-            ):
-                blockers.append("RECOVERY_AUTHORITY_GENERATION_STALE")
-            if not terminal.runtime_generation or not hmac.compare_digest(
-                terminal.runtime_generation, row.expected_runtime_generation
-            ):
-                blockers.append("RECOVERY_RUNTIME_GENERATION_STALE")
-            if (
-                terminal.runtime_operation_kind != "recovery_takeover"
-                or terminal.runtime_operation_token != row.id
-            ):
-                blockers.append("RECOVERY_RUNTIME_OPERATION_ACTIVE")
-            if db.get(ProviderExecutionLeaseModel, row.old_terminal_id) is not None:
-                blockers.append("RECOVERY_PROVIDER_EXECUTION_ACTIVE")
-            if (
-                db.query(WorkflowModel.id)
-                .filter(
-                    WorkflowModel.root_terminal_id == row.old_terminal_id,
-                    WorkflowModel.status == WORKFLOW_OWNER_GATE,
-                    workflow_current_execution_authority_predicate(WorkflowModel),
-                )
-                .first()
-                is not None
-            ):
-                blockers.append("RECOVERY_GENUINE_OWNER_GATE")
-            if (
-                db.query(WorkflowEffectModel.id)
-                .join(WorkflowModel, WorkflowModel.id == WorkflowEffectModel.workflow_id)
-                .filter(
-                    WorkflowModel.root_terminal_id == row.old_terminal_id,
-                    WorkflowEffectModel.state.in_(("claimed", "indeterminate")),
-                )
-                .first()
-                is not None
-            ):
-                blockers.append("RECOVERY_PRIVILEGED_EFFECT_UNRESOLVED")
-            if (
-                db.query(ChildAssignmentModel.id)
-                .filter(
-                    ChildAssignmentModel.parent_terminal_id == row.old_terminal_id,
-                    ChildAssignmentModel.status.notin_(
-                        (
-                            ChildAssignmentStatus.RESULT_ACKNOWLEDGED.value,
-                            ChildAssignmentStatus.HANDOFF_RESULT_ACKNOWLEDGED.value,
-                            ChildAssignmentStatus.CANCELLED.value,
-                        )
-                    ),
-                )
-                .first()
-                is not None
-            ):
-                blockers.append("RECOVERY_CHILD_WORK_ACTIVE")
-        lease = db.get(WorktreeWriterLeaseModel, row.canonical_worktree)
-        if terminal is not None and terminal.runtime_lifecycle == "recovery_required":
-            if lease is not None:
-                blockers.append("RECOVERY_WRITER_AUTHORITY_AMBIGUOUS")
-        elif not (
-            lease
-            and lease.terminal_id == row.old_terminal_id
-            and lease.authority_generation == row.expected_authority_generation
-        ):
-            blockers.append("RECOVERY_WRITER_AUTHORITY_AMBIGUOUS")
-        if blockers:
-            row.state = "failed"
-            row.failure_reason = blockers[0]
-            row.updated_at = datetime.now()
-            _add_recovery_audit(
-                db,
-                event_key=f"{row.id}:claim-failed:{blockers[0]}",
-                event_type="takeover_claim_failed",
-                takeover_id=row.id,
-                old_terminal_id=row.old_terminal_id,
-                new_terminal_id=row.new_terminal_id,
-                reason_code=blockers[0],
-            )
-            if (
-                terminal is not None
-                and terminal.runtime_operation_kind == "recovery_takeover"
-                and terminal.runtime_operation_token == row.id
-            ):
-                terminal.runtime_operation_kind = None
-                terminal.runtime_operation_token = None
-                terminal.runtime_operation_claimed_at = None
-                terminal.runtime_operation_expires_at = None
-            db.commit()
-            return _recovery_takeover_dict(row)
-        valid_terminal = cast(TerminalModel, terminal)
-        valid_lease = lease
-        now = datetime.now()
-        valid_terminal.runtime_lifecycle = "recovery_fenced"
-        valid_terminal.recovery_fenced_at = now
-        valid_terminal.recovery_fenced_reason = "owner_authorized_recovery_takeover"
-        valid_terminal.recovery_takeover_id = row.id
-        valid_terminal.replaced_by_terminal_id = row.new_terminal_id
-        valid_terminal.runtime_operation_kind = None
-        valid_terminal.runtime_operation_token = None
-        valid_terminal.runtime_operation_claimed_at = None
-        valid_terminal.runtime_operation_expires_at = None
-        _cancel_protected_workflows_in_transaction(
-            db,
-            [row.old_terminal_id],
-            reason="supervisor replaced by owner-authorized recovery takeover",
-        )
-        if valid_lease is None:
-            db.add(
-                WorktreeWriterLeaseModel(
-                    canonical_worktree=row.canonical_worktree,
-                    terminal_id=row.new_terminal_id,
-                    authority_generation=row.new_authority_generation,
-                )
-            )
-        else:
-            valid_lease.terminal_id = row.new_terminal_id
-            valid_lease.authority_generation = row.new_authority_generation
-        row.state = "fenced"
-        row.failure_reason = None
-        row.fenced_at = now
-        row.updated_at = now
-        _add_recovery_audit(
-            db,
-            event_key=f"{row.id}:fenced",
-            event_type="old_authority_fenced",
-            takeover_id=row.id,
-            old_terminal_id=row.old_terminal_id,
-            new_terminal_id=row.new_terminal_id,
-            detail={"new_authority_generation": row.new_authority_generation},
-        )
-        db.commit()
-        return _recovery_takeover_dict(row)
-
-
-def record_recovery_takeover_claim_wait(
-    takeover_id: str, reason_code: str, *, terminal: bool
-) -> Optional[Dict[str, Any]]:
-    """Expose pre-fence uncertainty; terminal failures never loop or mutate authority."""
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        row = db.get(RecoveryTakeoverModel, takeover_id)
-        if row is None:
-            db.rollback()
-            return None
-        if row.state != "claimed":
-            db.commit()
-            return _recovery_takeover_dict(row)
-        row.failure_reason = reason_code
-        row.updated_at = datetime.now()
-        if terminal:
-            row.state = "failed"
-            old_terminal = db.get(TerminalModel, row.old_terminal_id)
-            if (
-                old_terminal is not None
-                and old_terminal.runtime_operation_kind == "recovery_takeover"
-                and old_terminal.runtime_operation_token == row.id
-            ):
-                old_terminal.runtime_operation_kind = None
-                old_terminal.runtime_operation_token = None
-                old_terminal.runtime_operation_claimed_at = None
-                old_terminal.runtime_operation_expires_at = None
-        event_type = "takeover_claim_failed" if terminal else "takeover_claim_deferred"
-        _add_recovery_audit(
-            db,
-            event_key=f"{row.id}:{event_type}:{reason_code}",
-            event_type=event_type,
-            takeover_id=row.id,
-            old_terminal_id=row.old_terminal_id,
-            new_terminal_id=row.new_terminal_id,
-            reason_code=reason_code,
-        )
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-        return get_recovery_takeover(takeover_id)
-
-
-def claim_recovery_takeover_dispatch(takeover_id: str) -> Optional[Dict[str, Any]]:
-    """Persist the sole external-launch dispatch claim."""
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        row = db.get(RecoveryTakeoverModel, takeover_id)
-        if row is None:
-            db.rollback()
-            return None
-        if row.state != "fenced":
-            db.commit()
-            return _recovery_takeover_dict(row)
-        lease = db.get(WorktreeWriterLeaseModel, row.canonical_worktree)
-        old = db.get(TerminalModel, row.old_terminal_id)
-        if not (
-            lease
-            and lease.terminal_id == row.new_terminal_id
-            and lease.authority_generation == row.new_authority_generation
-            and old
-            and old.runtime_lifecycle == "recovery_fenced"
-            and old.recovery_takeover_id == row.id
-        ):
-            row.state = "failed"
-            row.failure_reason = "RECOVERY_TAKEOVER_WRITER_FENCE_LOST"
-            row.updated_at = datetime.now()
-            db.commit()
-            return _recovery_takeover_dict(row)
-        now = datetime.now()
-        row.state = "dispatching"
-        row.dispatch_attempt_count += 1
-        row.dispatch_started_at = now
-        row.updated_at = now
-        _add_recovery_audit(
-            db,
-            event_key=f"{row.id}:dispatch:{row.dispatch_attempt_count}",
-            event_type="recovery_provider_dispatch_claimed",
-            takeover_id=row.id,
-            old_terminal_id=row.old_terminal_id,
-            new_terminal_id=row.new_terminal_id,
-            detail={"attempt": row.dispatch_attempt_count},
-        )
-        db.commit()
-        return _recovery_takeover_dict(row)
-
-
-def mark_recovery_takeover_completed(takeover_id: str) -> bool:
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        row = db.get(RecoveryTakeoverModel, takeover_id)
-        if row is None:
-            db.rollback()
-            return False
-        if row.state == "completed":
-            db.commit()
-            return True
-        terminal = db.get(TerminalModel, row.new_terminal_id)
-        lease = db.get(WorktreeWriterLeaseModel, row.canonical_worktree)
-        if not (
-            row.state == "admitted"
-            and terminal
-            and terminal.runtime_lifecycle == "running"
-            and terminal.recovery_takeover_id == row.id
-            and terminal.writer_authority_generation == row.new_authority_generation
-            and lease
-            and lease.terminal_id == row.new_terminal_id
-            and lease.authority_generation == row.new_authority_generation
-        ):
-            db.rollback()
-            return False
-        now = datetime.now()
-        row.state = "completed"
-        row.completed_at = now
-        row.updated_at = now
-        _add_recovery_audit(
-            db,
-            event_key=f"{row.id}:completed",
-            event_type="takeover_completed",
-            takeover_id=row.id,
-            old_terminal_id=row.old_terminal_id,
-            new_terminal_id=row.new_terminal_id,
-        )
-        db.commit()
-        return True
-
-
-def mark_recovery_takeover_dispatch_uncertain(takeover_id: str, reason_code: str) -> bool:
-    """Fence an ambiguous post-dispatch outcome against blind replay."""
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        row = db.get(RecoveryTakeoverModel, takeover_id)
-        if row is None or row.state not in {"dispatching", "admitted"}:
-            db.rollback()
-            return False
-        row.state = "dispatch_uncertain"
-        row.failure_reason = reason_code
-        row.updated_at = datetime.now()
-        _add_recovery_audit(
-            db,
-            event_key=f"{row.id}:dispatch-uncertain",
-            event_type="takeover_dispatch_uncertain",
-            takeover_id=row.id,
-            old_terminal_id=row.old_terminal_id,
-            new_terminal_id=row.new_terminal_id,
-            reason_code=reason_code,
-        )
-        db.commit()
-        return True
-
-
-def reset_recovery_takeover_after_confirmed_prestart_failure(takeover_id: str) -> bool:
-    """Retry only after exact new-runtime death; keep the reserved writer epoch."""
-    _ensure_terminal_worktree_authority_schema()
-    with SessionLocal() as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        row = db.get(RecoveryTakeoverModel, takeover_id)
-        if row is None or row.state not in {"dispatching", "admitted"}:
-            db.rollback()
-            return False
-        terminal = db.get(TerminalModel, row.new_terminal_id)
-        if terminal is not None:
-            db.delete(terminal)
-        if row.dispatch_attempt_count >= 2:
-            row.state = "failed"
-            row.failure_reason = "RECOVERY_PROVIDER_START_FAILED"
-        else:
-            row.state = "fenced"
-            row.failure_reason = None
-            row.dispatch_started_at = None
-            row.admitted_at = None
-            row.new_runtime_generation = str(uuid.uuid4())
-        row.updated_at = datetime.now()
-        _add_recovery_audit(
-            db,
-            event_key=f"{row.id}:prestart-failure:{row.dispatch_attempt_count}",
-            event_type="takeover_recovery_after_restart",
-            takeover_id=row.id,
-            old_terminal_id=row.old_terminal_id,
-            new_terminal_id=row.new_terminal_id,
-            reason_code=(
-                "RECOVERY_PROVIDER_START_FAILED" if row.state == "failed" else "SAFE_RETRY"
-            ),
-        )
-        db.commit()
-        return bool(row.state == "fenced")
 
 
 class InboxRecipientChanged(ValueError):
@@ -18230,7 +17246,7 @@ def _fence_effect_matches_lifecycle(
     )
     if lifecycle.state != "fenced" or any(value is None for value in identity):
         return False
-    if not _critical_owner_recovery_scope_matches_in_transaction(
+    if not _historical_owner_fence_receipt_matches(
         db,
         str(workflow.root_terminal_id),
         str(lifecycle.parent_terminal_id),
@@ -27506,50 +26522,14 @@ class ManagedAttemptFenceError(RuntimeError):
         super().__init__(reason_code)
 
 
-def managed_attempt_fence_identity_matches(
-    lifecycle: Mapping[str, Any],
-    *,
-    assignment_id: int,
-    attempt_id: str,
-    parent_terminal_id: str,
-    child_terminal_id: str,
-    request_workflow_effect_id: int,
-    child_workflow_turn_id: int,
-    reason_code: str,
-    expected_runtime_generation: str,
-    expected_writer_authority_generation: str,
-) -> bool:
-    """Compare every immutable field required for an exact fence replay."""
-    return bool(
-        lifecycle.get("assignment_id") == assignment_id
-        and lifecycle.get("attempt_id") == attempt_id
-        and lifecycle.get("parent_terminal_id") == parent_terminal_id
-        and lifecycle.get("child_terminal_id") == child_terminal_id
-        and lifecycle.get("request_workflow_effect_id") == request_workflow_effect_id
-        and lifecycle.get("child_workflow_turn_id") == child_workflow_turn_id
-        and lifecycle.get("reason_code") == reason_code
-        and lifecycle.get("expected_runtime_generation") == expected_runtime_generation
-        and lifecycle.get("expected_writer_authority_generation")
-        == expected_writer_authority_generation
-    )
-
-
-def _critical_owner_recovery_scope_matches_in_transaction(
+def _historical_owner_fence_receipt_matches(
     db: Session,
     caller_terminal_id: str,
     parent_terminal_id: str,
     *,
     reason_code: Optional[str] = None,
 ) -> bool:
-    """Bind cross-terminal owner recovery to one gated parent and project grant.
-
-    An owner-executor may always fence its own exact child relation.  Crossing
-    a terminal boundary additionally requires the target parent to be at a
-    genuine owner gate whose reason matches the requested fence.  The consumed
-    owner grant must name the same canonical project authority, so an owner in
-    another project or an ordinary privileged-looking terminal cannot inspect
-    or mutate this attempt.
-    """
+    """Verify evidence about an already completed fence. Never authorize a new action."""
     caller = db.get(TerminalModel, caller_terminal_id)
     parent = db.get(TerminalModel, parent_terminal_id)
     grant = (
@@ -27596,51 +26576,19 @@ def _critical_owner_recovery_scope_matches_in_transaction(
     return parent_reason == reason_code or parent_reason.startswith(reason_code + ":")
 
 
-def managed_attempt_fence_caller_is_authorized(
-    caller_terminal_id: str,
-    *,
-    assignment_id: int,
-    parent_terminal_id: str,
-    reason_code: str,
-) -> bool:
-    """Preflight the exact owner/parent scope; the claim repeats it atomically."""
-    _ensure_managed_attempt_lifecycle_schema()
-    with SessionLocal() as db:
-        assignment = db.get(ChildAssignmentModel, assignment_id)
-        lifecycle = db.get(ManagedAttemptLifecycleModel, assignment_id)
-        return bool(
-            assignment is not None
-            and lifecycle is not None
-            and assignment.parent_terminal_id == parent_terminal_id
-            and lifecycle.parent_terminal_id == parent_terminal_id
-            and _critical_owner_recovery_scope_matches_in_transaction(
-                db,
-                caller_terminal_id,
-                parent_terminal_id,
-                reason_code=reason_code,
-            )
-        )
-
-
 def managed_attempt_lifecycle_caller_is_authorized(
     caller_terminal_id: str, assignment_id: int
 ) -> bool:
-    """Allow lifecycle reads only to the relation or its scoped recovery owner."""
+    """Allow lifecycle reads only to the two terminals in the relation."""
     _ensure_managed_attempt_lifecycle_schema()
     with SessionLocal() as db:
         lifecycle = db.get(ManagedAttemptLifecycleModel, assignment_id)
         if lifecycle is None:
             return False
-        if caller_terminal_id in {
+        return caller_terminal_id in {
             lifecycle.parent_terminal_id,
             lifecycle.child_terminal_id,
-        }:
-            return True
-        return _critical_owner_recovery_scope_matches_in_transaction(
-            db,
-            caller_terminal_id,
-            str(lifecycle.parent_terminal_id),
-        )
+        }
 
 
 def claim_managed_attempt_fence(
@@ -27698,16 +26646,11 @@ def claim_managed_attempt_fence(
             raise ManagedAttemptFenceError("MANAGED_ATTEMPT_IDENTITY_MISMATCH")
         assert assignment is not None and lifecycle is not None and terminal is not None
         if caller_terminal_id is not None:
-            caller_authorized = _critical_owner_recovery_scope_matches_in_transaction(
-                db,
-                caller_terminal_id,
-                parent_terminal_id,
-                reason_code=reason_code,
-            )
+            caller_authorized = False
         else:
             parent_workflow = _open_workflow(db, parent_terminal_id, create=False)
             caller_authorized = bool(
-                lifecycle.state == "fence_claimed"
+                lifecycle.state in {"fence_claimed", "fenced"}
                 or (
                     lifecycle.state == "fence_pending"
                     and assignment.status in _active_child_assignment_statuses()

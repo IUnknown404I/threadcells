@@ -1,23 +1,25 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:a30531c4b8da8041f7dae6a2cc02c82e4c88afd68b2defbe0618f4ed18fd0896
+source_sha256: sha256:f4753021706e61e3bcd4daf0ba392baed322a5c6bb0ad531e05a5f0feed3bbd5
 ---
 # Início rápido do ThreadCells
 
 ## Prévia para Windows x64
 
-**[Baixar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+**[Baixar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
 
 Versão prévia sem assinatura digital. Confira a soma antes de executar o instalador. Instale o Git for Windows. Salve o instalador e o arquivo de verificação na mesma pasta.
 
 Compare o SHA-256 de `Get-FileHash` com o primeiro valor do arquivo `.sha256`. Se forem diferentes, pare.
 
 1. Após a verificação, execute o instalador com sua conta do Windows. Escolha o idioma e uma pasta vazia em um disco local. Abra o ThreadCells pelo menu Iniciar. O instalador inclui Python e ConPTY. Não é preciso ter WSL, Docker ou Node.js para abrir o console.
-2. Em `http://127.0.0.1:9889`, abra **Configurações → Geral → Projetos**. Cadastre um repositório confiável pelo caminho local completo, como `D:\Projects\Storefront`.
+2. Abra **Configurações → Geral → Projetos**. Cadastre um repositório confiável pelo caminho local completo, como `D:\Projects\Storefront`.
 3. Em **Configurações → Provedores**, [conecte](providers.md) Codex, Claude Code, DeepSeek Harness ou DeepSeek API. Para instalar o Codex ou o Harness nessa tela, é preciso ter Node.js e npm. A API direta requer apenas uma chave da DeepSeek e dispensa a CLI.
-4. Ao criar uma sessão com `code_supervisor`, escolha o provedor e o modelo de cada função em **Provedores para tarefas delegadas**. O desenvolvedor e o revisor herdam as opções do supervisor até você alterá-las. Eles são iniciados ao receber uma tarefa.
-5. Inicie um agente. Os agentes continuam ativos ao fechar o navegador
+4. Para delegar tarefas, crie uma sessão com um supervisor. Em **Provedores para tarefas delegadas**, mantenha o provedor e o modelo dele ou escolha outros para desenvolvimento e revisão.
+5. Inicie um agente e consulte tarefas e resultados no histórico.
+
+O ThreadCells abre uma janela própria com o Microsoft Edge WebView2 Runtime. Iniciar o programa outra vez traz a mesma janela para a frente. Ao fechar, escolha **Minimizar na bandeja** para manter os agentes ativos ou **Sair do ThreadCells** para encerrar o servidor e os terminais. Você pode salvar essa escolha.
 
 [Prévia para Windows x64](installation.md)
 
@@ -28,7 +30,7 @@ Use uma conta comum em um servidor Ubuntu ou Debian de confiança. Instale Pytho
 ## Clone o repositório e inicie o servidor
 
 ```bash
-git clone --branch v1.1.0-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

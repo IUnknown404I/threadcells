@@ -23,6 +23,10 @@ Var Mode
 Var Staging
 Var Previous
 Var FinishText
+Var PurgeBox
+Var PurgeData
+Var ConfirmedMode
+Var StatePath
 !insertmacro MUI_RESERVEFILE_LANGDLL
 !define MUI_ICON "${APPICON}"
 !define MUI_UNICON "${APPICON}"
@@ -42,8 +46,7 @@ Var FinishText
 !define MUI_FINISHPAGE_RUN_TEXT "$(OpenApp)"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE PrepareFinish
 !insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "$(RemoveText)"
-!insertmacro MUI_UNPAGE_CONFIRM
+UninstPage custom un.DataPage un.DataConfirm
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Russian"
@@ -82,9 +85,43 @@ Var FinishText
   ClearErrors
 !macroend
 
+Function un.DataPage
+  !insertmacro MUI_HEADER_TEXT "$(RemoveTitle)" "ThreadCells ${APPVERSION}"
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 42u "$(RemoveText)"
+  Pop $0
+  ${NSD_CreateCheckbox} 0 45u 100% 25u "$(EraseChoice)"
+  Pop $PurgeBox
+  ${NSD_CreateLabel} 0 74u 100% 42u "$(EraseInfo)"
+  Pop $0
+  ${NSD_CreateLabel} 0 117u 100% 22u "$StatePath"
+  Pop $0
+  nsDialogs::Show
+FunctionEnd
+
+Function un.DataConfirm
+  ${NSD_GetState} $PurgeBox $PurgeData
+  ${If} $PurgeData == ${BST_CHECKED}
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$(EraseConfirm)$\r$\n$StatePath" IDYES confirmed
+    StrCpy $PurgeData 0
+    Abort
+    confirmed:
+  ${EndIf}
+FunctionEnd
+
 Function un.onInit
+  StrCpy $PurgeData 0
   ReadINIStr $Mode "$INSTDIR\install.ini" "ThreadCells" "Mode"
   !insertmacro LoadLanguage
+  StrCpy $ConfirmedMode $Mode
+  StrCpy $StatePath "$LOCALAPPDATA\ThreadCells\State"
+  ${If} $Mode == "portable"
+    StrCpy $StatePath "$INSTDIR\ThreadCellsData"
+  ${EndIf}
 FunctionEnd
 
 Function PrepareFinish
@@ -254,7 +291,9 @@ Section "ThreadCells"
     ClearErrors
     CreateDirectory "$SMPROGRAMS\ThreadCells"
     CreateShortcut "$SMPROGRAMS\ThreadCells\ThreadCells.lnk" "$INSTDIR\app\ThreadCells.exe"
-    CreateShortcut "$SMPROGRAMS\ThreadCells\Stop ThreadCells.lnk" "$INSTDIR\app\ThreadCells.exe" "--stop"
+    ${If} $Previous == 1
+      Delete "$SMPROGRAMS\ThreadCells\Stop ThreadCells.lnk"
+    ${EndIf}
     CreateShortcut "$DESKTOP\ThreadCells.lnk" "$INSTDIR\app\ThreadCells.exe"
     WriteRegStr HKCU "${ARP}" "DisplayName" "ThreadCells"
     WriteRegStr HKCU "${ARP}" "DisplayVersion" "${APPVERSION}"
@@ -292,11 +331,29 @@ Section "Uninstall"
   ${AndIf} ${FileExists} "$INSTDIR\portable.ini"
     !insertmacro Fail 20 UnexpectedPortable
   ${EndIf}
+  ${If} $Mode == "user"
+    ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
+    ${If} $0 != $INSTDIR
+      !insertmacro Fail 20 NotInstalled
+    ${EndIf}
+  ${EndIf}
   ClearErrors
-  ExecWait '"$INSTDIR\app\ThreadCells.exe" --stop --quiet' $1
-  ${If} ${Errors}
-  ${OrIf} $1 != 0
-    !insertmacro Fail 21 StopBeforeRemoval
+  ${If} $PurgeData == ${BST_CHECKED}
+    ${If} $ConfirmedMode != $Mode
+      !insertmacro Fail 20 InvalidMode
+    ${EndIf}
+    ExecWait '"$INSTDIR\app\ThreadCells.exe" --stop --quiet --purge-desktop-data $ConfirmedMode' $1
+    ${If} ${Errors}
+    ${OrIf} $1 != 0
+    ${OrIf} ${FileExists} "$StatePath"
+      !insertmacro Fail 26 EraseFailed
+    ${EndIf}
+  ${Else}
+    ExecWait '"$INSTDIR\app\ThreadCells.exe" --stop --quiet' $1
+    ${If} ${Errors}
+    ${OrIf} $1 != 0
+      !insertmacro Fail 21 StopBeforeRemoval
+    ${EndIf}
   ${EndIf}
   RMDir /r "$INSTDIR\app"
   ${If} ${Errors}
@@ -305,6 +362,10 @@ Section "Uninstall"
   ${If} $Mode == "user"
     ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
     ${If} $0 == $INSTDIR
+      ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "ThreadCells"
+      ${If} $1 == '"$INSTDIR\app\ThreadCells.exe" --autostart'
+        DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "ThreadCells"
+      ${EndIf}
       DeleteRegKey HKCU "${ARP}"
       Delete "$SMPROGRAMS\ThreadCells\ThreadCells.lnk"
       Delete "$SMPROGRAMS\ThreadCells\Stop ThreadCells.lnk"

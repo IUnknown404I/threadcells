@@ -78,6 +78,54 @@ def _add_stale_runtime():
     return identifier
 
 
+def test_desktop_counts_transitions_without_replaying_or_returning_task_data(native_db):
+    import os
+
+    import psutil
+
+    from cli_agent_orchestrator.windows_desktop import DesktopStatus
+
+    process = psutil.Process()
+    first = _add_runtime(process)
+    second = _add_runtime(process, identifier="5678efab")
+    old = _add_runtime(process, identifier="9999abcd", lifecycle="exited")
+    _add_runtime(process, identifier="8888abcd", lifecycle="recovery_fenced")
+    tray = DesktopStatus()
+
+    def transition(*changes):
+        with database.SessionLocal() as db:
+            for agent, status in changes:
+                db.add(
+                    database.WorkflowModel(
+                        root_terminal_id=agent, status=status, terminal_reason="Private decision"
+                    )
+                )
+            db.commit()
+
+    transition((old, "terminal"), (first, "owner_gate"))
+    assert tray.snapshot() == {
+        "pid": os.getpid(),
+        "active": 2,
+        "terminals": 0,
+        "attention": 1,
+        "requests": 0,
+        "completed": 0,
+    }
+    # One user decision is resolved as another opens. An agent also finishes
+    # work and immediately starts a queued successor between two polls.
+    transition((first, "terminal"), (first, "open"), (second, "owner_gate"))
+    with database.SessionLocal() as db:
+        db.query(database.TerminalModel).filter_by(id=old).delete()
+        db.commit()
+    changed = tray.snapshot()
+    assert changed["attention"] == changed["requests"] == changed["completed"] == 1
+    assert changed == tray.snapshot()
+    transition((second, "cancelled"), (first, "terminal"))
+    final = tray.snapshot()
+    assert final["completed"] == 2 and final["requests"] == 1 and final["attention"] == 0
+    assert final == tray.snapshot()
+
+
 def test_startup_retires_stale_native_row_before_it_can_be_offered_as_recipient(
     native_db, monkeypatch
 ):
@@ -317,25 +365,13 @@ def test_protected_token_acl_rejects_an_untrusted_reader(tmp_path, monkeypatch):
         telegram._load_token()
 
 
-def test_operator_requires_os_provisioning_and_absolute_worktree(tmp_path, monkeypatch):
+def test_operator_requires_os_provisioning(tmp_path, monkeypatch):
     document = operator.build_operator_verifier("test-only-verifier")
     path = tmp_path / "verifier.json"
     path.write_text(json.dumps(document), encoding="utf-8")
     monkeypatch.setenv(operator.OPERATOR_VERIFIER_FILE_ENV, str(path))
     with pytest.raises(operator.OperatorAuthUnavailable, match="OS-provisioned"):
         operator.load_operator_verifier()
-    args = dict(
-        auth_identity="operator_session:1",
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        requested_session_name=None,
-        owner_grant_required=True,
-        confirmation=operator.XHIGH_CONFIRMATION,
-    )
-    monkeypatch.setattr(operator, "issue_owner_launch_grant", lambda **kwargs: "grant")
-    with pytest.raises(ValueError, match="absolute"):
-        operator.mint_xhigh_launch_grant(**args, canonical_worktree="C:relative")
-    assert operator.mint_xhigh_launch_grant(**args, canonical_worktree=str(tmp_path))
 
 
 def test_only_trusted_principals_can_modify_verifier_or_ancestors(tmp_path, monkeypatch):

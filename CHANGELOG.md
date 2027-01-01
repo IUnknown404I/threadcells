@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1-beta] - 2027-01-01
+
+### Windows and workspace
+
+- Open the Windows workspace in its own WebView2 window. Keep agents running in the tray, restart the local server or quit from one menu.
+- Check **Settings → About** for a newer release. Follow the GitHub link to download it when ready.
+- Search providers, find connected tools first and choose different models for development and review. Start with the simplified built-in profiles.
+- Scan compact agent rows, check blocked tasks in Queue and open History for the saved result. Review disk usage in Maintenance on Windows or Linux.
+- Run **Uninstall.exe** in the installation folder. By default it keeps your data. Select and confirm deletion to erase local history, settings and managed worktrees, including unsaved changes. External projects and separate backups remain.
+
 ## [1.1.0-beta] - 2026-12-31
 
 ### Added

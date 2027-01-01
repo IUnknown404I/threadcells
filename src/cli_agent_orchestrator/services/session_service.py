@@ -181,8 +181,6 @@ def create_session(
     allowed_tools: list[str] | None = None,
     registry: PluginRegistry | None = None,
     project_context: dict[str, str] | None = None,
-    owner_grant_token: str | None = None,
-    owner_grant_launch_id: str | None = None,
     work_context_request_id: str | None = None,
     selection: LaunchSelection | None = None,
 ) -> Terminal:
@@ -197,8 +195,6 @@ def create_session(
         allowed_tools=allowed_tools,
         registry=registry,
         project_context=project_context,
-        owner_grant_token=owner_grant_token,
-        owner_grant_launch_id=owner_grant_launch_id,
         work_context_request_id=work_context_request_id,
         **selection_args(selection),
     )

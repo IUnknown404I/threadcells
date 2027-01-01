@@ -14,7 +14,6 @@ import pytest
 
 from cli_agent_orchestrator.clients import database
 from cli_agent_orchestrator.clients.database import (
-    OwnerLaunchGrantModel,
     WritableWorkContextAuditModel,
     WritableWorkContextModel,
 )
@@ -87,9 +86,7 @@ def test_authoritative_server_absence_wait_fails_explicitly_on_timeout(monkeypat
 
 @pytest.mark.integration
 @pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
-def test_last_session_exit_then_privileged_managed_session_coldstart_succeeds(
-    monkeypatch, tmp_path
-):
+def test_last_session_exit_then_managed_session_coldstart_succeeds(monkeypatch, tmp_path):
     if not Path("/proc").is_dir():
         pytest.skip("process identity inventory requires /proc")
 
@@ -112,41 +109,21 @@ def test_last_session_exit_then_privileged_managed_session_coldstart_succeeds(
     next_session = "managed-coldstart"
     terminal_id = f"cold{uuid.uuid4().hex[:4]}"
     request_id = str(uuid.uuid4())
-    launch_id = f"coldstart-{uuid.uuid4().hex}"
     profile_revision_id = f"profile-{uuid.uuid4()}"
     provider_config_revision_id = f"provider-{uuid.uuid4()}"
     project_id = f"project-{uuid.uuid4()}"
-    scope = {
-        "profile_revision_id": profile_revision_id,
-        "provider_config_revision_id": provider_config_revision_id,
-        "project_id": project_id,
-        "launch_mode": "new_session",
-        "delegation_depth": 0,
-    }
-    token = database.issue_owner_launch_grant(
-        launch_id=launch_id,
-        agent_profile="critical_sol_xhigh_owner",
-        provider="codex",
-        canonical_worktree=str(repository.resolve()),
-        requested_session_name=next_session,
-        grant_scope=scope,
-    )
-
     resolution = SimpleNamespace(
         profile=AgentProfile(
-            name="critical_sol_xhigh_owner",
-            description="Test owner executor",
+            name="supervisor",
+            description="Supervisor",
             role="supervisor",
-            execution_mode="owner_executor",
-            owner_authorization_required=True,
             allowedTools=[],
         ),
         profile_revision_id=profile_revision_id,
         provider_config_revision_id=provider_config_revision_id,
         provider_adapter_id="codex",
         provider_configuration={},
-        owner_grant_required=True,
-        snapshot={"schema_version": 1, "profile_id": "critical_sol_xhigh_owner"},
+        snapshot={"schema_version": 1, "profile_id": "supervisor"},
     )
     provider = MagicMock()
     states = []
@@ -221,7 +198,7 @@ def test_last_session_exit_then_privileged_managed_session_coldstart_succeeds(
 
         terminal = terminal_service.create_terminal(
             provider="codex",
-            agent_profile="critical_sol_xhigh_owner",
+            agent_profile="supervisor",
             session_name=next_session,
             new_session=True,
             working_directory=str(repository),
@@ -230,8 +207,6 @@ def test_last_session_exit_then_privileged_managed_session_coldstart_succeeds(
                 "name": "Cold start",
                 "path": str(repository),
             },
-            owner_grant_token=token,
-            owner_grant_launch_id=launch_id,
             work_context_request_id=request_id,
         )
 
@@ -261,29 +236,13 @@ def test_last_session_exit_then_privileged_managed_session_coldstart_succeeds(
             target.process_session_id,
         )
         assert target.terminal_id == terminal_id
-        assert (
-            database.validate_owner_launch_grant(
-                token,
-                launch_id=launch_id,
-                agent_profile="critical_sol_xhigh_owner",
-                provider="codex",
-                canonical_worktree=str(repository.resolve()),
-                requested_session_name=next_session,
-                grant_scope=scope,
-            )
-            is False
-        )
         with database.SessionLocal() as session:
-            grants = session.query(OwnerLaunchGrantModel).filter_by(launch_id=launch_id).all()
             context = session.get(WritableWorkContextModel, terminal_id)
             audits = (
                 session.query(WritableWorkContextAuditModel)
                 .filter_by(work_context_id=terminal_id)
                 .all()
             )
-            assert len(grants) == 1
-            assert grants[0].consumed_terminal_id == terminal_id
-            assert grants[0].consumed_at is not None
             assert context is not None
             assert context.state == "admitted"
             assert context.failure_reason is None

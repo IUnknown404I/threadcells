@@ -1,7 +1,7 @@
 ---
 slug: operator-authorization
 source: docs/OPERATOR_AUTHORIZATION.md
-source_sha256: sha256:88a2eb3b00bb6f98e0d137f930a92e27e061f6fb9905eb1db876dac092d88dab
+source_sha256: sha256:b31ef3436e2234f25ecdd66a31d3ebab0cce6dcef58a8f91d23082f89780ccdf
 ---
 
 # Operatorautorisierung
@@ -97,11 +97,9 @@ Erstellen Sie einen neuen Verifier an einem temporären administrativen Pfad, va
 
 Die aktuelle Web-UI bietet bewusst weder einen unauthentifizierten Remote-Reset noch einen Verifier-Writer in Settings. CLI-Provisionierung hält den Verifier unter Betriebssystem-Ownership und vermeidet die Schaffung eines umfassenderen Sicherheitssystems.
 
-## Owner-XHigh-Start
+## Agentenzugriff
 
-Das integrierte Profil `critical_sol_xhigh_owner` ist über **Create Session & Spawn Agent**, **Add Agent** für eine bestehende Sitzung und die lokale CLI verfügbar. Beide Web-Abläufe zeigen dieselbe Warnung zur außergewöhnlichen Autorität, verlangen ausdrückliche Bestätigung und eine entsperrte Operator-Sitzung, prägen eine kurzlebige revisions-/scope-gebundene Einmal-Capability und verbrauchen sie über den normalen Startpfad. Add Agent bindet die Capability an die bestehende Sitzung und ihr kanonisch aufgelöstes Arbeitsverzeichnis; der Operator kann keinen beliebigen Ersatzpfad eingeben.
-
-Der lokale CLI-Pfad erfordert `--owner-xhigh` und eine ausdrückliche interaktive Bestätigung. Er prägt und verbraucht dieselbe Klasse von Einmal-Capability über Loopback. Es gibt keine wiederverwendbare Bypass-/Header-Abkürzung: Ein fehlendes Kontrollkästchen/eine fehlende Bestätigung, fehlendes oder falsches Operatorgeheimnis, nicht passender Scope oder wiederverwendeter Grant schlägt fehlgeschlossen fehl. Der authentifizierte Webclient erhält die undurchsichtige Capability genau einmal und ausschließlich zum Ausführen des passenden Starts; das Operatorgeheimnis wird nie zurückgegeben. Keiner der beiden Werte wird in Agenten-/Sitzungsmetadaten, Anbieterprompts, Terminaltranskripte, Logs oder Browserspeicher kopiert. Diese Startpfade autorisieren weder Childs noch schwächen sie geschützte Settings-Mutationen.
+ThreadCells startet Agenten ohne Operatorpasswort. Melden Sie sich vor dem ersten Start beim Anbieter an. Geschützte Änderungen in den Einstellungen erfordern weiterhin eine Autorisierung.
 
 ## Fehlerbehebung
 

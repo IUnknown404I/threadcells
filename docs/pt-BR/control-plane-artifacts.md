@@ -1,7 +1,7 @@
 ---
 slug: control-plane-artifacts
 source: docs/CONTROL_PLANE_ARTIFACTS.md
-source_sha256: sha256:9a43d7868a01d22da42f42f0004a21cccb23b041bd690140c93a8cd03e1f09d2
+source_sha256: sha256:2dd3638b7c2793cbe2d3e78e457029422ecf19fb5951b444bf02f2cf594b01ce
 ---
 # Artefatos do plano de controle e fluxo de trabalho com IA
 
@@ -15,7 +15,7 @@ Use `threadcells profiles schema|example` ou `threadcells providers schema|examp
 2. Peça ao modelo que retorne apenas um objeto JSON. Não forneça credenciais, caminhos privados, comandos executáveis, flags de shell ou comandos MCP não revisados.
 3. Inspecione manualmente identificadores, referências de provedores, autoridade, ferramentas, tempos limite e instruções.
 4. Execute `validate`; corrija cada problema de ponteiro JSON.
-5. Importe somente após a revisão do operador. Importações que exigem ferramentas com curinga ou outra autoridade privilegiada precisam do caminho separado para operador confiável.
+5. Revise o arquivo antes da importação e liste cada ferramenta necessária.
 6. Use a prévia resolvida antes do lançamento e exporte após a importação para confirmar o artefato canônico com dados sensíveis removidos.
 
-O JSON gerado por IA é uma entrada não confiável. Um documento plausível não instala código de adaptador, registra uma capacidade MCP, concede autorização de proprietário nem ignora a política do repositório. Os perfis integrados permanecem imutáveis, e as exportações nunca contêm credenciais de provedores nem permissões de lançamento.
+Revise o JSON gerado por IA como qualquer entrada externa. Um perfil pode referenciar recursos MCP registrados. Os perfis integrados são imutáveis. Use o login do provedor. A exportação exclui credenciais.

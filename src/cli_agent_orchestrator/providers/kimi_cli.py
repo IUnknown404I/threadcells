@@ -37,9 +37,11 @@ from pathlib import Path
 from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
+from cli_agent_orchestrator.models.agent_profile import AgentProfile
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
+from cli_agent_orchestrator.providers.portable_roles import waiting_for_permission
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
 from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_NAME
 from cli_agent_orchestrator.utils.terminal import wait_for_shell, wait_until_status
@@ -145,11 +147,13 @@ class KimiCliProvider(BaseProvider):
         agent_profile: Optional[str] = None,
         allowed_tools: Optional[list] = None,
         skill_prompt: Optional[str] = None,
+        resolved_profile: Optional[AgentProfile] = None,
     ):
         """Initialize provider state."""
         super().__init__(terminal_id, session_name, window_name, allowed_tools, skill_prompt)
         self._initialized = False
         self._agent_profile = agent_profile
+        self._resolved_profile = resolved_profile
         # Track temp directory for cleanup (created when agent profile needs temp files)
         self._temp_dir: Optional[str] = None
         # Latching flag: set True when user input box (╭─) is detected in ANY
@@ -169,6 +173,8 @@ class KimiCliProvider(BaseProvider):
     def _build_kimi_command(self) -> str:
         """Start in a unique directory for Kimi's per-directory session lock."""
         argv = self._build_kimi_argv()
+        if self._resolved_profile:
+            return f"TERM=xterm-256color {shlex.join(argv)}"
         if not self._temp_dir:
             raise ProviderError("Kimi working directory was not created")
         return f"cd {shlex.quote(self._temp_dir)} && TERM=xterm-256color {shlex.join(argv)}"
@@ -182,7 +188,7 @@ class KimiCliProvider(BaseProvider):
         The --yolo flag auto-approves all tool actions, which is required for
         non-interactive operation in CAO-managed tmux sessions.
         """
-        command_parts = ["kimi", "--yolo"]
+        command_parts = ["kimi"] if self._resolved_profile else ["kimi", "--yolo"]
 
         # Always create a temp directory for this instance.
         # Kimi CLI v1.20.0+ has a per-directory single-instance lock, so each
@@ -192,13 +198,11 @@ class KimiCliProvider(BaseProvider):
 
         if self._agent_profile is not None:
             try:
-                profile = load_agent_profile(self._agent_profile)
-                if sys.platform == "win32" and CAO_MCP_SERVER_NAME in (profile.mcpServers or {}):
+                profile = self._resolved_profile or load_agent_profile(self._agent_profile)
+                if sys.platform != "linux" and CAO_MCP_SERVER_NAME in (profile.mcpServers or {}):
                     # The legacy Kimi adapter passes the secret on a Linux
                     # memfd. Never fall back to a file or command-line token.
-                    raise ProviderError(
-                        "Managed Kimi MCP requires Linux. Choose another Windows provider."
-                    )
+                    raise ProviderError("Managed Kimi MCP requires Linux. Choose another provider.")
 
                 if profile.model:
                     command_parts.extend(["--model", profile.model])
@@ -248,7 +252,8 @@ class KimiCliProvider(BaseProvider):
                     # to bypass its default config file, which breaks OAuth authentication
                     # (shows "model: not set" and /login says "restart without --config").
                     # Class-level guard ensures this runs only once per process.
-                    self._ensure_mcp_timeout()
+                    if self._resolved_profile is None:
+                        self._ensure_mcp_timeout()
 
                     mcp_config = {}
                     for server_name, server_config in profile.mcpServers.items():
@@ -256,6 +261,7 @@ class KimiCliProvider(BaseProvider):
                             # The launcher supplies this server on an anonymous descriptor.
                             command_parts[:1] = [
                                 sys.executable,
+                                *(["-I"] if self._resolved_profile else []),
                                 "-m",
                                 "cli_agent_orchestrator.providers.kimi_mcp",
                             ]
@@ -365,9 +371,12 @@ class KimiCliProvider(BaseProvider):
         # message that get_status() interprets as a completed response.
         # Longer timeout (120s) to account for first-run setup and when
         # multiple Kimi instances are starting concurrently (e.g. assign flow).
+        targets = {TerminalStatus.IDLE, TerminalStatus.COMPLETED}
+        if self._resolved_profile:
+            targets.add(TerminalStatus.WAITING_USER_ANSWER)
         if not wait_until_status(
             self,
-            {TerminalStatus.IDLE, TerminalStatus.COMPLETED},
+            targets,
             timeout=120.0,
             polling_interval=1.0,
         ):
@@ -410,6 +419,8 @@ class KimiCliProvider(BaseProvider):
 
         # Strip ANSI codes for reliable pattern matching
         clean_output = re.sub(ANSI_CODE_PATTERN, "", output)
+        if self._resolved_profile and waiting_for_permission(clean_output):
+            return TerminalStatus.WAITING_USER_ANSWER
 
         # Check the bottom lines for the idle prompt.
         # Kimi's TUI has padding lines between prompt and status bar.

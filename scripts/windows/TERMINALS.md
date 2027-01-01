@@ -28,7 +28,7 @@ Build the preview from the repository root with [the installer guide](README.md)
 
 ```powershell
 uv sync --locked --all-extras --dev
-$setup = Get-Item work/windows/preview/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe
+$setup = Get-Item work/windows/preview/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe
 uv run --locked pytest --no-cov test/windows test/providers/test_native_windows.py
 uv run --locked python test/e2e/offline_handoff.py --installer $setup.FullName
 ```

@@ -213,8 +213,7 @@ class TestTerminalCreationWithWorkingDirectory:
             assert call_kwargs.get("working_directory") == "/session/path"
             assert "context_role" not in call_kwargs
 
-    def test_create_terminal_in_session_passes_the_one_use_owner_grant(self, client, tmp_path):
-        """Authorized Add Agent uses the same protected grant contract as session spawn."""
+    def test_add_agent_discards_obsolete_grant_headers(self, client, tmp_path):
         with (
             patch(
                 "cli_agent_orchestrator.api.main.resolve_provider",
@@ -233,14 +232,14 @@ class TestTerminalCreationWithWorkingDirectory:
                 name="owner-window",
                 session_name="cao-existing",
                 provider="codex",
-                agent_profile="critical_sol_xhigh_owner",
+                agent_profile="developer",
             )
 
             response = client.post(
                 "/sessions/cao-existing/terminals",
                 params={
                     "provider": "codex",
-                    "agent_profile": "critical_sol_xhigh_owner",
+                    "agent_profile": "developer",
                     "working_directory": str(tmp_path),
                     "owner_grant_launch_id": "add-launch-1",
                 },
@@ -249,8 +248,8 @@ class TestTerminalCreationWithWorkingDirectory:
 
         assert response.status_code == 201
         call_kwargs = mock_svc.create_terminal.call_args.kwargs
-        assert call_kwargs["owner_grant_token"] == "one-use-add-grant"
-        assert call_kwargs["owner_grant_launch_id"] == "add-launch-1"
+        assert "owner_grant_token" not in call_kwargs
+        assert "owner_grant_launch_id" not in call_kwargs
 
 
 class TestExitTerminalEndpoint:

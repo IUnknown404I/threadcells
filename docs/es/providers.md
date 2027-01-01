@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c72ffaf
+source_sha256: sha256:f524ab3093a25128a0fd4959858bcbce1d764c4109bc05f3471c84e0fd235137
 ---
 
 # Proveedores
@@ -9,6 +9,8 @@ source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c
 Abre **Settings → Providers** y elige una conexión. Codex, Claude Code y DeepSeek Harness ejecutan una CLI en el equipo donde funciona ThreadCells. El cliente integrado de [DeepSeek API](https://api-docs.deepseek.com/) se conecta directamente a DeepSeek sin instalar una CLI.
 
 En un servidor, desbloquea el [acceso de operador](operator-authorization.md) para instalar, iniciar sesión, verificar una conexión o cambiar la clave. En la aplicación de escritorio de Windows sin operador configurado, confirma la acción en el cuadro de diálogo de Windows. Las instrucciones siempre están disponibles.
+
+Busca por producto o empresa. ChatGPT encuentra Codex y Google encuentra Gemini CLI. Las conexiones verificadas aparecen primero. Si la CLI no indica si has iniciado sesión, compruébalo en su terminal. Para OpenRouter u Ollama elige OpenCode e introduce el ID completo de `opencode models`. Las sesiones gestionadas de Kimi CLI requieren Linux. Para instalaciones nuevas de Amazon Q elige Kiro CLI.
 
 ![Configuración de proveedores de ThreadCells](../assets/provider-connections.png)
 
@@ -32,7 +34,7 @@ Ninguna de las conexiones de DeepSeek permite ejecutar comandos de shell. Solo l
 
 ## Proveedor y modelo por rol
 
-Al crear una sesión o añadir un agente, selecciona el perfil integrado `code_supervisor`, `developer` o `reviewer`. Elige el proveedor y el modelo para ese agente. Los demás perfiles conservan su configuración.
+Al crear una sesión o añadir un agente puedes elegir proveedor y modelo para cualquiera de los seis perfiles integrados. Usa un modelo disponible en tu cuenta. Las herramientas del proveedor determinan las acciones disponibles.
 
 Al iniciar una sesión de supervisor, abre **Providers for delegated tasks**. Por ejemplo, mantén Codex para supervisar, elige DeepSeek API para desarrollar y Claude Code para revisar. Los roles sin cambios heredan el proveedor y el modelo del supervisor. Los agentes se inician al delegar el trabajo.
 

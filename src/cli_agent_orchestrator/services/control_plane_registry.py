@@ -22,10 +22,13 @@ from cli_agent_orchestrator.models.agent_profile import (
     ProfileDefinition,
 )
 from cli_agent_orchestrator.models.provider_selection import (
+    BUILTIN_ROLES,
+    COORDINATORS,
     PORTABLE_PROFILES,
     AgentChoice,
     InvalidProviderSelection,
     LaunchSelection,
+    codex_default_model,
 )
 from cli_agent_orchestrator.providers.contracts import (
     ProviderConfiguration,
@@ -35,6 +38,10 @@ from cli_agent_orchestrator.providers.contracts import (
 from cli_agent_orchestrator.providers.registry import (
     ProviderAdapterRegistry,
     build_provider_adapter_registry,
+)
+from cli_agent_orchestrator.services.launch_authority import (
+    is_privileged_profile,
+    is_privileged_revision,
 )
 from cli_agent_orchestrator.utils.mcp_runtime import (
     TRUSTED_MCP_SERVER_IDS,
@@ -47,7 +54,7 @@ logger = logging.getLogger(__name__)
 # Durable compatibility identifiers: changing these would replay bootstrap
 # migrations against an existing installation during the brand transition.
 PROFILE_BOOTSTRAP_RECEIPT = "threadmesh-profile-builtins-v1"
-PROFILE_INVENTORY_RECEIPT = "threadmesh-profile-builtins-v2"
+PROFILE_INVENTORY_RECEIPT = "threadcells-profile-builtins-v3"
 PROVIDER_BOOTSTRAP_RECEIPT = "threadmesh-provider-config-builtins-v1"
 _registry_initialized = False
 _registry_engine_identity: int | None = None
@@ -76,7 +83,6 @@ class LaunchResolution:
     provider_configuration: dict[str, Any]
     provider_config_revision_id: str
     provider_adapter_id: str
-    owner_grant_required: bool
     snapshot: dict[str, Any]
 
 
@@ -110,9 +116,7 @@ def _pydantic_issues(error: ValidationError) -> list[dict[str, str]]:
     return issues
 
 
-def validate_profile_document(
-    raw: Mapping[str, Any], *, trusted_operator: bool = False, trusted_builtin: bool = False
-) -> ProfileDefinition:
+def validate_profile_document(raw: Mapping[str, Any]) -> ProfileDefinition:
     try:
         profile = ProfileDefinition.model_validate(raw)
     except ValidationError as error:
@@ -126,53 +130,28 @@ def validate_profile_document(
                 "message": "contains an MCP capability not registered by this installation",
             }
         )
-    if "*" in profile.allowed_tools and not trusted_operator:
-        issues.append(
-            {
-                "pointer": "/allowed_tools",
-                "code": "trusted_operator_grant_required",
-                "message": "unrestricted tools require a separate trusted operator grant",
-            }
-        )
-    if profile.authority.unrestricted_tools_authorized and not trusted_operator:
-        issues.append(
-            {
-                "pointer": "/authority/unrestricted_tools_authorized",
-                "code": "trusted_operator_grant_required",
-                "message": "unrestricted authority cannot be introduced by an ordinary import",
-            }
-        )
-    privileged_capability = bool(
-        profile.execution_mode == "owner_executor"
-        or profile.reasoning_level == "xhigh"
-        or (profile.authority.sandbox_mode == "danger-full-access" and not trusted_builtin)
-        or profile.authority.unrestricted_tools_authorized
-        or "*" in profile.allowed_tools
-    )
-    if (profile.owner_authorization_required or privileged_capability) and not trusted_operator:
-        issues.append(
-            {
-                "pointer": "/owner_authorization_required",
-                "code": "trusted_operator_grant_required",
-                "message": "privileged launch authority requires a trusted operator import",
-            }
-        )
-    if "*" in profile.allowed_tools and not profile.authority.unrestricted_tools_authorized:
-        issues.append(
-            {
-                "pointer": "/authority/unrestricted_tools_authorized",
-                "code": "authority_mismatch",
-                "message": "must explicitly authorize an unrestricted tool policy",
-            }
-        )
-    if privileged_capability and not profile.owner_authorization_required:
-        issues.append(
-            {
-                "pointer": "/owner_authorization_required",
-                "code": "owner_boundary_required",
-                "message": "privileged capabilities must require owner authorization",
-            }
-        )
+    # No credential or import source may re-enable the retired launch mode.
+    if is_privileged_profile(profile.profile_id) or is_privileged_revision(profile):
+        for pointer, blocked in (
+            ("/profile_id", is_privileged_profile(profile.profile_id)),
+            ("/allowed_tools", "*" in profile.allowed_tools),
+            (
+                "/authority/unrestricted_tools_authorized",
+                profile.authority.unrestricted_tools_authorized,
+            ),
+            ("/authority/sandbox_mode", profile.authority.sandbox_mode == "danger-full-access"),
+            ("/execution_mode", profile.execution_mode == "owner_executor"),
+            ("/reasoning_level", profile.reasoning_level == "xhigh"),
+            ("/owner_authorization_required", profile.owner_authorization_required),
+        ):
+            if blocked:
+                issues.append(
+                    {
+                        "pointer": pointer,
+                        "code": "unsupported_authority",
+                        "message": "Privileged agent profiles are no longer supported",
+                    }
+                )
     if issues:
         raise RegistryValidationError(issues)
     return profile
@@ -342,12 +321,10 @@ def save_profile(
     raw: Mapping[str, Any],
     *,
     actor: str,
-    trusted_operator: bool = False,
     built_in: bool = False,
     duplicate_builtin: bool = False,
 ) -> dict[str, Any]:
     database._ensure_control_plane_schema()
-    source_builtin = False
     raw_profile_id = raw.get("profile_id")
     if isinstance(raw_profile_id, str):
         with database.SessionLocal() as db:
@@ -355,11 +332,7 @@ def save_profile(
             source_builtin = bool(existing_record and existing_record.built_in)
         if source_builtin and not built_in and not duplicate_builtin:
             raise RegistryConflictError("built-in profiles are immutable")
-    profile = validate_profile_document(
-        raw,
-        trusted_operator=trusted_operator or built_in,
-        trusted_builtin=built_in or source_builtin,
-    )
+    profile = validate_profile_document(raw)
     with database.SessionLocal() as db:
         provider_record = db.get(database.ProviderConfigRecordModel, profile.provider_config_id)
         if provider_record is None:
@@ -379,13 +352,7 @@ def save_profile(
             raw = dict(profile.model_dump(mode="json"))
             raw["profile_id"] = f"{profile.profile_id}-copy-{uuid.uuid4().hex[:8]}"
             raw["display_name"] = f"{profile.display_name} copy"
-            from cli_agent_orchestrator.services.launch_authority import (
-                requires_owner_launch_grant,
-            )
-
-            if requires_owner_launch_grant(raw):
-                raw["owner_authorization_required"] = True
-            profile = validate_profile_document(raw, trusted_operator=trusted_operator)
+            profile = validate_profile_document(raw)
     serialized = _canonical_json(profile.model_dump(mode="json"))
     fingerprint = _fingerprint(serialized)
     for _attempt in range(2):
@@ -485,9 +452,7 @@ def get_profile(profile_id: str) -> dict[str, Any]:
         revision = cast(Any, db.get(database.ProfileRevisionModel, record.active_revision_id))
         if revision is None:
             raise RuntimeError("profile active revision is unavailable")
-        document = json.loads(revision.document_json)
-        from cli_agent_orchestrator.services.launch_authority import requires_owner_launch_grant
-
+        details = _profile_revision_dict(revision)
         return {
             "profile_id": record.profile_id,
             "name": record.profile_id,
@@ -496,11 +461,8 @@ def get_profile(profile_id: str) -> dict[str, Any]:
             "source": "built-in" if record.built_in else "custom",
             "enabled": bool(record.enabled),
             "built_in": bool(record.built_in),
-            **_profile_revision_dict(revision),
-            "execution_mode": document.get("execution_mode"),
-            "owner_authorization_required": requires_owner_launch_grant(
-                document, trusted_builtin=bool(record.built_in)
-            ),
+            **details,
+            "execution_mode": details["document"].get("execution_mode"),
         }
 
 
@@ -511,7 +473,17 @@ def list_profiles(*, include_disabled: bool = False) -> list[dict[str, Any]]:
         if not include_disabled:
             query = query.filter(database.ProfileRecordModel.enabled.is_(True))
         ids = [row[0] for row in query.order_by(database.ProfileRecordModel.profile_id).all()]
-    return [get_profile(str(profile_id)) for profile_id in ids]
+    from cli_agent_orchestrator.utils.agent_profiles import COMPATIBILITY_PROFILE_IDS
+
+    order = {name: index for index, name in enumerate(BUILTIN_ROLES)}
+    result = []
+    for profile_id in ids:
+        if profile_id in COMPATIBILITY_PROFILE_IDS or is_privileged_profile(profile_id):
+            continue
+        item = get_profile(str(profile_id))
+        if not is_privileged_revision(item["document"]):
+            result.append(item)
+    return sorted(result, key=lambda item: order.get(item["profile_id"], len(order)))
 
 
 def set_profile_enabled(profile_id: str, enabled: bool, *, actor: str) -> dict[str, Any]:
@@ -617,21 +589,27 @@ def restore_runtime_profile(revision_id: str, profile_id: str, adapter_id: str) 
         if row is None or row.profile_id != profile_id:
             raise RegistryNotFoundError("terminal profile revision unavailable")
         definition = ProfileDefinition.model_validate_json(row.document_json)
+        if is_privileged_revision(definition):
+            raise RegistryConflictError("This profile revision has been retired")
     return _runtime_profile(definition, adapter_id)
 
 
 def team_selection(session_id: str, profile_id: str) -> AgentChoice | None:
     """Read the coordinator's launch choices for this durable session, never a reused name."""
-    if profile_id not in {"developer", "reviewer"}:
+    team_role = BUILTIN_ROLES.get(profile_id)
+    if team_role not in {"developer", "reviewer"}:
         return None
     with database.SessionLocal() as db:
+        profile = db.get(database.ProfileRecordModel, profile_id)
+        if profile is None or not profile.built_in:
+            return None
         terminal = database.TerminalModel
         row = (
             db.query(terminal.launch_snapshot_json)
             .filter(
                 terminal.session_id == session_id,
                 terminal.context_role == "supervisor",
-                terminal.agent_profile == "code_supervisor",
+                terminal.agent_profile.in_(COORDINATORS),
             )
             .one_or_none()
         )
@@ -640,7 +618,7 @@ def team_selection(session_id: str, profile_id: str) -> AgentChoice | None:
     snapshot = json.loads(row[0])
     if not snapshot.get("provider_override"):
         return None
-    return AgentChoice.model_validate(snapshot["team"][profile_id])
+    return AgentChoice.model_validate(snapshot["team"][team_role])
 
 
 def resolve_launch(
@@ -648,30 +626,40 @@ def resolve_launch(
 ) -> LaunchResolution:
     if not registry_is_initialized():
         initialize_control_plane_registries()
+    if is_privileged_profile(profile_id):
+        if selection is not None:
+            raise InvalidProviderSelection()
+        raise RegistryConflictError("This profile has been retired")
     profile_record = get_profile(profile_id)
     if not profile_record["enabled"]:
         raise RegistryConflictError("profile is disabled")
-    # Registry revisions have already crossed either the packaged-built-in or
-    # authenticated import boundary. Revalidate their structure while keeping
-    # the server-owned launch policy separate below.
-    definition = validate_profile_document(
-        profile_record["document"],
-        trusted_operator=True,
-        trusted_builtin=bool(profile_record["built_in"]),
-    )
+    # Revalidate stored revisions, including those admitted by older versions.
+    definition = validate_profile_document(profile_record["document"])
     provider_record = get_provider_configuration(definition.provider_config_id)
     if not provider_record["enabled"]:
         raise RegistryConflictError("provider configuration is disabled")
     route: dict[str, Any] = {}
+    if (
+        selection is None
+        and profile_record["built_in"]
+        and PORTABLE_PROFILES.get(profile_id) == definition.role
+        and definition.provider_config_id == "builtin-codex"
+        and provider_record["document"]["adapter_id"] == "codex"
+        and definition.model is None
+        and (local_model := codex_default_model())
+    ):
+        # Record the same reproducible launch snapshot as an explicit UI choice.
+        selection = LaunchSelection(provider_override=True, model=local_model)
+        fallback_provider = "codex"
     if selection is not None:
         # Only these generic, unpinned shipped profiles can switch. Never rebind
-        # an imported profile, its authority, or a profile requiring owner consent.
+        # an imported profile or change the authority of a role.
         if (
             not profile_record["built_in"]
             or PORTABLE_PROFILES.get(profile_id) != definition.role
             or definition.provider_config_id != "builtin-codex"
             or definition.model is not None
-            or (selection.team and profile_id != "code_supervisor")
+            or (selection.team and profile_id not in COORDINATORS)
         ):
             raise InvalidProviderSelection()
         try:
@@ -683,7 +671,7 @@ def resolve_launch(
             ):
                 raise InvalidProviderSelection()
             route["provider_override"] = True
-            if profile_id == "code_supervisor":
+            if profile_id in COORDINATORS:
                 route["team"] = {}
                 role: Literal["developer", "reviewer"]
                 for role in ("developer", "reviewer"):
@@ -709,13 +697,6 @@ def resolve_launch(
     provider_document = dict(provider_record["document"])
     adapter_id = str(provider_document.get("adapter_id") or fallback_provider)
     runtime_profile = _runtime_profile(definition, adapter_id)
-    from cli_agent_orchestrator.services.launch_authority import requires_owner_launch_grant
-
-    owner_grant_required = requires_owner_launch_grant(
-        definition, trusted_builtin=bool(profile_record["built_in"])
-    )
-    if selection is not None and owner_grant_required:
-        raise InvalidProviderSelection()
     snapshot = {
         **route,
         "schema_version": 1,
@@ -732,10 +713,8 @@ def resolve_launch(
         "mcp_server_refs": list(definition.mcp_server_refs),
         "authority": {
             **definition.authority.model_dump(mode="json"),
-            "owner_authorization_required": definition.owner_authorization_required,
             "execution_mode": definition.execution_mode,
         },
-        "launch_policy": {"owner_grant_required": owner_grant_required},
         "timeouts": dict(definition.timeouts),
         "instructions": definition.instructions,
     }
@@ -745,7 +724,6 @@ def resolve_launch(
         provider_configuration=provider_document,
         provider_config_revision_id=str(provider_record["revision_id"]),
         provider_adapter_id=adapter_id,
-        owner_grant_required=owner_grant_required,
         snapshot=snapshot,
     )
 
@@ -770,16 +748,23 @@ def initialize_control_plane_registries(
     store = resources.files("cli_agent_orchestrator.agent_store")
     from cli_agent_orchestrator.utils.agent_profiles import parse_agent_profile_text
 
+    with database.SessionLocal() as db:
+        custom_ids = {
+            row[0]
+            for row in db.query(database.ProfileRecordModel.profile_id).filter_by(built_in=False)
+        }
     for item in sorted(store.iterdir(), key=lambda entry: entry.name):
         if not item.name.endswith(".md"):
             continue
         profile_id = item.name[:-3]
+        if profile_id in custom_ids:
+            logger.warning("Keeping existing user-defined profile %s", profile_id)
+            continue
         legacy = parse_agent_profile_text(item.read_text(encoding="utf-8"), profile_id)
         definition = _profile_from_legacy(legacy)
         save_profile(
             definition.model_dump(mode="json"),
             actor="packaged_builtin",
-            trusted_operator=True,
             built_in=True,
         )
     imported = 0
@@ -832,7 +817,6 @@ def initialize_control_plane_registries(
                 save_profile(
                     definition.model_dump(mode="json"),
                     actor="legacy_file_migration",
-                    trusted_operator=False,
                     built_in=False,
                 )
                 imported += 1
@@ -847,13 +831,11 @@ def initialize_control_plane_registries(
     with database.SessionLocal() as db:
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
         if db.get(database.MigrationReceiptModel, PROFILE_INVENTORY_RECEIPT) is None:
-            packaged_inventory_ids = sorted(
-                item.name[:-3] for item in store.iterdir() if item.name.endswith(".md")
-            )
+            packaged_inventory_ids = sorted(set(BUILTIN_ROLES) - custom_ids)
             db.add(
                 database.MigrationReceiptModel(
                     name=PROFILE_INVENTORY_RECEIPT,
-                    schema_version=2,
+                    schema_version=3,
                     detail_json=_canonical_json(
                         {
                             "status": "seeded",

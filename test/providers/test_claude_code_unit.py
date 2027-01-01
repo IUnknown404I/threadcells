@@ -570,26 +570,25 @@ class TestClaudeCodeProviderMisc:
         assert "--permission-mode default" in command
 
     @patch("cli_agent_orchestrator.providers.claude_code.load_agent_profile")
-    def test_structured_owner_attestation_uses_snapshotted_profile(self, mock_load):
+    def test_snapshotted_profile_cannot_receive_owner_attestation(self, mock_load):
         profile = MagicMock()
         profile.model = None
-        profile.system_prompt = "Owner executor instructions."
+        profile.system_prompt = "Supervisor instructions."
         profile.mcpServers = None
         provider = ClaudeCodeProvider(
             "owner-terminal",
             "owner-session",
             "owner-window",
-            "critical_sol_xhigh_owner",
+            "supervisor",
             resolved_profile=profile,
-            structured_owner_authorized=True,
         )
 
         command = provider._build_claude_command()
 
         mock_load.assert_not_called()
-        assert "THREADCELLS STRUCTURED OWNER AUTHORIZATION" in command
-        assert "Do not require the compatibility magic text" in command
-        assert "Owner executor instructions" in command
+        assert "THREADCELLS STRUCTURED OWNER AUTHORIZATION" not in command
+        assert "Do not require the compatibility magic text" not in command
+        assert "Supervisor instructions" in command
 
     @patch("cli_agent_orchestrator.providers.claude_code.load_agent_profile")
     def test_build_claude_command_with_system_prompt(self, mock_load):

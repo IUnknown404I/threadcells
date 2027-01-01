@@ -91,11 +91,9 @@ Create a new verifier at a temporary administrative path, validate its ownership
 
 The current Web UI intentionally does not offer an unauthenticated remote reset or a Settings-based verifier writer. CLI provisioning keeps the verifier under operating-system ownership and avoids creating a broader security subsystem.
 
-## Owner XHigh launch
+## Agent access
 
-The builtin `critical_sol_xhigh_owner` profile is available through **Create Session & Spawn Agent**, **Add Agent** for an existing session, and the local CLI. Both Web flows show the same exceptional-authority warning, require explicit confirmation and an unlocked operator session, mint a short-lived revision/scope-bound one-use capability, and consume it through the normal launch path. Add Agent binds the capability to the existing session and its canonically resolved working directory; the operator cannot type an arbitrary replacement path.
-
-The local CLI path requires `--owner-xhigh` and an explicit interactive confirmation. It mints and consumes the same class of one-use capability over loopback. There is no reusable bypass/header shortcut: an absent checkbox/confirmation, missing or wrong operator secret, mismatched scope, or reused grant fails closed. The authenticated Web client receives the opaque capability once solely to perform the matching launch; the operator secret is never returned. Neither value is copied into agent/session metadata, provider prompts, terminal transcripts, logs, or browser storage. These launch paths do not authorize children or weaken protected Settings mutations.
+ThreadCells launches agents without an operator password. Sign in to your provider before the first launch. Protected changes in Settings still require authorization.
 
 ## Troubleshooting
 

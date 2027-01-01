@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
-import { ArrowRight, X } from 'lucide-react'
+import { roleLabel } from '../profileCaption'
+import { useId, useRef, useState } from 'react'
+import { ArrowRight, Bot, Forward, X } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { useAgentSummaryFeed, useDebouncedSearch } from '../uiReadModels'
 import { useDialogFocus } from './useDialogFocus'
@@ -13,6 +14,7 @@ export function ForwardResult({ sessionId, draft, onClose }: {
   onClose: () => void
 }) {
   const { t } = useI18n()
+  const id = useId()
   const root = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const [recipient, setRecipient] = useState<string>()
@@ -27,7 +29,7 @@ export function ForwardResult({ sessionId, draft, onClose }: {
     <div ref={root} role="dialog" aria-modal="true" aria-label={t('forward.choose')}
       className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col rounded-2xl border border-gray-700 bg-gray-900 p-4 shadow-xl">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{t('forward.choose')}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><Forward size={18} aria-hidden="true" className="text-emerald-300"/>{t('forward.choose')}</h2>
         <button type="button" ref={close} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-gray-800"
           onClick={onClose} aria-label={t('common.close')}><X size={18}/></button>
       </div>
@@ -42,11 +44,12 @@ export function ForwardResult({ sessionId, draft, onClose }: {
           {feed.loading && <p role="status" className="text-sm text-gray-400">{t('common.loading')}</p>}
           {!feed.loading && !candidates.length && feed.nextOffset === null &&
             <p role="status" className="text-sm text-gray-300">{t(search ? 'agents.noFilterMatches' : 'forward.empty')}</p>}
-          {candidates.map(agent => <button key={agent.id} type="button" onClick={() => setRecipient(agent.id)}
-            className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-gray-700 bg-gray-800 px-4 py-2 text-left hover:border-emerald-400"
-            aria-label={t('forward.label', { name: agent.id })}>
-            <span className="min-w-0 break-all"><strong className="block text-sm text-white">{agent.id}</strong>
-              <span className="text-xs text-gray-400">{[agent.agent_profile, agent.provider, agent.workspace?.name].filter(Boolean).join(' · ')}</span>
+          {candidates.map((agent, index) => <button key={agent.id} type="button" onClick={() => setRecipient(agent.id)}
+            className="flex min-h-14 w-full items-center justify-between gap-3 border-b border-gray-800 px-2 py-3 text-left hover:bg-gray-800/60"
+            aria-describedby={`${id}-recipient-${index}`} aria-label={t('forward.label', { name: agent.id })}>
+            <Bot size={18} aria-hidden="true" className="shrink-0 text-emerald-300"/>
+            <span id={`${id}-recipient-${index}`} className="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong className="block text-sm text-white">{agent.agent_profile ? roleLabel(agent.agent_profile, t) : agent.id}</strong>
+              <span className="text-xs text-gray-400">{[agent.agent_profile && agent.id, agent.provider, agent.workspace?.name].filter(Boolean).join(' · ')}</span>
             </span><ArrowRight size={16} className="shrink-0 text-emerald-300"/>
           </button>)}
           {feed.limitReached && <p className="text-xs text-gray-400">{t('agents.sessionLimit')}</p>}

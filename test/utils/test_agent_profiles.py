@@ -425,14 +425,14 @@ class TestListAgentProfiles:
         scan_calls = []
 
         def track_scan(directory, source_label, profiles):
-            scan_calls.append((str(directory), source_label))
-            if str(directory) == "/custom/agents/dir1":
+            scan_calls.append((directory.as_posix(), source_label))
+            if directory.as_posix() == "/custom/agents/dir1":
                 profiles["custom-agent1"] = {
                     "name": "custom-agent1",
                     "description": "Custom agent 1",
                     "source": "custom",
                 }
-            elif str(directory) == "/custom/agents/dir2":
+            elif directory.as_posix() == "/custom/agents/dir2":
                 profiles["custom-agent2"] = {
                     "name": "custom-agent2",
                     "description": "Custom agent 2",

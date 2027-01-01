@@ -1,7 +1,7 @@
 ---
 slug: security-model
 source: docs/SECURITY_MODEL.md
-source_sha256: sha256:3289f7f4f98e1df65f02b4331233327e3adb0e0d7b0b56cffe5ef04b2b64cfe9
+source_sha256: sha256:02f8670da48a89831da327d72fe629554fde754103a2eae8cee1437e63ea3c9e
 ---
 # Modelo de seguridad
 
@@ -25,21 +25,19 @@ Una PWA instalada conserva el mismo límite de confianza de red. Su service work
 
 Las mutaciones sensibles del plano de control usan un verificador de operador independiente, provisionado por un principal de sistema operativo distinto. La longitud mínima exacta del secreto es de cinco caracteres; se recomiendan valores más largos generados aleatoriamente.
 
-ThreadCells almacena un verificador scrypt con sal, resúmenes de sesión/grant de corta duración, ámbito, emisor, vencimiento, consumo y registros de auditoría, no el texto sin cifrar. El verificador y cada directorio padre no deben poder ser reemplazados por la cuenta de servicio. La sesión del navegador de cinco minutos usa una cookie `HttpOnly`, `SameSite=Strict`.
+ThreadCells guarda un verificador scrypt con sal y registros de auditoría. Protege el archivo y sus directorios superiores frente a cambios de la cuenta de servicio. La sesión de cinco minutos usa una cookie `HttpOnly`, `SameSite=Strict`.
 
 Este límite protege las mutaciones configuradas. No convierte toda la Web UI en una aplicación autenticada multiusuario.
 
-### Lanzamiento excepcional del propietario
+### Acceso de agentes
 
-Los lanzamientos owner-executor/XHigh requieren una capability de un solo uso vinculada a la revisión inmutable exacta del perfil, la revisión de configuración del proveedor, el proyecto/worktree, la solicitud de sesión, la topología, el emisor y la profundidad de delegación. Se consume atómicamente junto con los metadatos del terminal.
-
-Los flujos Web Create Session y Add Agent para el `critical_sol_xhigh_owner` integrado requieren la misma advertencia excepcional, confirmación explícita, desbloqueo del operador y capability acotada de un solo uso. Add Agent vincula el grant a la sesión existente y al worktree canónico resuelto, en vez de aceptar una ruta introducida por el usuario. La ruta local `critical_sol_xhigh_owner --owner-xhigh` requiere confirmación interactiva explícita y lanzamiento solo en loopback. Ninguna de estas rutas concede autoridad a elementos secundarios ni a Web Settings no relacionados. El texto de un prompt no puede acuñar ni delegar autoridad de propietario.
+ThreadCells inicia agentes sin contraseña de operador. Inicia sesión con tu proveedor antes del primer uso. Los cambios protegidos en Ajustes requieren autorización.
 
 ### Proveedores y artefactos importados
 
 Los adaptadores de proveedores son paquetes ejecutables de confianza y requieren revisión del operador. El JSON de proveedor/perfil es entrada declarativa no confiable: se rechazan rutas ejecutables, comandos, indicadores de shell, entornos, secretos sin procesar, comandos MCP arbitrarios y autoridad comodín no concedida.
 
-La autenticación del proveedor permanece en el mecanismo compatible del propio proveedor. Las exportaciones del registro omiten los valores secretos y los grants de un solo uso.
+Usa el inicio de sesión del proveedor. Las exportaciones excluyen las credenciales.
 
 Las credenciales de control por terminal están limitadas al proceso del terminal/proveedor. ThreadCells inicia el servidor tmux de larga duración mediante un bootstrap sin credenciales, por lo que su línea de comandos de proceso persistente no conserva una credencial de terminal. Estas credenciales siguen siendo sensibles para procesos que se ejecutan con la misma cuenta de runtime de confianza.
 

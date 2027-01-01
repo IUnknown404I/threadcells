@@ -4,13 +4,13 @@ Codex is ThreadCells's reference provider adapter. Install and authenticate the 
 
 The adapter retains interactive tmux lifecycle/status detection, message extraction, start/resume/cancel behavior, profile instructions, model/reasoning controls, trusted MCP capability injection, and provider-reported token usage. Usage is normalized only from Codex's own reported events; it is never estimated from prompt text.
 
-New launches use the immutable profile and provider configuration revisions captured before provider start. For an authenticated XHigh launch, Codex receives a server-authored scoped authorization attestation in developer instructions. The one-use grant, operator secret, bearer header, and verifier reference are never included.
+Each launch records the selected profile and provider configuration. Sign in to the provider before starting an agent.
 
 ## Launch
 
 ```bash
 threadcells-server --host 127.0.0.1 --port 9889
-threadcells launch --agents supervisor_terra_medium --provider codex
+threadcells launch --agents supervisor --provider codex
 ```
 
 Authenticate Codex itself before starting the ThreadCells service and confirm `codex --version` works for the service account. Provider configuration cannot supply an executable path, arguments, flags, environment, or API key.

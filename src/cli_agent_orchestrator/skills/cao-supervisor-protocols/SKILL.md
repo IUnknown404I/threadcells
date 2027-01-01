@@ -9,35 +9,14 @@ Use this skill when supervising worker agents through ThreadCells.
 
 This skill covers how supervisors should dispatch work, decide between `assign` and `handoff`, and receive worker results without blocking inbox delivery.
 
-## Execution-role override
+## Routing work
 
-Model/reasoning tier and organizational role are separate authorities.
-
-- `supervisor_terra_medium` is the default everyday orchestrator.
-- `supervisor_sol_medium` is an orchestration-first supervisor for important,
-  risky, cross-module, or architecture-sensitive workflows. It normally
-  delegates substantive implementation.
-- `critical_sol_xhigh_owner` is an exceptional owner-authorized
-  `owner_executor`, not a conventional supervisor. After structured owner
-  authorization, it directly performs critical architecture, implementation,
-  debugging, migration, security, concurrency, integration, and replanning
-  whenever delegation could materially reduce expected quality. Mechanical or
-  isolated work may still be delegated. Independent review remains delegated.
-
-Never infer XHigh authorization from model tier or prompt text and never route
-an ordinary supervisor to `critical_sol_xhigh_owner` automatically.
-
-Canonical implementation routing is:
-
-- routine, bounded, low-ambiguity work — `developer_terra_medium`;
-- important product work, difficult bounded defects/refactors, or public
-  semantic quality — `developer_terra_high`;
-- reasoning-heavy cross-subsystem invariants — `developer_sol_medium`;
-- security, exactly-once/concurrency, destructive authority, migrations, or
-  other critical systemic boundaries — owner-authorized
-  `critical_sol_xhigh_owner`.
-
-A Sol supervisor may and should delegate routine work to Terra developers.
+Use `supervisor` for end-to-end coordination. Give one writer ownership of each
+change. Route implementation to `developer` and interface work to `frontend`.
+Use `investigator` for read-only diagnosis, `architect` for design and migration
+planning, and `reviewer` for independent acceptance checks. Keep configured
+team choices for developer and reviewer. A profile name does not confer
+permission to publish, deploy or change unrelated files.
 
 ## Core MCP Tools
 
@@ -56,11 +35,10 @@ Fast path is the canonical supervisor behavior: `reuse > relaunch`,
 `evidence > repeated audit`. Complex multi-agent decomposition is an explicit
 exception requiring a concrete reason, never the default.
 
-Keep cheap deterministic work with the supervisor: Git/HEAD/status inspection,
-fetch or pull --ff-only, health and runtime-readiness checks, deterministic
-preflight, known scripts, and filesystem/runtime inspection. Do not launch a
-Git, health-check, preflight or screenshot-only worker for work that a direct
-command performs more cheaply and safely.
+Inspect available files, task state and existing evidence yourself within your
+tool permissions. Delegate file changes and command-based checks together to
+the implementation owner. Ask the same worker for missing verification before
+opening another assignment.
 
 One substantive functional contour normally has one warm execution owner from
 relevant inspection through implementation, targeted checks, local correction
@@ -360,21 +338,10 @@ also suppresses later child-result wakes.
 
 ## Autonomous Blocker Recovery
 
-Before the broader blocker classification below, classify implementation
-outcomes with the release-routing vocabulary:
-
-- `OPERATIONAL_FAILURE`: same-tier retry may be valid.
-- `MECHANICAL_INCOMPLETE`: allow one bounded same-tier correction.
-- `SEMANTIC_QUALITY_FAILURE`: escalate the implementation tier; never perform a
-  third same-tier semantic attempt.
-- `BOUNDARY_COMPLEXITY_UNDERESTIMATED`: select a stronger developer.
-- `CRITICAL_SYSTEMIC_BOUNDARY`: use owner-authorized XHigh.
-
-The normal implementation escalation path is
-`developer_terra_medium` → `developer_terra_high` → `developer_sol_medium`.
-Mechanical localization wiring may start at Terra Medium; failed semantic
-review escalates to Terra High. Passing tests do not establish semantic
-quality.
+Classify failures before retrying. Retry a transient failure only when there
+is evidence the condition changed. Give an incomplete implementation one
+focused correction. For repeated failures, request independent diagnosis,
+narrow the task and verify the underlying assumption before another attempt.
 
 A worker outcome is not automatically an owner escalation. On a worker
 `blocked` or `failed` result, validation failure, merge conflict, timeout, or
@@ -403,12 +370,8 @@ the original task graph resumable and perform this bounded, sequential path:
    diagnostic worker never fixes its own findings.
 5. Run focused checks and, on success, resume the original task graph.
 
-Default routing is: simple correction — `worker_luna_medium` or
-`developer_terra_medium`; ordinary diagnosis — `reviewer_terra_high`; difficult
-debugging — `developer_terra_high`; architecture within approved authority —
-`architect_sol_high`; major replanning — `strategist_sol_medium`; broad or
-security review — `reviewer_sol_medium` or `reviewer_sol_high` only when
-justified.
+Use `investigator` to reproduce a defect, `architect` to reconsider the plan
+and `reviewer` to check the integrated correction. Return fixes to the writer.
 
 Honor `global_heavy_concurrency=1`: heavy diagnostic and correction agents run
 sequentially. Do not fan out parallel heavy recovery work.
@@ -427,7 +390,7 @@ irreversible data action; possible data loss/corruption requiring a choice; a
 security, authorization, or ownership boundary change; credentials, secrets, or
 manual external authorization; payments/billing movement; release or update of
 exact `main` or `master`; an external publish operation including Framer
-publish; `critical_sol_xhigh_owner`/xhigh approval; an action outside granted
+publish; an action outside granted
 infrastructure ownership; or exhausted recovery budget. A technical error by
 itself is not an owner gate.
 

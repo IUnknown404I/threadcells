@@ -16,7 +16,7 @@ const session = {
 }
 const agent = {
   id: 'i18n-terminal', name: '0', provider: 'codex', session_id: session.id, session_name: session.name,
-  agent_profile: 'developer_sol_medium', activity: 'idle', execution_state: 'ready', lifecycle: 'running',
+  agent_profile: 'developer', activity: 'idle', execution_state: 'ready', lifecycle: 'running',
   workflow_state: 'completed', workflow_status: 'completed', workflow_reason: null, assignment_status: null,
   result_status: 'complete', delivery_status: 'acknowledged', context_role: 'owner', launch_worktree: '/technical/path',
   managed_worktree_kind: 'managed', managed_worktree_commit: '0123456789abcdef', managed_worktree_branch: 'feat/i18n',
@@ -46,9 +46,9 @@ const housekeeping = {
   schedule: { frequent: '6h', weekly: 'Sun 04:00 UTC', pressure: 'on_red' },
 }
 const profiles = [{
-  name: 'developer_sol_medium', profile_id: 'developer_sol_medium', display_name: 'developer_sol_medium',
+  name: 'developer', profile_id: 'developer', display_name: 'developer',
   description: 'Technical profile copy stays canonical.', source: 'built-in', enabled: true, built_in: true,
-  revision_id: 'profile-revision-1', execution_mode: 'executor', owner_authorization_required: false,
+  revision_id: 'profile-revision-1', execution_mode: 'executor',
 }]
 
 await mkdir(evidenceDir, { recursive: true })
@@ -58,7 +58,7 @@ const vite = await createViteServer({
   plugins: [(await import('@vitejs/plugin-react')).default()],
   define: {
     __THREADCELLS_REVISION__: JSON.stringify('i18n-p1-browser-evidence'),
-    __THREADCELLS_VERSION__: JSON.stringify('1.1.0-beta'),
+    __THREADCELLS_VERSION__: JSON.stringify('1.2.1-beta'),
   },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },
@@ -71,7 +71,7 @@ const server = http.createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost')
   if (request.method === 'GET' && url.pathname === '/ui/overview') return json(response, { sessions: 1, agents: 1, active: 1, waiting: 0, owner_gate: 0, cancelled: 0, completed: 1 })
   if (request.method === 'GET' && url.pathname === '/ui/sessions') return json(response, { items: [session], total: 1, limit: 10, offset: 0, next_offset: null })
-  if (request.method === 'GET' && url.pathname === '/ui/agents') return json(response, { items: [agent], total: 1, limit: 40, offset: 0, next_offset: null, facets: { activities: ['idle'], workflow_states: ['completed'], profiles: ['developer_sol_medium'] } })
+  if (request.method === 'GET' && url.pathname === '/ui/agents') return json(response, { items: [agent], total: 1, limit: 40, offset: 0, next_offset: null, facets: { activities: ['idle'], workflow_states: ['completed'], profiles: ['developer'] } })
   if (request.method === 'GET' && url.pathname === '/sessions') return json(response, [session])
   if (request.method === 'GET' && url.pathname === `/sessions/${encodeURIComponent(session.name)}`) return json(response, { session, terminals: [{ id: agent.id, tmux_session: session.name, tmux_window: '0', provider: agent.provider, agent_profile: agent.agent_profile, last_active: agent.last_active }] })
   if (request.method === 'GET' && url.pathname === `/sessions/${encodeURIComponent(session.name)}/working-directory`) return json(response, { working_directory: '/technical/project' })

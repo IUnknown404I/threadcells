@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c72ffaf
+source_sha256: sha256:f524ab3093a25128a0fd4959858bcbce1d764c4109bc05f3471c84e0fd235137
 ---
 
 # Provedores
@@ -9,6 +9,8 @@ source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c
 Abra **Settings → Providers** e escolha uma conexão. Codex, Claude Code e DeepSeek Harness executam uma CLI no computador do ThreadCells. O cliente integrado da [DeepSeek API](https://api-docs.deepseek.com/) se conecta diretamente à DeepSeek sem precisar de uma CLI.
 
 Em um servidor, desbloqueie o [acesso de operador](operator-authorization.md) para instalar programas, abrir a janela de login, verificar uma conexão ou trocar uma chave. No aplicativo para Windows sem operador configurado, confirme a ação na caixa de diálogo do sistema. As instruções ficam disponíveis mesmo sem desbloquear o acesso.
+
+Pesquise pelo produto ou pela empresa. ChatGPT encontra o Codex e Google encontra o Gemini CLI. As conexões verificadas aparecem primeiro. Se a CLI não informar o status do login, confira a conta no terminal. Para OpenRouter ou Ollama, escolha OpenCode e informe o ID completo do modelo exibido por `opencode models`. As sessões gerenciadas do Kimi CLI exigem Linux. Para novas instalações do Amazon Q, escolha Kiro CLI.
 
 ![Configuração de provedores do ThreadCells](../assets/provider-connections.png)
 
@@ -32,7 +34,7 @@ As duas conexões da DeepSeek não oferecem acesso ao shell. Só os agentes com 
 
 ## Provedor e modelo por função
 
-Ao criar uma sessão ou adicionar um agente, escolha o perfil integrado `code_supervisor`, `developer` ou `reviewer` e selecione o provedor e o modelo para esse agente. Os demais perfis mantêm a configuração definida.
+Ao criar uma sessão ou adicionar um agente, escolha o provedor e o modelo para qualquer um dos seis perfis integrados. Use um modelo disponível na sua conta. As ferramentas do provedor determinam as ações disponíveis.
 
 Ao criar uma sessão de supervisor, abra **Providers for delegated tasks**. Por exemplo, use Codex para coordenar, DeepSeek API para desenvolver e Claude Code para revisar. As funções sem ajustes herdam o provedor e o modelo do supervisor. Os agentes são iniciados quando o trabalho é delegado.
 

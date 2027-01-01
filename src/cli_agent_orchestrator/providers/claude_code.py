@@ -127,14 +127,12 @@ class ClaudeCodeProvider(BaseProvider):
         allowed_tools: Optional[list[str]] = None,
         skill_prompt: Optional[str] = None,
         resolved_profile: Any | None = None,
-        structured_owner_authorized: bool = False,
         model: str | None = None,
     ):
         super().__init__(terminal_id, session_name, window_name, allowed_tools, skill_prompt)
         self._initialized = False
         self._agent_profile = agent_profile
         self._resolved_profile = resolved_profile
-        self._structured_owner_authorized = structured_owner_authorized
         self._model = model
         self._session_id = str(uuid.uuid4())
         identity = f"threadcells:claude:{terminal_id}:{session_name}:{window_name}"
@@ -174,12 +172,6 @@ class ClaudeCodeProvider(BaseProvider):
             args.extend(["--model", model])
 
         prompt = (profile.system_prompt or "") if profile else ""
-        if self._structured_owner_authorized:
-            from cli_agent_orchestrator.services.launch_authority import (
-                STRUCTURED_OWNER_AUTHORIZATION_INSTRUCTION,
-            )
-
-            prompt = STRUCTURED_OWNER_AUTHORIZATION_INSTRUCTION + "\n" + prompt
         prompt = self._apply_skill_prompt(prompt)
         if prompt:
             if "\0" in prompt or "\x1b" in prompt:

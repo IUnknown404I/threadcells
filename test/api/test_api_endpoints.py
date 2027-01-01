@@ -103,69 +103,6 @@ class TestHealthCheck:
 
 
 class TestManagedAttemptInternalEndpoints:
-    @staticmethod
-    def _fence_payload(**overrides):
-        payload = {
-            "logical_turn_id": 3591,
-            "caller_terminal_id": "deadbeef",
-            "assignment_id": 735,
-            "attempt_id": "5a369a1f-7e20-4f1d-b92e-7d223d9e211b",
-            "parent_terminal_id": "feedface",
-            "request_workflow_effect_id": 2963,
-            "child_workflow_turn_id": 3589,
-            "reason_code": "ORPHANED_MANAGED_CONTINUATION_AFTER_HANDOFF_TIMEOUT",
-            "expected_runtime_generation": "runtime-generation-a",
-            "expected_writer_authority_generation": "writer-generation-a",
-        }
-        payload.update(overrides)
-        return payload
-
-    @classmethod
-    def _fenced_lifecycle(cls):
-        payload = cls._fence_payload()
-        payload.pop("logical_turn_id")
-        payload.pop("caller_terminal_id")
-        payload["child_terminal_id"] = "cafebabe"
-        payload["state"] = "fenced"
-        return payload
-
-    def test_duplicate_fence_requires_every_identity_field(self, client):
-        lifecycle = self._fenced_lifecycle()
-        lifecycle["expected_writer_authority_generation"] = "writer-generation-b"
-        with (
-            patch(
-                "cli_agent_orchestrator.api.main.terminal_auth_token_matches",
-                return_value=True,
-            ),
-            patch(
-                "cli_agent_orchestrator.api.main.terminal_has_critical_owner_authority",
-                return_value=True,
-            ),
-            patch(
-                "cli_agent_orchestrator.api.main.managed_attempt_fence_caller_is_authorized",
-                return_value=True,
-            ),
-            patch(
-                "cli_agent_orchestrator.api.main.claim_workflow_effect",
-                return_value=None,
-            ),
-            patch(
-                "cli_agent_orchestrator.api.main.get_managed_attempt_lifecycle",
-                return_value=lifecycle,
-            ),
-            patch(
-                "cli_agent_orchestrator.api.main.managed_attempt_service.fence_managed_attempt"
-            ) as fence,
-        ):
-            response = client.post(
-                "/_internal/managed-attempts/cafebabe/fence",
-                headers={"authorization": "Bearer exact-owner-token"},
-                json=self._fence_payload(),
-            )
-
-        assert response.status_code == 409
-        assert response.json() == {"detail": "managed_attempt_fence_effect_not_admitted"}
-        fence.assert_not_called()
 
     def test_lifecycle_read_rejects_valid_bearer_outside_relation_scope(self, client):
         with (
@@ -382,34 +319,7 @@ class TestOperatorGrantBoundary:
         assert response.json()["detail"]["reason_code"] == "OPERATOR_AUTHENTICATION_FAILED"
         assert wrong_secret not in response.text
 
-    def test_browser_session_can_mint_an_existing_session_xhigh_grant(
-        self, client, tmp_path, monkeypatch
-    ):
-        secret = self._configure_secret(tmp_path, monkeypatch)
-        assert client.post("/operator/session", json={"secret": secret}).status_code == 200
-
-        with patch.object(
-            api_main.session_service,
-            "resolve_session_authority",
-            return_value=MagicMock(session_id="stable-session", session_name="cao-existing"),
-        ):
-            grant = client.post(
-                "/operator/xhigh-grants",
-                json={
-                    "agent_profile": "critical_sol_xhigh_owner",
-                    "provider": "codex",
-                    "working_directory": str(tmp_path),
-                    "requested_session_name": "stable-session",
-                    "launch_mode": "existing_session",
-                    "confirmed": True,
-                },
-            )
-
-        assert grant.status_code == 200
-        assert set(grant.json()) == {"grant", "launch_id", "expires_in_seconds"}
-        assert secret not in grant.text
-
-    def test_browser_session_is_http_only_strict_and_can_mint_confirmed_grant(
+    def test_browser_session_is_http_only_strict_and_cannot_mint_grants(
         self, client, tmp_path, monkeypatch
     ):
         secret = self._configure_secret(tmp_path, monkeypatch)
@@ -430,9 +340,7 @@ class TestOperatorGrantBoundary:
             },
         )
 
-        assert grant.status_code == 200
-        assert set(grant.json()) == {"grant", "launch_id", "expires_in_seconds"}
-        assert grant.json()["expires_in_seconds"] == 60
+        assert grant.status_code in (404, 405)
 
     def test_explicit_https_proxy_origin_preserves_operator_cookie_mutations(
         self, client, tmp_path, monkeypatch
@@ -446,26 +354,19 @@ class TestOperatorGrantBoundary:
             json={"secret": secret},
             headers={"Origin": origin},
         )
-        grant = client.post(
-            "/operator/xhigh-grants",
+        logout = client.delete(
+            "/operator/session",
             # The fixture transport is HTTP while the modeled public browser
             # origin is HTTPS, so forward the Secure cookie explicitly.
             headers={
                 "Origin": origin,
                 "Cookie": f"threadcells_operator_session={client.cookies.get('threadcells_operator_session')}",
             },
-            json={
-                "agent_profile": "critical_sol_xhigh_owner",
-                "provider": "codex",
-                "working_directory": str(tmp_path),
-                "requested_session_name": None,
-                "confirmed": True,
-            },
         )
 
         assert login.status_code == 200
         assert "secure" in login.headers["set-cookie"].lower()
-        assert grant.status_code == 200
+        assert logout.status_code == 200
 
     def test_canonical_proxy_origin_overrides_the_transition_fallback(
         self, client, tmp_path, monkeypatch
@@ -504,31 +405,6 @@ class TestOperatorGrantBoundary:
         assert unconfigured.status_code == 401
         assert malformed.status_code == 401
         assert origin not in unconfigured.text + malformed.text
-
-    def test_bearer_api_requires_exact_auth_and_explicit_confirmation(
-        self, client, tmp_path, monkeypatch
-    ):
-        secret = self._configure_secret(tmp_path, monkeypatch)
-        payload = {
-            "agent_profile": "critical_sol_xhigh_owner",
-            "provider": "codex",
-            "working_directory": str(tmp_path),
-            "confirmation": "OWNER_GATE: APPROVED_XHIGH",
-        }
-        denied = client.post(
-            "/operator/xhigh-grants",
-            json=payload,
-            headers={"Authorization": f"Bearer {secret}"},
-        )
-        unauthenticated = client.post(
-            "/operator/xhigh-grants",
-            json={**payload, "confirmation": "LAUNCH critical_sol_xhigh_owner"},
-            headers={"Authorization": "Bearer wrong"},
-        )
-
-        assert denied.status_code == 403
-        assert denied.json()["detail"]["reason_code"] == "XHIGH_CONFIRMATION_REQUIRED"
-        assert unauthenticated.status_code == 401
 
 
 class TestPublicControlPlaneApi:
@@ -1318,55 +1194,33 @@ class TestCreateSession:
             allowed_tools=None,
             registry=ANY,
             project_context=None,
-            owner_grant_token=None,
-            owner_grant_launch_id=None,
             work_context_request_id=None,
         )
-
-    def test_create_session_passes_owner_grant_header_without_logging_it(self, client):
-        mock_terminal = Terminal(
-            id="abcd1234",
-            name="owner-window",
-            session_name="cao-owner",
-            provider="codex",
-            agent_profile="critical_sol_xhigh_owner",
-        )
-        with patch("cli_agent_orchestrator.api.main.session_service") as mock_svc:
-            mock_svc.create_session.return_value = mock_terminal
-            response = client.post(
-                "/sessions",
-                params={
-                    "provider": "codex",
-                    "agent_profile": "critical_sol_xhigh_owner",
-                    "owner_grant_launch_id": "launch-1",
-                },
-                headers={"X-ThreadCells-Owner-Grant": "secret-grant"},
-            )
-
-        assert response.status_code == 201
-        kwargs = mock_svc.create_session.call_args.kwargs
-        assert kwargs["owner_grant_token"] == "secret-grant"
-        assert kwargs["owner_grant_launch_id"] == "launch-1"
 
     def test_create_session_does_not_accept_reusable_loopback_xhigh_header(self, client):
         from cli_agent_orchestrator.services.operations_service import AdmissionDenied
 
         with patch("cli_agent_orchestrator.api.main.session_service") as mock_svc:
-            mock_svc.create_session.side_effect = AdmissionDenied("OWNER_GRANT_REQUIRED", {})
+            mock_svc.create_session.side_effect = AdmissionDenied(
+                "PRIVILEGED_PROFILE_UNSUPPORTED", {}
+            )
             response = client.post(
                 "/sessions",
                 params={
                     "provider": "codex",
                     "agent_profile": "critical_sol_xhigh_owner",
                 },
-                headers={"X-ThreadCells-Local-Owner-XHigh": "confirmed"},
+                headers={
+                    "X-ThreadCells-Owner-Grant": "obsolete",
+                    "X-ThreadCells-Local-Owner-XHigh": "confirmed",
+                },
             )
 
         assert response.status_code == 403
-        assert response.json()["detail"]["reason_code"] == "OWNER_GRANT_REQUIRED"
+        assert response.json()["detail"]["reason_code"] == "PRIVILEGED_PROFILE_UNSUPPORTED"
         kwargs = mock_svc.create_session.call_args.kwargs
-        assert kwargs["owner_grant_token"] is None
-        assert kwargs["owner_grant_launch_id"] is None
+        assert "owner_grant_token" not in kwargs
+        assert "owner_grant_launch_id" not in kwargs
         assert "local_owner_xhigh_authorized" not in kwargs
 
     def test_create_session_returns_http_500_for_provider_startup_failure(self, client):

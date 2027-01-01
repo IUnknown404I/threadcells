@@ -1,9 +1,12 @@
-import { profileCaption } from '../profileCaption'
+import { builtinRole, profileCaption, profileLabel } from '../profileCaption'
+import { RoleIcon } from './ProfilePicker'
 import { ChoiceField } from './ChoiceField'
+import { Activity, Eye, Pencil, BrushCleaning, Check, CodeXml, GitBranch, ScanSearch } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Boxes, CheckCircle2, Clock3, Copy, Database, Download, HardDrive, HeartHandshake, Info, Loader2, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { BookOpen, Boxes, CheckCircle2, Clock3, Copy, Database, Download, HardDrive, HeartHandshake, Info, Loader2, Plug, Search, Send, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { api, CaoApiError, FullCleanupOperation, FullCleanupPlan, HousekeepingHistoryPage, HousekeepingPlan, HousekeepingSettings, OrchestrationCapacity, ProviderSettings, RegistryRecord } from '../api'
 import { BUILD_IDENTITY } from '../buildIdentity'
+import { UpdatePanel, useUpdates } from './Updates'
 import { buildSafeDiagnosticReport, copyDiagnosticReport, downloadDiagnosticReport } from '../diagnosticReport'
 import { useStore } from '../store'
 import { providerRuntimeLabel } from '../providerAvailability'
@@ -11,6 +14,9 @@ import { useProviderConnections } from '../providerConnections'
 import { ProviderSetup } from './ProviderSetup'
 import { type OperatorAccess, OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
 import { ConfirmModal } from './ConfirmModal'
+import { bytes, categoryLabel, StorageOverview } from './HousekeepingStorage'
+import { actionDetails, HousekeepingFiles, validActions } from './HousekeepingFiles'
+import { HousekeepingPolicy, type PolicyState } from './HousekeepingPolicy'
 import { SettingsDialog, SettingsPanel } from './SettingsPanel'
 import { TelegramSettings } from './TelegramSettings'
 import { useI18n, type TranslationKey } from '../i18n'
@@ -19,13 +25,13 @@ import { formatAbsoluteTimestamp, useTimeZone } from '../timeZone'
 
 export type SettingsSection = 'general' | 'profiles' | 'providers' | 'housekeeping' | 'telegram' | 'about'
 
-const SECTIONS: Array<{ key: SettingsSection; labelKey: TranslationKey; path: string }> = [
-  { key: 'general', labelKey: 'settings.section.general', path: '/settings' },
-  { key: 'profiles', labelKey: 'settings.section.profiles', path: '/settings/profiles' },
-  { key: 'providers', labelKey: 'settings.section.providers', path: '/settings/providers' },
-  { key: 'housekeeping', labelKey: 'settings.section.housekeeping', path: '/settings/housekeeping' },
-  { key: 'telegram', labelKey: 'settings.section.telegram', path: '/settings/telegram' },
-  { key: 'about', labelKey: 'settings.section.about', path: '/settings/about' },
+const SECTIONS: Array<{ key: SettingsSection; labelKey: TranslationKey; path: string; icon: LucideIcon }> = [
+  { key: 'general', labelKey: 'settings.section.general', path: '/settings', icon: SlidersHorizontal },
+  { key: 'profiles', labelKey: 'settings.section.profiles', path: '/settings/profiles', icon: Users },
+  { key: 'providers', labelKey: 'settings.section.providers', path: '/settings/providers', icon: Plug },
+  { key: 'housekeeping', labelKey: 'settings.section.housekeeping', path: '/settings/housekeeping', icon: Wrench },
+  { key: 'telegram', labelKey: 'settings.section.telegram', path: '/settings/telegram', icon: Send },
+  { key: 'about', labelKey: 'settings.section.about', path: '/settings/about', icon: Info },
 ]
 
 function Artifact({ value, label }: { value: unknown; label?: string }) {
@@ -128,9 +134,10 @@ function ProfilesSettings() {
   const [advanced, setAdvanced] = useState(false)
   const visible = useMemo(() => profiles.filter(profile => {
     const matchesKind = kind === 'all' || (kind === 'built-in' ? profile.built_in : !profile.built_in)
-    const haystack = `${profile.profile_id} ${profile.display_name} ${profile.description || ''} ${profile.document.model || ''}`.toLowerCase()
+    const haystack = [profile.profile_id, profile.display_name, profileLabel(profile, t), profileCaption(profile, t),
+      profile.description, profile.document.model].join(' ').toLowerCase()
     return matchesKind && haystack.includes(search.trim().toLowerCase())
-  }), [profiles, search, kind])
+  }), [profiles, search, kind, t])
   const edit = (profile: RegistryRecord) => act(async () => {
     const exported = await api.exportProfile(profile.profile_id!)
     setDocument(JSON.stringify(exported.document, null, 2))
@@ -138,15 +145,15 @@ function ProfilesSettings() {
     setAdvanced(true)
     window.requestAnimationFrame(() => editor.current?.focus())
   })
+  const profileAction = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs text-emerald-300 hover:bg-emerald-400/10 focus-visible:ring-2 focus-visible:ring-emerald-400'
   return <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]" aria-labelledby="profiles-settings-heading">
     <div>
 <h1 id="profiles-settings-heading" className="text-xl font-semibold text-white">{t('registry.title')}</h1>
 <p className="mt-1 text-sm text-gray-400">{t('registry.help')}</p>
 </div>
-    <OperatorAccessCard access={access} compact />
     {notice}
     <fieldset disabled={busy} aria-busy={busy} className="min-w-0 space-y-4">
-    <div className="flex flex-col gap-2 rounded-xl border border-gray-700/60 bg-gray-800/60 p-3 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <label className="relative min-w-0 flex-1">
 <span className="sr-only">{t('registry.search')}</span>
 <Search size={15} aria-hidden="true" className="absolute left-3 top-3.5 text-gray-400"/>
@@ -156,15 +163,24 @@ function ProfilesSettings() {
         options={[{ value: 'all', label: t('registry.all') }, { value: 'built-in', label: t('registry.builtIn') }, { value: 'custom', label: t('registry.custom') }]} />
       <span className="px-2 text-xs text-gray-400">{t('registry.count', { visible: visible.length, total: profiles.length })}</span>
     </div>
-    <div className="grid gap-3 lg:grid-cols-2">{visible.map(profile => <article key={profile.profile_id} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
-<div className="flex items-start justify-between gap-3">
-<div className="min-w-0">
-<h2 className="break-all font-mono text-sm text-emerald-300">{profile.profile_id}</h2>
-<p className="mt-1 text-xs leading-5 text-gray-400">{profileCaption(profile)}</p>
-</div>
-<span className="shrink-0 rounded-full bg-gray-900 px-2 py-1 text-[11px] text-gray-400">{t(profile.built_in ? 'registry.builtIn' : 'registry.custom')} · r{profile.revision_number}</span>
-</div>
-<dl className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-gray-900/50 p-3 text-xs">
+    {visible.some(builtinRole) && <p className="flex items-center gap-2 text-xs text-gray-400">
+      <Info size={15} className="shrink-0 text-emerald-300" aria-hidden="true" />{t('registry.modelAtLaunch')}
+    </p>}
+    <div className="divide-y divide-gray-800 border-y border-gray-800">{visible.map(profile => <article key={profile.profile_id}
+      className="grid min-w-0 items-center gap-x-6 gap-y-2 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
+      <div>
+        <h2 className="flex min-w-0 items-center gap-2 text-base font-semibold text-gray-100">
+          <RoleIcon profile={profile} className="shrink-0 text-emerald-300" />{profileLabel(profile, t)}
+        </h2>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-400">
+          {builtinRole(profile) && <code className="select-all text-gray-300">{profile.profile_id}</code>}
+          <span>{t(profile.built_in ? 'registry.builtIn' : 'registry.custom')} · r{profile.revision_number}</span>
+          {!profile.built_in && !profile.enabled && <span className="text-amber-300">{t('flows.disabled')}</span>}
+        </div>
+      </div>
+      <div>
+      <p className="text-sm leading-5 text-gray-300">{profileCaption(profile, t)}</p>
+      {!builtinRole(profile) && <dl className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-gray-900/50 p-3 text-xs">
 <div>
 <dt className="text-gray-400">{t('common.provider')}</dt>
 <dd className="mt-1 text-gray-300">{String(profile.document.provider_config_id || '…')}</dd>
@@ -181,11 +197,21 @@ function ProfilesSettings() {
 <dt className="text-gray-400">{t('registry.executionRole')}</dt>
 <dd className="mt-1 text-gray-300">{String(profile.document.execution_mode || t('common.default')).replace(/_/g, ' ')}</dd>
 </div>
-</dl>
-<div className="mt-3 flex flex-wrap gap-2">
-<button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void act(() => api.previewProfile(profile.profile_id!))}>{t('registry.preview')}</button>
-<button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void edit(profile)}>{t(profile.built_in ? 'registry.duplicate' : 'registry.editRevision')}</button>
-<button className="min-h-11 rounded-lg bg-gray-700 px-3 text-xs" onClick={() => void act(() => api.exportProfile(profile.profile_id!))}>{t('registry.redactedExport')}</button>{!profile.built_in && <button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg border border-gray-600 px-3 text-xs disabled:opacity-40" onClick={() => void act(() => api.setProfileEnabled(profile.profile_id!, !profile.enabled), true)}>{t(profile.enabled ? 'registry.disable' : 'common.enable')}</button>}</div>
+</dl>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-1 lg:max-w-xs lg:justify-end">
+        <button className={profileAction} onClick={() => void act(() => api.previewProfile(profile.profile_id!))}>
+          <Eye size={15} aria-hidden="true" />{t('registry.preview')}
+        </button>
+        <button className={profileAction + ' min-w-11 justify-center'} aria-label={t(profile.built_in ? 'registry.duplicate' : 'registry.editRevision')}
+          data-tip={t(profile.built_in ? 'registry.duplicate' : 'registry.editRevision')} onClick={() => void edit(profile)}>
+          {profile.built_in ? <Copy size={15} aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />}
+        </button>
+        <button className={profileAction + ' min-w-11 justify-center'} aria-label={t('registry.redactedExport')}
+          data-tip={t('registry.redactedExport')} onClick={() => void act(() => api.exportProfile(profile.profile_id!))}>
+          <Download size={16} aria-hidden="true" />
+        </button>
+        {!profile.built_in && <button disabled={!access.status?.authenticated} className="min-h-11 rounded-lg border border-gray-600 px-3 text-xs disabled:opacity-40" onClick={() => void act(() => api.setProfileEnabled(profile.profile_id!, !profile.enabled), true)}>{t(profile.enabled ? 'registry.disable' : 'common.enable')}</button>}</div>
 </article>)}</div>
     {state === 'ready' && !visible.length && <p role="status" className="rounded-xl border border-dashed border-gray-700 p-6 text-center text-sm text-gray-300">
       {t(profiles.length ? 'registry.noMatches' : 'settings.profiles.empty')}
@@ -198,6 +224,7 @@ function ProfilesSettings() {
 </span>
 <span className="text-gray-400">{advanced ? '−' : '+'}</span>
 </button>{advanced && <div className="space-y-3 border-t border-gray-700/50 p-4">
+      <OperatorAccessCard access={access} compact />
 <textarea ref={editor} aria-label={t('registry.profileJson')} value={document} onChange={event => setDocument(event.target.value)} rows={10} className="w-full rounded-lg border border-gray-700 bg-gray-950 p-3 font-mono text-xs text-gray-200" placeholder={t('registry.jsonPlaceholder')}/>
 <label className="flex min-h-11 items-center gap-3 text-xs text-gray-400">
 <input type="checkbox" checked={duplicate} onChange={event => setDuplicate(event.target.checked)} className="h-4 w-4 accent-emerald-500"/>{t('registry.duplicateBuiltIn')}</label>
@@ -310,25 +337,6 @@ function ProviderRegistry({ access, showAccess }: { access: OperatorAccess; show
   )
 }
 
-type PolicySpec = { key: string; labelKey: TranslationKey; descriptionKey: TranslationKey; fields: Array<{ key: string; labelKey: TranslationKey; unit: 'hours' | 'days' | 'count' }> }
-const POLICY_SPECS: PolicySpec[] = [
-  { key: 'logs', labelKey: 'housekeeping.class.logs', descriptionKey: 'housekeeping.class.logsHelp', fields: [{ key: 'compress_after_minutes', labelKey: 'housekeeping.field.compressLogs', unit: 'hours' }, { key: 'retain_minutes', labelKey: 'housekeeping.field.retainLogs', unit: 'days' }] },
-  { key: 'attachments', labelKey: 'housekeeping.class.attachments', descriptionKey: 'housekeeping.class.attachmentsHelp', fields: [{ key: 'retain_minutes', labelKey: 'housekeeping.field.retainAttachments', unit: 'days' }] },
-  { key: 'ephemeral', labelKey: 'housekeeping.class.ephemeral', descriptionKey: 'housekeeping.class.ephemeralHelp', fields: [] },
-  { key: 'browser_cache', labelKey: 'housekeeping.class.browser', descriptionKey: 'housekeeping.class.browserHelp', fields: [{ key: 'retain_minutes', labelKey: 'housekeeping.field.retainBrowser', unit: 'days' }] },
-  { key: 'package_cache', labelKey: 'housekeeping.class.package', descriptionKey: 'housekeeping.class.packageHelp', fields: [] },
-  { key: 'releases', labelKey: 'housekeeping.class.releases', descriptionKey: 'housekeeping.class.releasesHelp', fields: [{ key: 'retain_count', labelKey: 'housekeeping.field.keepReleases', unit: 'count' }, { key: 'retain_minutes', labelKey: 'housekeeping.field.retainReleases', unit: 'days' }] },
-  { key: 'backups', labelKey: 'housekeeping.class.backups', descriptionKey: 'housekeeping.class.backupsHelp', fields: [] },
-]
-
-const bytes = (value: unknown) => { const amount = Number(value || 0); if (amount < 1024) return `${amount} B`; if (amount < 1024 ** 2) return `${(amount / 1024).toFixed(1)} KiB`; if (amount < 1024 ** 3) return `${(amount / 1024 ** 2).toFixed(1)} MiB`; return `${(amount / 1024 ** 3).toFixed(2)} GiB` }
-const unitValue = (minutes: number, unit: 'hours' | 'days' | 'count') => unit === 'hours' ? minutes / 60 : unit === 'days' ? minutes / 1440 : minutes
-const backendValue = (value: number, unit: 'hours' | 'days' | 'count') => Math.max(1, Math.round(value * (unit === 'hours' ? 60 : unit === 'days' ? 1440 : 1)))
-const humanInterval = (value: string, locale: string) => { const match = /^(\d+)([mhd])$/.exec(value); if (!match) return value; const units = locale === 'ru' ? { m: 'мин', h: 'ч', d: 'дн' } : { m: 'min', h: 'hr', d: 'day' }; return locale === 'ru' ? `Каждые ${match[1]} ${units[match[2] as keyof typeof units]}` : `Every ${match[1]} ${units[match[2] as keyof typeof units]}` }
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
-type Weekday = (typeof WEEKDAYS)[number]
-const weekdayKey = (day: Weekday) => `housekeeping.weekday.${day}` as TranslationKey
-
 function housekeepingWarning(warning: string, t: (key: TranslationKey) => string): { message: string; diagnosticId?: string } {
   const [reason, ...detail] = warning.split(':')
   const diagnosticId = detail.join(':') || undefined
@@ -372,9 +380,9 @@ function reportWithOperationTiming(operation: FullCleanupOperation, fallback?: R
 function HousekeepingReport({ report }: { report: Record<string, any> | null }) {
   const { t, tp, locale } = useI18n()
   const { timeZone } = useTimeZone()
-  if (!report || report.status === 'never_run') return <div className="rounded-xl border border-dashed border-gray-700 p-6 text-center">
-<Clock3 className="mx-auto text-gray-400"/>
-<p className="mt-2 text-sm text-gray-300">{t('housekeeping.noReport')}</p>
+  if (!report || report.status === 'never_run') return <div className="grid grid-cols-[auto_1fr] gap-x-3 py-3 text-left">
+<Clock3 size={18} aria-hidden="true" className="row-span-2 text-gray-400"/>
+<p className="text-sm text-gray-300">{t('housekeeping.noReport')}</p>
 <p className="mt-1 text-xs text-gray-400">{t('housekeeping.noReportHelp')}</p>
 </div>
   const protectedResources = Array.isArray(report.protected_resources) ? report.protected_resources : []
@@ -399,6 +407,7 @@ function HousekeepingReport({ report }: { report: Record<string, any> | null }) 
     : t('housekeeping.diskSnapshot', { percent: resultingDisk.used_percent, free: bytes(resultingDisk.free_bytes) })
   const fullCounts = Number(report.cache_pruned || 0) + Number(report.reproducible_caches_removed || 0) + Number(report.browser_revisions_removed || 0) + Number(report.ephemeral_resources_removed || 0) + Number(report.build_artifacts_removed || 0)
   return <div className="min-w-0 space-y-3">
+    {report.history_truncated && <p className="text-xs leading-5 text-amber-200">{t('storage.truncated')}</p>}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <Summary label={t('housekeeping.result')} value={t(resultKey)} />
       <Summary label={t('housekeeping.started')} value={started} />
@@ -417,12 +426,14 @@ function HousekeepingReport({ report }: { report: Record<string, any> | null }) 
       <Summary label={t('housekeeping.logsRemoved')} value={String(Number(report.logs_deleted || 0))} />
       <Summary label={t('housekeeping.protectedSkipped')} value={String(protectedResources.length + executionSkips.length)} />
     </div>}
-    <div className="grid gap-3 lg:grid-cols-2">
-      <div className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
-<h3 className="text-sm font-semibold text-gray-200">{t('housekeeping.reclaimedByClass')}</h3>{classes.length ? <dl className="mt-3 grid grid-cols-2 gap-2">{classes.map(([label, value]) => <div key={label} className="rounded-lg bg-gray-900/50 p-2">
-<dt className="text-xs text-gray-400">{label}</dt>
-<dd className="mt-1 text-sm text-gray-200">{bytes(Number(value || 0))}</dd>
-</div>)}</dl> : <p className="mt-3 text-xs text-gray-400">{t('housekeeping.noClassReclaim')}</p>}</div>
+    <div className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
+      <h3 className="text-sm font-semibold text-gray-200">{t('housekeeping.reclaimedByClass')}</h3>
+      {classes.length ? <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+        {classes.map(([label, value]) => <div key={label} className="rounded-lg bg-gray-900/50 p-2">
+          <dt className="text-xs text-gray-400" title={label}>{categoryLabel(label, t)}</dt>
+          <dd className="mt-1 text-sm text-gray-200">{bytes(Number(value || 0))}</dd>
+        </div>)}
+      </dl> : <p className="mt-3 text-xs text-gray-400">{t('housekeeping.noClassReclaim')}</p>}
     </div>
     <div className="grid gap-3 sm:grid-cols-2">
       <section className="min-w-0 rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
@@ -469,8 +480,16 @@ function HousekeepingSettingsPage() {
   const [capacity, setCapacity] = useState<OrchestrationCapacity | null>(null)
   const { timeZone } = useTimeZone()
   const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [invalidField, setInvalidField] = useState<string | null>(null)
-  const [policyState, setPolicyState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [policyState, setPolicyState] = useState<PolicyState>('idle')
+  const [confirm, setConfirm] = useState(false)
+  const [applied, setApplied] = useState(false)
+  const windows = settings?.platform === 'windows'
+  const fullSupported = Boolean(settings && settings.supported !== false && (settings.supports_full_cleanup ?? !windows))
+  const desktop = windows && settings?.desktop_confirmation === true
+  const canChange = desktop || Boolean(access.status?.configured && access.status.authenticated)
+  const [savedSettings, setSavedSettings] = useState<HousekeepingSettings | null>(null)
+  const [policyRevision, setPolicyRevision] = useState(0)
+  const dirty = settings !== savedSettings
   const historyRequest = useRef(0)
   const loadRequest = useRef(0)
   const [mode, setMode] = useState<'frequent' | 'weekly' | 'pressure'>('frequent')
@@ -515,6 +534,7 @@ function HousekeepingSettingsPage() {
       ])
       if (id !== loadRequest.current) return
       setSettings(value)
+      setSavedSettings(value)
       if (latest) setReport(latest)
       setCapacity(resources)
     } catch {
@@ -532,6 +552,7 @@ function HousekeepingSettingsPage() {
     }
   }, [])
   useEffect(() => {
+    if (!fullSupported) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | null = null
     const observe = async () => {
@@ -557,26 +578,29 @@ function HousekeepingSettingsPage() {
       stopped = true
       if (timer) clearTimeout(timer)
     }
-  }, [fullOperation?.operation_id])
+  }, [fullSupported, fullOperation?.operation_id])
   const save = async () => {
-    if (!settings || !access.status?.authenticated || policyState === 'saving' || planning || running || fullRunning) return
+    if (!settings || !canChange || policyState === 'saving' || planning || running || fullRunning) return
     setPolicyState('saving')
     try {
-      setSettings(await api.updateHousekeepingSettings(settings))
+      const changed = await api.updateHousekeepingSettings(settings)
+      setSettings(changed)
+      setSavedSettings(changed)
       setPlan(null)
       setFullPlan(null)
       setPolicyState('saved')
-    } catch {
-      setPolicyState('error')
-      await access.refresh()
+    } catch (reason) {
+      setPolicyState(reason instanceof CaoApiError && reason.reasonCode === 'HOUSEKEEPING_CANCELLED' ? 'cancelled' : 'error')
+      if (!desktop) await access.refresh()
     }
   }
   const startPlanning = (kind: 'normal' | 'full') => {
-    if (planningRef.current) return null
+    if (planningRef.current || dirty || running || fullRunning || policyState === 'saving') return null
     const controller = new AbortController()
     planningRef.current = kind
     planningAbortRef.current = controller
     setPlanning(kind)
+    setApplied(false)
     return controller
   }
   const finishPlanning = (controller: AbortController) => {
@@ -604,11 +628,13 @@ function HousekeepingSettingsPage() {
     }
   }
   const run = async () => {
-    if (!plan || !access.status?.authenticated) return
+    if (!plan || !confirm || executeDisabledReason) return
     setRunning(true)
     setError('')
     try {
       setReport(await api.runHousekeeping(plan.mode, false, plan.plan_id))
+      setApplied(true)
+      setFullPlan(null)
       setPlan(null)
       setExecutionBlock(null)
       await load()
@@ -619,12 +645,15 @@ function HousekeepingSettingsPage() {
         setError(t('housekeeping.planChanged'))
       } else if (reason instanceof CaoApiError && reason.reasonCode === 'HOUSEKEEPING_BUSY') {
         setExecutionBlock('busy')
-        setError(t('housekeeping.lockBusy'))
+        setError('')
+      } else if (reason instanceof CaoApiError && reason.reasonCode === 'HOUSEKEEPING_CANCELLED') {
+        setError(t('storage.cancelled'))
       } else {
         setError(reason.message || t('housekeeping.failed'))
       }
-      await access.refresh()
+      if (!desktop) await access.refresh()
     } finally {
+      setConfirm(false)
       setRunning(false)
     }
   }
@@ -650,12 +679,12 @@ function HousekeepingSettingsPage() {
     }
   }
   const runFull = async () => {
-    if (!fullPlan || !access.status?.authenticated) return
-    setFullConfirm(false)
+    if (!fullPlan || !fullConfirm || fullDisabledReason) return
     setFullRunning(true)
     setFullError('')
     try {
       const result = await api.runFullCleanup(fullPlan.operation_id, fullPlan.plan_id, retireDirtyWorktrees)
+      setPlan(null)
       const operation = await api.getFullCleanupOperation(fullPlan.operation_id)
       setFullOperation(operation)
       const report = reportWithOperationTiming(operation, result)
@@ -674,9 +703,8 @@ function HousekeepingSettingsPage() {
         setFullError(reason.message || t('housekeeping.fullFailed'))
       }
       await access.refresh()
-    } finally { setFullRunning(false) }
+    } finally { setFullRunning(false); setFullConfirm(false) }
   }
-  const updatePolicy = (category: string, key: string, value: boolean | number) => { if (!settings) return; setSettings({ ...settings, policy: { ...settings.policy, [category]: { ...settings.policy[category], [key]: value } } }) }
   if (!settings) return error ? <LoadFailure retry={load} /> : <p role="status" className="text-gray-400">{t('housekeeping.loading')}</p>
   if (settings.supported === false) {
     return <section className="rounded-xl border border-gray-700/60 bg-gray-800/50 p-5">
@@ -684,8 +712,7 @@ function HousekeepingSettingsPage() {
       <p className="mt-2 text-sm text-gray-300">{t('housekeeping.windows')}</p>
     </section>
   }
-  const used = capacity?.root_disk.used_percent ?? 0
-  const diskState = capacity?.root_disk.state || (used >= 92 ? 'CRITICAL' : used >= 85 ? 'RED' : used >= 70 ? 'YELLOW' : 'GREEN')
+  const busy = Boolean(planning) || running || fullRunning || policyState === 'saving'
   const planCandidates = Array.isArray(plan?.candidates) ? plan.candidates : []
   const planWarnings = Array.isArray(plan?.warnings) ? plan.warnings : []
   const actionable = planCandidates.filter(candidate => candidate.action !== 'preserve')
@@ -698,59 +725,39 @@ function HousekeepingSettingsPage() {
     || !/^[0-9a-f]{64}$/.test(plan.plan_id)
     || plan.mode !== mode
     || !Array.isArray(plan.candidates)
+    || !validActions(planCandidates)
   ) ? t('housekeeping.disabled.invalid') : null
-  const executeDisabledReason = planning
-    ? t('housekeeping.disabled.waitInventory')
-    : running
-      ? t('housekeeping.disabled.executing')
-    : executionBlock === 'changed'
-      ? t('housekeeping.disabled.stale')
-      : executionBlock === 'busy'
-        ? t('housekeeping.lockBusy')
-        : !plan
-          ? t('housekeeping.disabled.noPlan')
-          : invalidPlanReason
-            ? invalidPlanReason
-            : actionable.length === 0
-              ? t('housekeeping.disabled.noCandidates')
-              : access.loading
-                ? t('housekeeping.disabled.checkingAuth')
-                : !access.status?.configured
-                  ? t('housekeeping.disabled.notConfigured')
-                  : !access.status.authenticated
-                    ? t('housekeeping.disabled.unlock')
-                    : null
-  const frequent = /^(\d+)([mhd])$/.exec(settings.schedule.frequent) || ['', '6', 'h']
-  const weekly = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d\d:\d\d) UTC$/.exec(settings.schedule.weekly) || ['', 'Sun', '04:00']
-  const setWeekly = (day: string, time: string) => {
-    setPolicyState('idle')
-    setSettings({ ...settings, schedule: { ...settings.schedule, weekly: `${day} ${time} UTC` } })
-  }
-  const clockOptions = (count: number) => Array.from({ length: count }, (_, index) => {
-    const value = String(index).padStart(2, '0')
-    return { value, label: value }
-  })
+  const permissionReason = desktop ? null : access.loading
+    ? t('housekeeping.disabled.checkingAuth')
+    : !access.status?.configured
+      ? t('housekeeping.disabled.notConfigured')
+      : !access.status.authenticated ? t('housekeeping.disabled.unlock') : null
+  const executeDisabledReason = (() => {
+    if (dirty) return t('storage.savedOnly')
+    if (planning || policyState === 'saving') return t('housekeeping.disabled.waitInventory')
+    if (running || fullRunning) return t('housekeeping.disabled.executing')
+    if (executionBlock === 'changed') return t('housekeeping.disabled.stale')
+    if (executionBlock === 'busy') return t('housekeeping.lockBusy')
+    if (!plan) return t('housekeeping.disabled.noPlan')
+    if (invalidPlanReason) return invalidPlanReason
+    if (!actionable.length) return t('housekeeping.disabled.noCandidates')
+    return permissionReason
+  })()
   const fullCandidates = Array.isArray(fullPlan?.candidates) ? fullPlan.candidates : []
   const fullActionable = fullCandidates.filter(candidate => candidate.action !== 'preserve')
   const fullProtected = fullCandidates.length - fullActionable.length
   const fullClasses = fullPlan?.class_summaries || {}
-  const fullDisabledReason = planning
-    ? t('housekeeping.full.disabled.waitInventory')
-    : fullRunning
-      ? t('housekeeping.full.disabled.executing')
-    : !fullPlan
-      ? t('housekeeping.full.disabled.noPlan')
-      : !fullPlan.idle_gate.eligible
-        ? t('housekeeping.full.disabled.notIdle')
-        : fullActionable.length === 0
-          ? t('housekeeping.full.disabled.noCandidates')
-          : access.loading
-            ? t('housekeeping.full.disabled.checkingAuth')
-            : !access.status?.configured
-              ? t('housekeeping.full.disabled.notConfigured')
-              : !access.status.authenticated
-                ? t('housekeeping.full.disabled.unlock')
-                : null
+  const fullDisabledReason = (() => {
+    if (dirty) return t('storage.savedOnly')
+    if (planning || policyState === 'saving') return t('housekeeping.full.disabled.waitInventory')
+    if (fullRunning || running) return t('housekeeping.full.disabled.executing')
+    if (!fullPlan) return t('housekeeping.full.disabled.noPlan')
+    if (fullPlan.mode !== 'full' || fullPlan.schema_version !== 1 || !/^[0-9a-f]{64}$/.test(fullPlan.plan_id) ||
+        !fullPlan.operation_id || !validActions(fullCandidates)) return t('housekeeping.disabled.invalid')
+    if (!fullPlan.idle_gate.eligible) return t('housekeeping.full.disabled.notIdle')
+    if (!fullActionable.length) return t('housekeeping.full.disabled.noCandidates')
+    return permissionReason
+  })()
   const fullCleanupDanger = <>
     <section className="overflow-hidden rounded-xl border border-red-800/70 bg-red-950/20" aria-labelledby="full-cleanup-heading">
       <div className="border-b border-red-900/60 p-4 sm:p-5">
@@ -770,6 +777,7 @@ function HousekeepingSettingsPage() {
           <input
             type="checkbox"
             checked={retireDirtyWorktrees}
+            disabled={busy}
             onChange={event => {
               setRetireDirtyWorktrees(event.target.checked)
               setFullPlan(null)
@@ -780,7 +788,7 @@ function HousekeepingSettingsPage() {
           <span><span className="block font-medium">{t('housekeeping.full.retireDirty')}</span><span className="mt-0.5 block text-red-200/70">{t('housekeeping.full.retireDirtyHelp')}</span></span>
         </label>
         <div className="flex flex-col gap-3 sm:flex-row">
-          <button aria-busy={planning === 'full'} disabled={Boolean(planning) || fullRunning || running} className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm disabled:opacity-50" onClick={() => void buildFullPlan()}>{planning === 'full' ? <span className="inline-flex items-center gap-2">
+          <button aria-busy={planning === 'full'} disabled={busy || dirty} className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm disabled:opacity-50" onClick={() => void buildFullPlan()}>{planning === 'full' ? <span className="inline-flex items-center gap-2">
 <Loader2 size={15} className="animate-spin" aria-hidden="true"/>{t('housekeeping.full.building')}</span> : t('housekeeping.full.build')}</button>
           <button aria-describedby={fullDisabledReason ? 'full-cleanup-disabled-reason' : undefined} disabled={Boolean(fullDisabledReason)} className="min-h-11 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white disabled:opacity-40" onClick={() => setFullConfirm(true)}>{fullRunning ? t('housekeeping.full.running') : t('housekeeping.full.delete')}</button>
         </div>
@@ -801,215 +809,167 @@ function HousekeepingSettingsPage() {
             <Summary label={t('housekeeping.full.idleGate')} value={t(fullPlan.idle_gate.eligible ? 'status.ready' : 'housekeeping.full.blocked')} detail={t('housekeeping.full.agentCounts', { ready: fullPlan.idle_gate.ready_agents, exited: fullPlan.idle_gate.exited_agents })} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {['session_workspaces', 'worktrees', 'build_artifact', 'reproducible_cache', 'package_cache', 'logs', 'ephemeral', 'browser_cache', 'releases'].map(category => <Summary key={category} label={category} value={bytes(fullClasses[category]?.reclaimable_bytes || 0)} detail={tp('resources', fullClasses[category]?.actionable_count || 0)} />)}
+            {Object.entries(fullClasses).map(([category, summary]) => <Summary key={category}
+              label={categoryLabel(category, t)} value={bytes(summary.reclaimable_bytes)} detail={tp('resources', summary.actionable_count)} />)}
             <Summary label={t('housekeeping.protected')} value={String(fullProtected)} detail={t('housekeeping.full.requiredProtected')} />
           </div>
           {!fullPlan.idle_gate.eligible && <ul className="list-disc space-y-1 pl-5 text-xs text-amber-200">{fullPlan.idle_gate.blockers.map((item, index) => <li key={`${item.terminal_id}-${item.reason_code}-${index}`}>{item.terminal_id ? `${t('housekeeping.full.agentBlocker', { id: item.terminal_id })} ` : ''}{item.reason_code}</li>)}</ul>}
           <HousekeepingWarnings warnings={fullPlan.warnings || []} />
-          <details>
-<summary className="min-h-11 cursor-pointer text-xs text-red-200">{t('housekeeping.full.inspect')}</summary>
-<div tabIndex={0} role="region" aria-label={t('housekeeping.inspectReasons')} className="mt-2 max-h-72 overflow-auto rounded-lg border border-gray-700">
-<table className="w-full min-w-[34rem] text-left text-xs">
-<thead className="sticky top-0 bg-gray-900 text-gray-400">
-<tr>
-<th className="p-2">{t('common.class')}</th>
-<th className="p-2">{t('common.identity')}</th>
-<th className="p-2">{t('common.action')}</th>
-<th className="p-2">{t('housekeeping.full.reclaim')}</th>
-<th className="p-2">{t('common.reason')}</th>
-</tr>
-</thead>
-<tbody>{fullCandidates.map(candidate => <tr key={candidate.canonical_identity} className="border-t border-gray-800">
-<td className="p-2">{candidate.category}</td>
-<td className="break-all p-2 font-mono text-gray-400">{candidate.canonical_identity}</td>
-<td className="p-2">{candidate.action}</td>
-<td className="p-2">{bytes(candidate.estimated_reclaim_bytes)}</td>
-<td className="p-2 text-gray-400">{String(candidate.protection_reason || candidate.retention_reason)}</td>
-</tr>)}</tbody>
-</table>
-</div>
-</details>
+          {validActions(fullCandidates) && <HousekeepingFiles key={fullPlan.plan_id} items={fullCandidates} />}
         </div>}
         {fullReport && <HousekeepingReport report={fullReport} />}
       </div>
     </section>
-    <ConfirmModal open={fullConfirm} title={t('housekeeping.full.confirmTitle')} message={t(fullPlan?.release_state.active_only_expected ? 'housekeeping.full.confirmActive' : 'housekeeping.full.confirmAmbiguous')} details={fullPlan ? [{ label: t('housekeeping.full.estimated'), value: bytes(fullPlan.reclaimable_bytes) }, { label: t('common.resources'), value: String(fullActionable.length) }, { label: t('housekeeping.full.activePreserved'), value: fullPlan.release_state.active_release || t('housekeeping.authorityUnproven') }] : []} confirmLabel={t('housekeeping.full.run')} variant="danger" loading={fullRunning} onConfirm={() => void runFull()} onCancel={() => setFullConfirm(false)}>
+    <ConfirmModal open={fullConfirm} title={t('housekeeping.full.confirmTitle')} message={t(fullPlan?.release_state.active_only_expected ? 'housekeeping.full.confirmActive' : 'housekeeping.full.confirmAmbiguous')} details={fullPlan ? [{ label: t('housekeeping.full.estimated'), value: bytes(fullPlan.reclaimable_bytes) }, { label: t('common.resources'), value: String(fullActionable.length) }, { label: t('housekeeping.full.activePreserved'), value: fullPlan.release_state.active_release || t('housekeeping.authorityUnproven') }] : []} confirmLabel={t('housekeeping.full.run')} variant="danger" loading={fullRunning} confirmDisabled={Boolean(fullDisabledReason)} onConfirm={() => void runFull()} onCancel={() => setFullConfirm(false)}>
       <p className="text-xs leading-5 text-gray-300">{t('housekeeping.full.preserved')}</p>
+      {retireDirtyWorktrees && <p className="text-xs leading-5 text-red-100">{t('housekeeping.full.retireDirtyHelp')}</p>}
       <p className="text-xs leading-5 text-red-200">{t('housekeeping.full.permanent')}</p>
     </ConfirmModal>
   </>
-  return <section className="min-w-0 space-y-5 [overflow-wrap:anywhere]" aria-labelledby="housekeeping-settings-heading">
-<div>
-<h1 id="housekeeping-settings-heading" className="text-xl font-semibold text-white">{t('housekeeping.title')}</h1>
-<p className="mt-1 text-sm text-gray-400">{t('housekeeping.description')}</p>
-</div>
-<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-<Summary label={t('housekeeping.diskHealth')} value={capacity ? t(resourceStateTranslationKey(diskState)) : t('output.unavailable')} detail={capacity ? t('housekeeping.diskUsed', { percent: used, gib: capacity.root_disk.free_gib }) : t('housekeeping.resourceUnavailable')} />
-<Summary label={t('housekeeping.safelyReclaimable')} value={plan ? bytes(plan.reclaimable_bytes) : t('housekeeping.buildPlan')} detail={plan ? t('housekeeping.actionableCandidates', { count: actionable.length }) : t('housekeeping.noEstimate')} />
-<Summary label={t('housekeeping.currentState')} value={t(running ? 'housekeeping.running' : 'status.idle')} detail={t(running ? 'housekeeping.operationProgress' : 'housekeeping.noOperation')} />
-<Summary label={t('housekeeping.lastRun')} value={report?.status === 'never_run' ? t('housekeeping.never') : report ? t(report.final_status === 'failed' || report.ok === false ? 'housekeeping.failedResult' : report.final_status === 'completed_with_issues' || report.completed_with_issues ? 'housekeeping.completedWarnings' : 'status.workflow.completed') : t('output.unavailable')} />
-<Summary label={t('housekeeping.nextRun')} value={humanInterval(settings.schedule.frequent, locale)} detail={`${t(weekdayKey(weekly[1] as Weekday))} ${weekly[2]} UTC · ${t('housekeeping.pressureRecovery')}`} />
-<Summary label={t('housekeeping.backups')} value={t('housekeeping.protected')} detail={t('housekeeping.inventoryOnly')} />
-</div>
-<OperatorAccessCard access={access}/>
-<form noValidate onSubmit={event => {
-  event.preventDefault()
-  const invalid = event.currentTarget.querySelector<HTMLInputElement>('input:invalid')
-  if (invalid) {
-    setInvalidField(invalid.getAttribute('aria-label') || '')
-    invalid.focus()
-    return
+  const modes: Record<string, TranslationKey> = {
+    frequent: 'housekeeping.mode.frequent', pressure: 'housekeeping.mode.pressure', weekly: 'housekeeping.mode.weekly', full: 'storage.historyFull',
   }
-  void save()
-}} onChange={() => { setPolicyState('idle'); setInvalidField(null) }}>
-<fieldset className="min-w-0 space-y-5" disabled={policyState === 'saving' || Boolean(planning) || running || fullRunning}>
-<section aria-labelledby="cleanup-policy-heading">
-<div className="mb-3">
-<h2 id="cleanup-policy-heading" className="text-base font-semibold text-gray-100">{t('housekeeping.policy')}</h2>
-<p className="mt-1 text-xs text-gray-400">{t('housekeeping.policyHelp')}</p>
-</div>
-<div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{POLICY_SPECS.map(spec => { const policy = settings.policy[spec.key]; const protectedClass = spec.key === 'backups'; return <fieldset key={spec.key} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
-<legend className="sr-only">{t(spec.labelKey)}</legend>
-<div className="flex items-start justify-between gap-3">
-<div>
-<h3 className="font-medium text-gray-100">{t(spec.labelKey)}</h3>
-<p className="mt-1 text-xs leading-5 text-gray-400">{t(spec.descriptionKey)}</p>
-</div>
-<label className={`relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center ${protectedClass ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-<span className="sr-only">{t('housekeeping.enableClass', { name: t(spec.labelKey) })}</span>
-<input type="checkbox" checked={Boolean(policy.enabled)} disabled={protectedClass} onChange={event => updatePolicy(spec.key, 'enabled', event.target.checked)} className="peer sr-only"/>
-<span className="h-6 w-11 rounded-full bg-gray-700 transition peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-400 after:absolute after:ml-0.5 after:mt-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"/>
-</label>
-</div>{spec.fields.length > 0 && <div className="mt-4 space-y-3">{spec.fields.map(field => <label key={field.key} className="block text-xs text-gray-400">{t(field.labelKey)}<div className="mt-1 flex">
-<input aria-label={`${t(spec.labelKey)} ${t(field.labelKey)}`} type="number" required min={1} max={field.unit === 'count' ? 100 : 365} step={field.unit === 'count' ? 1 : 0.5} value={unitValue(Number(policy[field.key]), field.unit)} onChange={event => updatePolicy(spec.key, field.key, backendValue(Number(event.target.value), field.unit))} className="min-h-11 min-w-0 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-3 text-sm"/>
-<span className="flex min-h-11 items-center rounded-r-lg border border-l-0 border-gray-700 bg-gray-900 px-3 text-xs text-gray-400">{t(`housekeeping.unit.${field.unit}` as TranslationKey)}</span>
-</div>
-</label>)}</div>}{protectedClass && <span className="mt-3 inline-flex rounded-full bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300">{t('housekeeping.protectedInventory')}</span>}</fieldset>})}</div>
-</section>
-<section className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4" aria-labelledby="schedule-heading">
-<h2 id="schedule-heading" className="text-base font-semibold text-gray-100">{t('housekeeping.schedule')}</h2>
-<p className="mt-1 text-xs text-gray-400">{t('housekeeping.scheduleHelp')}</p>
-<div className="mt-4 grid min-w-0 grid-cols-1 gap-4 md:grid-cols-3">
-<fieldset className="min-w-0">
-<legend className="text-sm font-medium text-gray-200">{t('housekeeping.frequentMaintenance')}</legend>
-<p className="mt-1 text-xs text-gray-400">{t('housekeeping.frequentHelp')}</p>
-<div className="mt-3 flex gap-1.5">
-<input aria-label={t('housekeeping.frequentValue')} type="number" min={1} value={frequent[1]} onChange={event => setSettings({ ...settings, schedule: { ...settings.schedule, frequent: `${event.target.value}${frequent[2]}` } })} className="min-h-11 min-w-0 flex-1 rounded-l-lg border border-gray-700 bg-gray-950 px-3"/>
-<ChoiceField label={t('housekeeping.frequentUnit')} value={frequent[2]}
-  onChange={value => { setPolicyState('idle'); setSettings({ ...settings, schedule: { ...settings.schedule, frequent: frequent[1] + value } }) }}
-  options={[{ value: 'm', label: t('housekeeping.unit.minutes') }, { value: 'h', label: t('housekeeping.unit.hours') }, { value: 'd', label: t('housekeeping.unit.days') }]} />
-</div>
-</fieldset>
-<fieldset className="min-w-0">
-<legend className="text-sm font-medium text-gray-200">{t('housekeeping.weeklyMaintenance')}</legend>
-<p className="mt-1 text-xs text-gray-400">{t('housekeeping.weeklyHelp')}</p>
-<div className="mt-3 flex flex-wrap items-center gap-1.5">
-<ChoiceField label={t('housekeeping.weeklyDay')} value={weekly[1]} className="grow"
-  onChange={day => setWeekly(day, weekly[2])} options={WEEKDAYS.map(day => ({ value: day, label: t(weekdayKey(day)) }))} />
-<div role="group" aria-label={t('housekeeping.weeklyTime')} className="flex items-center gap-1">
-  <ChoiceField label={t('housekeeping.hour')} value={weekly[2].slice(0, 2)} options={clockOptions(24)}
-    onChange={hour => setWeekly(weekly[1], hour + weekly[2].slice(2))} />
-  <span aria-hidden="true">:</span>
-  <ChoiceField label={t('housekeeping.minute')} value={weekly[2].slice(3)} options={clockOptions(60)}
-    onChange={minute => setWeekly(weekly[1], weekly[2].slice(0, 3) + minute)} />
-</div>
-</div>
-</fieldset>
-<div>
-<h3 className="text-sm font-medium text-gray-200">{t('housekeeping.diskPressure')}</h3>
-<p className="mt-1 text-xs leading-5 text-gray-400">{t('housekeeping.diskPressureHelp')}</p>
-<span className="mt-3 inline-flex rounded-full bg-red-500/10 px-2 py-1 text-xs text-red-300">{t('housekeeping.onRed')}</span>
-</div>
-</div>
-<button type="submit" disabled={!access.status?.authenticated} className="mt-4 min-h-11 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white disabled:opacity-40">
-  {t(policyState === 'saving' ? 'common.saving' : 'housekeeping.savePolicy')}
-</button>
-{policyState === 'saved' && <p role="status" className="mt-2 text-sm text-emerald-200">{t('settings.policySaved')}</p>}
-{invalidField !== null && <p role="alert" className="mt-2 text-sm text-amber-200">{[t('form.invalid'), invalidField].filter(Boolean).join(' · ')}</p>}
-{policyState === 'error' && <p role="alert" className="mt-2 text-sm text-red-300">{t('housekeeping.saveFailed')}</p>}
-</section>
-</fieldset>
-</form>
-<section className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4" aria-labelledby="manual-operation-heading">
-<h2 id="manual-operation-heading" className="text-base font-semibold text-gray-100">{t('housekeeping.manual')}</h2>
-<ol className="mt-2 flex flex-col gap-1 text-xs text-gray-400 sm:flex-row sm:items-center">
-<li className="text-gray-300">{t('housekeeping.stepPlan')}</li>
-<li aria-hidden="true" className="hidden sm:block">→</li>
-<li className={plan ? 'text-gray-300' : ''}>{t('housekeeping.stepInspect')}</li>
-<li aria-hidden="true" className="hidden sm:block">→</li>
-<li className={plan ? 'text-gray-300' : ''}>{t('housekeeping.stepExecute')}</li>
-</ol>
-<div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-<label className="text-xs text-gray-400">{t('housekeeping.cleanupClass')}<ChoiceField label={t('housekeeping.cleanupClass')} disabled={Boolean(planning) || running || fullRunning} value={mode}
-  onChange={value => { setMode(value as typeof mode); setPlan(null); setExecutionBlock(null) }}
-  className="mt-1 w-full sm:w-auto" options={[
-    { value: 'frequent', label: t('housekeeping.mode.frequent') },
-    { value: 'weekly', label: t('housekeeping.mode.weekly') },
-    { value: 'pressure', label: t('housekeeping.mode.pressure') },
-  ]} />
-</label>
-<button aria-busy={planning === 'normal'} disabled={Boolean(planning) || running || fullRunning || policyState === 'saving'} className="min-h-11 rounded-lg bg-gray-700 px-4 text-sm disabled:opacity-50" onClick={() => void buildPlan()}>{planning === 'normal' ? <span className="inline-flex items-center gap-2">
-<Loader2 size={15} className="animate-spin" aria-hidden="true"/>{t('housekeeping.buildingPlan')}</span> : t('housekeeping.buildDryRun')}</button>
-<button aria-describedby={executeDisabledReason ? 'housekeeping-execute-reason' : undefined} disabled={Boolean(executeDisabledReason)} className="min-h-11 rounded-lg bg-amber-600 px-4 text-sm font-medium text-white disabled:opacity-40" onClick={() => void run()}>{running ? t('housekeeping.running') : t('housekeeping.execute')}</button>
-</div>{planning === 'normal' && <p role="status" className="mt-2 text-xs leading-5 text-gray-300">{t('housekeeping.scanning')}</p>}{executeDisabledReason && <p id="housekeeping-execute-reason" className="mt-2 text-xs leading-5 text-amber-200">{executeDisabledReason}</p>}{plan && <div className="mt-4 rounded-xl border border-emerald-800/40 bg-emerald-950/10 p-4">
-<div className="grid gap-3 sm:grid-cols-3">
-<Summary label={t('housekeeping.reclaimable')} value={bytes(plan.reclaimable_bytes)}/>
-<Summary label={t('housekeeping.actionable')} value={String(actionable.length)}/>
-<Summary label={t('housekeeping.protectedSkipped')} value={String(protectedCount)}/>
-</div>
-<p className="mt-3 text-xs font-medium text-gray-300">{t('housekeeping.safeByClass')}</p>
-<div className="mt-2 flex flex-wrap gap-2">{Object.entries(reclaimByClass).map(([category, amount]) => { const spec = POLICY_SPECS.find(item => item.key === category); return <span key={category} className="rounded-full bg-gray-900 px-2.5 py-1 text-xs text-gray-300">{spec ? t(spec.labelKey) : category}: {bytes(amount)}</span> })}</div>
-<p className="mt-3 text-xs font-medium text-gray-300">{t('housekeeping.protectedByClass')}</p>
-<div className="mt-2 flex flex-wrap gap-2">{Object.entries(protectedByClass).map(([category, amount]) => { const spec = POLICY_SPECS.find(item => item.key === category); return <span key={category} className="rounded-full bg-gray-900 px-2.5 py-1 text-xs text-gray-400">{spec ? t(spec.labelKey) : category}: {bytes(amount)}</span> })}</div>
-<HousekeepingWarnings warnings={planWarnings} className="mt-3" />
-<details className="mt-3">
-<summary className="min-h-11 cursor-pointer text-xs text-emerald-300">{t('housekeeping.inspectReasons')}</summary>
-<div tabIndex={0} role="region" aria-label={t('housekeeping.inspectReasons')} className="mt-2 max-h-72 overflow-auto rounded-lg border border-gray-700">
-<table className="w-full text-left text-xs">
-<thead className="sticky top-0 bg-gray-900 text-gray-400">
-<tr>
-<th className="p-2">{t('common.class')}</th>
-<th className="p-2">{t('housekeeping.candidateIdentity')}</th>
-<th className="p-2">{t('common.action')}</th>
-<th className="p-2">{t('common.sizeReclaim')}</th>
-<th className="p-2">{t('common.reason')}</th>
-</tr>
-</thead>
-<tbody>{planCandidates.map(candidate => <tr key={candidate.canonical_identity} className="border-t border-gray-800">
-<td className="p-2 text-gray-300">{(() => { const spec = POLICY_SPECS.find(item => item.key === candidate.category); return spec ? t(spec.labelKey) : candidate.category })()}</td>
-<td className="break-all p-2 font-mono text-gray-400">{candidate.canonical_identity}</td>
-<td className="p-2 text-gray-300">{candidate.action}</td>
-<td className="p-2 text-gray-400">{bytes(candidate.bytes)}{candidate.action !== 'preserve' && candidate.estimated_reclaim_bytes !== candidate.bytes ? ` / ${bytes(candidate.estimated_reclaim_bytes)}` : ''}</td>
-<td className="p-2 text-gray-400">{String(candidate.protection_reason || candidate.retention_reason)}</td>
-</tr>)}</tbody>
-</table>
-</div>
-</details>
-<p className="mt-3 text-xs text-gray-400">{t('housekeeping.executionRevalidates')}</p>
-</div>}</section>
-<section aria-labelledby="latest-report-heading">
-<h2 id="latest-report-heading" className="mb-3 text-base font-semibold text-gray-100">{t('housekeeping.latestReport')}</h2>
-<HousekeepingReport report={report}/>
-</section>
-<section aria-labelledby="housekeeping-history-heading">
-<h2 id="housekeeping-history-heading" className="mb-3 text-base font-semibold text-gray-100">{t('housekeeping.history')}</h2>
-<div className="space-y-2">{history.items.map(item => <details key={item.id} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-3">
-<summary className="min-h-11 cursor-pointer text-sm text-gray-200">{formatAbsoluteTimestamp(item.completed_at, locale, timeZone)} · {item.mode} · {item.outcome} · {t('housekeeping.seconds', { count: item.duration_seconds.toFixed(1) })} · {bytes(item.freed_bytes)}</summary>
-<div className="mt-3"><HousekeepingReport report={item.report}/></div>
-</details>)}{historyState === 'ready' && history.items.length === 0 && <p className="text-sm text-gray-400">{t('housekeeping.historyEmpty')}</p>}</div>
-{historyState === 'error' && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-amber-200">
-  {t('settings.requestFailed')}
-  <button type="button" className="min-h-11 text-emerald-300 underline" onClick={() => void loadHistory(history.next_before_id)}>{t('common.retry')}</button>
-</div>}
-{historyState === 'ready' && history.next_before_id && <button type="button" className="mt-3 min-h-11 rounded-lg border border-gray-600 px-4 text-sm text-gray-200" onClick={() => void loadHistory(history.next_before_id)}>{t('housekeeping.loadOlder')}</button>}
-</section>{error && <p role="alert" className="rounded-lg border border-red-700/50 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}{fullCleanupDanger}</section>
+  const outcomes: Record<string, TranslationKey> = {
+    completed: 'status.workflow.completed', failed: 'housekeeping.failedResult', skipped: 'storage.skipped',
+    completed_with_issues: 'housekeeping.completedWarnings', success: 'status.workflow.completed',
+  }
+  return <section className="min-w-0 space-y-5 [overflow-wrap:anywhere]" aria-labelledby="housekeeping-settings-heading">
+    <div>
+      <h1 id="housekeeping-settings-heading" className="text-xl font-semibold text-white">{t('housekeeping.title')}</h1>
+      <p className="mt-1 text-sm text-gray-400">{t('storage.description')}</p>
+    </div>
+    <StorageOverview disk={capacity?.root_disk} revision={loadRequest.current} />
+    <section className="min-w-0 space-y-3 py-2" aria-labelledby="manual-operation-heading">
+      <div>
+        <h2 id="manual-operation-heading" className="text-base font-semibold text-gray-100">{t('storage.operations')}</h2>
+        <p className="mt-1 text-sm text-gray-300">{t('storage.previewHelp')}</p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+        {!windows && <div className="text-xs text-gray-400">{t('housekeeping.cleanupClass')}
+          <ChoiceField label={t('housekeeping.cleanupClass')} disabled={busy} value={mode}
+            onChange={value => { setMode(value as typeof mode); setPlan(null); setExecutionBlock(null); setApplied(false); setError('') }}
+            className="mt-1 w-full sm:w-auto" options={[
+              { value: 'frequent', label: t('housekeeping.mode.frequent') },
+              { value: 'weekly', label: t('housekeeping.mode.weekly') },
+              { value: 'pressure', label: t('housekeeping.mode.pressure') },
+            ]} />
+        </div>}
+        <button type="button" aria-busy={planning === 'normal'} disabled={busy || dirty} onClick={() => void buildPlan()}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-sm font-semibold text-gray-950 hover:bg-emerald-300 disabled:opacity-50">
+          {planning === 'normal' ? <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
+          {t(planning === 'normal' ? 'housekeeping.buildingPlan' : windows ? 'storage.inspect' : 'housekeeping.buildDryRun')}
+        </button>
+        <button type="button" aria-describedby={executeDisabledReason ? 'housekeeping-execute-reason' : undefined}
+          disabled={Boolean(executeDisabledReason)} onClick={() => setConfirm(true)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-100 hover:bg-amber-500/20 disabled:border-gray-700 disabled:bg-transparent disabled:text-gray-400">
+          <BrushCleaning size={16} className="shrink-0" aria-hidden="true" />
+          {t(running ? 'housekeeping.running' : windows ? 'storage.run' : 'housekeeping.execute')}
+        </button>
+      </div>
+      {planning === 'normal' && <p role="status" className="text-xs leading-5 text-gray-300">{t('housekeeping.scanning')}</p>}
+      {executeDisabledReason && <p id="housekeeping-execute-reason" className={plan || dirty || executionBlock ? 'text-xs leading-5 text-amber-200' : 'sr-only'}>{executeDisabledReason}</p>}
+      {desktop && <p className="text-xs leading-5 text-gray-400">{t('storage.desktop')}</p>}
+      {error && <p role="alert" className="rounded-lg border border-red-700/50 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}
+      {applied && <p role="status" className="text-sm text-emerald-300">{t('storage.updated')}</p>}
+      {plan && !invalidPlanReason && <div className="min-w-0 space-y-4 pt-1">
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Summary label={t('housekeeping.reclaimable')} value={bytes(plan.reclaimable_bytes)} />
+          <Summary label={t('storage.actionable')} value={String(actionable.length)} />
+          <Summary label={t('housekeeping.protectedSkipped')} value={String(protectedCount)} />
+        </div>
+        {([[reclaimByClass, 'housekeeping.safeByClass'], [protectedByClass, 'housekeeping.protectedByClass']] as const).map(([classes, key]) => Object.keys(classes).length > 0 &&
+          <div key={key} className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-gray-400">{t(key)}</span>
+            {Object.entries(classes).map(([category, amount]) => <span key={category} className="rounded-md bg-gray-900 px-2.5 py-1 text-gray-200">{categoryLabel(category, t)}: {bytes(amount)}</span>)}
+          </div>)}
+        <HousekeepingWarnings warnings={planWarnings} />
+        <HousekeepingFiles key={plan.plan_id} items={planCandidates} />
+        <p className="flex items-start gap-2 text-xs leading-5 text-gray-300">
+          <ShieldCheck className="mt-0.5 shrink-0 text-emerald-300" size={16} aria-hidden="true" />{t('storage.protection')}
+        </p>
+      </div>}
+    </section>
+    <ConfirmModal open={confirm} title={t('storage.confirm')} message={t('storage.confirmBody')} confirmLabel={t('storage.run')}
+      details={plan && !invalidPlanReason ? [{ label: t('housekeeping.reclaimable'), value: bytes(plan.reclaimable_bytes) }, ...actionDetails(planCandidates, t)] : []}
+      variant="danger" confirmDisabled={Boolean(executeDisabledReason)} loading={running} onConfirm={() => void run()} onCancel={() => setConfirm(false)}>
+      <p className="text-xs leading-5 text-gray-300">{t('storage.onlyApp')}</p>
+      {desktop && <p className="text-xs leading-5 text-amber-200">{t('storage.desktop')}</p>}
+    </ConfirmModal>
+    {!desktop && <OperatorAccessCard access={access} />}
+    <HousekeepingPolicy key={policyRevision} settings={settings} state={policyState} disabled={busy} canSave={canChange}
+      onReset={dirty ? () => {
+        setSettings(savedSettings)
+        setPolicyState('idle')
+        setPolicyRevision(previous => previous + 1)
+      } : undefined}
+      onEdit={value => {
+        setSettings(value)
+        setPolicyState('idle')
+        setPlan(null)
+        setFullPlan(null)
+        setExecutionBlock(null)
+        setError('')
+        setApplied(false)
+      }}
+      onSave={() => void save()} />
+    <section aria-labelledby="latest-report-heading">
+    <h2 id="latest-report-heading" className="mb-3 text-base font-semibold text-gray-100">{t('housekeeping.latestReport')}</h2>
+    <HousekeepingReport report={report}/>
+    </section>
+    <section aria-labelledby="housekeeping-history-heading">
+    <h2 id="housekeeping-history-heading" className="mb-3 text-base font-semibold text-gray-100">{t('housekeeping.history')}</h2>
+    <div className="space-y-2">{history.items.map(item => <details key={item.id} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-3">
+      <summary className="min-h-11 cursor-pointer text-sm leading-6 text-gray-200">
+        {formatAbsoluteTimestamp(item.completed_at, locale, timeZone)} · {modes[item.mode] ? t(modes[item.mode]) : item.mode} · {outcomes[item.outcome] ? t(outcomes[item.outcome]) : item.outcome} · {t('housekeeping.seconds', { count: item.duration_seconds.toFixed(1) })} · {bytes(item.freed_bytes)}
+      </summary>
+    <div className="mt-3"><HousekeepingReport report={item.report}/></div>
+    </details>)}{historyState === 'ready' && history.items.length === 0 && <p className="text-sm text-gray-400">{t('housekeeping.historyEmpty')}</p>}</div>
+    {historyState === 'error' && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-amber-200">
+      {t('settings.requestFailed')}
+      <button type="button" className="min-h-11 text-emerald-300 underline" onClick={() => void loadHistory(history.next_before_id)}>{t('common.retry')}</button>
+    </div>}
+    {historyState === 'ready' && history.next_before_id && <button type="button" className="mt-3 min-h-11 rounded-lg border border-gray-600 px-4 text-sm text-gray-200" onClick={() => void loadHistory(history.next_before_id)}>{t('housekeeping.loadOlder')}</button>}
+    </section>
+    {fullSupported && fullCleanupDanger}
+  </section>
+}
+
+function WorkflowIllustration() {
+  const tracks = [
+    { y: 29, x: 203, Icon: ScanSearch, color: '#6edcff' },
+    { y: 85, x: 250, Icon: CodeXml, color: '#60edc0' },
+    { y: 141, x: 298, Icon: ShieldCheck, color: '#ada5ff' },
+  ]
+  return <svg viewBox="0 0 500 170" aria-hidden="true" className="my-6 w-full max-w-lg">
+    <defs>
+      <pattern id="workflow-dots" width="14" height="14" patternUnits="userSpaceOnUse">
+        <circle cx="5" cy="1" r="1" fill="#42697a" opacity=".43"/>
+      </pattern>
+      <radialGradient id="workflow-light"><stop stopColor="#2dd4bf" stopOpacity=".11"/><stop offset="1" stopColor="#2dd4bf" stopOpacity="0"/></radialGradient>
+    </defs>
+    <rect width="500" height="170" fill="url(#workflow-dots)"/>
+    <ellipse cx="250" cy="85" rx="245" ry="85" fill="url(#workflow-light)"/>
+    {tracks.map(({ y, x, Icon, color }) => <g key={y}>
+      <path d={`M48 85 H78 C128 85 112 ${y} 169 ${y} H331 C388 ${y} 372 85 422 85 H452`} fill="none" stroke={color} strokeWidth="1.6" opacity=".62"/>
+      <circle cx={x - 40} cy={y} r="7" fill={color} opacity=".13"/>
+      <circle cx={x - 40} cy={y} r="3" fill={color}/>
+      <circle cx={x} cy={y} r="21" fill="#0f202b" stroke={color} strokeOpacity=".6"/>
+      <Icon x={x-10} y={y-10} size={20} color={color}/>
+    </g>)}
+    <circle cx="33" cy="85" r="22" fill="#173746"/>
+    <GitBranch x="22" y="74" size={22} color="#85dafa"/>
+    <circle cx="467" cy="85" r="29" fill="#5ee6b6" opacity=".1"/>
+    <circle cx="467" cy="85" r="21" fill="#5ee6b6"/>
+    <Check x="455" y="73" size={24} color="#082e29" strokeWidth={3}/>
+  </svg>
 }
 
 function AboutSettings() {
   const { t } = useI18n()
+  const version = useUpdates().result?.current ?? BUILD_IDENTITY.version
   const connected = useStore(state => state.connected)
-  const [diagnosticStatus, setDiagnosticStatus] = useState('')
-  const diagnostic = buildSafeDiagnosticReport({ version: BUILD_IDENTITY.version, revision: BUILD_IDENTITY.revision, uiState: connected ? 'connected' : 'disconnected' })
+  const [diagnosticStatus, setDiagnosticStatus] = useState<'about.diagnosticCopied' | 'about.diagnosticDownloaded'>()
+  const diagnostic = buildSafeDiagnosticReport({ version, revision: BUILD_IDENTITY.revision, uiState: connected ? 'connected' : 'disconnected' })
   const principles = [
     [t('about.operationalTruth'), t('about.operationalTruthCopy'), <ShieldCheck size={18}/>],
     [t('about.nativeAgents'), t('about.nativeAgentsCopy'), <Boxes size={18}/>],
@@ -1018,79 +978,115 @@ function AboutSettings() {
     [t('about.ownerAuthority'), t('about.ownerAuthorityCopy'), <HeartHandshake size={18}/>],
     [t('about.selfHosted'), t('about.selfHostedCopy'), <CheckCircle2 size={18}/>],
   ] as const
-  return <article className="space-y-5" aria-labelledby="about-heading">
-<header className="overflow-hidden rounded-2xl border border-emerald-800/40 bg-gradient-to-br from-emerald-950/40 via-gray-900 to-gray-900 p-5 sm:p-7">
-<div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-<img src="/threadcells-symbol.png" alt={t('about.symbol')} className="h-20 w-20 rounded-2xl object-cover shadow-lg"/>
-<div className="min-w-0">
-<div className="flex flex-wrap items-center gap-2">
-<h1 id="about-heading" className="text-2xl font-semibold text-white">ThreadCells</h1>
-<span className="rounded-full bg-amber-500/10 px-2 py-1 text-xs text-amber-200">{t('about.preview')}</span>
-</div>
-<p className="mt-2 max-w-2xl text-sm leading-6 text-gray-300">{t('about.description')}</p>
-<dl className="mt-4 flex flex-col gap-2 text-xs text-gray-400 sm:flex-row sm:gap-6">
-<div>
-<dt className="inline text-gray-400">{t('common.version')} </dt>
-<dd className="inline font-mono text-gray-300">{BUILD_IDENTITY.version}</dd>
-</div>
-<div className="min-w-0">
-<dt className="inline text-gray-400">{t('common.source')} </dt>
-<dd className="inline break-all font-mono text-gray-300">{BUILD_IDENTITY.revision}</dd>
-</div>
-</dl>
-</div>
-</div>
-</header>
-<section aria-labelledby="diagnostic-heading" className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-5">
-<h2 id="diagnostic-heading" className="text-base font-semibold text-gray-100">{t('about.diagnosticTitle')}</h2>
-<p className="mt-2 text-sm leading-6 text-gray-400">{t('about.diagnosticCopy')}</p>
-<div className="mt-3 flex flex-wrap gap-2">
-<button type="button" onClick={() => void copyDiagnosticReport(diagnostic).then(copied => { if (copied) setDiagnosticStatus(t('about.diagnosticCopied')); else { downloadDiagnosticReport(diagnostic); setDiagnosticStatus(t('about.diagnosticDownloaded')) } }).catch(() => { downloadDiagnosticReport(diagnostic); setDiagnosticStatus(t('about.diagnosticDownloaded')) })} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white hover:bg-emerald-600"><Copy size={15}/>{t('about.copyDiagnostic')}</button>
-<button type="button" onClick={() => { downloadDiagnosticReport(diagnostic); setDiagnosticStatus(t('about.diagnosticDownloaded')) }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-600 px-4 text-sm text-gray-200 hover:bg-gray-700"><Download size={15}/>{t('about.downloadDiagnostic')}</button>
-</div>
-{diagnosticStatus && <p role="status" className="mt-2 text-xs text-emerald-300">{diagnosticStatus}</p>}
-</section>
-<section className="grid gap-4 lg:grid-cols-2">
-<div className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-5">
-<h2 className="text-base font-semibold text-gray-100">{t('about.what')}</h2>
-<p className="mt-2 text-sm leading-6 text-gray-400">{t('about.whatCopy')}</p>
-</div>
-<div className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-5">
-<h2 className="text-base font-semibold text-gray-100">{t('about.why')}</h2>
-<p className="mt-2 text-sm leading-6 text-gray-400">{t('about.whyCopy')}</p>
-</div>
-</section>
-<section aria-labelledby="principles-heading">
-<h2 id="principles-heading" className="text-base font-semibold text-gray-100">{t('about.principles')}</h2>
-<div className="mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-3">{principles.map(([title, copy, icon]) => <div key={title} className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-4">
-<div className="text-emerald-300">{icon}</div>
-<h3 className="mt-3 text-sm font-medium text-gray-100">{title}</h3>
-<p className="mt-1 text-xs leading-5 text-gray-400">{copy}</p>
-</div>)}</div>
-</section>
-<section className="grid gap-4 lg:grid-cols-2">
-<div className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-5">
-<h2 className="text-base font-semibold text-gray-100">{t('about.maintainedBy')}</h2>
-<p className="mt-2 text-sm text-gray-300">Subaev Ruslan</p>
-<p className="mt-1 text-xs leading-5 text-gray-400">{t('about.community')}</p>
-</div>
-<div className="rounded-xl border border-gray-700/60 bg-gray-800/60 p-5">
-<h2 className="text-base font-semibold text-gray-100">{t('about.openSource')}</h2>
-<p className="mt-2 text-sm text-gray-300">{t('about.license')}</p>
-<div className="mt-3 flex flex-wrap gap-3">
-<a href="/docs" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm text-white">
-<BookOpen size={15}/>{t('about.documentation')}</a>
-<a href="/docs/provenance" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-4 text-sm text-gray-300">
-<Info size={15}/>{t('about.provenance')}</a>
-</div>
-</div>
-</section>
-<footer className="rounded-xl border border-gray-800 bg-gray-900/40 p-4 text-xs leading-5 text-gray-400">{t('about.attribution')}</footer>
-</article>
+  const download = () => {
+    downloadDiagnosticReport(diagnostic)
+    setDiagnosticStatus('about.diagnosticDownloaded')
+  }
+  const copy = async () => {
+    if (await copyDiagnosticReport(diagnostic).catch(() => false)) setDiagnosticStatus('about.diagnosticCopied')
+    else download()
+  }
+  const linkStyle = 'inline-flex min-h-11 items-center gap-2 text-sm font-medium text-emerald-300 hover:text-emerald-100 hover:underline underline-offset-4'
+  return <article aria-labelledby="about-heading">
+    <header className="overflow-hidden rounded-2xl border border-emerald-800/40 bg-gradient-to-br from-emerald-950/40 via-gray-900 to-gray-900 px-4 pt-5 sm:px-7 sm:pt-7">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
+        <img src="/threadcells-symbol.png" alt={t('about.symbol')} className="size-14 rounded-2xl object-cover shadow-lg sm:row-span-3 sm:size-20"/>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 id="about-heading" className="text-2xl font-semibold text-white">ThreadCells</h1>
+          <span className="rounded-full bg-amber-500/10 px-2 py-1 text-xs text-amber-200">{t('about.preview')}</span>
+        </div>
+        <p className="col-span-2 text-sm leading-6 text-gray-300 sm:col-span-1">{t('about.description')}</p>
+        <dl className="col-span-2 flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-xs text-gray-400 sm:col-span-1">
+          <div className="flex gap-1.5">
+            <dt>{t('common.version')}</dt>
+            <dd className="font-mono text-gray-300">{version}</dd>
+          </div>
+          <div className="flex min-w-0 gap-1.5">
+            <dt>{t('about.build')}</dt>
+            <dd className="max-w-[15ch] select-all truncate font-mono text-gray-300 lg:max-w-none" title={BUILD_IDENTITY.revision}>{BUILD_IDENTITY.revision}</dd>
+          </div>
+        </dl>
+      </div>
+      <UpdatePanel/>
+    </header>
+
+    <section aria-labelledby="diagnostic-heading" className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-gray-700/60 px-1 py-6 sm:px-3">
+      <div className="flex min-w-0 flex-1 basis-96 items-start gap-3">
+        <Activity size={22} className="mt-0.5 shrink-0 text-sky-300" aria-hidden="true"/>
+        <div>
+          <h2 id="diagnostic-heading" className="font-semibold text-gray-100">{t('about.diagnosticTitle')}</h2>
+          <p className="mt-1 max-w-xl text-sm leading-6 text-gray-400">{t('about.diagnosticCopy')}</p>
+          {diagnosticStatus && <p role="status" className="mt-1 text-sm text-emerald-300">{t(diagnosticStatus)}</p>}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <button type="button" onClick={() => void copy()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-400/10 px-4 text-sm font-semibold text-emerald-200 hover:bg-emerald-400/20">
+          <Copy size={16} aria-hidden="true"/>{t('about.copyDiagnostic')}
+        </button>
+        <button type="button" onClick={download} className={linkStyle}><Download size={16} aria-hidden="true"/>{t('about.downloadDiagnostic')}</button>
+      </div>
+    </section>
+
+    <div className="grid gap-9 px-1 py-9 sm:px-3 lg:grid-cols-[0.85fr_1fr] lg:gap-20 lg:py-12">
+      <section className="min-w-0">
+        <h2 className="text-2xl font-semibold tracking-tight text-white">{t('about.what')}</h2>
+        <p className="mt-3 max-w-prose text-base leading-7 text-gray-300">{t('about.whatCopy')}</p>
+        <WorkflowIllustration/>
+        <h2 className="text-xl font-semibold tracking-tight text-gray-100">{t('about.why')}</h2>
+        <p className="mt-2 max-w-prose text-sm leading-6 text-gray-300">{t('about.whyCopy')}</p>
+      </section>
+      <section aria-labelledby="principles-heading">
+        <h2 id="principles-heading" className="text-xl font-semibold tracking-tight text-white">{t('about.principles')}</h2>
+        <ul className="mt-6 space-y-5">
+          {principles.map(([title, copy, icon]) => <li key={title} className="flex items-start gap-4">
+            <span className="mt-0.5 shrink-0 text-emerald-300" aria-hidden="true">{icon}</span>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-100">{title}</h3>
+              <p className="mt-1 text-sm leading-5 text-gray-400">{copy}</p>
+            </div>
+          </li>)}
+        </ul>
+      </section>
+    </div>
+
+    <footer className="border-t border-gray-700/60 px-1 pt-6 sm:px-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <div>
+          <h2 className="text-sm text-gray-400">{t('about.maintainedBy')}</h2>
+          <p className="mt-1 font-medium text-gray-100">Subaev Ruslan</p>
+          <p className="mt-1 text-sm text-gray-400">{t('about.community')}</p>
+        </div>
+        <div>
+          <h2 className="text-sm text-gray-400">{t('about.openSource')}</h2>
+          <p className="mt-1 font-medium text-gray-100">{t('about.license')}</p>
+        </div>
+        <div className="flex flex-wrap gap-x-6">
+          <a href="/docs" className={linkStyle}><BookOpen size={16} aria-hidden="true"/>{t('about.documentation')}</a>
+          <a href="/docs/provenance" className={linkStyle}><Info size={16} aria-hidden="true"/>{t('about.provenance')}</a>
+        </div>
+      </div>
+      <p className="mt-5 max-w-5xl text-xs leading-5 text-gray-400">{t('about.attribution')}</p>
+    </footer>
+  </article>
 }
 
 export function ControlPlaneSettings({ section, navigate }: { section: SettingsSection; navigate: (section: SettingsSection) => void }) {
   const { t } = useI18n()
   return <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
-<nav aria-label={t('settings.sections')} className="grid grid-cols-2 gap-2 rounded-xl border border-gray-700/50 bg-gray-800/60 p-2 sm:grid-cols-3 lg:grid-cols-6">{SECTIONS.map(item => <a key={item.key} href={item.path} aria-current={section === item.key ? 'page' : undefined} onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(item.key) }} className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm ${section === item.key ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:bg-gray-700'}`}>{t(item.labelKey)}</a>)}</nav>{section === 'profiles' ? <ProfilesSettings/> : section === 'providers' ? <ProvidersSettings/> : section === 'housekeeping' ? <HousekeepingSettingsPage/> : section === 'telegram' ? <TelegramSettings/> : section === 'about' ? <AboutSettings/> : <SettingsPanel/>}</div>
+    <nav aria-label={t('settings.sections')} className="grid grid-cols-2 gap-1 rounded-xl border border-gray-700/50 bg-gray-800/60 p-1.5 sm:grid-cols-3 sm:gap-2 sm:p-2 lg:grid-cols-6">
+      {SECTIONS.map(({ key, path, labelKey, icon: Icon }) => (
+        <a key={key} href={path} aria-current={section === key ? 'page' : undefined}
+          onClick={event => {
+            if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            navigate(key)
+          }}
+          className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium transition-colors sm:gap-2 sm:text-sm ${section === key ? 'bg-emerald-600 text-white' : 'text-gray-300 hover:bg-gray-700 hover:text-white'}`}>
+          <Icon size={16} aria-hidden="true" className="shrink-0" />
+          {t(labelKey)}
+        </a>
+      ))}
+    </nav>
+    {section === 'profiles' ? <ProfilesSettings/> : section === 'providers' ? <ProvidersSettings/> : section === 'housekeeping' ? <HousekeepingSettingsPage/> : section === 'telegram' ? <TelegramSettings/> : section === 'about' ? <AboutSettings/> : <SettingsPanel/>}
+  </div>
 }

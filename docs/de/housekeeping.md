@@ -1,13 +1,21 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:5a1614f6cf6cbd2306a350f04ac70f7727b6ed7749dc84588dba18fcddeae3f1
+source_sha256: sha256:53e8ef1f2138e178b44485152642ced819f3bb91bbac4e9a2d71171346cae658
 ---
 # Housekeeping
 
 Housekeeping gibt Laufzeitartefakte nur frei, wenn ThreadCells ihre Berechtigung nachweisen kann. Es ist bewusst konservativ: Eine unbekannte, nicht lesbare, aktive, referenzierte oder veränderte Ressource wird geschützt, statt als sicher löschbar vermutet zu werden.
 
 ![Bereinigung und geschützte Dateien im Beispiel](../../web/public/media/screenshots/threadcells-housekeeping.webp)
+
+## Windows
+
+Vergleichen Sie in den Wartungseinstellungen die Laufwerksbelegung mit der Größe der ThreadCells-Daten. Teilmessungen sind gekennzeichnet. Prüfen Sie vor der Bereinigung den Plan und aktualisieren Sie ihn bei Änderungen.
+
+Windows bewahrt geschlossene Protokolle und freigegebene Arbeitsbäume von Unteragenten sieben Tage auf, temporäre App-Dateien einen Tag. Terminalausgaben, Sitzungsordner, Datenbanken, Änderungen und unbestätigte Ergebnisse bleiben geschützt. Den WebView2-Cache leeren Sie separat in den Fenstereinstellungen. Die Arbeitsbaumbereinigung muss separat aktiviert werden. Schließen Sie vorher externe Editoren und stoppen Sie Builds.
+
+Die automatische Bereinigung ist zunächst deaktiviert. Der laufende Server prüft nach Aktivierung jede Minute, ob der nächste Lauf fällig ist. Standardintervall sind sechs Stunden. Bestätigen Sie Änderungen und manuelle Läufe in Windows oder über den eingerichteten Operatorzugang. Übersprungene Einträge stehen im Verlauf. Die folgenden Serveranweisungen gelten für Linux.
 
 ## Was bereinigt werden kann
 

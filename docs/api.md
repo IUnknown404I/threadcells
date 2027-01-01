@@ -45,6 +45,10 @@ Built-ins are immutable. `duplicate_builtin` creates a custom ID rather than sha
 
 ### Housekeeping
 
+`GET /api/v1/housekeeping/storage` returns volume totals and logical file sizes by category under the application data directory. Check `partial` before displaying totals. The scan stops at 250,000 entries.
+
+Windows exposes only the `frequent` maintenance mode. Its policy covers `logs`, `ephemeral` and `worktrees`. Scheduling uses `enabled` (on/off) and `frequent` (default 6h). When `desktop_confirmation` is true, the local desktop asks for native consent for settings changes and manual deletion. Otherwise operator authorization is required. Full Cleanup is Linux-only.
+
 `GET /api/v1/housekeeping/history` returns a bounded cursor page (`limit` 1–20 and optional `before_id`) of persisted non-preview runs. It performs no total count or unbounded scan.
 
 `POST /api/v1/workflow-effects/{effect_id}/retire-indeterminate` requires the authenticated operator boundary and an exact workflow, turn, root-terminal, effect-kind scope plus explicit confirmation. It records `unknown_preserved` and stops future execution without replaying the effect.
@@ -70,15 +74,15 @@ The equivalent CLI flow is `cao-housekeeping --dry-run --json` followed by `cao-
 - `GET /schemas/v1/{name}` returns `profile`, `provider-config`, `adapter-manifest`, or `capabilities`.
 - `GET /examples/v1/{name}` returns safe profile/provider examples.
 
-## Operator and XHigh boundary
+## Operator access
 
 Provision the OS-owned verifier described in [Resource model](RESOURCE_MODEL.md#operator-authorization). `GET /operator/session` reports missing/invalid/ready configuration state, authenticated/expiry state, the five-minute TTL, and the canonical verifier-reference variable name; it never returns the verifier path or secret material. `POST /operator/session` accepts an operator secret of at least 5 characters and creates a five-minute HttpOnly, SameSite=Strict cookie. `DELETE /operator/session` revokes it. API clients may instead supply `Authorization: Bearer …` to operator-protected routes.
 
-`POST /operator/xhigh-grants` requires that authentication plus explicit confirmation. It returns a random one-use grant bound to the requested privileged profile revision, provider configuration revision, project/canonical worktree, optional requested session, launch mode, issuer, and delegation depth. The subsequent session launch must present the grant and matching launch ID; terminal creation consumes it atomically. Ordinary child/supervisor APIs cannot issue or reuse it.
+ThreadCells uses the selected profile and provider when starting an agent. Agent launch requires no operator password.
 
 Cookie-authenticated operator mutations require the browser `Origin` to match ThreadCells directly. An owner-approved authenticated HTTPS proxy may add exact public origins through `THREADCELLS_TRUSTED_PROXY_ORIGINS`; values are comma-separated HTTPS origins without paths or wildcards. Invalid or unlisted origins fail closed. ThreadCells still listens only on loopback and does not trust arbitrary forwarded host headers.
 
-Never place an operator secret or launch grant in a URL, terminal prompt, profile, exported artifact, log, or child environment.
+Never place an operator secret in a URL, terminal prompt, profile, exported artifact, log, or child environment.
 
 ## CLI parity
 

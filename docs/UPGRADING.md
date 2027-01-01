@@ -2,7 +2,7 @@
 
 ## Windows updates
 
-Finish active tasks and use **Stop ThreadCells** in Start. Back up the state folder and your projects, then verify the new installer and run it in the original folder. Open ThreadCells and check History and provider connections. If you need to roll back, restore the matching backup with the previous build. The steps below cover Linux.
+Settings → About shows your version and links to GitHub when an update is available. You choose when to install it. Finish tasks, quit ThreadCells from the tray and back up your state and projects. Check the installer checksum and install in the same folder. Check History and provider connections after restarting.
 
 ## Linux
 

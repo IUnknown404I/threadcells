@@ -65,14 +65,13 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
     fireEvent.click(screen.getByText('Create Session & Spawn Agent'))
     await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     expect(screen.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION')).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION'), { target: { value: '  CAO-UI-T1-IMPLEMENTATION  ' } })
     const spawnButtons = screen.getAllByText('Create Session')
     fireEvent.click(spawnButtons[spawnButtons.length - 1])
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'CAO-UI-T1-IMPLEMENTATION', undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'CAO-UI-T1-IMPLEMENTATION', undefined, undefined, undefined, undefined))
   })
 
   it('uses canonical runtime availability and explains disabled provider CLIs', async () => {
@@ -102,8 +101,7 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
     fireEvent.click(screen.getByText('Create Session & Spawn Agent'))
     await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     const sessionName = screen.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION')
     fireEvent.change(sessionName, { target: { value: '  CAO — Mobile UI Adaptation  ' } })
     expect(sessionName).toHaveValue('  CAO — Mobile UI Adaptation  ')
@@ -113,7 +111,7 @@ describe('session creation and canonical ordering', () => {
       'codex',
       'developer',
       'CAO — Mobile UI Adaptation',
-      undefined,
+      undefined, undefined, undefined, undefined,
     ))
   })
 
@@ -122,11 +120,10 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
     fireEvent.click(screen.getByText('Create Session & Spawn Agent'))
     await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.change(screen.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION'), { target: { value: 'a.b.c' } })
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'a_b_c', undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'a_b_c', undefined, undefined, undefined, undefined))
   })
 
   it('keeps a user-selected main Create Session provider', async () => {
@@ -140,11 +137,10 @@ describe('session creation and canonical ordering', () => {
     await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'codex' }))
     fireEvent.click(screen.getByRole('button', { name: /^kiro cli/i }))
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, undefined, undefined, undefined))
   })
 
   it('keeps launch blocked on a project error, retries and restores focus inside the dialog', async () => {
@@ -155,7 +151,7 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel navigationIntent="create-session" />)
     const dialog = within(await screen.findByRole('dialog'))
     expect(await dialog.findByRole('alert')).toHaveTextContent('Could not load projects')
-    fireEvent.click(dialog.getByText('developer'))
+    fireEvent.click(await dialog.findByRole('button', { name: 'Developer' }))
     expect(dialog.getByRole('button', { name: 'Create Session' })).toBeDisabled()
     fireEvent.keyDown(dialog.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION'), { key: 'Enter' })
     expect(create).not.toHaveBeenCalled()
@@ -188,10 +184,9 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(screen.getByText('Project B'))
     expect(screen.getByText('/work/project-b')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, 'project-b', undefined, expect.any(String)))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, 'project-b', expect.any(String), undefined))
   })
 
   it('reuses one work-context request identity after an uncertain Project launch response', async () => {
@@ -204,15 +199,14 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
     fireEvent.click(await screen.findByRole('button', { name: 'Create Session & Spawn Agent' }))
     await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
     expect(await screen.findByRole('alert')).toHaveTextContent('response lost')
 
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2))
-    expect(create.mock.calls[0][6]).toMatch(/[0-9a-f-]{36}/)
-    expect(create.mock.calls[1][6]).toBe(create.mock.calls[0][6])
+    expect(create.mock.calls[0][5]).toMatch(/[0-9a-f-]{36}/)
+    expect(create.mock.calls[1][5]).toBe(create.mock.calls[0][5])
   })
 
   it('omits a blank session name and shows duplicate-name errors in the modal', async () => {
@@ -220,13 +214,12 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
     fireEvent.click(screen.getByText('Create Session & Spawn Agent'))
     await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.change(screen.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION'), { target: { value: '   ' } })
     const spawnButtons = screen.getAllByText('Create Session')
     fireEvent.click(spawnButtons[spawnButtons.length - 1])
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, undefined, undefined, undefined))
     expect(screen.getByRole('alert')).toHaveTextContent("Session 'cao-duplicate' already exists")
   })
 
@@ -237,8 +230,7 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel />)
     fireEvent.click(screen.getByText('Create Session & Spawn Agent'))
     await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     const spawnButton = screen.getAllByText('Create Session').slice(-1)[0]
     fireEvent.click(spawnButton)
     fireEvent.click(spawnButton)
@@ -246,62 +238,27 @@ describe('session creation and canonical ordering', () => {
     expect(screen.getByRole('button', { name: 'Creating...' })).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByText('Working Directory')).not.toBeInTheDocument()
     expect(create).toHaveBeenCalledTimes(1)
-    expect(create).toHaveBeenCalledWith('codex', 'developer', undefined, undefined)
+    expect(create).toHaveBeenCalledWith('codex', 'developer', undefined, undefined, undefined, undefined, undefined)
 
     resolveCreate()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Creating...' })).not.toBeInTheDocument())
   })
 
-  it('requires structured operator authorization for a manual XHigh owner launch', async () => {
+  it('offers the six roles without asking for a password or an operator session', async () => {
+    const login = vi.spyOn(api, 'createOperatorSession')
     const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
-    const login = vi.spyOn(api, 'createOperatorSession').mockResolvedValue({ authenticated: true })
-    const grant = { launch_id: 'launch-1', grant: 'one-use-token', expires_in_seconds: 120 }
-    const issueGrant = vi.spyOn(api, 'createXHighGrant').mockResolvedValue(grant)
-    vi.spyOn(api, 'listProviders').mockResolvedValue([{ name: 'codex', binary: 'codex', installed: true }])
-    vi.spyOn(api, 'listProfiles').mockResolvedValue([
-      {
-        name: 'critical_sol_xhigh_owner',
-        description: 'Exceptional owner executor',
-        source: 'built-in',
-        execution_mode: 'owner_executor',
-        owner_authorization_required: true,
-        revision_id: 'profile-rev-1',
-      },
-    ])
-
-    render(<AgentPanel />)
-    fireEvent.click(screen.getByText('Create Session & Spawn Agent'))
-    await waitFor(() => expect(screen.queryByText('Loading profiles...')).not.toBeInTheDocument())
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('critical_sol_xhigh_owner')[0])
-
-    expect(screen.getByText('Exceptional XHigh owner-executor')).toBeInTheDocument()
-    const submit = screen.getAllByRole('button', { name: 'Create Session' }).slice(-1)[0]
-    expect(submit).toBeDisabled()
-    fireEvent.click(screen.getByLabelText('Confirm exceptional XHigh launch'))
-    fireEvent.change(screen.getByLabelText('Operator secret'), { target: { value: 'operator-passphrase' } })
-    expect(submit).not.toBeDisabled()
-    fireEvent.click(submit)
-
-    await waitFor(() => expect(login).toHaveBeenCalledWith('operator-passphrase'))
-    expect(issueGrant).toHaveBeenCalledWith({
-      agent_profile: 'critical_sol_xhigh_owner',
-      provider: 'codex',
-      working_directory: undefined,
-      requested_session_name: undefined,
-      project_id: undefined,
-      launch_mode: 'new_session',
-      confirmed: true,
-    })
-    expect(create).toHaveBeenCalledWith(
-      'codex',
-      'critical_sol_xhigh_owner',
-      undefined,
-      undefined,
-      '',
-      grant,
-      undefined,
-    )
+    const roles = ['architect', 'developer', 'reviewer', 'frontend', 'investigator', 'supervisor']
+    vi.mocked(api.listProfiles).mockResolvedValue(roles.map(name => ({ name, description: name, source: 'built-in' })))
+    render(<AgentPanel navigationIntent="create-session" />)
+    const picker = within(await screen.findByRole('group', { name: 'Choose a role' }))
+    expect(picker.getAllByRole('button')).toHaveLength(6)
+    expect(picker.getByRole('button', { name: 'Supervisor' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(picker.getByRole('button', { name: 'Bug investigator' }))
+    expect(screen.getByText(/Traces a bug/)).toHaveTextContent('without editing files')
+    expect(document.querySelector('input[type=password]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'investigator', undefined, undefined, undefined, undefined, undefined))
+    expect(login).not.toHaveBeenCalled()
   })
 
   it.each([false, true])('focuses a newly created agent unless the user moved on (%s)', async movedOn => {
@@ -320,8 +277,7 @@ describe('session creation and canonical ordering', () => {
     render(<AgentPanel/>)
     const launch = screen.getByRole('button', { name: 'Create Session & Spawn Agent' })
     fireEvent.click(launch)
-    fireEvent.click(await screen.findByRole('button', { name: 'Select a profile...' }))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
     await screen.findByTestId('agent-session-detail-session-focus')
     if (movedOn) {
@@ -417,9 +373,6 @@ describe('session creation and canonical ordering', () => {
       } as never,
     })
     vi.spyOn(api, 'getSession').mockResolvedValue({ session: currentSession, terminals } as never)
-    vi.mocked(api.getRecoveryTakeoverCapabilities).mockResolvedValue({
-      capabilities: [{ terminal_id: 'running-actions', eligible: true, reason_code: null }],
-    })
 
     render(<AgentPanel />)
     fireEvent.click(await screen.findByRole('button', { name: 'Expand action-layout' }))
@@ -447,9 +400,7 @@ describe('session creation and canonical ordering', () => {
     }
 
     const runningCard = screen.getByTestId('agent-detail-card-running-actions')
-    const recoveryAction = await screen.findByTestId('agent-recovery-action-running-actions')
-    expect(within(recoveryAction).getByRole('button', { name: 'Recover agent' })).toHaveAttribute('data-tip', 'Recover supervisor authority')
-    expect(screen.queryByTestId('agent-recovery-action-exited-actions')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Recover agent' })).toBeNull()
     const terminalAction = within(runningCard).getByRole('button', { name: 'Open live terminal' })
     const exitAction = within(runningCard).getByRole('button', { name: 'Finish terminal' })
     const deleteAction = within(runningCard).getByRole('button', { name: 'Delete Terminal' })
@@ -553,13 +504,12 @@ describe('session creation and canonical ordering', () => {
     expect(resolvedPath).toHaveTextContent('/srv/session-root')
     expect(resolvedPath).toHaveClass('text-gray-500')
     expect(screen.queryByText('Working Directory', { exact: true })).not.toBeInTheDocument()
-    expect(screen.queryByText('Exceptional XHigh owner-executor')).not.toBeInTheDocument()
+    expect(document.querySelector('input[type=password]')).toBeNull()
     expect(screen.queryByLabelText('Operator secret')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button').some(button => button.textContent?.includes('codex'))).toBe(true)
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
+    expect(screen.getByRole('button', { name: 'Developer' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'codex', 'developer', '/srv/session-root'))
+    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'codex', 'developer', '/srv/session-root', undefined, undefined))
   })
 
   it('keeps Add Agent project inheritance blank until deliberately selected and resolves its canonical path', async () => {
@@ -584,80 +534,25 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select a project to work in…' }))
     fireEvent.click(screen.getByText('B'))
     expect(screen.getByTestId('add-agent-resolved-working-directory')).toHaveTextContent('/b')
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('developer')[0])
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'kiro_cli', 'developer', '/b', 'b'))
+    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'kiro_cli', 'developer', '/b', 'b', undefined))
   })
 
-  it('authorizes an XHigh Add Agent with the shared one-use existing-session grant and clears the secret', async () => {
-    const existing = { ...session('lifetime-owner-existing', '100'), name: 'cao-owner-existing' }
-    const terminal = { id: 'existing-agent', tmux_session: existing.name, tmux_window: '0', provider: 'codex', agent_profile: 'developer', last_active: null }
-    const grant = { launch_id: 'add-launch-1', grant: 'one-use-add-token', expires_in_seconds: 60 }
-    const login = vi.spyOn(api, 'createOperatorSession')
-      .mockRejectedValueOnce(new Error('Not authorized: operator authentication failed'))
-      .mockResolvedValue({ authenticated: true })
-    const issueGrant = vi.spyOn(api, 'createXHighGrant').mockResolvedValue(grant)
-    const addTerminal = vi.spyOn(api, 'addTerminalToSession').mockResolvedValue({} as never)
-    vi.spyOn(api, 'listProviders').mockResolvedValue([{ name: 'codex', binary: 'codex', installed: true }])
-    vi.spyOn(api, 'listProfiles').mockResolvedValue([
-      { name: 'developer', description: 'Ordinary worker', source: 'built-in' },
-      { name: 'critical_sol_xhigh_owner', description: 'Exceptional owner executor', source: 'built-in', execution_mode: 'owner_executor', owner_authorization_required: true },
-    ])
-    vi.spyOn(api, 'getSession').mockResolvedValue({ session: existing, terminals: [terminal] })
-    vi.spyOn(api, 'getSessionWorkingDirectory').mockResolvedValue({ working_directory: '/srv/session-owner-root' })
-    vi.spyOn(api, 'getWorkingDirectory').mockResolvedValue({ working_directory: '/srv/session-owner-root' })
-    useStore.setState({ sessions: [existing], activeSession: existing.id, activeSessionDetail: { session: existing, terminals: [terminal] } })
-
+  it('defaults to developer and excludes a second supervisor when the active session already has one', async () => {
+    const current = session('cao-existing', '100')
+    const terminal = { id: 'coordinator', tmux_session: current.name, tmux_window: '0', provider: 'codex', agent_profile: 'supervisor', last_active: null }
+    vi.mocked(api.listProfiles).mockResolvedValue(['supervisor', 'developer', 'reviewer'].map(name => ({ name, description: name, source: 'built-in' })))
+    vi.spyOn(api, 'getSessionWorkingDirectory').mockResolvedValue({ working_directory: '/srv/work' })
+    vi.spyOn(api, 'getSession').mockResolvedValue({ session: current, terminals: [terminal] })
+    useStore.setState({ sessions: [current], activeSession: current.id, activeSessionDetail: { session: current, terminals: [terminal] } })
     render(<AgentPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Expand owner-existing' }))
-    expect(api.getSessionWorkingDirectory).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Expand existing' }))
+    await screen.findByTestId('agent-detail-card-coordinator')
     fireEvent.click(screen.getByText('Add Agent'))
-    await waitFor(() => expect(api.getSessionWorkingDirectory).toHaveBeenCalledWith(existing.id))
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('critical_sol_xhigh_owner')[0])
-
-    expect(screen.getByText('Exceptional XHigh owner-executor')).toBeInTheDocument()
-    const submit = screen.getByRole('button', { name: 'Add' })
-    expect(submit).toBeDisabled()
-    fireEvent.click(screen.getByLabelText('Confirm exceptional XHigh launch'))
-    expect(submit).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Operator secret'), { target: { value: 'wrong-secret' } })
-    expect(submit).not.toBeDisabled()
-    fireEvent.click(submit)
-
-    expect(await screen.findByText(/operator authentication failed/)).toBeInTheDocument()
-    expect(issueGrant).not.toHaveBeenCalled()
-    expect(addTerminal).not.toHaveBeenCalled()
-
-    fireEvent.change(screen.getByLabelText('Operator secret'), { target: { value: 'correct-operator-secret' } })
-    fireEvent.click(submit)
-    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith(
-      existing.id,
-      'codex',
-      'critical_sol_xhigh_owner',
-      '/srv/session-owner-root',
-      undefined,
-      grant,
-    ))
-    expect(issueGrant).toHaveBeenCalledWith({
-      agent_profile: 'critical_sol_xhigh_owner',
-      provider: 'codex',
-      working_directory: '/srv/session-owner-root',
-      requested_session_name: existing.id,
-      project_id: undefined,
-      launch_mode: 'existing_session',
-      confirmed: true,
-    })
-    expect(login).toHaveBeenNthCalledWith(1, 'wrong-secret')
-    expect(login).toHaveBeenNthCalledWith(2, 'correct-operator-secret')
-    await waitFor(() => expect(screen.queryByLabelText('Operator secret')).not.toBeInTheDocument())
-
-    fireEvent.click(screen.getByText('Add Agent'))
-    fireEvent.click(screen.getByText('Select a profile...'))
-    fireEvent.click(screen.getAllByText('critical_sol_xhigh_owner')[0])
-    expect(screen.getByLabelText('Operator secret')).toHaveValue('')
-    expect(screen.getByLabelText('Confirm exceptional XHigh launch')).not.toBeChecked()
+    fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
+    expect(screen.queryByRole('button', { name: /^Supervisor/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Reviewer/ })).toBeInTheDocument()
+    expect(document.querySelector('input[type=password]')).toBeNull()
   })
 
   it('shows total and active provider processes on Home and keeps metrics navigable', async () => {
@@ -1026,7 +921,12 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand owner-badges' }))
     const detail = await screen.findByTestId(`agent-detail-card-${ownerTerminal.id}`)
     assertCategoricalBadges(detail)
-    expect(within(screen.getByTestId(`owner-decision-${ownerTerminal.id}`)).getByText(reason, { exact: false })).toBeInTheDocument()
+    const decision = within(screen.getByTestId(`owner-decision-${ownerTerminal.id}`))
+    const explanation = decision.getByText(reason.trim())
+    expect(explanation).toHaveClass('line-clamp-2')
+    fireEvent.click(decision.getByRole('button', { name: /Show more/ }))
+    expect(explanation).not.toHaveClass('line-clamp-2')
+    expect(explanation.textContent).toBe(reason)
     home.unmount()
 
     render(<AgentPanel navigationSearch="?tab=agents&agentView=statuses" />)
@@ -1474,196 +1374,5 @@ describe('graceful exit authority feedback', () => {
     expect(exitAction).toBeDisabled()
     expect(screen.getAllByText('Replaced during recovery').length).toBeGreaterThan(0)
     expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
-  })
-})
-
-describe('owner-authorized recovery takeover', () => {
-  const recoverySession = { ...session('recovery-session', '100'), name: 'cao-recovery-old' }
-  const terminal = {
-    id: 'a11ce001',
-    tmux_session: recoverySession.name,
-    tmux_window: 'old-owner',
-    provider: 'codex',
-    agent_profile: 'critical_sol_xhigh_owner',
-    project_id: 'project-1',
-    project_name: 'Recovery Project',
-    project_path: '/repo',
-    last_active: null,
-  }
-
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    useStore.setState({
-      sessions: [recoverySession],
-      activeSession: recoverySession.id,
-      activeSessionDetail: { session: recoverySession, terminals: [terminal] },
-      terminalStatuses: {
-        [terminal.id]: {
-          activity: 'idle',
-          lifecycle: 'running',
-          context_role: 'supervisor',
-          launch_worktree: '/repo',
-        },
-      } as never,
-      snackbar: null,
-      connected: true,
-    })
-    vi.spyOn(api, 'listProviders').mockResolvedValue([
-      { name: 'codex', binary: 'codex', installed: true },
-    ])
-    vi.spyOn(api, 'listProfiles').mockResolvedValue([
-      {
-        name: 'critical_sol_xhigh_owner',
-        description: 'Exceptional owner executor',
-        source: 'built-in',
-        owner_authorization_required: true,
-      },
-    ])
-    vi.spyOn(api, 'listProjects').mockResolvedValue([])
-    vi.spyOn(api, 'getSession').mockResolvedValue({
-      session: recoverySession,
-      terminals: [terminal],
-    } as never)
-    vi.spyOn(api, 'getTerminalStatus').mockResolvedValue({
-      ...terminal,
-      activity: 'idle',
-      lifecycle: 'running',
-      context_role: 'supervisor',
-      launch_worktree: '/repo',
-    } as never)
-    installUiReadModelSpies()
-  })
-
-  it('inspects dirty state and sends one exact takeover capability', async () => {
-    vi.mocked(api.getRecoveryTakeoverCapabilities).mockResolvedValue({
-      capabilities: [{ terminal_id: terminal.id, eligible: true, reason_code: null }],
-    })
-    vi.spyOn(api, 'getOperatorSession').mockResolvedValue({
-      configured: true,
-      configuration_state: 'ready',
-      authenticated: true,
-      expires_in_seconds: 240,
-      session_ttl_seconds: 300,
-      verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE',
-    })
-    vi.spyOn(api, 'getRecoveryTakeoverPreview').mockResolvedValue({
-      eligible: true,
-      reason_code: null,
-      runtime_absent: true,
-      terminal: {
-        id: terminal.id,
-        project_id: 'project-1',
-        project_name: 'Recovery Project',
-        session_id: recoverySession.id,
-        tmux_session: recoverySession.name,
-        tmux_window: terminal.tmux_window,
-        launch_worktree: '/repo',
-        project_path: '/repo',
-        runtime_lifecycle: 'running',
-        writer_authority_generation: 'a'.repeat(32),
-        runtime_generation: '11111111-1111-4111-8111-111111111111',
-      },
-      worktree: { state: 'dirty', dirty: true, reason_code: null },
-      consequence: 'OLD_SUPERVISOR_PERMANENTLY_LOSES_WRITER_AUTHORITY',
-    })
-    const grant = vi.spyOn(api, 'createXHighGrant').mockResolvedValue({
-      grant: 'one-use-grant',
-      launch_id: 'launch-1',
-      expires_in_seconds: 60,
-    })
-    const takeover = vi.spyOn(api, 'createRecoveryTakeover').mockResolvedValue({
-      id: 'takeover-1',
-      request_id: 'request-1',
-      old_terminal_id: terminal.id,
-      new_terminal_id: 'b22ce001',
-      state: 'completed',
-      failure_reason: null,
-    })
-
-    render(<AgentPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Recover agent' }))
-    expect(screen.getByRole('dialog', { name: 'Recover supervisor authority' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Operator secret')).not.toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('button', { name: 'Inspect recovery' }))
-    expect(await screen.findByText('Uncommitted changes will be preserved')).toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Confirm recovery takeover'))
-    fireEvent.click(screen.getByRole('button', { name: 'Take over supervisor' }))
-
-    await waitFor(() => expect(takeover).toHaveBeenCalledTimes(1))
-    expect(grant).toHaveBeenCalledWith(expect.objectContaining({
-      launch_mode: 'recovery_takeover',
-      target_terminal_id: terminal.id,
-      expected_authority_generation: 'a'.repeat(32),
-      expected_runtime_generation: '11111111-1111-4111-8111-111111111111',
-      confirmed: true,
-    }))
-    expect(takeover.mock.calls[0][0]).toBe(terminal.id)
-    expect(takeover.mock.calls[0][1]).toEqual(expect.objectContaining({
-      owner_grant_launch_id: 'launch-1',
-      agent_profile: 'critical_sol_xhigh_owner',
-      provider: 'codex',
-    }))
-    expect(takeover.mock.calls[0][2]).toEqual(expect.objectContaining({
-      grant: 'one-use-grant',
-      launch_id: 'launch-1',
-    }))
-  })
-
-  it('hides recovery on Agents and Home when canonical preview rejects a healthy runtime', async () => {
-    vi.mocked(api.getRecoveryTakeoverCapabilities).mockResolvedValue({
-      capabilities: [{
-        terminal_id: terminal.id,
-        eligible: false,
-        reason_code: 'RECOVERY_HEALTHY_RUNTIME_ACTIVE',
-      }],
-    })
-
-    const agents = render(<AgentPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
-    await waitFor(() => expect(api.getRecoveryTakeoverCapabilities).toHaveBeenCalledWith(
-      [terminal.id], expect.any(AbortSignal),
-    ))
-    expect(document.querySelector('[data-tip="Recover supervisor authority"]')).not.toBeInTheDocument()
-    agents.unmount()
-
-    render(<DashboardHome onNavigate={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
-    await waitFor(() => expect(api.getRecoveryTakeoverCapabilities).toHaveBeenCalledTimes(2))
-    expect(document.querySelector('[data-tip="Recover supervisor authority"]')).not.toBeInTheDocument()
-  })
-
-  it('offers the same backend-authorized recovery action on Home', async () => {
-    vi.mocked(api.getRecoveryTakeoverCapabilities).mockResolvedValue({
-      capabilities: [{ terminal_id: terminal.id, eligible: true, reason_code: null }],
-    })
-
-    render(<DashboardHome onNavigate={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
-    const action = await screen.findByRole('button', { name: 'Recover agent' })
-    expect(action).toHaveAttribute('data-tip', 'Recover supervisor authority')
-    fireEvent.click(action)
-    expect(screen.getByRole('dialog', { name: 'Recover supervisor authority' })).toBeInTheDocument()
-  })
-
-  it.each([
-    ['recovery_fenced', 'RECOVERY_TARGET_NOT_TAKEOVER_ELIGIBLE'],
-    ['running', 'RECOVERY_RUNTIME_INVENTORY_UNAVAILABLE'],
-  ])('fails closed for %s recovery authority', async (lifecycle, reasonCode) => {
-    vi.mocked(api.getTerminalStatus).mockResolvedValue({
-      ...terminal,
-      activity: 'idle',
-      lifecycle,
-      context_role: 'supervisor',
-      launch_worktree: '/repo',
-    } as never)
-    vi.mocked(api.getRecoveryTakeoverCapabilities).mockResolvedValue({
-      capabilities: [{ terminal_id: terminal.id, eligible: false, reason_code: reasonCode }],
-    })
-
-    render(<AgentPanel />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Expand recovery-old' }))
-    await waitFor(() => expect(api.getRecoveryTakeoverCapabilities).toHaveBeenCalled())
-    expect(screen.queryByRole('button', { name: 'Recover agent' })).not.toBeInTheDocument()
   })
 })

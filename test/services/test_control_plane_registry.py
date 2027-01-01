@@ -13,24 +13,12 @@ from cli_agent_orchestrator.providers.registry import build_provider_adapter_reg
 from cli_agent_orchestrator.services import control_plane_registry as registry_service
 
 EXPECTED_BUILTIN_PROFILE_IDS = {
-    "architect_sol_high",
-    "code_supervisor",
-    "critical_sol_xhigh_owner",
+    "supervisor",
     "developer",
-    "developer_sol_medium",
-    "developer_terra_high",
-    "developer_terra_medium",
-    "framer_connect_luna_low",
-    "frontend_sol_medium",
     "reviewer",
-    "reviewer_sol_high",
-    "reviewer_sol_medium",
-    "reviewer_terra_high",
-    "strategist_sol_medium",
-    "supervisor_sol_medium",
-    "supervisor_terra_medium",
-    "uiux_sol_high",
-    "worker_luna_medium",
+    "frontend",
+    "architect",
+    "investigator",
 }
 
 
@@ -89,11 +77,10 @@ def _profile(**overrides):
 def test_registry_revisions_are_immutable_and_launch_snapshot_is_exact(registry_db):
     adapters = build_provider_adapter_registry(discover=False)
     registry_service.initialize_control_plane_registries(adapters)
-    first = registry_service.save_profile(_profile(), actor="operator", trusted_operator=True)
+    first = registry_service.save_profile(_profile(), actor="operator")
     second = registry_service.save_profile(
         _profile(instructions="Review the assigned bounded change and report findings."),
         actor="operator",
-        trusted_operator=True,
     )
 
     assert first["revision_number"] == 1
@@ -122,9 +109,7 @@ def test_registry_revisions_are_immutable_and_launch_snapshot_is_exact(registry_
     # A live terminal keeps its admitted revision and effective tool list after restart.
     from cli_agent_orchestrator.providers.manager import ProviderManager
 
-    third = registry_service.save_profile(
-        _profile(model="new-model"), actor="operator", trusted_operator=True
-    )
+    third = registry_service.save_profile(_profile(model="new-model"), actor="operator")
     restored = ProviderManager().get_provider("snapshot-terminal")
     command = restored._build_codex_command()
     assert "new-model" not in command
@@ -153,7 +138,7 @@ def test_packaged_bootstrap_restores_complete_accepted_profile_inventory(registr
 
     records = registry_service.list_profiles(include_disabled=True)
     assert {record["profile_id"] for record in records} == EXPECTED_BUILTIN_PROFILE_IDS
-    assert len(records) == 18
+    assert len(records) == 6
     assert all(record["built_in"] and record["enabled"] for record in records)
 
     for profile_id in ("developer", "code_supervisor"):
@@ -176,7 +161,7 @@ def test_packaged_bootstrap_restores_complete_accepted_profile_inventory(registr
         detail = json.loads(receipt.detail_json)
         assert detail == {
             "status": "seeded",
-            "built_in_count": 18,
+            "built_in_count": 6,
             "built_in_ids": sorted(EXPECTED_BUILTIN_PROFILE_IDS),
         }
 
@@ -195,13 +180,11 @@ def test_registry_and_spawn_profile_apis_share_the_exact_canonical_inventory(reg
 
     assert {record["profile_id"] for record in registry_records} == (EXPECTED_BUILTIN_PROFILE_IDS)
     assert {record["name"] for record in spawn_records} == EXPECTED_BUILTIN_PROFILE_IDS
-    assert len(registry_records) == len(spawn_records) == 18
+    assert len(registry_records) == len(spawn_records) == 6
     assert all(record["built_in"] and record["enabled"] for record in spawn_records)
-    specialist = next(
-        record for record in spawn_records if record["name"] == "developer_sol_medium"
-    )
+    specialist = next(record for record in spawn_records if record["name"] == "frontend")
     assert specialist["execution_mode"] == "executor"
-    assert specialist["owner_authorization_required"] is False
+    assert "owner_authorization_required" not in specialist
 
 
 def test_packaged_inventory_upgrades_after_legacy_receipt_without_rescan(
@@ -250,7 +233,7 @@ def test_untrusted_profile_import_rejects_executable_capability_and_wildcard(reg
     )
 
     with pytest.raises(registry_service.RegistryValidationError) as raised:
-        registry_service.save_profile(unsafe, actor="import", trusted_operator=False)
+        registry_service.save_profile(unsafe, actor="import")
 
     pointers = {issue["pointer"] for issue in raised.value.issues}
     assert "/allowed_tools" in pointers
@@ -279,124 +262,68 @@ def test_untrusted_profile_import_rejects_every_privileged_semantic(registry_db,
     )
 
     with pytest.raises(registry_service.RegistryValidationError) as raised:
-        registry_service.save_profile(
-            _profile(**overrides), actor="legacy_file_migration", trusted_operator=False
+        registry_service.save_profile(_profile(**overrides), actor="legacy_file_migration")
+
+    assert any(issue["code"] == "unsupported_authority" for issue in raised.value.issues)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"profile_id": "critical_sol_xhigh_owner"},
+        {"owner_authorization_required": True},
+        {"reasoning_level": "xhigh"},
+        {"execution_mode": "owner_executor"},
+        {"authority": {"sandbox_mode": "danger-full-access"}},
+    ],
+)
+def test_retired_capabilities_blocked_even_for_trusted_imports(registry_db, overrides):
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    with pytest.raises(registry_service.RegistryValidationError):
+        registry_service.save_profile(_profile(**overrides), actor="operator")
+
+
+def test_upgraded_privileged_revision_is_archived_and_cannot_relaunch(registry_db):
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    current = registry_service.save_profile(_profile(), actor="import")
+    with registry_db() as db:
+        revision = db.get(database.ProfileRevisionModel, current["revision_id"])
+        revision.document_json = json.dumps(
+            _profile(owner_authorization_required=True, execution_mode="owner_executor")
         )
-
-    assert any(issue["code"] == "trusted_operator_grant_required" for issue in raised.value.issues)
-
-
-def test_custom_privileged_revision_gets_server_owned_launch_policy(registry_db):
-    registry_service.initialize_control_plane_registries(
-        build_provider_adapter_registry(discover=False)
-    )
-    created = registry_service.save_profile(
-        _profile(
-            profile_id="custom-owner",
-            role="supervisor",
-            execution_mode="owner_executor",
-            reasoning_level="xhigh",
-            owner_authorization_required=True,
-        ),
-        actor="operator_session:test",
-        trusted_operator=True,
-    )
-
-    resolution = registry_service.resolve_launch("custom-owner", fallback_provider="codex")
-
-    assert resolution.profile_revision_id == created["revision_id"]
-    assert resolution.owner_grant_required is True
-    assert resolution.snapshot["launch_policy"] == {"owner_grant_required": True}
-    assert registry_service.get_profile("custom-owner")["owner_authorization_required"] is True
+        db.commit()
+    assert "custom-reviewer" not in {
+        p["name"] for p in registry_service.list_profiles(include_disabled=True)
+    }
+    assert registry_service.get_profile("custom-reviewer")["document"][
+        "owner_authorization_required"
+    ]
+    with pytest.raises(registry_service.RegistryValidationError):
+        registry_service.resolve_launch("custom-reviewer", "codex")
+    with pytest.raises(registry_service.RegistryConflictError):
+        registry_service.restore_runtime_profile(current["revision_id"], "custom-reviewer", "codex")
 
 
-@pytest.mark.parametrize("consumed", [False, True])
-def test_recreated_owner_profile_requires_its_consumed_grant(registry_db, consumed, tmp_path):
-    from cli_agent_orchestrator.providers.codex import ProviderError
-    from cli_agent_orchestrator.providers.manager import ProviderManager
+@pytest.mark.parametrize("name", sorted(EXPECTED_BUILTIN_PROFILE_IDS))
+@pytest.mark.parametrize("provider", ["codex", "claude_code", "deepseek_harness", "deepseek_api"])
+def test_portable_roles_preserve_permissions(registry_db, name, provider):
+    from cli_agent_orchestrator.models.provider_selection import LaunchSelection
 
     registry_service.initialize_control_plane_registries(
         build_provider_adapter_registry(discover=False)
     )
-    registry_service.save_profile(
-        _profile(
-            profile_id="custom-owner",
-            execution_mode="owner_executor",
-            owner_authorization_required=True,
-        ),
-        actor="operator",
-        trusted_operator=True,
+    launch = registry_service.resolve_launch(
+        name, provider, selection=LaunchSelection(provider_override=True)
     )
-    launch = registry_service.resolve_launch("custom-owner", "codex")
-    grant = database.issue_owner_launch_grant(
-        launch_id="owner-launch",
-        agent_profile="custom-owner",
-        provider="codex",
-        canonical_worktree=str(tmp_path),
-        requested_session_name=None,
+    assert launch.provider_adapter_id == provider
+    assert launch.profile.codexConfig["sandbox_mode"] == (
+        "read-only" if name in {"architect", "investigator", "reviewer"} else "workspace-write"
     )
-    database.create_terminal(
-        "owner-terminal",
-        "session",
-        "window",
-        "codex",
-        "custom-owner",
-        context_role="supervisor",
-        profile_revision_id=launch.profile_revision_id,
-        provider_config_revision_id=launch.provider_config_revision_id,
-        launch_snapshot=launch.snapshot,
-        privileged_launch=consumed,
-        owner_grant_token=grant if consumed else None,
-        owner_grant_launch_id="owner-launch" if consumed else None,
-        owner_grant_canonical_worktree=str(tmp_path),
-    )
-    restored = ProviderManager().get_provider("owner-terminal")
-    if consumed:
-        assert "STRUCTURED OWNER AUTHORIZATION" in restored._build_codex_command()
-    else:
-        with pytest.raises(ProviderError, match="require an owner grant"):
-            restored._build_codex_command()
-
-
-def test_restored_legacy_unrestricted_builtin_is_inspectable_but_cannot_relaunch(registry_db):
-    from cli_agent_orchestrator.providers.codex import ProviderError
-    from cli_agent_orchestrator.providers.manager import ProviderManager
-
-    registry_service.initialize_control_plane_registries(
-        build_provider_adapter_registry(discover=False)
-    )
-    registry_service.save_profile(
-        _profile(
-            profile_id="old-reviewer",
-            authority={
-                "approval_policy": "never",
-                "sandbox_mode": "danger-full-access",
-                "unrestricted_tools_authorized": False,
-            },
-        ),
-        actor="packaged_builtin",
-        trusted_operator=True,
-        built_in=True,
-    )
-    launch = registry_service.resolve_launch("old-reviewer", "codex")
-    assert not launch.owner_grant_required
-    database.create_terminal(
-        "old-terminal",
-        "session",
-        "window",
-        "codex",
-        "old-reviewer",
-        context_role="supervisor",
-        profile_revision_id=launch.profile_revision_id,
-        provider_config_revision_id=launch.provider_config_revision_id,
-        launch_snapshot=launch.snapshot,
-    )
-    manager = ProviderManager()
-    restored = manager.get_provider("old-terminal")
-    assert manager.get_provider("old-terminal") is restored
-    with pytest.raises(ProviderError, match="require an owner grant"):
-        restored._build_codex_command()
-    assert database.get_terminal_metadata("old-terminal")["launch_snapshot"] == launch.snapshot
+    assert "owner_grant_required" not in launch.snapshot.get("launch_policy", {})
 
 
 def test_public_provider_projection_redacts_secret_reference_values(registry_db):
@@ -474,14 +401,13 @@ def test_builtins_are_immutable_and_duplicate_creates_custom_identity(registry_d
     built_in = registry_service.get_profile("supervisor_sol_medium")["document"]
 
     with pytest.raises(registry_service.RegistryConflictError):
-        registry_service.save_profile(built_in, actor="operator", trusted_operator=True)
+        registry_service.save_profile(built_in, actor="operator")
     with pytest.raises(registry_service.RegistryConflictError):
         registry_service.set_profile_enabled("supervisor_sol_medium", False, actor="operator")
 
     duplicate = registry_service.save_profile(
         built_in,
         actor="operator",
-        trusted_operator=True,
         duplicate_builtin=True,
     )
     assert duplicate["document"]["profile_id"].startswith("supervisor_sol_medium-copy-")
@@ -502,9 +428,7 @@ def test_concurrent_identical_imports_converge_on_one_revision(registry_db):
     def import_profile():
         barrier.wait()
         outcomes.append(
-            registry_service.save_profile(
-                _profile(), actor="concurrent-import", trusted_operator=True
-            )["revision_id"]
+            registry_service.save_profile(_profile(), actor="concurrent-import")["revision_id"]
         )
 
     threads = [threading.Thread(target=import_profile) for _ in range(2)]
@@ -520,14 +444,15 @@ def test_concurrent_identical_imports_converge_on_one_revision(registry_db):
         assert db.query(database.ProfileRevisionModel).count() == 1
 
 
-def test_mixed_launch_preserves_profile_and_session_authority(registry_db):
+@pytest.mark.parametrize("coordinator", ["supervisor", "code_supervisor"])
+def test_mixed_launch_preserves_profile_and_session_authority(registry_db, coordinator):
     from cli_agent_orchestrator.models.provider_selection import LaunchSelection
     from cli_agent_orchestrator.providers.manager import ProviderManager
 
     registry_service.initialize_control_plane_registries(
         build_provider_adapter_registry(discover=False)
     )
-    original = registry_service.resolve_launch("code_supervisor", "codex")
+    original = registry_service.resolve_launch(coordinator, "codex")
     selection = LaunchSelection.model_validate(
         {
             "provider_override": True,
@@ -538,7 +463,7 @@ def test_mixed_launch_preserves_profile_and_session_authority(registry_db):
             },
         }
     )
-    launch = registry_service.resolve_launch("code_supervisor", "claude_code", selection=selection)
+    launch = registry_service.resolve_launch(coordinator, "claude_code", selection=selection)
     assert launch.provider_adapter_id == "claude_code"
     assert launch.profile.model == "sonnet"
     assert launch.snapshot["team"]["reviewer"]["model"] == "deepseek-flash"
@@ -550,7 +475,7 @@ def test_mixed_launch_preserves_profile_and_session_authority(registry_db):
         "session",
         "w",
         "claude_code",
-        "code_supervisor",
+        coordinator,
         context_role="supervisor",
         profile_revision_id=launch.profile_revision_id,
         provider_config_revision_id=launch.provider_config_revision_id,
@@ -562,10 +487,14 @@ def test_mixed_launch_preserves_profile_and_session_authority(registry_db):
         == "deepseek_harness"
     )
     assert registry_service.team_selection(data["session_id"], "developer").model == "local-choice"
+    assert registry_service.team_selection(data["session_id"], "frontend").model == "local-choice"
+    assert (
+        registry_service.team_selection(data["session_id"], "investigator").provider
+        == "deepseek_harness"
+    )
     assert registry_service.team_selection("different", "reviewer") is None
     assert (
-        registry_service.resolve_launch("code_supervisor", "claude_code").provider_adapter_id
-        == "codex"
+        registry_service.resolve_launch(coordinator, "claude_code").provider_adapter_id == "codex"
     )
     assert "sonnet" in ProviderManager().get_provider("new-mixed")._build_claude_argv()
 
@@ -593,3 +522,73 @@ def test_per_launch_selection_fails_closed(registry_db, profile, adapter, model)
         registry_service.resolve_launch(
             profile, adapter, selection=LaunchSelection(provider_override=True, model=model)
         )
+
+
+def test_existing_custom_role_keeps_its_identity_on_upgrade(registry_db, monkeypatch):
+    adapters = build_provider_adapter_registry(discover=False)
+    registry_service.initialize_control_plane_registries(adapters)
+    with registry_db() as db:
+        record = db.get(database.ProfileRecordModel, "architect")
+        record.built_in = False
+        db.commit()
+    custom = registry_service.save_profile(
+        _profile(profile_id="architect", instructions="Existing user instructions"),
+        actor="operator",
+    )
+    monkeypatch.setattr(registry_service, "_registry_initialized", False)
+    registry_service.initialize_control_plane_registries(adapters)
+    restored = registry_service.get_profile("architect")
+    assert not restored["built_in"]
+    assert restored["revision_id"] == custom["revision_id"]
+    assert restored["document"]["instructions"] == "Existing user instructions"
+
+
+def test_local_codex_model_for_portable_team(registry_db, tmp_path, monkeypatch):
+    from cli_agent_orchestrator.models import provider_selection as selection
+
+    monkeypatch.setattr(selection, "CAO_HOME_DIR", tmp_path)
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    file = tmp_path / "codex-model.txt"
+    choice = selection.LaunchSelection(provider_override=True)
+    assert choice.choice("codex").effective_model is None
+    file.write_text("local-model\n", encoding="utf-8-sig")
+    launch = registry_service.resolve_launch("supervisor", "codex", selection=choice)
+    assert launch.profile.model == "local-model"
+    implicit = registry_service.resolve_launch("supervisor", "codex")
+    assert implicit.snapshot["model"] == "local-model"
+    assert implicit.snapshot["provider_override"] is True
+    assert launch.snapshot["team"]["reviewer"]["model"] == "local-model"
+    assert choice.choice("claude_code").effective_model is None
+    explicit = selection.LaunchSelection(provider_override=True, model="explicit")
+    assert explicit.choice("codex").effective_model == "explicit"
+    file.write_text("--bad option")
+    assert choice.choice("codex").effective_model is None
+
+
+@pytest.mark.parametrize(
+    "adapter", ["gemini_cli", "copilot_cli", "kiro_cli", "opencode_cli", "q_cli", "kimi_cli"]
+)
+def test_portable_cli_selection_and_delegation(registry_db, adapter, monkeypatch):
+    import sys
+
+    from cli_agent_orchestrator.models.provider_selection import LaunchSelection
+
+    if adapter == "kimi_cli" and sys.platform != "linux":
+        pytest.skip("Kimi managed MCP needs a Linux descriptor")
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    choice = LaunchSelection.model_validate(
+        {
+            "provider_override": True,
+            "model": "example/model",
+            "team": {"reviewer": {"provider": "codex", "model": "other-model"}},
+        }
+    )
+    launch = registry_service.resolve_launch("supervisor", adapter, selection=choice)
+    assert launch.provider_adapter_id == adapter
+    assert launch.profile.model == "example/model"
+    assert launch.snapshot["team"]["developer"] == {"provider": adapter, "model": "example/model"}
+    assert launch.snapshot["team"]["reviewer"]["provider"] == "codex"

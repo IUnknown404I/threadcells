@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:9be7a09c1177cef1bd06b8c857672afbb8989b9561402eca7fc47d33d872392f
+source_sha256: sha256:72822f39a8f2eb3af1b7e85f2b86610ffe2693e681749dd91fc6f1b0ae55c2d3
 ---
 
 # Instalación
@@ -10,7 +10,7 @@ Esta guía explica la ruta de instalación local compatible y por qué ThreadCel
 
 ## Windows x64 en versión preliminar
 
-**[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe.sha256)
+**[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
 
 Versión preliminar sin firma digital. Verifica la suma antes de ejecutar el instalador. Instala Git for Windows. Guarda el instalador y la suma de verificación en la misma carpeta.
 
@@ -18,7 +18,7 @@ Abre PowerShell en esa carpeta y ejecuta la comprobación. Si se produce un erro
 
 ```powershell
 & {
-  $file = "ThreadCells-1.1.0-beta-windows-x64-preview-setup.exe"
+  $file = "ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe"
   $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
   $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
   if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -29,17 +29,22 @@ Abre PowerShell en esa carpeta y ejecuta la comprobación. Si se produce un erro
 ![Instalación de ThreadCells en Windows](../assets/windows-installer.png)
 
 1. Tras verificarlo, abre el instalador con tu cuenta de Windows. Elige el idioma y una carpeta vacía en un disco local. Abre ThreadCells desde Inicio. Incluye Python y ConPTY. Puedes abrir la consola sin WSL, Docker ni Node.js.
-2. En `http://127.0.0.1:9889`, abre **Configuración → General → Proyectos**. Registra un repositorio de confianza con la ruta local completa, por ejemplo `D:\Projects\Storefront`.
+2. Abre **Configuración → General → Proyectos**. Registra un repositorio de confianza con la ruta local completa, por ejemplo `D:\Projects\Storefront`.
 3. En **Configuración → Proveedores**, [conecta](providers.md) Codex, Claude Code, DeepSeek Harness o DeepSeek API. Para instalar Codex o Harness desde aquí necesitas Node.js y npm. La API directa solo requiere una clave de DeepSeek y funciona sin CLI.
-4. Al crear una sesión con `code_supervisor`, elige el proveedor y el modelo de cada rol en **Proveedores para tareas delegadas**. El desarrollador y el revisor heredan las opciones del supervisor hasta que las cambies. Se inician al recibir una tarea.
-5. Inicia un agente. Cerrar el navegador mantiene los agentes activos
+4. Para delegar tareas, crea una sesión con un supervisor. En **Proveedores para tareas delegadas**, conserva su proveedor y modelo o elige otros para desarrollo y revisión.
+5. Inicia un agente y consulta las tareas y los resultados en el historial.
+
+ThreadCells abre su propia ventana con Microsoft Edge WebView2 Runtime. Al iniciarlo de nuevo, esa ventana pasa al frente. Al cerrarla, elige **Minimizar a la bandeja** para que los agentes sigan activos o **Salir de ThreadCells** para detener el servidor y las terminales. Puedes guardar esta elección.
+
+Usa el engranaje o haz clic derecho en el icono de la bandeja para iniciar, detener o reiniciar el servidor y abrir la consola en el navegador. En la configuración de la aplicación puedes ajustar la acción de cierre, el idioma, las notificaciones y el inicio. Si la consola no se abre, revisa WebView2 Runtime y abre los registros desde la configuración.
 
 ### Datos y actualizaciones
 
 - Datos `%LOCALAPPDATA%\ThreadCells\State`
-- Antes de actualizar, termina las tareas, selecciona Stop ThreadCells en Inicio y haz una copia de seguridad. Actualiza en la misma carpeta
+- Antes de actualizar, termina las tareas, cierra ThreadCells como se indica arriba y guarda una copia de los datos y proyectos. Instala la actualización en la misma carpeta.
 - Con `/PORTABLE`, los datos se guardan en `ThreadCellsData` junto a `app`. No se crean accesos directos. Inicia con `app\ThreadCells.exe` y detén con `app\ThreadCells.exe --stop`. Las rutas de los árboles de trabajo siguen siendo absolutas.
-- Al desinstalar se conserva el historial. La limpieza de Linux y MCP administrado para Kimi no están disponibles en Windows
+- En Configuración → Acerca de verás tu versión y un enlace a GitHub si hay una actualización. Tú decides cuándo instalarla.
+- Ejecuta **Uninstall.exe** en la carpeta de instalación. Por defecto conserva los datos. Si marcas y confirmas la eliminación, se borrarán el historial, los ajustes y las carpetas gestionadas, incluidos los cambios sin guardar. Se conservan los proyectos externos y las copias independientes. La desinstalación silenciosa conserva los datos (`/S`)
 - Comprueba la VPN con cada proveedor. Mantén el acceso local
 - Usa una carpeta de un disco local y prueba primero con un repositorio de ejemplo
 
@@ -97,14 +102,14 @@ Esta disciplina es más deliberada que ejecutar directamente desde un checkout q
 
 ## Instalación desde el archivo de Linux
 
-[Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.1.0-beta/threadcells-1.1.0b0-local.tar.gz.sha256)
+[Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
 
 Descarga los dos archivos en una carpeta vacía. Abre Bash allí y ejecuta las comprobaciones. Detente si hay errores. Si todo es correcto, omite la compilación y continúa con la vista previa de instalación en la misma terminal.
 
 ```bash
-candidate="$PWD/threadcells-1.1.0b0-local" &&
-sha256sum -c threadcells-1.1.0b0-local.tar.gz.sha256 &&
-tar -xzf threadcells-1.1.0b0-local.tar.gz &&
+candidate="$PWD/threadcells-1.2.1b0-local" &&
+sha256sum -c threadcells-1.2.1b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.2.1b0-local.tar.gz &&
 python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
 ```
 

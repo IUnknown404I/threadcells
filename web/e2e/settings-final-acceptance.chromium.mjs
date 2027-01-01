@@ -9,33 +9,21 @@ import { chromium } from 'playwright'
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url))
 const evidenceDir = process.env.THREADCELLS_SETTINGS_EVIDENCE_DIR || path.join(tmpdir(), 'threadcells-settings-final-evidence')
-const profileIds = [
-  'architect_sol_high', 'code_supervisor', 'critical_sol_xhigh_owner', 'developer',
-  'developer_sol_medium', 'developer_terra_high', 'developer_terra_medium',
-  'framer_connect_luna_low', 'frontend_sol_medium', 'reviewer', 'reviewer_sol_high',
-  'reviewer_sol_medium', 'reviewer_terra_high', 'strategist_sol_medium',
-  'supervisor_sol_medium', 'supervisor_terra_medium', 'uiux_sol_high', 'worker_luna_medium',
-]
+const profileIds = ['supervisor', 'developer', 'reviewer', 'architect', 'frontend', 'investigator']
 const registryProfiles = profileIds.map((profileId, index) => ({
   profile_id: profileId,
   display_name: profileId,
-  description: profileId === 'critical_sol_xhigh_owner'
-    ? 'OWNER ONLY — exceptional direct critical architecture and implementation.'
-    : profileId === 'developer_sol_medium'
-      ? 'Precise implementation with unusually high reasoning density.'
-      : `${profileId} operational profile.`,
+  description: profileId,
   enabled: true,
   built_in: true,
   source: 'built-in',
   revision_id: `profile-revision-${index + 1}`,
   revision_number: 1,
   fingerprint: `fingerprint-${index + 1}`,
-  owner_authorization_required: profileId === 'critical_sol_xhigh_owner',
   document: {
     provider_config_id: 'builtin-codex',
-    model: profileId.includes('terra') ? 'gpt-5.6-terra' : 'gpt-5.6-sol',
-    reasoning_level: profileId.includes('high') ? 'high' : 'medium',
-    execution_mode: profileId.includes('supervisor') ? 'orchestrator' : profileId === 'critical_sol_xhigh_owner' ? 'owner_executor' : profileId.includes('reviewer') ? 'reviewer' : 'executor',
+    model: null, reasoning_level: null,
+    execution_mode: profileId === 'supervisor' ? 'orchestrator' : ['investigator', 'architect', 'reviewer'].includes(profileId) ? 'reviewer' : 'executor',
   },
 }))
 const spawnProfiles = registryProfiles.map(profile => ({
@@ -46,7 +34,6 @@ const spawnProfiles = registryProfiles.map(profile => ({
   built_in: true,
   revision_id: profile.revision_id,
   execution_mode: profile.document.execution_mode,
-  owner_authorization_required: profile.owner_authorization_required,
 }))
 const capacity = {
   resource_state: 'YELLOW', reasons: [],
@@ -148,6 +135,9 @@ try {
       await page.goto(`${origin}${surface.path}`)
       await page.getByRole('heading', { name: surface.heading, exact: true }).last().waitFor()
       await page.getByRole('link', { name: 'Telegram', exact: true }).waitFor()
+      const sections = page.getByRole('navigation', { name: 'Settings sections' })
+      assert.equal(await sections.locator('a > svg[aria-hidden="true"]').count(), 6)
+      assert.equal(await sections.locator('a[aria-current="page"]').count(), 1)
       if (surface.name === 'capacity') {
         await page.getByRole('heading', { name: 'Time zone', exact: true }).waitFor()
         assert.equal(await page.getByRole('combobox', { name: 'Time zone mode' }).getAttribute('value'), 'auto')
@@ -212,14 +202,17 @@ try {
     }
     const page = await context.newPage()
     await page.goto(`${origin}/settings/profiles`)
-    await page.getByText('18 of 18', { exact: true }).waitFor()
-    await page.getByLabel('Search profiles').fill('critical_sol_xhigh_owner')
-    await page.getByText('1 of 18', { exact: true }).waitFor()
-    assert.equal(await page.getByText('Owner only · exceptional direct critical architecture and implementation', { exact: true }).count(), 1)
+    await page.getByText('6 of 6', { exact: true }).waitFor()
+    assert.equal(await page.locator('input[type=password]').count(), 0)
+    await page.getByLabel('Search profiles').fill('investigator')
+    await page.getByText('1 of 6', { exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Bug investigator' }).waitFor()
+    assert.equal(await page.getByText(/without editing files/).count(), 1)
     const advanced = page.getByRole('button', { name: /Advanced import and validation/ })
     await advanced.focus()
     await page.keyboard.press('Enter')
     assert.equal(await page.getByLabel('Profile JSON').count(), 1, `keyboard expansion at ${viewport.width}px`)
+    await page.getByLabel('Operator secret').waitFor()
 
     await page.goto(`${origin}/settings/housekeeping`)
     await page.getByText('Cleanup policy', { exact: true }).waitFor()
@@ -255,11 +248,12 @@ try {
     await page.getByRole('link', { name: 'Agents' }).click()
     await page.getByRole('button', { name: 'Create Session & Spawn Agent' }).click()
     await page.getByRole('heading', { name: 'Create Session & Spawn Agent' }).waitFor()
-    await page.getByText('Precise implementation with unusually high reasoning density', { exact: true }).waitFor()
-    assert.equal(await page.getByText('Owner only · exceptional direct critical architecture and implementation', { exact: true }).count(), 1)
+    await page.getByText('Plans the work and delegates tasks to a developer or reviewer', { exact: true }).waitFor()
+    assert.equal(await page.locator('[data-profile] svg[aria-hidden="true"]').count(), profileIds.length)
+    assert.equal(await page.locator('input[type=password]').count(), 0)
     await context.close()
   }
-  console.log(JSON.stringify({ evidenceDir, profileCount: profileIds.length, viewports, evidence, assertions: ['current Capacity and Telegram navigation', 'browser-local time zone Auto/manual preference and reload', 'registry and Spawn inventory', 'operator-owned XHigh copy', 'Profiles keyboard access', 'Housekeeping human labels and structured report', 'Housekeeping disabled reason and safe retirement warning', 'About identity', 'touch navigation', 'WCAG-AA operational helper colors', 'no horizontal overflow'] }))
+  console.log(JSON.stringify({ evidenceDir, profileCount: profileIds.length, viewports, evidence, assertions: ['current Capacity and Telegram navigation', 'browser-local time zone Auto/manual preference and reload', 'registry and Spawn inventory', 'password-free profile list', 'Profiles keyboard access', 'Housekeeping human labels and structured report', 'Housekeeping disabled reason and safe retirement warning', 'About identity', 'touch navigation', 'WCAG-AA operational helper colors', 'no horizontal overflow'] }))
 } finally {
   await browser?.close()
   await new Promise(resolve => server.close(resolve))

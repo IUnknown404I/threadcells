@@ -20,21 +20,19 @@ An installed PWA retains the same network trust boundary. Its service worker can
 
 Sensitive control-plane mutations use a separate operator verifier provisioned by a distinct OS principal. The exact minimum secret length is five characters; longer randomly generated values are recommended.
 
-ThreadCells stores a salted scrypt verifier, short-lived session/grant digests, scope, issuer, expiry, consumption, and audit records—not the plaintext. The verifier and every parent directory must not be replaceable by the service account. The five-minute browser session uses an HttpOnly, SameSite=Strict cookie.
+ThreadCells stores a salted scrypt verifier and audit records. Protect the verifier and its parent directories from changes by the service account. The five-minute browser session uses an `HttpOnly`, `SameSite=Strict` cookie.
 
 This boundary protects configured mutations. It does not turn the whole Web UI into a multi-user authenticated application.
 
-### Exceptional owner launch
+### Agent access
 
-Owner-executor/XHigh launches require a one-use capability bound to the exact immutable profile revision, provider configuration revision, project/worktree, session request, topology, issuer, and delegation depth. It is consumed atomically with terminal metadata.
-
-The Web Create Session and Add Agent flows for the builtin `critical_sol_xhigh_owner` require the same exceptional warning, explicit confirmation, operator unlock, and scoped one-use capability. Add Agent binds the grant to the existing session and resolved canonical worktree rather than accepting a user-entered path. The local `critical_sol_xhigh_owner --owner-xhigh` path requires explicit interactive confirmation and loopback-only launch. None of these paths confers authority on children or unrelated Web Settings. Prompt text cannot mint or delegate owner authority.
+ThreadCells launches agents without an operator password. Sign in to your provider before the first launch. Protected changes in Settings still require authorization.
 
 ### Providers and imported artifacts
 
 Provider adapters are executable trusted packages and require operator review. Provider/profile JSON is untrusted declarative input: executable paths, commands, shell flags, environments, raw secrets, arbitrary MCP commands, and ungranted wildcard authority are rejected.
 
-Provider authentication stays in the provider's own supported mechanism. Registry exports omit secret values and one-use grants.
+Use the provider’s own sign-in method. Registry exports omit credentials.
 
 Per-terminal control credentials are scoped to the terminal/provider process. ThreadCells starts the long-lived tmux server through a credential-free bootstrap, so its persistent process command line does not retain a terminal credential. Those credentials remain sensitive to processes running as the same trusted runtime account.
 

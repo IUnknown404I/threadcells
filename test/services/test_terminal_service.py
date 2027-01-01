@@ -12,7 +12,7 @@ from cli_agent_orchestrator.services.terminal_service import (
 )
 
 
-def test_privileged_profile_rejects_prompt_token_without_server_grant(tmp_path):
+def test_legacy_privileged_profile_cannot_start(tmp_path):
     from cli_agent_orchestrator.services.operations_service import AdmissionDenied
 
     with pytest.raises(AdmissionDenied) as rejected:
@@ -23,10 +23,10 @@ def test_privileged_profile_rejects_prompt_token_without_server_grant(tmp_path):
             working_directory=str(tmp_path),
         )
 
-    assert rejected.value.reason_code == "OWNER_GRANT_REQUIRED"
+    assert rejected.value.reason_code == "PRIVILEGED_PROFILE_UNSUPPORTED"
 
 
-def test_existing_session_privileged_add_rejects_without_server_grant(tmp_path):
+def test_existing_session_privileged_add_rejected(tmp_path):
     from cli_agent_orchestrator.services.operations_service import AdmissionDenied
 
     with pytest.raises(AdmissionDenied) as rejected:
@@ -38,10 +38,10 @@ def test_existing_session_privileged_add_rejects_without_server_grant(tmp_path):
             working_directory=str(tmp_path),
         )
 
-    assert rejected.value.reason_code == "OWNER_GRANT_REQUIRED"
+    assert rejected.value.reason_code == "PRIVILEGED_PROFILE_UNSUPPORTED"
 
 
-def test_resolved_custom_privileged_profile_cannot_bypass_owner_grant(monkeypatch, tmp_path):
+def test_resolved_custom_privileged_profile_is_rejected(monkeypatch, tmp_path):
     from cli_agent_orchestrator.models.agent_profile import AgentProfile
     from cli_agent_orchestrator.services import control_plane_registry
     from cli_agent_orchestrator.services.operations_service import AdmissionDenied
@@ -58,7 +58,6 @@ def test_resolved_custom_privileged_profile_cannot_bypass_owner_grant(monkeypatc
         profile_revision_id="profile-revision",
         provider_config_revision_id="provider-revision",
         provider_adapter_id="codex",
-        owner_grant_required=True,
     )
     monkeypatch.setattr(control_plane_registry, "registry_is_initialized", lambda: True)
     monkeypatch.setattr(
@@ -73,7 +72,7 @@ def test_resolved_custom_privileged_profile_cannot_bypass_owner_grant(monkeypatc
             working_directory=str(tmp_path),
         )
 
-    assert rejected.value.reason_code == "OWNER_GRANT_REQUIRED"
+    assert rejected.value.reason_code == "PRIVILEGED_PROFILE_UNSUPPORTED"
 
 
 class TestTerminalServiceWorkingDirectory:

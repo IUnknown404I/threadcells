@@ -33,14 +33,17 @@ import os
 import re
 import shlex
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Optional
 
 from cli_agent_orchestrator.clients.tmux import tmux_client
+from cli_agent_orchestrator.models.agent_profile import AgentProfile
 from cli_agent_orchestrator.models.terminal import TerminalStatus
 from cli_agent_orchestrator.providers import native_windows
 from cli_agent_orchestrator.providers.base import BaseProvider
+from cli_agent_orchestrator.providers.portable_roles import waiting_for_permission
 from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
 from cli_agent_orchestrator.utils.mcp_runtime import CAO_MCP_SERVER_NAME, managed_stdio_config
 from cli_agent_orchestrator.utils.terminal import wait_for_shell, wait_until_status
@@ -158,11 +161,15 @@ class GeminiCliProvider(BaseProvider):
         agent_profile: Optional[str] = None,
         allowed_tools: Optional[list[str]] = None,
         skill_prompt: Optional[str] = None,
+        resolved_profile: Optional[AgentProfile] = None,
     ):
         """Initialize provider state."""
         super().__init__(terminal_id, session_name, window_name, allowed_tools, skill_prompt)
         self._initialized = False
         self._agent_profile = agent_profile
+        self._resolved_profile = resolved_profile
+        self._role_env: dict[str, str] = {}
+        self._role_dir: tempfile.TemporaryDirectory[str] | None = None
         # Track whether -i (prompt-interactive) flag is used so initialize()
         # can wait for COMPLETED instead of IDLE. When -i is used, Gemini
         # processes the system prompt as the first user message and produces
@@ -192,15 +199,44 @@ class GeminiCliProvider(BaseProvider):
         self._policy_path: Optional[str] = None
 
     def _build_gemini_command(self) -> str:
-        return shlex.join(self._build_gemini_argv())
+        argv = self._build_gemini_argv()
+        assignments = [f"{key}={shlex.quote(value)}" for key, value in self._role_env.items()]
+        return " ".join([*assignments, shlex.join(argv)])
+
+    def _portable_argv(self, profile: AgentProfile) -> list[str]:
+        """Scope prompts, policy and local MCP defaults to this process only."""
+        if self._role_dir is None:
+            self._role_dir = tempfile.TemporaryDirectory(prefix="threadcells-gemini-")
+        root = Path(self._role_dir.name)
+        system = root / "system.md"
+        system.write_text(self._apply_skill_prompt(profile.system_prompt or ""), encoding="utf-8")
+        settings = root / "defaults.json"
+        servers = {}
+        if CAO_MCP_SERVER_NAME in (profile.mcpServers or {}):
+            servers[CAO_MCP_SERVER_NAME] = managed_stdio_config()
+        settings.write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        self._role_env = {
+            "GEMINI_SYSTEM_MD": str(system),
+            "GEMINI_CLI_SYSTEM_DEFAULTS_PATH": str(settings),
+        }
+        argv = ["gemini"]
+        if profile.model:
+            argv.extend(["--model", profile.model])
+        if self._allowed_tools and "*" not in self._allowed_tools:
+            self._write_policy_deny_rules(self._allowed_tools)
+            if self._policy_path:
+                argv.extend(["--policy", self._policy_path])
+        return argv
 
     def _build_gemini_argv(self) -> list[str]:
         """Build provider options and optional project context before launch."""
+        if self._resolved_profile:
+            return self._portable_argv(self._resolved_profile)
         command_parts = ["gemini", "--yolo", "--sandbox", "false"]
 
         if self._agent_profile is not None:
             try:
-                profile = load_agent_profile(self._agent_profile)
+                profile = self._resolved_profile or load_agent_profile(self._agent_profile)
 
                 if profile.model:
                     command_parts.extend(["--model", profile.model])
@@ -284,7 +320,9 @@ class GeminiCliProvider(BaseProvider):
         if not excluded:
             return
 
-        policies_dir = Path.home() / ".gemini" / "policies"
+        policies_dir = (
+            Path(self._role_dir.name) if self._role_dir else Path.home() / ".gemini" / "policies"
+        )
         policies_dir.mkdir(parents=True, exist_ok=True)
         policy_path = policies_dir / f"cao-{self.terminal_id}.toml"
 
@@ -419,6 +457,7 @@ class GeminiCliProvider(BaseProvider):
                 self.session_name,
                 self.window_name,
                 native_windows.provider_argv(self._build_gemini_argv()),
+                env=self._role_env or None,
             )
         else:
             # Wait for shell prompt to appear in the tmux window
@@ -481,21 +520,14 @@ class GeminiCliProvider(BaseProvider):
         else:
             target_states = (TerminalStatus.IDLE, TerminalStatus.COMPLETED)
 
+        if self._resolved_profile:
+            target_states += (TerminalStatus.WAITING_USER_ANSWER,)
         while time.time() - init_start < init_timeout:
             status = self.get_status()
             if status in target_states:
                 break
             time.sleep(1.0)
         else:
-            # Capture diagnostic info for debugging initialization failures.
-            diag_output = tmux_client.get_history(self.session_name, self.window_name)
-            diag_last_50 = "\n".join((diag_output or "").splitlines()[-50:])
-            logger.error(
-                f"Gemini CLI init timeout diagnostic — terminal {self.terminal_id}, "
-                f"uses_prompt_interactive={self._uses_prompt_interactive}, "
-                f"target_states={target_states}, "
-                f"last 50 lines:\n{diag_last_50}"
-            )
             raise TimeoutError(
                 f"Gemini CLI initialization timed out after {init_timeout}s. "
                 f"Last status: {self.get_status()}"
@@ -537,6 +569,8 @@ class GeminiCliProvider(BaseProvider):
 
         # Strip ANSI codes for reliable pattern matching
         clean_output = re.sub(ANSI_CODE_PATTERN, "", output)
+        if self._resolved_profile and waiting_for_permission(clean_output):
+            return TerminalStatus.WAITING_USER_ANSWER
 
         # Check the bottom lines for the idle prompt.
         # Gemini's Ink TUI places the input box near the bottom with status bar below.
@@ -743,6 +777,10 @@ class GeminiCliProvider(BaseProvider):
         # Remove MCP servers from settings.json and policy deny rules
         self._unregister_mcp_servers()
         self._remove_policy_deny_rules()
+        if self._role_dir:
+            self._role_dir.cleanup()
+            self._role_dir = None
+            self._role_env.clear()
 
         # Remove GEMINI.md created for system prompt injection.
         # If the user had an existing GEMINI.md, restore it from backup.

@@ -1,6 +1,6 @@
 {
   "name": "threadcells-website",
-  "version": "1.1.0-beta",
+  "version": "1.2.1-beta",
   "private": true,
   "description": "Static public website and launch-media tooling for ThreadCells",
   "scripts": {

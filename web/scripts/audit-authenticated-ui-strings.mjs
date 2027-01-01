@@ -25,7 +25,6 @@ const allowed = new Map([
   ['src/components/ControlPlaneSettings.tsx', new Set(['· r', '· API', 'ThreadCells', 'Subaev Ruslan'])],
   ['src/components/DocsPanel.tsx', new Set(['ThreadCells'])],
   ['src/components/FlowsPanel.tsx', new Set(['cao flow add <file.md>'])],
-  ['src/components/SettingsPanel.tsx', new Set(['threadcells install developer'])],
 ])
 const visibleAttributes = new Set(['alt', 'aria-label', 'label', 'placeholder', 'title'])
 const survivors = []

@@ -44,7 +44,7 @@ export function DocsArticle({ markdown, locale }: { markdown: string; locale: Lo
         img: ({ src = '', alt = '' }) => {
           const value = typeof src === 'string' ? src : ''
           const [width, height] = value === '/media/windows-installer.png' ? [585, 445]
-            : value === '/media/provider-connections.png' ? [1232, 540] : [1440, 960]
+            : value === '/media/provider-connections.png' ? [1440, 860] : [1440, 960]
           return <ZoomableImage src={value.startsWith('/') ? assetPath(value) : value} alt={alt} width={width} height={height} className="docs-image" locale={locale} />
         },
       }}

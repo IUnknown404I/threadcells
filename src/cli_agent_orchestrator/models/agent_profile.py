@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PROFILE_SCHEMA_VERSION = 1
-PROFILE_EXECUTION_MODES = ("orchestrator", "owner_executor", "executor", "reviewer")
+PROFILE_EXECUTION_MODES = ("orchestrator", "executor", "reviewer")
 _REGISTRY_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 
 

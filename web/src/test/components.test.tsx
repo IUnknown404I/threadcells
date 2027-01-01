@@ -23,18 +23,13 @@ describe('WorkflowRecoveryNotice', () => {
         workflow_status: 'open',
         queued_task_count: 2,
       } as never}
-      capability={{
-        terminal_id: 'queued-owner',
-        eligible: false,
-        reason_code: 'RECOVERY_HEALTHY_RUNTIME_ACTIVE',
-      }}
     />)
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'Agent: Processing · Workflow: Open · Queued tasks: 2',
     )
-    expect(screen.getByText(/resuming this durable work automatically/i)).toBeInTheDocument()
-    expect(screen.getByText(/manual takeover is unavailable/i)).toBeInTheDocument()
+    expect(screen.getByText(/queued tasks are saved/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('stays hidden without an open durable Composer queue', () => {
@@ -69,32 +64,9 @@ describe('WorkflowRecoveryNotice', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Interrupted workflow recovery is pending',
     )
-    expect(screen.getByRole('status')).toHaveTextContent(/restoring the provider/i)
+    expect(screen.getByRole('status')).toHaveTextContent(/reconnecting to the provider/i)
     expect(screen.getByRole('status')).not.toHaveTextContent(/provider is ready/i)
     expect(screen.getByRole('status')).toHaveTextContent(/No resend is needed/i)
-  })
-
-  it('asks for owner-authorized recovery when takeover is available', () => {
-    render(<WorkflowRecoveryNotice
-      agent={{
-        id: 'owner-recovery',
-        activity: 'ready',
-        execution_state: 'ready',
-        lifecycle: 'running',
-        workflow_state: 'active',
-        workflow_status: 'open',
-        queued_task_count: 1,
-      } as never}
-      capability={{
-        terminal_id: 'owner-recovery',
-        eligible: true,
-        reason_code: null,
-      }}
-    />)
-
-    expect(screen.getByRole('status')).toHaveTextContent(/cannot advance automatically/i)
-    expect(screen.getByRole('status')).toHaveTextContent(/owner-authorized recovery action/i)
-    expect(screen.queryByText(/resuming this durable work automatically/i)).not.toBeInTheDocument()
   })
 })
 

@@ -34,7 +34,75 @@ def registration() -> tuple[int, int, int] | None:
         return None
 
 
-def run_installer(installer: Path) -> None:
+def check_desktop_window(launcher: Path, record: Path, port: int) -> None:
+    """Exercise the real WebView2 and tray on an interactive Windows desktop."""
+    import win32con
+    import win32gui
+    import win32process
+
+    def handles(parent: int = 0) -> list[int]:
+        result: list[int] = []
+
+        def collect(hwnd: int, _: None) -> None:
+            if win32gui.IsWindowVisible(hwnd) and (
+                parent or win32process.GetWindowThreadProcessId(hwnd)[1] == shell.pid
+            ):
+                result.append(hwnd)
+
+        if parent:
+            win32gui.EnumChildWindows(parent, collect, None)
+        else:
+            win32gui.EnumWindows(collect, None)
+        return result
+
+    def wait_for_ui(*, browser: bool) -> int:
+        deadline = time.monotonic() + 100
+        while time.monotonic() < deadline:
+            check(shell.poll() is None, "Desktop window exited prematurely")
+            for window in handles():
+                if win32gui.GetWindowText(window) != "ThreadCells":
+                    continue
+                if not browser:
+                    return window
+                for child in handles(window):
+                    if win32gui.GetClassName(child) == "Chrome_WidgetWin_1" and (
+                        win32gui.GetWindowText(child) == "ThreadCells"
+                    ):
+                        # The WebView must sit below the server controls.
+                        top = win32gui.ClientToScreen(window, (0, 0))[1]
+                        check(win32gui.GetWindowRect(child)[1] > top, "Toolbar obscures WebView2")
+                        return window
+            time.sleep(0.1)
+        raise TimeoutError("Could not open the installed ThreadCells workspace")
+
+    check((launcher.parents[1] / "portable.ini").is_file(), "Expected portable test data")
+    preferences = record.parent / "desktop-settings.json"
+    preferences.write_text('{"close":"tray"}', encoding="utf-8")
+    start_args = [launcher, "--port", str(port)]
+    shell = subprocess.Popen(start_args)
+    try:
+        window = wait_for_ui(browser=False)
+        subprocess.run(start_args, timeout=10, check=True)
+        check(wait_for_ui(browser=True) == window, "Duplicate launch replaced the window")
+        initial = record.read_bytes()
+        win32gui.PostMessage(window, win32con.WM_CLOSE, 0, 0)
+        for _ in range(50):
+            if not win32gui.IsWindowVisible(window):
+                break
+            time.sleep(0.1)
+        check(not win32gui.IsWindowVisible(window), "Window did not minimize to tray")
+        subprocess.run(start_args, timeout=10, check=True)
+        check(wait_for_ui(browser=True) == window, "Tray restore replaced the window")
+        check(record.read_bytes() == initial, "Tray restore replaced the server")
+    finally:
+        subprocess.run([launcher, "--stop", "--quiet"], timeout=150, check=True)
+        check(shell.wait(timeout=10) == 0, "Desktop shell failed to exit")
+        preferences.unlink(missing_ok=True)
+    check(not record.exists(), "Desktop server survived shutdown")
+    print("WebView2, duplicate launch, tray restore and exit OK", flush=True)
+
+
+def run_installer(installer: Path, *, desktop: bool = False) -> None:
     check(sys.platform == "win32", "The installer test requires x64 Windows")
     original = registration()
     checksum = installer.with_suffix(".exe.sha256").read_text("ascii").split()[0]
@@ -144,6 +212,18 @@ def run_installer(installer: Path) -> None:
                 data["port"] == port and json.loads(fetch("/health"))["status"] == "ok",
                 "Health check failed",
             )
+            check(
+                json.loads(fetch("/desktop/status"))
+                == {
+                    "pid": data["pid"],
+                    "active": 0,
+                    "terminals": 0,
+                    "attention": 0,
+                    "requests": 0,
+                    "completed": 0,
+                },
+                "Desktop shell could not identify the idle server",
+            )
             check(b'id="root"' in fetch("/"), "Missing compiled UI")
             info = json.loads((target / "app/distribution.json").read_bytes())
             check(
@@ -252,6 +332,40 @@ def run_installer(installer: Path) -> None:
             check(
                 (state / "db/cli-agent-orchestrator.db").is_file(), "Missing application database"
             )
+            profiles = json.loads(fetch("/agents/profiles"))
+            check(
+                {item["name"] for item in profiles if item["built_in"]}
+                == {"supervisor", "developer", "reviewer", "frontend", "architect", "investigator"},
+                "Missing portable roles or retired profile visible",
+            )
+            check(
+                "/operator/xhigh-grants"
+                not in json.loads(fetch("/_internal/openapi.json"))["paths"],
+                "Retired agent authorization route is still installed",
+            )
+            print("Six portable roles and retired launch API OK", flush=True)
+            settings = json.loads(fetch("/api/v1/housekeeping"))
+            check(
+                settings["platform"] == "windows" and settings["schedule"]["enabled"] == "off",
+                "A fresh desktop must expose opt-in maintenance",
+            )
+            expired = state / "logs/cao_2021-01-01_00-00-00.log"
+            expired.write_bytes(b"expired")
+            os.utime(expired, (1609459200, 1609459200))
+            plan = json.loads(fetch("/api/v1/housekeeping/plan"))
+            check(
+                any(
+                    item["path"] == str(expired) and item["action"] == "delete"
+                    for item in plan["candidates"]
+                )
+                and expired.exists(),
+                "Installed maintenance preview failed",
+            )
+            check(
+                json.loads(fetch("/api/v1/housekeeping/storage"))["total_bytes"] > 0,
+                "Installed storage inventory failed",
+            )
+            print("Maintenance inventory and read-only preview OK", flush=True)
             durable = state / "user-test.txt"
             durable.write_text("retained", encoding="utf-8")
             print("Health, packaged UI and Docs, duplicate launch OK", flush=True)
@@ -263,7 +377,19 @@ def run_installer(installer: Path) -> None:
             start()
             run([launcher, "--stop", "--quiet"])
             check(not record.exists(), "Desktop stop did not finish")
-            print("Upgrade, restart and stop OK", flush=True)
+            if desktop:
+                check_desktop_window(launcher, record, port)
+            check(
+                b"GET /desktop/status " not in (state / "logs/desktop.log").read_bytes(),
+                "Successful tray polling filled the desktop log",
+            )
+            run([launcher, "--stop", "--quiet", "--purge-desktop-data", "user"], success=False)
+            check(durable.exists(), "Mode mismatch removed portable data")
+            run([launcher, "--stop", "--quiet", "--purge-desktop-data", "portable"])
+            check(not state.exists(), "Explicit desktop data cleanup left files behind")
+            start()
+            durable.write_text("retained", encoding="utf-8")
+            print("Upgrade, restart and explicit data removal OK", flush=True)
             start()
             run(subprocess.list2cmdline([str(uninstall), "/S"]) + f" _?={target}")
             deadline = time.monotonic() + 15
@@ -284,4 +410,8 @@ def run_installer(installer: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installer", type=Path)
-    run_installer(parser.parse_args().installer.resolve())
+    parser.add_argument(
+        "--desktop", action="store_true", help="Exercise WebView2 on a visible Windows desktop"
+    )
+    args = parser.parse_args()
+    run_installer(args.installer.resolve(), desktop=args.desktop)

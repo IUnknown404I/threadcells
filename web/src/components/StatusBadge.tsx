@@ -1,3 +1,4 @@
+import { Workflow } from 'lucide-react'
 import { useI18n, type TranslationKey } from '../i18n'
 
 type TerminalStatus = 'IDLE' | 'PROCESSING' | 'COMPLETED' | 'WAITING_USER_ANSWER' | 'ERROR' | string | null
@@ -157,7 +158,7 @@ export function resourceStateTranslationKey(state: string | null | undefined): T
   return 'status.unknown'
 }
 
-export function StatusBadge({ status, workflowState }: { status: TerminalStatus, workflowState?: string | null }) {
+export function StatusBadge({ status, workflowState, compact = false }: { status: TerminalStatus, workflowState?: string | null, compact?: boolean }) {
   const { t } = useI18n()
   const [storedPrimary, providerDiagnostic] = typeof status === 'string' ? status.split('::', 2) : [status, undefined]
   const normalized = workflowState ? `WORKFLOW_${workflowState.toUpperCase()}` : (storedPrimary ? storedPrimary.toUpperCase() : null)
@@ -166,7 +167,26 @@ export function StatusBadge({ status, workflowState }: { status: TerminalStatus,
   if (normalized?.startsWith('WORKFLOW_') && providerDiagnostic) {
     const activity = providerDiagnostic.toUpperCase()
     const activityConfig = activity === 'PROCESSING' ? STATUS_CONFIG.PROCESSING : activity === 'QUEUED' ? STATUS_CONFIG.QUEUED : activity === 'EXITED' ? { ...STATUS_CONFIG.COMPLETED, labelKey: 'status.exited' as TranslationKey } : STATUS_CONFIG[activity] || { ...STATUS_CONFIG.IDLE, labelKey: 'status.ready' as TranslationKey }
-    return <span data-status-badge className="inline-flex max-w-full flex-wrap items-center gap-1.5"><span className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 ${activityConfig.bgClass}`}><span className={`h-2 w-2 shrink-0 rounded-full ${activityConfig.dotClass} ${activityConfig.pulse ? 'animate-pulse' : ''}`} /><span className={`break-words text-xs font-medium ${activityConfig.textClass}`}>{t(activityConfig.labelKey)}</span></span><span className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 ${config.bgClass} ${config.textClass}`}><span className="shrink-0 text-[10px]">{t('common.workflowPrefix')}</span><span className="break-words text-xs font-medium">{t(config.labelKey)}</span></span></span>
+    const workflowLabel = t(config.labelKey)
+    const description = t('common.workflowPrefix') + ' ' + workflowLabel
+    const shortLabel = config.labelKey === 'status.workflow.active' ? t('agents.activeWorkflow') : workflowLabel
+    return <span data-status-badge className="inline-flex max-w-full flex-wrap items-center gap-1.5">
+      <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 ${activityConfig.bgClass}`}>
+        <span className={`h-2 w-2 shrink-0 rounded-full ${activityConfig.dotClass} ${activityConfig.pulse ? 'animate-pulse' : ''}`} />
+        <span className={`break-words text-xs font-medium ${activityConfig.textClass}`}>{t(activityConfig.labelKey)}</span>
+      </span>
+      <span className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 ${config.bgClass} ${config.textClass}`}
+        data-tip={compact ? description : undefined}>
+        {compact ? <>
+          <Workflow className="shrink-0" size={13} aria-hidden="true"/>
+          <span className="sr-only">{description}</span>
+          <span aria-hidden="true" className="break-words text-xs font-medium">{shortLabel}</span>
+        </> : <>
+          <span className="shrink-0 text-[10px]">{t('common.workflowPrefix')}</span>
+          <span className="break-words text-xs font-medium">{workflowLabel}</span>
+        </>}
+      </span>
+    </span>
   }
 
   return (

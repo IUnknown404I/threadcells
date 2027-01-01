@@ -1,7 +1,7 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:5a1614f6cf6cbd2306a350f04ac70f7727b6ed7749dc84588dba18fcddeae3f1
+source_sha256: sha256:53e8ef1f2138e178b44485152642ced819f3bb91bbac4e9a2d71171346cae658
 ---
 
 # Housekeeping
@@ -9,6 +9,14 @@ source_sha256: sha256:5a1614f6cf6cbd2306a350f04ac70f7727b6ed7749dc84588dba18fcdd
 Housekeeping recupera artefactos de runtime solo cuando ThreadCells puede demostrar que cumplen los requisitos. Es intencionalmente conservador: un recurso desconocido, ilegible, activo, referenciado o modificado se protege en vez de suponer que es seguro eliminarlo.
 
 ![Limpieza y archivos protegidos de ejemplo](../../web/public/media/screenshots/threadcells-housekeeping.webp)
+
+## Windows
+
+En los ajustes de mantenimiento, compara el uso del disco con el tamaño de los datos de ThreadCells. Se indican los recuentos parciales. Revisa el plan antes de limpiar y actualízalo si hay cambios.
+
+Windows conserva por defecto los registros cerrados y los árboles de trabajo aptos de agentes secundarios durante siete días y los temporales de la aplicación durante un día. Se protegen las salidas de terminal, las carpetas de sesión, las bases de datos, los cambios y los resultados sin confirmar. Borra la caché de WebView2 por separado en los ajustes de la ventana. La limpieza de árboles de trabajo se activa por separado. Cierra los editores externos y detén las compilaciones antes de activarla.
+
+La limpieza automática está desactivada. Al activarla, el servidor en marcha comprueba cada minuto si toca ejecutar la limpieza. El intervalo inicial es de seis horas. Confirma los cambios y la limpieza manual en Windows o con el acceso de operador configurado. Consulta las omisiones en el historial. Las instrucciones de servidor siguientes corresponden a Linux.
 
 ## Qué se puede limpiar
 

@@ -243,7 +243,6 @@ class ProviderLaunchContext:
     skill_prompt: Optional[str] = None
     model: Optional[str] = None
     resolved_profile: Optional["AgentProfile"] = None
-    structured_owner_authorized: bool = False
 
 
 ProviderFactory = Callable[[ProviderLaunchContext, AdapterSettings], BaseProvider]

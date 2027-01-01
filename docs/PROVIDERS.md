@@ -4,6 +4,8 @@ Open **Settings → Providers** and choose one connection. Codex, Claude Code an
 
 On a server, unlock [operator access](OPERATOR_AUTHORIZATION.md) to install, sign in, verify a connection or change a key. Windows Desktop without a configured operator asks for confirmation in a Windows dialog. You can read the instructions without unlocking.
 
+Search by product or company name. For example, ChatGPT finds Codex and Google finds Gemini CLI. Verified connections appear first. If the CLI cannot report sign-in, check your account in its terminal. Use OpenCode for OpenRouter or Ollama and enter the full model ID from `opencode models`. Managed Kimi CLI sessions require Linux. For new Amazon Q installations, choose Kiro CLI.
+
 ![Provider setup in ThreadCells](assets/provider-connections.png)
 
 ## Install a CLI and sign in
@@ -26,7 +28,7 @@ Neither DeepSeek connection exposes a shell. Only `developer` and `worker` roles
 
 ## Choose a provider and model by role
 
-When creating a session or adding an agent, select a built-in `code_supervisor`, `developer` or `reviewer` profile. Choose a provider and model for that agent. Other profiles retain their configured settings.
+You can choose a provider and model for each of the six built-in profiles when creating a session or adding an agent. Use a model available to your account. Provider tools determine which actions the agent can perform.
 
 For a new supervisor session, open **Providers for delegated tasks**. For example, keep the supervisor on Codex, choose DeepSeek API for development and Claude Code for review. Unchanged roles inherit both supervisor choices. Agents start when work is delegated.
 

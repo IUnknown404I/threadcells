@@ -41,7 +41,7 @@ Open a second terminal on the computer running ThreadCells. Run only the block f
 
 Use `developer` to edit the file and `reviewer` to check it later. Choose a model your account can access. For DeepSeek, select a model from the list. These agents cannot run shell commands with DeepSeek, so you will run Git yourself.
 
-When you create a session with `code_supervisor`, choose the provider and model for each role under **Providers for delegated tasks**. The developer and reviewer inherit the supervisor’s choices until you change them. They start when assigned work.
+When you create a session with `supervisor`, choose the provider and model for each role under **Providers for delegated tasks**. The developer and reviewer inherit the supervisor’s choices until you change them. They start when assigned work.
 
 Register only repositories you trust. Codex can load their settings and run hooks. On Windows with `approval_policy = "never"`, ThreadCells grants automatic approval only to specific tools of its bundled local MCP server, according to the agent’s role.
 

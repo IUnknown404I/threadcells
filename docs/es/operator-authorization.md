@@ -1,7 +1,7 @@
 ---
 slug: operator-authorization
 source: docs/OPERATOR_AUTHORIZATION.md
-source_sha256: sha256:88a2eb3b00bb6f98e0d137f930a92e27e061f6fb9905eb1db876dac092d88dab
+source_sha256: sha256:b31ef3436e2234f25ecdd66a31d3ebab0cce6dcef58a8f91d23082f89780ccdf
 ---
 
 # Autorización del operador
@@ -97,11 +97,9 @@ Crea un verificador nuevo en una ruta administrativa temporal, valida su propied
 
 La UI Web actual intencionadamente no ofrece un restablecimiento remoto no autenticado ni un escritor de verificadores en Settings. El aprovisionamiento por CLI mantiene el verificador bajo propiedad del sistema operativo y evita crear un subsistema de seguridad más amplio.
 
-## Lanzamiento Owner XHigh
+## Acceso de agentes
 
-El perfil integrado `critical_sol_xhigh_owner` está disponible mediante **Create Session & Spawn Agent**, **Add Agent** para una sesión existente y la CLI local. Ambos flujos Web muestran la misma advertencia de autoridad excepcional, requieren confirmación explícita y una sesión de operador desbloqueada, acuñan una capacidad de un solo uso de corta duración ligada a revisión y ámbito, y la consumen a través de la ruta de lanzamiento normal. Add Agent vincula la capacidad a la sesión existente y a su directorio de trabajo resuelto canónicamente; el operador no puede escribir una ruta de reemplazo arbitraria.
-
-La ruta de CLI local requiere `--owner-xhigh` y una confirmación interactiva explícita. Acuña y consume la misma clase de capacidad de un solo uso a través de loopback. No existe una omisión reutilizable por encabezado: una casilla/confirmación ausente, secreto de operador ausente o incorrecto, ámbito que no coincide o concesión reutilizada falla de forma cerrada. El cliente Web autenticado recibe la capacidad opaca una sola vez únicamente para realizar el lanzamiento correspondiente; el secreto de operador nunca se devuelve. Ninguno de estos valores se copia en metadatos de agente o sesión, prompts de proveedor, transcripciones de terminal, registros ni almacenamiento del navegador. Estas rutas de lanzamiento no autorizan a hijos ni debilitan las mutaciones protegidas de Settings.
+ThreadCells inicia agentes sin contraseña de operador. Inicia sesión con tu proveedor antes del primer uso. Los cambios protegidos en Ajustes requieren autorización.
 
 ## Solución de problemas
 

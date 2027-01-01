@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c72ffaf
+source_sha256: sha256:f524ab3093a25128a0fd4959858bcbce1d764c4109bc05f3471c84e0fd235137
 ---
 
 # Anbieter
@@ -9,6 +9,8 @@ source_sha256: sha256:d6a9597f8004ef40c526a684e648d7948341bc38dc222f44435c4fa11c
 Öffnen Sie **Settings → Providers** und wählen Sie eine Verbindung. Codex, Claude Code und DeepSeek Harness starten eine CLI auf dem Rechner, auf dem ThreadCells läuft. Der integrierte Client für [DeepSeek API](https://api-docs.deepseek.com/) verbindet sich direkt mit DeepSeek und benötigt keine CLI.
 
 Entsperren Sie auf einem Server den [Operatorzugang](operator-authorization.md), um Programme zu installieren, die Anmeldung zu öffnen, Verbindungen zu prüfen oder Schlüssel zu ändern. Ist in der Windows-Desktop-App kein Operator eingerichtet, bestätigen Sie die Aktion im Windows-Dialog. Die Anleitungen bleiben ohne Freischaltung lesbar.
+
+Suche nach Produkt oder Unternehmen. ChatGPT findet Codex, Google findet Gemini CLI. Bestätigte Verbindungen stehen oben. Zeigt die CLI keinen Anmeldestatus an, prüfe dein Konto im Terminal. Wähle für OpenRouter oder Ollama OpenCode und gib die vollständige Modell-ID aus `opencode models` ein. Verwaltete Kimi-CLI-Sitzungen erfordern Linux. Verwende für Neuinstallationen von Amazon Q die Kiro CLI.
 
 ![Anbieter in ThreadCells einrichten](../assets/provider-connections.png)
 
@@ -32,7 +34,7 @@ Beide DeepSeek-Verbindungen bieten keinen Shell-Zugriff. Nur die Rollen `develop
 
 ## Anbieter und Modell je Rolle
 
-Wählen Sie beim Erstellen einer Sitzung oder Hinzufügen eines Agenten das integrierte Profil `code_supervisor`, `developer` oder `reviewer` und dann Anbieter und Modell. Andere Profile behalten ihre Einstellungen.
+Beim Erstellen einer Sitzung oder Hinzufügen eines Agenten können Sie für jedes der sechs integrierten Profile Anbieter und Modell wählen. Wählen Sie ein für Ihr Konto verfügbares Modell. Die Werkzeuge des Anbieters bestimmen die möglichen Aktionen.
 
 Öffnen Sie bei einer neuen Supervisor-Sitzung **Providers for delegated tasks**. Verwenden Sie zum Beispiel Codex für die Koordination, DeepSeek API für die Entwicklung und Claude Code für die Prüfung. Unveränderte Rollen übernehmen Anbieter und Modell des Supervisors. Die Agenten starten bei der Delegation.
 

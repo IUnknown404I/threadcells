@@ -6,10 +6,10 @@ On Windows the adapter uses ConPTY. On Linux it uses tmux. Select Claude Code an
 
 ThreadCells never changes Claude's settings during startup or preflight. If an operator chooses a permission-bypass mode, it must be configured explicitly through the provider's own trusted configuration and reviewed against the host/repository boundary.
 
-New launches consume the exact immutable profile and provider configuration revisions snapshotted before provider start. An authenticated XHigh launch receives only a server-authored scoped attestation in system/developer instructions; no operator secret or grant reaches the provider.
+Each launch records the selected profile and provider configuration. Sign in to the provider before starting an agent.
 
 ## Launch
 
-In **Settings → Providers**, open **Claude Code**. Install the CLI if needed, sign in and check the connection. When the provider is ready, create a session with the built-in supervisor, developer or reviewer. For a mixed team, expand **Providers for delegated tasks** when selecting the supervisor and choose Claude Code for the desired role.
+In **Settings → Providers**, open **Claude Code**. Install the CLI if needed, sign in and check the connection. When the provider is ready, create a session with any of the six built-in profiles. For a mixed team, expand **Providers for delegated tasks** when selecting the supervisor and choose Claude Code for the desired role.
 
 See [Providers](PROVIDERS.md) for per-user installation, operator access on a server and model selection.

@@ -2,26 +2,65 @@
 
 from __future__ import annotations
 
+import re
+import sys
 from typing import Literal, Self, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
+from cli_agent_orchestrator.constants import CAO_HOME_DIR
 from cli_agent_orchestrator.providers.connections import DEEPSEEK_IDS, DEEPSEEK_MODELS
 
-PORTABLE_PROFILES = {
-    "code_supervisor": "supervisor",
+# Insertion order is also the order of the launch picker.
+BUILTIN_ROLES = {
+    "supervisor": "supervisor",
     "developer": "developer",
     "reviewer": "reviewer",
+    "investigator": "reviewer",
+    "architect": "reviewer",
+    "frontend": "developer",
 }
+PORTABLE_PROFILES = {**BUILTIN_ROLES, "code_supervisor": "supervisor"}
+COORDINATORS = frozenset(name for name, role in PORTABLE_PROFILES.items() if role == "supervisor")
+
+
+MODEL_ID = r"^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,95}$"
+
+
+def codex_default_model() -> str | None:
+    """Optional local preference for portable roles. Never edit the user's Codex config."""
+    try:
+        path = CAO_HOME_DIR / "codex-model.txt"
+        if path.is_symlink() or not path.is_file():
+            return None
+        with path.open(encoding="utf-8-sig") as source:
+            value = source.read(100)
+    except (OSError, UnicodeError):
+        return None
+    model = value.strip()
+    return model if len(value) < 100 and re.fullmatch(MODEL_ID, model) else None
 
 
 class AgentChoice(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    provider: Literal["codex", "claude_code", "deepseek_api", "deepseek_harness"]
-    model: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,95}$")
+    provider: Literal[
+        "codex",
+        "claude_code",
+        "deepseek_api",
+        "deepseek_harness",
+        "gemini_cli",
+        "copilot_cli",
+        "opencode_cli",
+        "kiro_cli",
+        "kimi_cli",
+        "q_cli",
+    ]
+    model: str | None = Field(default=None, pattern=MODEL_ID)
 
     @model_validator(mode="after")
     def valid_model(self) -> Self:
+        if self.provider == "kimi_cli" and sys.platform != "linux":
+            raise ValueError("Managed Kimi CLI requires Linux")
         if self.provider in DEEPSEEK_IDS and self.model and self.model not in DEEPSEEK_MODELS:
             raise ValueError("Unsupported DeepSeek model")
         return self
@@ -30,6 +69,8 @@ class AgentChoice(BaseModel):
     def effective_model(self) -> str | None:
         if self.provider in DEEPSEEK_IDS and self.model is None:
             return DEEPSEEK_MODELS[0]
+        if self.provider == "codex" and self.model is None:
+            return codex_default_model()
         return self.model
 
 

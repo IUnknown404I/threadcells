@@ -111,6 +111,7 @@ class KiroCliProvider(BaseProvider):
         window_name: str,
         agent_profile: str,
         allowed_tools: Optional[list] = None,
+        model: Optional[str] = None,
     ):
         """Initialize Kiro CLI provider with terminal context.
 
@@ -124,6 +125,7 @@ class KiroCliProvider(BaseProvider):
         super().__init__(terminal_id, session_name, window_name, allowed_tools)
         self._initialized = False
         self._agent_profile = agent_profile
+        self._model = model
 
         # Build dynamic prompt pattern based on agent profile
         # This pattern matches various Kiro prompt formats after ANSI stripping:
@@ -199,7 +201,7 @@ class KiroCliProvider(BaseProvider):
         # - Non-yolo: use the default TUI (fall back to --legacy-ui on
         #   timeout, preserving prior behavior for older kiro-cli versions).
         yolo = bool(self._allowed_tools and "*" in self._allowed_tools)
-        model = self._get_profile_model()
+        model = self._model or self._get_profile_model()
 
         if yolo:
             logger.info(

@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
+source_sha256: sha256:9a19bc1b35bcbee5ee6ff28671d3e2cd52978755869478ab0fad8e1d3e346b09
 ---
 # Início rápido do ThreadCells
 
@@ -22,6 +22,8 @@ Compare o SHA-256 de `Get-FileHash` com o primeiro valor do arquivo `.sha256`. S
 5. Inicie um agente e consulte tarefas e resultados no histórico.
 
 O ThreadCells abre uma janela própria com o Microsoft Edge WebView2 Runtime. Iniciar o programa outra vez traz a mesma janela para a frente. Ao fechar, escolha **Minimizar na bandeja** para manter os agentes ativos ou **Sair do ThreadCells** para encerrar o servidor e os terminais. Você pode salvar essa escolha.
+
+Antes de parar, reiniciar ou sair, confira os agentes e terminais. Cancele para que terminem. O histórico é mantido, mas alterações não salvas podem ser perdidas. Tarefas interrompidas podem exigir recuperação e não são repetidas automaticamente.
 
 [Prévia para Windows x64](installation.md)
 

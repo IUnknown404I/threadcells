@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
+source_sha256: sha256:9a19bc1b35bcbee5ee6ff28671d3e2cd52978755869478ab0fad8e1d3e346b09
 ---
 # ThreadCells クイックスタート
 
@@ -22,6 +22,8 @@ source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53
 5. エージェントを起動し、履歴でタスクと結果を確認します。
 
 では、Microsoft Edge WebView2 Runtime を使って専用ウィンドウが開きます。もう一度起動すると同じウィンドウが前面に表示されます。閉じるときに **トレイに格納** を選ぶとエージェントは動作を続けます。**ThreadCells を終了** を選ぶとサーバーと端末が停止します。選択内容は保存できます。
+
+停止、再起動、終了の前にエージェント数と端末数を確認してください。完了を待つにはキャンセルします。履歴は保持されますが、未保存の変更は失われる場合があります。中断したタスクは自動的に再実行されず、復旧が必要な場合があります。
 
 [Windows x64 プレビュー版](installation.md)
 

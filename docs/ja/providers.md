@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
+source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
 ---
 # プロバイダー
 
@@ -14,6 +14,12 @@ source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944
 製品名や会社名で検索できます。ChatGPT で Codex、Google で Gemini CLI が見つかります。確認済みの接続が先に表示されます。CLI でログイン状態を取得できない場合は端末でアカウントを確認してください。OpenRouter や Ollama には OpenCode を選び、`opencode models` の完全なモデル ID を指定します。Kimi CLI の管理セッションには Linux が必要です。Amazon Q を新しく導入する場合は Kiro CLI を選択してください。
 
 ![ThreadCells のプロバイダー設定](../assets/provider-connections.png)
+
+## Antigravity CLI (Preview)
+
+ThreadCells のホストに [Google Antigravity CLI](https://antigravity.google/docs/cli/) をインストールし、`agy login` を実行します。プロバイダー設定で接続を確認すると、一時的な ACP セッションでタスクを送信せずにモデルと推論レベルを取得します。15 分後またはアカウント変更後に更新してください。最初のタスクの前に選択内容を再確認します。
+
+まずテスト用プロジェクトで試してください。アダプターはサンドボックスと読み取り専用ロール用の Plan モードを要求します。実際の制限はシステムと CLI 設定に依存します。手動承認が必要な操作は拒否され、中断した会話は自動再開されません。
 
 ## CLI のインストールとログイン
 
@@ -55,6 +61,7 @@ Codex と Claude Code ではアカウントで使えるモデル ID を入力す
 | DeepSeek API | 内蔵 HTTP クライアント |
 | Model API | 内蔵 HTTP クライアント |
 | DeepSeek Harness | `dsh` |
+| Antigravity CLI | `agy` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
@@ -73,6 +80,7 @@ Codex と Claude Code ではアカウントで使えるモデル ID を入力す
 | Model API | サポート | 非対応 | 条件付き | 条件付き | 保存済みの接続 | 保存時にツール呼び出しを確認 |
 | DeepSeek Harness | サポート | 非対応 | 条件付き | 条件付き | モデルと対応する推論レベル | DSH のバージョンとキーの確認 |
 | Amazon Q Developer | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |
+| Antigravity CLI | 条件付き | 非対応 | 条件付き | 報告なし | モデルと推論レベル | バージョンとモデルへのアクセス |
 | Gemini CLI | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |
 | GitHub Copilot CLI | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |
 | Kimi CLI | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |

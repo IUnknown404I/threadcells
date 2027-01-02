@@ -601,7 +601,8 @@ def test_local_codex_model_for_portable_team(registry_db, tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(
-    "adapter", ["gemini_cli", "copilot_cli", "kiro_cli", "opencode_cli", "q_cli", "kimi_cli"]
+    "adapter",
+    ["antigravity", "gemini_cli", "copilot_cli", "kiro_cli", "opencode_cli", "q_cli", "kimi_cli"],
 )
 def test_portable_cli_selection_and_delegation(registry_db, adapter, monkeypatch):
     import sys

@@ -11,6 +11,7 @@ class ProviderType(str, Enum):
     CLAUDE_CODE = "claude_code"
     CODEX = "codex"
     KIMI_CLI = "kimi_cli"
+    ANTIGRAVITY = "antigravity"
     GEMINI_CLI = "gemini_cli"
     COPILOT_CLI = "copilot_cli"
     OPENCODE_CLI = "opencode_cli"

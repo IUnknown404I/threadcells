@@ -696,7 +696,7 @@ export interface ProviderInfo extends ProviderRuntimeInfo {
   capabilities?: Record<string, string>
 }
 
-export const CONNECTION_IDS = ['codex', 'claude_code', 'deepseek_harness', 'deepseek_api', 'gemini_cli', 'copilot_cli', 'opencode_cli', 'kiro_cli', 'kimi_cli', 'q_cli', 'model_api'] as const
+export const CONNECTION_IDS = ['codex', 'claude_code', 'deepseek_harness', 'deepseek_api', 'antigravity', 'gemini_cli', 'copilot_cli', 'opencode_cli', 'kiro_cli', 'kimi_cli', 'q_cli', 'model_api'] as const
 export type ConnectionId = typeof CONNECTION_IDS[number]
 export interface ProviderConnection {
   adapter_id: ConnectionId
@@ -727,7 +727,7 @@ export interface ProviderConnections {
 }
 
 export type TeamRole = 'developer' | 'reviewer'
-export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'persistent'
+export type ReasoningLevel = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'persistent'
 export type TeamMember = { provider: ConnectionId; model?: string; reasoning_level?: ReasoningLevel }
 export type AgentLaunchOptions = { provider_override: true; model?: string; reasoning_level?: ReasoningLevel }
 export type SessionLaunchOptions = AgentLaunchOptions & { team?: Partial<Record<TeamRole, TeamMember>> }

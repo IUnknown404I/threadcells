@@ -218,6 +218,23 @@ describe('Per-agent model selection', () => {
     vi.spyOn(api, 'listProviders').mockResolvedValue([{ name: 'codex', binary: 'codex', installed: true }])
   })
 
+  it('sends only Antigravity levels advertised for the selected model', async () => {
+    vi.mocked(api.getProviderConnections).mockResolvedValue(catalog({
+      ...base, adapter_id: 'antigravity', display_name: 'Antigravity CLI',
+      models: [{id:'deep',reasoning_levels:['xhigh','max']}, {id:'quick',reasoning_levels:['none','low']}],
+    }))
+    const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
+    render(<AgentPanel navigationIntent="create-session" />)
+    await screen.findByRole('button', { name: 'Supervisor' })
+    choose('Model', 'deep')
+    choose('Reasoning', 'Extra high · xhigh')
+    choose('Model', 'quick')
+    choose('Reasoning', 'Off')
+    fireEvent.click(button('Create Session'))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('antigravity','supervisor',undefined,undefined,undefined,undefined,
+      {provider_override:true, model:'quick',reasoning_level:'none'}))
+  })
+
   it('uses the CLI list, requires a compatible preset and clears unsupported levels on switch', async () => {
     vi.mocked(api.getProviderConnections).mockResolvedValue(catalog({
       ...codex, configured_model: 'old', configured_effort: 'ultra', catalog_source: 'cli',

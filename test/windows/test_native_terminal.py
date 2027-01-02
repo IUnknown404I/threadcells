@@ -225,3 +225,15 @@ def test_private_cursor_query_keeps_the_reader_alive():
     stream.feed("\x1b[4;7H\x1b[?6n\x1b[6n\x1b[?5nnext")
     assert screen.responses == ["\x1b[?4;7R", "\x1b[4;7R"]
     assert "next" in screen.display[3]
+
+
+def test_stop_fences_new_panes_and_rejects_replacement_server(client, tmp_path, monkeypatch):
+    from cli_agent_orchestrator import windows_desktop
+
+    client.begin_shutdown()
+    with pytest.raises(RuntimeError, match="stopping"):
+        client.create_session("late", "late", "0123abcd", str(tmp_path))
+    assert client.live_count() == 0
+    monkeypatch.setattr(windows_desktop, "_running", lambda _: (125, 9889, "replacement"))
+    with pytest.raises(RuntimeError, match="server changed"):
+        windows_desktop._stop(tmp_path, expected_pid=124)

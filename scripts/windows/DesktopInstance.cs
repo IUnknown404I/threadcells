@@ -70,7 +70,9 @@ internal static class DesktopInstance {
 }
 
 internal sealed class DesktopStatus {
+    public DesktopStatus() { active = terminals = attention = completed = requests = -1; }
     public int pid { get; set; }
+    public int recovery { get; set; }
     public int active { get; set; }
     public int attention { get; set; }
     public int completed { get; set; }
@@ -118,7 +120,7 @@ internal sealed class DesktopServer {
     }
 
     public void Stop() {
-        Execute("--stop");
+        if (Pid > 0) Execute("--stop --expected-pid " + Pid);
         Pid = 0;
     }
 
@@ -133,7 +135,8 @@ internal sealed class DesktopServer {
             if (response.ContentLength < 1 || response.ContentLength > 4096)
                 throw new InvalidDataException("Invalid desktop status length.");
             var data = new JavaScriptSerializer { MaxJsonLength = 4096 }.Deserialize<DesktopStatus>(reader.ReadToEnd());
-            if (response.StatusCode != HttpStatusCode.OK || data == null || data.pid <= 0 || data.pid != Pid)
+            if (response.StatusCode != HttpStatusCode.OK || data == null || data.pid <= 0 || data.pid != Pid ||
+                data.active < 0 || data.terminals < 0 || data.attention < 0 || data.requests < 0 || data.completed < 0)
                 throw new InvalidDataException("The local server changed.");
             return data;
         }

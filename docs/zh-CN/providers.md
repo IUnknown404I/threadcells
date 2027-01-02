@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
+source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
 ---
 # 提供商
 
@@ -14,6 +14,12 @@ source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944
 可按产品或公司名称搜索。例如，输入 ChatGPT 可找到 Codex，输入 Google 可找到 Gemini CLI。已验证的连接排在前面。如果 CLI 无法显示登录状态，请在终端中确认账号。使用 OpenRouter 或 Ollama 时，请选择 OpenCode 并输入 `opencode models` 列出的完整模型 ID。托管的 Kimi CLI 会话需要 Linux。全新安装 Amazon Q 时请选择 Kiro CLI。
 
 ![ThreadCells 提供商设置](../assets/provider-connections.png)
+
+## Antigravity CLI (Preview)
+
+在 ThreadCells 主机上安装 [Google Antigravity CLI](https://antigravity.google/docs/cli/) 并运行 `agy login`。在提供商设置中检查连接。临时 ACP 会话会获取模型和推理级别，不会发送任务。请在 15 分钟后或切换账号后刷新列表。发送第一个任务前会再次验证选择。
+
+建议先使用测试项目。适配器会请求沙盒，并为只读角色请求 Plan 模式。实际限制取决于系统和 CLI 设置。需要手动批准的操作会被拒绝，中断的会话不会自动恢复。
 
 ## 安装 CLI 并登录
 
@@ -55,6 +61,7 @@ Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `060
 | DeepSeek API | 内置 HTTP 客户端 |
 | Model API | 内置 HTTP 客户端 |
 | DeepSeek Harness | `dsh` |
+| Antigravity CLI | `agy` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
@@ -73,6 +80,7 @@ Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `060
 | Model API | 支持 | 不支持 | 有条件支持 | 有条件支持 | 已保存的连接 | 保存时测试工具调用 |
 | DeepSeek Harness | 支持 | 不支持 | 有条件支持 | 有条件支持 | 模型及支持的推理级别 | 检查 DSH 版本和密钥 |
 | Amazon Q Developer | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
+| Antigravity CLI | 有条件支持 | 不支持 | 有条件支持 | 未报告 | 模型和推理级别 | 版本和模型访问权限 |
 | Gemini CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
 | GitHub Copilot CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
 | Kimi CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |

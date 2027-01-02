@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
+source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
 ---
 
 # Anbieter
@@ -15,6 +15,12 @@ Für ein unterstütztes Abo die offizielle CLI-Anmeldung nutzen. Ohne CLI unter 
 Suche nach Produkt oder Unternehmen. ChatGPT findet Codex, Google findet Gemini CLI. Bestätigte Verbindungen stehen oben. Zeigt die CLI keinen Anmeldestatus an, prüfe dein Konto im Terminal. Wähle für OpenRouter oder Ollama OpenCode und gib die vollständige Modell-ID aus `opencode models` ein. Verwaltete Kimi-CLI-Sitzungen erfordern Linux. Verwende für Neuinstallationen von Amazon Q die Kiro CLI.
 
 ![Anbieter in ThreadCells einrichten](../assets/provider-connections.png)
+
+## Antigravity CLI (Preview)
+
+Installiere [Google Antigravity CLI](https://antigravity.google/docs/cli/) auf dem ThreadCells-Rechner und führe `agy login` aus. Prüfe die Verbindung unter Anbieter. Eine temporäre ACP-Sitzung lädt Modelle und Denkstufen ohne Aufgabe. Aktualisiere die Liste nach 15 Minuten oder einem Kontowechsel. Vor der ersten Aufgabe wird die Auswahl erneut geprüft.
+
+Beginne mit einem Testprojekt. Der Adapter fordert eine Sandbox und für Leserollen den Plan-Modus an. Der Schutz hängt vom System und den CLI-Einstellungen ab. Manuelle Freigaben werden abgelehnt. Unterbrochene Sitzungen werden nicht automatisch fortgesetzt.
 
 ## CLI installieren und anmelden
 
@@ -56,6 +62,7 @@ Unter **Other providers and adapter settings** finden Sie die vollständige List
 | DeepSeek API | Integrierter HTTP-Client |
 | Model API | Integrierter HTTP-Client |
 | DeepSeek Harness | `dsh` |
+| Antigravity CLI | `agy` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
@@ -74,6 +81,7 @@ Diese Matrix beschreibt den Adaptervertrag in diesem Release; sie verspricht nic
 | Model API | Unterstützt | Nicht unterstützt | Bedingt | Bedingt | Gespeicherte Verbindung | Test des Werkzeugaufrufs beim Speichern |
 | DeepSeek Harness | Unterstützt | Nicht unterstützt | Bedingt | Bedingt | Modell und unterstützte Denkstufen | DSH-Version und Schlüsselprüfung |
 | Amazon Q Developer | Unterstützt | Bedingt | Bedingt | Nicht gemeldet | Bedingt | Befehl und Version; Authentifizierung nicht geprüft |
+| Antigravity CLI | Bedingt | Nein | Bedingt | Nicht gemeldet | Modelle und Denkstufen | Version und Modellzugriff |
 | Gemini CLI | Unterstützt | Bedingt | Bedingt | Nicht gemeldet | Bedingt | Befehl und Version; Authentifizierung nicht geprüft |
 | GitHub Copilot CLI | Unterstützt | Bedingt | Bedingt | Nicht gemeldet | Bedingt | Befehl und Version; Authentifizierung nicht geprüft |
 | Kimi CLI | Unterstützt | Bedingt | Bedingt | Nicht gemeldet | Bedingt | Befehl und Version; Authentifizierung nicht geprüft |

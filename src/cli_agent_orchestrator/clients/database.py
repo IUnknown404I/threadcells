@@ -9197,20 +9197,21 @@ def list_terminal_ui_summary_page(
     }
 
 
-def desktop_agent_activity() -> dict[str, tuple[bool, int | None, int]]:
+def desktop_agent_activity() -> dict[str, tuple[bool, int | None, int, bool]]:
     """Read the tray's lifecycle, current owner decision and completion totals in one snapshot.
 
-    Match the Home lifecycle predicates without projecting workspaces, task text or
+    Separate interrupted agents from live work without projecting workspaces, task text or
     provider state. A queued successor can already be active by the next tray poll,
     so count completed workflows even when they are no longer the latest.
     """
     sql = text("""
         SELECT t.id,
-               COALESCE(t.runtime_lifecycle, 'starting') NOT IN ('exited', 'recovery_fenced'),
+               COALESCE(t.runtime_lifecycle, 'starting') NOT IN ('exited', 'recovery_fenced', 'recovery_required'),
                CASE WHEN latest.status = 'owner_gate'
                     AND NULLIF(TRIM(latest.terminal_reason), '') IS NOT NULL THEN latest.id END,
                (SELECT COUNT(*) FROM workflows w
-                WHERE w.root_terminal_id = t.id AND w.status = 'terminal')
+                WHERE w.root_terminal_id = t.id AND w.status = 'terminal'),
+               t.runtime_lifecycle = 'recovery_required'
         FROM terminals t
         LEFT JOIN workflows latest ON latest.id = (
             SELECT MAX(w.id) FROM workflows w WHERE w.root_terminal_id = t.id
@@ -9222,7 +9223,8 @@ def desktop_agent_activity() -> dict[str, tuple[bool, int | None, int]]:
     """)
     with SessionLocal() as db:
         return {
-            key: (bool(active), gate, completed) for key, active, gate, completed in db.execute(sql)
+            key: (bool(active), gate, completed, bool(recovery))
+            for key, active, gate, completed, recovery in db.execute(sql)
         }
 
 

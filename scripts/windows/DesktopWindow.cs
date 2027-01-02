@@ -249,7 +249,16 @@ internal sealed partial class DesktopWindow : Form {
 
     void Item(string name, bool enabled) {
         var item = menu.Items.Add(LabelFor(name));
-        item.Padding = new Padding(12, 6, 12, 6);
+        item.Padding = new Padding(38, 8, 16, 8);
+        switch (name) {
+            case "open": item.Tag = "\uE8A7"; break;
+            case "browser": item.Tag = "\uE774"; break;
+            case "settings": item.Tag = "\uE713"; break;
+            case "start": item.Tag = "\uE768"; item.ForeColor = DesktopStyle.Mint; break;
+            case "restart": item.Tag = "\uE72C"; item.ForeColor = Color.FromArgb(141, 202, 255); break;
+            case "stop": item.Tag = "\uE71A"; item.ForeColor = Color.FromArgb(255, 201, 126); break;
+            case "quit": item.Tag = "\uE7E8"; item.ForeColor = Color.FromArgb(255, 154, 157); break;
+        }
         item.Enabled = enabled;
         item.Click += delegate { RunCommand(name); };
     }
@@ -259,10 +268,15 @@ internal sealed partial class DesktopWindow : Form {
         var summary = menu.Items.Add(LabelFor(state) + (last == null ? "" : "   ·   " + LabelFor("agents") + "  " + last.active));
         summary.Padding = new Padding(12, 7, 12, 7);
         summary.Enabled = false;
+        if (last != null && last.recovery > 0) {
+            var recovery = menu.Items.Add(LabelFor("recovery") + "   " + last.recovery);
+            recovery.Padding = new Padding(12, 3, 12, 6);
+            recovery.Enabled = false;
+        }
         menu.Items.Add(new ToolStripSeparator());
         Item("open", true);
-        Item("browser", state == "running");
-        Item("settings", !modal);
+        Item("browser", !busy && state == "running");
+        Item("settings", !modal && !busy);
         menu.Items.Add(new ToolStripSeparator());
         if (state != "running") Item("start", !busy);
         if (state != "stopped") {
@@ -317,7 +331,7 @@ internal sealed partial class DesktopWindow : Form {
                 dialog.Controls.Add(content);
                 dialog.AutoSize = true;
                 dialog.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-                dialog.Shown += delegate { DesktopStyle.Dark(dialog); };
+                dialog.Shown += delegate { DesktopStyle.Dark(dialog); if (!ask) cancel.Focus(); };
                 activePrompt = dialog;
                 dialog.ShowDialog(modal && OwnedForms.Length > 0 ? OwnedForms[0] : this);
                 remember = check.Checked;

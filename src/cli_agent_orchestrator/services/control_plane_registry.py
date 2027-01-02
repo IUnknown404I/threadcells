@@ -323,6 +323,16 @@ def _valid_effort(provider: str, model: str | None, effort: str | None) -> bool:
         from cli_agent_orchestrator.providers.codex_catalog import compatible
 
         return compatible(model, effort)
+    if provider == "antigravity":
+        from cli_agent_orchestrator.providers.antigravity import catalog
+
+        snapshot = catalog()
+        if snapshot:
+            for entry in snapshot["models"]:
+                if entry["id"] == (model or snapshot.get("default_model")):
+                    return not effort or effort in entry["reasoning_levels"]
+            if model:
+                return False
     return not effort or effort in reasoning_levels(provider, model)
 
 

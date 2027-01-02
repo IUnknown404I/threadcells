@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
+source_sha256: sha256:9a19bc1b35bcbee5ee6ff28671d3e2cd52978755869478ab0fad8e1d3e346b09
 ---
 # ThreadCells schnell einrichten
 
@@ -22,6 +22,8 @@ Vergleiche den SHA-256-Wert von `Get-FileHash` mit dem ersten Wert der Datei `.s
 5. Starte einen Agenten und prüfe Aufgaben und Ergebnisse im Verlauf.
 
 ThreadCells öffnet ein eigenes Fenster mit der Microsoft Edge WebView2 Runtime. Ein erneuter Start holt dieses Fenster in den Vordergrund. Wähle beim Schließen **Im Infobereich behalten**, damit die Agenten weiterarbeiten, oder **ThreadCells beenden**, um Server und Terminals zu stoppen. Du kannst die Auswahl speichern.
+
+Prüfe vor dem Stoppen, Neustarten oder Beenden die Anzahl der Agenten und Terminals. Mit Abbrechen können die Agenten weiterarbeiten. Der Verlauf bleibt erhalten. Ungespeicherte Arbeit kann verloren gehen. Unterbrochene Aufgaben müssen eventuell wiederhergestellt werden und starten nicht automatisch neu.
 
 [Windows x64 als Vorschau](installation.md)
 

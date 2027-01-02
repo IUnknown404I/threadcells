@@ -28,7 +28,7 @@ const label = 'block min-w-0 text-sm font-medium text-gray-200'
 const helper = 'text-xs leading-5 text-gray-300'
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50'
 // These adapters take the resolved instructions directly. Other CLIs require an external named agent.
-const direct = new Set(['codex','claude_code','deepseek_api','deepseek_harness','gemini_cli','kimi_cli','model_api'])
+const direct = new Set(['codex','claude_code','deepseek_api','deepseek_harness','antigravity','gemini_cli','kimi_cli','model_api'])
 
 function accessKey(profile: RecordItem): TranslationKey {
   const doc = profile.document

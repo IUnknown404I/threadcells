@@ -41,11 +41,16 @@ def codex_default_model() -> str | None:
     return model if len(value) < 100 and re.fullmatch(MODEL_ID, model) else None
 
 
-ReasoningLevel = Literal["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
-CODEX_LEVELS: tuple[str, ...] = get_args(ReasoningLevel)
+ReasoningLevel = Literal[
+    "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent", "none"
+]
+CODEX_LEVELS: tuple[str, ...] = tuple(x for x in get_args(ReasoningLevel) if x != "none")
 
 
 def reasoning_levels(provider: str, model: str | None) -> tuple[str, ...]:
+    if provider == "antigravity":
+        # Keep saved flows readable even if the account catalog changes.
+        return ("none", "low", "medium", "high", "xhigh", "max")
     if provider == "codex":
         return CODEX_LEVELS
     if provider in DEEPSEEK_IDS:
@@ -71,6 +76,7 @@ class AgentChoice(BaseModel):
         "model_api",
         "deepseek_api",
         "deepseek_harness",
+        "antigravity",
         "gemini_cli",
         "copilot_cli",
         "opencode_cli",

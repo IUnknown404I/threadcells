@@ -1,7 +1,7 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
+source_sha256: sha256:9a19bc1b35bcbee5ee6ff28671d3e2cd52978755869478ab0fad8e1d3e346b09
 ---
 # 快速启动 ThreadCells
 
@@ -22,6 +22,8 @@ source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53
 5. 启动智能体，在历史记录中查看任务和结果。
 
 使用 Microsoft Edge WebView2 Runtime 在独立窗口中打开控制台。再次启动时，原来的窗口会回到前台。关闭窗口时，选择 **最小化到托盘** 可以让智能体继续运行，选择 **退出 ThreadCells** 则会停止服务器并关闭终端。你可以保存这一选择。
+
+停止、重启或退出前请检查智能体和终端数量。如需等待任务完成，请取消操作。历史记录会保留，但未保存的更改可能丢失。中断的任务不会自动重试，可能需要恢复。
 
 [Windows x64 预览版](installation.md)
 

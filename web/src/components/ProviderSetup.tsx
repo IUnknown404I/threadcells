@@ -9,13 +9,14 @@ import { ConfirmModal } from './ConfirmModal'
 
 const links = new Set([
   'code.claude.com', 'developers.openai.com', 'github.com', 'platform.deepseek.com',
-  'docs.github.com', 'geminicli.com', 'opencode.ai', 'kiro.dev', 'moonshotai.github.io', 'docs.aws.amazon.com',
+  'docs.github.com', 'geminicli.com', 'antigravity.google', 'opencode.ai', 'kiro.dev', 'moonshotai.github.io', 'docs.aws.amazon.com',
   'www.deepseek.com', 'api-docs.deepseek.com', 'nodejs.org',
 ])
 const help: Record<ConnectionId, TranslationKey> = {
   model_api: 'models.about',
   gemini_cli: 'connections.gemini',
   copilot_cli: 'connections.copilot',
+  antigravity: 'connections.antigravity',
   opencode_cli: 'connections.opencode',
   kiro_cli: 'connections.kiro',
   kimi_cli: 'connections.kimi',

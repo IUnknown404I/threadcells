@@ -725,6 +725,10 @@ async def _serving(app: FastAPI):
     except asyncio.CancelledError:
         pass
 
+    if sys.platform == "win32":
+        # Cancelling a daemon does not cancel its shielded blocking worker.
+        while _blocking_runner_tasks:
+            await asyncio.gather(*tuple(_blocking_runner_tasks), return_exceptions=True)
     await registry.teardown()
     logger.info("Shutting down CLI Agent Orchestrator server...")
 
@@ -858,6 +862,7 @@ def _list_providers() -> List[Dict]:
         "gemini_cli": "gemini",
         "kimi_cli": "kimi",
         "copilot_cli": "copilot",
+        "antigravity": "agy",
         "opencode_cli": "opencode",
     }
     result = []

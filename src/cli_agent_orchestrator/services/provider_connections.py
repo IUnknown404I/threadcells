@@ -34,6 +34,7 @@ from cli_agent_orchestrator.providers.installation import install, installable
 from cli_agent_orchestrator.providers.manager import provider_manager
 
 NAMES = {
+    "antigravity": "Antigravity CLI",
     "model_api": "Model API",
     "codex": "Codex",
     "claude_code": "Claude Code",
@@ -47,6 +48,7 @@ NAMES = {
     "q_cli": "Amazon Q Developer",
 }
 PROGRAMS = {
+    "antigravity": "agy",
     "codex": "codex",
     "claude_code": "claude",
     "deepseek_harness": "dsh",
@@ -58,6 +60,7 @@ PROGRAMS = {
     "q_cli": "q",
 }
 LOGIN = {
+    "antigravity": ["login"],
     "claude_code": ["auth", "login"],
     "codex": ["login"],
     "gemini_cli": [],
@@ -73,6 +76,7 @@ INSTALL_COMMANDS = {
     "opencode_cli": "npm install -g opencode-ai",
 }
 URLS = {
+    "antigravity": "https://antigravity.google/docs/cli/",
     "model_api": "/docs/providers",
     "codex": "https://developers.openai.com/codex/cli/",
     "claude_code": "https://code.claude.com/docs/en/setup",
@@ -179,6 +183,10 @@ def describe(provider_id: str, *, include_limits: bool = False) -> dict[str, Any
         "can_install": not runtime.installed and bool(binary and installable(binary)),
         "can_login": provider_id in LOGIN and runtime.installed and desktop_confirmation(),
     }
+    if provider_id == "antigravity" and state["available"]:
+        from cli_agent_orchestrator.providers.antigravity import catalog as agy_catalog
+
+        record.update(agy_catalog())
     if provider_id == "model_api":
         from cli_agent_orchestrator.providers.model_api import entries
 
@@ -328,6 +336,13 @@ def perform(
         elif action == "remove":
             set_deepseek_key(None)
             _checked = None
+        elif provider_id == "antigravity" and action == "check":
+            from cli_agent_orchestrator.providers.antigravity import refresh
+
+            entry = describe(provider_id)
+            if not entry["runtime"]["available"]:
+                return entry
+            refresh()
         elif provider_id in DEEPSEEK_IDS:
             if action == "save" and key_source() == "environment":
                 raise ConnectionFailure("DEEPSEEK_KEY_MANAGED")

@@ -89,6 +89,7 @@ def test_desktop_counts_transitions_without_replaying_or_returning_task_data(nat
     second = _add_runtime(process, identifier="5678efab")
     old = _add_runtime(process, identifier="9999abcd", lifecycle="exited")
     _add_runtime(process, identifier="8888abcd", lifecycle="recovery_fenced")
+    _add_runtime(process, identifier="7890abcd", lifecycle="recovery_required")
     tray = DesktopStatus()
 
     def transition(*changes):
@@ -105,6 +106,7 @@ def test_desktop_counts_transitions_without_replaying_or_returning_task_data(nat
     assert tray.snapshot() == {
         "pid": os.getpid(),
         "active": 2,
+        "recovery": 1,
         "terminals": 0,
         "attention": 1,
         "requests": 0,

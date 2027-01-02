@@ -23,6 +23,7 @@ function levels(connection: ProviderConnection, model: Model): ReasoningLevel[] 
   const id = modelId(connection, model)
   const advertised = connection.models.find(item => item.id === id)?.reasoning_levels
   if (advertised) return advertised
+  if (connection.adapter_id === 'antigravity' && !connection.models.length && model.effort) return [model.effort]
   if (connection.adapter_id === 'codex' && model.effort && ['minimal','low','medium','high'].includes(model.effort)) {
     return [model.effort]
   }
@@ -115,7 +116,7 @@ export function ModelField({ connection, value, onChange, label, role }: {
     </p>}
   </div>}
   {!role && !value.manual && connection.adapter_id !== 'model_api' && !connection.models.length &&
-    <p className="text-xs leading-5 text-gray-400 sm:col-span-2">{t('launch.noList')}</p>}
+    <p className="text-xs leading-5 text-gray-400 sm:col-span-2">{t(connection.adapter_id === 'antigravity' ? 'launch.agyCheck' : 'launch.noList')}</p>}
   </>
 }
 

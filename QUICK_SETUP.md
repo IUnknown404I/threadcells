@@ -18,6 +18,8 @@ Compare the SHA-256 from `Get-FileHash` with the first value in the `.sha256` fi
 
 ThreadCells opens its own window using Microsoft Edge WebView2 Runtime. Launching again brings the same window forward. When closing it, choose **Keep running in tray** to leave agents working or **Quit ThreadCells** to stop the server and terminals. You can remember that choice.
 
+Before stopping, restarting or quitting from the window, check the agent and terminal counts in the confirmation dialog. Cancel to let work finish. Saved history remains available. Interrupted agents may need recovery and unsaved work can be lost. Restarting the server does not replay interrupted tasks.
+
 See [Installation](docs/INSTALLATION.md) for data locations and limits.
 
 ## Linux workstation or server

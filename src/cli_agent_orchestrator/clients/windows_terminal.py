@@ -62,6 +62,11 @@ class WindowsTerminals:
     def __init__(self) -> None:
         self._panes: dict[tuple[str, str], WindowsPane] = {}
         self._lock = threading.RLock()
+        self._closing = False
+
+    def begin_shutdown(self) -> None:
+        with self._lock:
+            self._closing = True
 
     def _create(
         self,
@@ -75,6 +80,8 @@ class WindowsTerminals:
     ) -> str:
         path = _directory(working_directory)
         with self._lock:
+            if self._closing:
+                raise RuntimeError("The desktop server is stopping")
             if self.session_exists(session_name) == new:
                 raise ValueError("Session state changed before launch")
             name = window_name

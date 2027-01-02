@@ -9,6 +9,7 @@ export const brands: Record<ConnectionId, [string, string, string]> = {
   deepseek_harness: ['deepseek-color', '#729dff', 'deep seek dsh дипсик'],
   gemini_cli: ['gemini-color', '#99acff', 'google джемини гемини'],
   copilot_cli: ['githubcopilot', '#c8a6ff', 'microsoft github копилот'],
+  antigravity: ['antigravity', '#77b8ff', 'google agy антигравити антигравитация'],
   opencode_cli: ['opencode', '#d2d6df', 'open code openrouter ollama mistral groq grok xai x.ai опенкод'],
   kiro_cli: ['kiro-color', '#be93ff', 'aws amazon киро'],
   kimi_cli: ['kimi-color', '#72bbff', 'moonshot кими'],

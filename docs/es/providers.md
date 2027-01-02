@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
+source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
 ---
 
 # Proveedores
@@ -15,6 +15,12 @@ Para una suscripción compatible inicia sesión por la CLI oficial. Sin CLI, eli
 Busca por producto o empresa. ChatGPT encuentra Codex y Google encuentra Gemini CLI. Las conexiones verificadas aparecen primero. Si la CLI no indica si has iniciado sesión, compruébalo en su terminal. Para OpenRouter u Ollama elige OpenCode e introduce el ID completo de `opencode models`. Las sesiones gestionadas de Kimi CLI requieren Linux. Para instalaciones nuevas de Amazon Q elige Kiro CLI.
 
 ![Configuración de proveedores de ThreadCells](../assets/provider-connections.png)
+
+## Antigravity CLI (Preview)
+
+Instala [Google Antigravity CLI](https://antigravity.google/docs/cli/) en el equipo de ThreadCells y ejecuta `agy login`. Comprueba la conexión en Proveedores. Una sesión temporal de ACP obtiene los modelos y niveles de razonamiento sin enviar tareas. Actualiza la lista tras 15 minutos o al cambiar de cuenta. La selección se verifica antes de la primera tarea.
+
+Empieza con un proyecto de prueba. El adaptador solicita aislamiento y el modo Plan para roles de solo lectura. La protección depende del sistema y de la configuración de la CLI. Se rechazan las acciones que requieren autorización manual. La sesión interrumpida no se reanuda automáticamente.
 
 ## Instalación de la CLI e inicio de sesión
 
@@ -56,6 +62,7 @@ Abre **Other providers and adapter settings** para ver la lista completa. La tab
 | DeepSeek API | Cliente HTTP integrado |
 | Model API | Cliente HTTP integrado |
 | DeepSeek Harness | `dsh` |
+| Antigravity CLI | `agy` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
@@ -74,6 +81,7 @@ Esta matriz describe el contrato del adaptador en esta versión, no promete que 
 | Model API | Compatible | No compatible | Condicional | Condicional | Conexión guardada | Prueba de llamada a herramientas al guardar |
 | DeepSeek Harness | Compatible | No compatible | Condicional | Condicional | Modelo y niveles de razonamiento disponibles | Versión de DSH y comprobación de la clave |
 | Amazon Q Developer | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
+| Antigravity CLI | Condicional | No | Condicional | No informado | Modelos y razonamiento | Versión y acceso a modelos |
 | Gemini CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
 | GitHub Copilot CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
 | Kimi CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |

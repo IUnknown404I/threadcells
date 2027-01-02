@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
+source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
 ---
 # 提供商
 
@@ -39,7 +39,7 @@ Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `060
 
 新建主管会话时，展开 **Providers for delegated tasks**。例如，用 Codex 协调任务，用 DeepSeek API 开发，用 Claude Code 审查。未单独设置的角色继承主管的提供商和模型。委派任务时才会启动相应的智能体。
 
-使用 Codex 和 Claude Code 时，可以输入账号有权使用的模型 ID，也可以采用 CLI 默认值。使用 DeepSeek 时请从列表中选择模型。变更后，请检查连接并刷新启动表单中的列表。连接就绪并不表示账号有权使用所有模型。 模型和推理强度仅应用于新启动的智能体。如需更改，请启动另一个智能体。常用设置可保存在 Settings → Profiles 中。Codex 使用本地模型缓存。兼容的 Claude Code 和 DeepSeek 模型也可选择推理强度。提高强度可能会增加时间和费用。
+使用 Codex 和 Claude Code 时，可以输入账号有权使用的模型 ID，也可以采用 CLI 默认值。使用 DeepSeek 时请从列表中选择模型。变更后，请检查连接并刷新启动表单中的列表。连接就绪并不表示账号有权使用所有模型。 模型和推理强度仅应用于新启动的智能体。如需更改，请启动另一个智能体。常用设置可保存在 Settings → Profiles 中。ThreadCells 向 Codex CLI 查询模型及推理级别。如果查询失败，界面会标明数据来自本地缓存。兼容的 Claude Code 和 DeepSeek 模型也可选择推理强度。提高强度可能会增加时间和费用。
 
 模型列表来自本地 CLI 设置、缓存和支持的别名。实际权限取决于套餐。如果列表为空，请沿用 CLI 默认值或输入 CLI 显示的完整标识符。使用 Model API 时请选择已保存的连接。删除连接后，请在再次启动前为所有相关配置选择新连接。
 

@@ -15,14 +15,36 @@ export type Model = { id: string; manual?: boolean; effort?: ReasoningLevel }
 type Team = Partial<Record<TeamRole, { provider: ConnectionId; model: Model }>>
 type Connections = ReturnType<typeof useProviderConnections>
 
+function modelId(connection: ProviderConnection, model: Model) {
+  return model.manual ? model.id : model.id || connection.default_model || connection.configured_model || ''
+}
+
 function levels(connection: ProviderConnection, model: Model): ReasoningLevel[] {
-  const id = model.id || connection.default_model || connection.configured_model || ''
-  if (connection.adapter_id === 'codex') {
-    return connection.models.find(item => item.id === id)?.reasoning_levels ?? ['low', 'medium', 'high']
+  const id = modelId(connection, model)
+  const advertised = connection.models.find(item => item.id === id)?.reasoning_levels
+  if (advertised) return advertised
+  if (connection.adapter_id === 'codex' && model.effort && ['minimal','low','medium','high'].includes(model.effort)) {
+    return [model.effort]
   }
-  if (connection.adapter_id === 'claude_code' && !/^(claude-)?haiku/.test(id)) return ['low', 'medium', 'high']
-  if (usesDeepSeekKey(connection.adapter_id)) return ['low', 'high']
+  if (connection.adapter_id === 'claude_code') {
+    const name = id.toLowerCase().replace(/^claude-/, '')
+    if (/^(opus-(4-[789]|[5-9])|sonnet-[5-9]|haiku-5-5|fable)(-|$)/.test(name)) return ['low', 'medium', 'high', 'xhigh', 'max']
+    if (['', 'opus', 'sonnet'].includes(name) || /^(opus|sonnet)-4-6(-|$)/.test(name)) return ['low', 'medium', 'high', 'max']
+  }
+  if (usesDeepSeekKey(connection.adapter_id)) return ['low', 'high', 'max']
   return []
+}
+
+function missingDefault(connection: ProviderConnection, model: Model) {
+  const id = modelId(connection, model)
+  return connection.catalog_source === 'cli' && !model.manual && !model.id && Boolean(id) &&
+    !connection.models.some(item => item.id === id)
+}
+
+function invalidPreset(connection: ProviderConnection, model: Model) {
+  const preset = connection.configured_effort
+  const allowed = levels(connection, model)
+  return Boolean(!model.effort && preset && allowed.length && !allowed.includes(preset))
 }
 
 function launchModel(model: Model, entry?: ProviderConnection) {
@@ -31,6 +53,7 @@ function launchModel(model: Model, entry?: ProviderConnection) {
 }
 
 export function validModel(connection: ProviderConnection, model: Model) {
+  if (missingDefault(connection, model) || invalidPreset(connection, model)) return false
   if (model.effort && !levels(connection, model).includes(model.effort)) return false
   if (connection.adapter_id === "model_api") return !model.manual && connection.models.some(m=>m.id===model.id)
   if (model.manual) return !usesDeepSeekKey(connection.adapter_id) && manualId.test(model.id)
@@ -42,11 +65,15 @@ export function ModelField({ connection, value, onChange, label, role }: {
 }) {
   const { t } = useI18n()
   const efforts = levels(connection, value)
+  const reported = connection.models.find(item => item.id === modelId(connection, value))?.reasoning_levels
   const configured = connection.configured_model
   const fallback = configured ? t('launch.configured', { value: configured }) : t('registry.providerDefault')
   const preset = connection.configured_effort
-  const effortLabel = preset === 'low' || preset === 'medium' || preset === 'high' || preset === 'minimal'
-    ? t(`launch.${preset}`) : preset
+  const effortLabel = preset ? t(`launch.${preset}`) : undefined
+  const effectiveEffort = value.effort || preset
+  const mismatch = invalidPreset(connection, value)
+  const missing = missingDefault(connection, value)
+  const [resetEffort, setResetEffort] = useState(false)
   const effortDefault = connection.adapter_id === 'deepseek_api' ? t('launch.thinkingOff')
     : effortLabel ? t('launch.configured', { value: effortLabel }) : t('registry.providerDefault')
   const options = [
@@ -57,6 +84,7 @@ export function ModelField({ connection, value, onChange, label, role }: {
   const invalid = !validModel(connection, value)
   const update = (next: Model) => {
     const keep = value.effort && levels(connection, next).includes(value.effort)
+    setResetEffort(Boolean(value.effort && !keep))
     onChange(keep ? { ...next, effort: value.effort } : next)
   }
   return <><div className="min-w-0 space-y-1">
@@ -68,14 +96,23 @@ export function ModelField({ connection, value, onChange, label, role }: {
       onChange={event => update({ id: event.target.value, manual: true })}
       className="min-h-11 w-full rounded-lg border border-gray-600 bg-gray-950 px-3 text-base text-gray-100"
       placeholder={t('launch.modelPlaceholder')} />}
-    {invalid && <p className="text-xs leading-5 text-amber-200">{t(value.manual ? 'launch.invalidModel' : 'launch.modelChanged')}</p>}
+    {invalid && !mismatch && !missing && !value.effort && <p className="text-xs leading-5 text-amber-200">{t(value.manual ? 'launch.invalidModel' : 'launch.modelChanged')}</p>}
   </div>
-  {efforts.length > 0 && <div className="min-w-0 space-y-1 sm:col-span-2">
+  {missing && <p role="alert" className="text-xs leading-5 text-amber-200 sm:col-span-2">{t('launch.missingDefault')}</p>}
+  {connection.adapter_id === 'codex' && !missing && <p className="text-xs leading-5 text-gray-400 sm:col-span-2">
+    {t(!reported?.length ? 'launch.unknownEffort' : connection.catalog_source === 'cli' ? 'launch.cliLevels' : 'launch.cacheLevels')}
+  </p>}
+  {(efforts.length > 0 || value.effort) && <div className="min-w-0 space-y-1 sm:col-span-2">
     <p className="text-xs text-gray-400">{t('common.reasoning')}</p>
     <ChoiceField className="w-full" label={role ? t('launch.reasoningFor', { role }) : t('common.reasoning')}
-      value={value.effort || ''} options={[{ value: '', label: effortDefault },
+      value={value.effort || ''} options={[{ value: '', label: mismatch ? t('launch.chooseEffort') : effortDefault, disabled: mismatch },
         ...efforts.map(level => ({ value: level, label: t(`launch.${level}`) }))]}
-      onChange={effort => onChange({ ...value, effort: efforts.find(item => item === effort) })}/>
+      onChange={effort => { setResetEffort(false); onChange({ ...value, effort: efforts.find(item => item === effort) }) }}/>
+    {(mismatch || (value.effort && !efforts.includes(value.effort))) && <p role="alert" className="text-xs leading-5 text-amber-200">{t('launch.incompatibleEffort')}</p>}
+    {resetEffort && !mismatch && <p role="status" className="text-xs leading-5 text-amber-200">{t('launch.resetEffort')}</p>}
+    {!mismatch && <p className="text-xs leading-5 text-gray-400">
+      {t(effectiveEffort ? `launch.${effectiveEffort}Help` : 'launch.reasoningHelp')}
+    </p>}
   </div>}
   {!role && !value.manual && connection.adapter_id !== 'model_api' && !connection.models.length &&
     <p className="text-xs leading-5 text-gray-400 sm:col-span-2">{t('launch.noList')}</p>}
@@ -167,7 +204,11 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
   if (fixed && (pinned || config)) {
     const pinnedModel = selected?.models.find(item => item.id === profile.model)
     const direct = pinned === 'model_api'
-    const missing = direct && !pinnedModel
+    const pinnedChoice = { id: profile.model || '', effort: profile.reasoning_level || undefined }
+    const route = selected && { ...selected, default_model: null }
+    const incompatible = route && (missingDefault(route, pinnedChoice) || invalidPreset(route, pinnedChoice) ||
+      (pinnedChoice.effort && !levels(route, pinnedChoice).includes(pinnedChoice.effort)))
+    const missing = (direct && !pinnedModel) || Boolean(incompatible)
     const loading = direct && connections.state === 'loading'
     blocked = missing || (direct && connections.state !== 'ready') || Boolean(selected && !canLaunch(selected))
     const modelName = direct ? (pinnedModel?.label || t(loading ? 'common.loading' : 'builder.modelMissing'))
@@ -177,6 +218,7 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
       <LockKeyhole className="mt-0.5 shrink-0 text-gray-400" size={15} aria-hidden="true" />
       <div><p>{[name, modelName, profile.reasoning_level && t(`launch.${profile.reasoning_level}`)].filter(Boolean).join(' · ')}</p>
         <p className="mt-1 text-xs text-gray-400">{t('launch.pinned')}</p>
+        {incompatible && <p role="alert" className="text-xs text-amber-200">{t('launch.incompatibleProfile')}</p>}
         {blocked && !loading && <a className="inline-flex min-h-11 items-center text-xs text-amber-200 underline" href={missing ? "/settings/profiles" : "/settings/providers"}
           target="_blank" rel="noopener noreferrer">{t(missing ? 'builder.edit' : 'launch.connect')}</a>}
       </div>
@@ -214,7 +256,6 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
       </button>
       {explain && <div className="space-y-1 text-xs leading-5 text-gray-300">
         <p>{t('launch.once')}</p>
-        {selected && levels(selected, model).length > 0 && <p>{t('launch.reasoningHelp')}</p>}
         <p>{t(provider === 'codex' ? 'launch.cached' : 'launch.providerList')}</p>
       </div>}
       {!available && <p role="status" className="text-sm text-amber-200">{t('launch.noConnection')}</p>}

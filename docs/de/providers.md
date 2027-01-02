@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
+source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
 ---
 
 # Anbieter
@@ -40,7 +40,7 @@ Beim Erstellen einer Sitzung oder Hinzufügen eines Agenten können Sie für jed
 
 Öffnen Sie bei einer neuen Supervisor-Sitzung **Providers for delegated tasks**. Verwenden Sie zum Beispiel Codex für die Koordination, DeepSeek API für die Entwicklung und Claude Code für die Prüfung. Unveränderte Rollen übernehmen Anbieter und Modell des Supervisors. Die Agenten starten bei der Delegation.
 
-Codex und Claude Code verwenden die Modell-ID Ihres Kontos oder das Standardmodell der CLI. Wählen Sie bei DeepSeek ein Modell aus der Liste. Prüfen Sie nach Änderungen die Verbindung und aktualisieren Sie die Liste im Startformular. Eine einsatzbereite Verbindung garantiert keinen Zugriff auf jedes Modell. Modell und Denkaufwand gelten für den neuen Agenten. Starten Sie zum Wechseln einen weiteren Agenten. Speichern Sie häufige Einstellungen unter Settings → Profiles. Codex nutzt seinen lokalen Modellcache. Der Denkaufwand lässt sich auch bei kompatiblen Claude Code- und DeepSeek-Modellen wählen. Höhere Stufen können Zeit und Kosten erhöhen.
+Codex und Claude Code verwenden die Modell-ID Ihres Kontos oder das Standardmodell der CLI. Wählen Sie bei DeepSeek ein Modell aus der Liste. Prüfen Sie nach Änderungen die Verbindung und aktualisieren Sie die Liste im Startformular. Eine einsatzbereite Verbindung garantiert keinen Zugriff auf jedes Modell. Modell und Denkaufwand gelten für den neuen Agenten. Starten Sie zum Wechseln einen weiteren Agenten. Speichern Sie häufige Einstellungen unter Settings → Profiles. ThreadCells fragt Codex CLI nach Modellen und Denkstufen. Ist die Liste nicht verfügbar, kennzeichnet ThreadCells die Daten aus dem lokalen Cache. Der Denkaufwand lässt sich auch bei kompatiblen Claude Code- und DeepSeek-Modellen wählen. Höhere Stufen können Zeit und Kosten erhöhen.
 
 Die Modellauswahl nutzt lokale CLI-Einstellungen, zwischengespeicherte Einträge und unterstützte Aliasse. Der Zugriff hängt vom Tarif ab. Bei leerer Liste kannst du die CLI-Vorgabe verwenden oder die genaue ID aus der CLI eingeben. Wähle für Model API eine gespeicherte Verbindung. Wenn du sie löschst, ersetze sie vor dem nächsten Start in allen betroffenen Profilen.
 

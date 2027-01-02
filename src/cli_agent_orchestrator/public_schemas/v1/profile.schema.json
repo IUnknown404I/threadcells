@@ -25,7 +25,7 @@
       }
     },
     "model": {"type": ["string", "null"], "maxLength": 120},
-    "reasoning_level": {"type": ["string", "null"], "enum": ["minimal", "low", "medium", "high", null]},
+    "reasoning_level": {"type": ["string", "null"], "enum": ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent", null]},
     "allowed_tools": {"type": "array", "maxItems": 128, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 120}},
     "mcp_server_refs": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"type": "string"}},
     "timeouts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 86400}},

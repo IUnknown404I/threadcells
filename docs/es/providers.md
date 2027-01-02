@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
+source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
 ---
 
 # Proveedores
@@ -40,7 +40,7 @@ Al crear una sesión o añadir un agente puedes elegir proveedor y modelo para c
 
 Al iniciar una sesión de supervisor, abre **Providers for delegated tasks**. Por ejemplo, mantén Codex para supervisar, elige DeepSeek API para desarrollar y Claude Code para revisar. Los roles sin cambios heredan el proveedor y el modelo del supervisor. Los agentes se inician al delegar el trabajo.
 
-Para Codex y Claude Code, indica el ID de un modelo de tu cuenta o usa el predeterminado de la CLI. Para DeepSeek, elige un modelo de la lista. Tras un cambio, comprueba la conexión y actualiza la lista del formulario. Una conexión lista no garantiza acceso a todos los modelos. El modelo y el nivel de razonamiento se aplican al agente nuevo. Para cambiarlos, inicia otro agente. Guarda tus preferencias en Settings → Profiles. Codex utiliza su caché local. Los modelos compatibles de Claude Code y DeepSeek también permiten elegir el nivel. Un nivel superior puede aumentar el tiempo y el coste.
+Para Codex y Claude Code, indica el ID de un modelo de tu cuenta o usa el predeterminado de la CLI. Para DeepSeek, elige un modelo de la lista. Tras un cambio, comprueba la conexión y actualiza la lista del formulario. Una conexión lista no garantiza acceso a todos los modelos. El modelo y el nivel de razonamiento se aplican al agente nuevo. Para cambiarlos, inicia otro agente. Guarda tus preferencias en Settings → Profiles. ThreadCells consulta los modelos y niveles de razonamiento de Codex CLI. Si la consulta falla, indica que usa la caché local. Los modelos compatibles de Claude Code y DeepSeek también permiten elegir el nivel. Un nivel superior puede aumentar el tiempo y el coste.
 
 La lista de modelos usa los ajustes locales de la CLI, la caché y los alias admitidos. El acceso depende de tu plan. Si la lista está vacía, usa el modelo predeterminado o introduce el identificador exacto que muestra la CLI. Para Model API, elige una conexión guardada. Si la eliminas, sustitúyela en cada perfil afectado antes del próximo inicio.
 

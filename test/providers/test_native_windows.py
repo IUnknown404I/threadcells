@@ -124,7 +124,10 @@ def test_invalid_windows_argv_rejected_before_spawn(native, argument):
         native_windows.provider_argv(["codex", argument])
 
 
-def test_codex_direct_launch_preserves_toml_and_keeps_capability_out_of_argv(native, monkeypatch):
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"])
+def test_codex_direct_launch_preserves_toml_and_keeps_capability_out_of_argv(
+    native, monkeypatch, effort
+):
     fake_windows(monkeypatch, codex)
     binary = native / "codex.exe"
     binary.touch()
@@ -138,7 +141,7 @@ def test_codex_direct_launch_preserves_toml_and_keeps_capability_out_of_argv(nat
         model="chosen",
         system_prompt=PROMPT,
         mcpServers={"cao-mcp-server": {}},
-        codexConfig={"model_reasoning_effort": "medium"},
+        codexConfig={"model_reasoning_effort": effort, "plan_mode_reasoning_effort": effort},
     )
     provider = codex.CodexProvider("abcdef12", "session", "win", "dev", resolved_profile=profile)
     monkeypatch.setattr(provider, "_handle_trust_prompt", Mock())
@@ -152,7 +155,7 @@ def test_codex_direct_launch_preserves_toml_and_keeps_capability_out_of_argv(nat
     assert "fictional-capability" not in str(call)
     config = tomllib.loads("\n".join(args[i + 1] for i, val in enumerate(args) if val == "-c"))
     assert args[args.index("--model") + 1] == "chosen"
-    assert config["model_reasoning_effort"] == "medium"
+    assert config["model_reasoning_effort"] == config["plan_mode_reasoning_effort"] == effort
     assert config["developer_instructions"] == PROMPT
     assert config["mcp_servers"]["cao-mcp-server"]["command"] == mcp
     assert "CAO_TERMINAL_AUTH_TOKEN" in config["mcp_servers"]["cao-mcp-server"]["env_vars"]

@@ -221,7 +221,7 @@ def describe(provider_id: str, *, include_limits: bool = False) -> dict[str, Any
     if provider_id == "codex":
         from cli_agent_orchestrator.providers.codex_catalog import catalog as codex_catalog
 
-        record.update(codex_catalog())
+        record.update(codex_catalog(probe=runtime.installed, refresh=True))
     if provider_id == "claude_code":
         record.update(permissions="ask", models=[{"id": x} for x in ("sonnet", "opus", "haiku")])
     if provider_id in DEEPSEEK_IDS:

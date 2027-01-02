@@ -305,7 +305,7 @@ def test_untrusted_profile_import_rejects_every_privileged_semantic(registry_db,
     [
         {"profile_id": "critical_sol_xhigh_owner"},
         {"owner_authorization_required": True},
-        {"reasoning_level": "xhigh"},
+        {"authority": {"unrestricted_tools_authorized": True}},
         {"execution_mode": "owner_executor"},
         {"authority": {"sandbox_mode": "danger-full-access"}},
     ],
@@ -705,7 +705,7 @@ def test_pinned_custom_profile_rejects_deleted_connection(registry_db, tmp_path,
             name="Local", model="review:7b", vendor="ollama", endpoint="http://127.0.0.1:11434/v1"
         )
     )
-    doc = _profile(provider_config_id="builtin-model_api", model=model["id"])
+    doc = _profile(provider_config_id="builtin-model_api", model=model["id"], reasoning_level=None)
     registry_service.save_profile(doc, actor="local_browser", expected_revision="new")
     launch = registry_service.resolve_launch(doc["profile_id"], "codex")
     assert launch.profile.model == model["id"] and launch.provider_adapter_id == "model_api"
@@ -766,3 +766,85 @@ def test_reasoning_selection_round_trip(registry_db):
             selection=LaunchSelection(provider_override=True, reasoning_level="high"),
         )
     assert registry_service.resolve_launch("developer", "codex").snapshot["reasoning_level"] is None
+
+
+def test_reasoning_catalog_controls_profiles_launch_and_delegation(registry_db, monkeypatch):
+    from cli_agent_orchestrator.models.provider_selection import (
+        InvalidProviderSelection,
+        LaunchSelection,
+    )
+    from cli_agent_orchestrator.providers import codex_catalog
+    from cli_agent_orchestrator.services.launch_authority import is_privileged_revision
+
+    levels = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+    monkeypatch.setattr(
+        codex_catalog,
+        "_cli_models",
+        lambda *_: [
+            {"id": "long", "reasoning_levels": levels},
+            {"id": "fast", "reasoning_levels": ["low", "high"]},
+        ],
+    )
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    for level in levels:
+        saved = registry_service.save_profile(
+            _profile(model="long", reasoning_level=level, profile_id="test-" + level),
+            actor="operator",
+        )
+        launch = registry_service.resolve_launch(saved["document"]["profile_id"], "codex")
+        assert launch.profile.codexConfig["model_reasoning_effort"] == level
+        assert launch.profile.codexConfig["plan_mode_reasoning_effort"] == level
+        assert launch.profile.codexConfig["sandbox_mode"] == "read-only"
+        assert not is_privileged_revision(launch.profile)
+        selection = LaunchSelection(provider_override=True, model="long", reasoning_level=level)
+        team = registry_service.resolve_launch("supervisor", "codex", selection=selection)
+        assert team.snapshot["team"]["developer"]["reasoning_level"] == level
+        restored = registry_service.restore_runtime_profile(
+            team.snapshot["profile_revision_id"], "supervisor", "codex", snapshot=team.snapshot
+        )
+        assert restored.codexConfig["model_reasoning_effort"] == level
+    with pytest.raises(registry_service.RegistryValidationError):
+        registry_service.save_profile(
+            _profile(model="fast", reasoning_level="medium"), actor="operator"
+        )
+    with pytest.raises(InvalidProviderSelection):
+        registry_service.resolve_launch(
+            "supervisor",
+            "codex",
+            selection=LaunchSelection.model_validate(
+                {
+                    "provider_override": True,
+                    "team": {
+                        "reviewer": {"provider": "codex", "model": "fast", "reasoning_level": "max"}
+                    },
+                }
+            ),
+        )
+    assert is_privileged_revision({"reasoning_level": "max", "execution_mode": "owner_executor"})
+    assert is_privileged_revision(
+        {"reasoning_level": "xhigh", "authority": {"sandbox_mode": "danger-full-access"}}
+    )
+
+
+@pytest.mark.parametrize(
+    "model,level,allowed",
+    [
+        ("claude-opus-4-7", "xhigh", True),
+        ("claude-opus-4-6", "xhigh", False),
+        ("claude-sonnet-4-6", "max", True),
+        ("claude-haiku-4-5", "high", False),
+        ("claude-haiku-5-5", "xhigh", True),
+        ("sonnet", "persistent", False),
+    ],
+)
+def test_claude_model_effort(model, level, allowed):
+    from cli_agent_orchestrator.models.provider_selection import AgentChoice
+
+    choice = {"model": model, "provider": "claude_code", "reasoning_level": level}
+    if allowed:
+        assert AgentChoice.model_validate(choice).reasoning_level == level
+    else:
+        with pytest.raises(ValueError, match="Unsupported reasoning"):
+            AgentChoice.model_validate(choice)

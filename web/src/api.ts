@@ -702,7 +702,8 @@ export interface ProviderConnection {
   display_name: string
   runtime: ProviderRuntimeInfo
   configured_model?: string
-  configured_effort?: string
+  configured_effort?: ReasoningLevel
+  catalog_source?: 'cli' | 'cache'
   models: Array<{ id: string; reasoning_levels?: ReasoningLevel[]; label?: string | null; vendor?:string; name?:string; model?:string; endpoint?:string }>
   default_model?: string | null
   instructions: {
@@ -725,7 +726,7 @@ export interface ProviderConnections {
 }
 
 export type TeamRole = 'developer' | 'reviewer'
-export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high'
+export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'persistent'
 export type TeamMember = { provider: ConnectionId; model?: string; reasoning_level?: ReasoningLevel }
 export type AgentLaunchOptions = { provider_override: true; model?: string; reasoning_level?: ReasoningLevel }
 export type SessionLaunchOptions = AgentLaunchOptions & { team?: Partial<Record<TeamRole, TeamMember>> }

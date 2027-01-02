@@ -300,7 +300,50 @@ def test_codex_picker_limited_to_displayable_local_fields(tmp_path, monkeypatch)
     assert catalog() == {
         "configured_model": "sample",
         "configured_effort": "high",
-        "models": [{"id": "sample", "reasoning_levels": ["medium"]}],
+        "models": [{"id": "sample", "reasoning_levels": ["medium", "xhigh"]}],
     }
     cache.write_text("{")
     assert catalog()["models"] == []
+
+
+def test_codex_cli_catalog_precedes_shared_cache_and_falls_back(tmp_path, monkeypatch):
+    import subprocess
+
+    from cli_agent_orchestrator.models import provider_selection
+    from cli_agent_orchestrator.providers import codex_catalog, connections
+
+    monkeypatch.setattr(provider_selection, "CAO_HOME_DIR", tmp_path)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(codex_catalog, "_recent", None)
+    monkeypatch.setattr(connections, "resolve_cli", lambda name: ["codex"])
+    (tmp_path / "models_cache.json").write_text(
+        '{"models":[{"slug":"cached","visibility":"list"}]}'
+    )
+    calls = []
+
+    def probe(args, **kw):
+        calls.append(args)
+        if len(calls) > 1:
+            raise subprocess.TimeoutExpired(args, 5)
+        return subprocess.CompletedProcess(
+            args,
+            0,
+            stdout=b'{"models":[{"slug":"live","visibility":"list","supported_reasoning_levels":[{"effort":"max"},{"effort":"invalid"},{"effort":"high"}],"private":"hidden"}]}',
+        )
+
+    monkeypatch.setattr(subprocess, "run", probe)
+    for _ in range(2):
+        assert codex_catalog.catalog(probe=True) == {
+            "catalog_source": "cli",
+            "models": [{"id": "live", "reasoning_levels": ["high", "max"]}],
+        }
+    (tmp_path / "config.toml").write_text('model = "live"\nmodel_reasoning_effort = "ultra"')
+    assert not codex_catalog.compatible(None, None)
+    assert codex_catalog.compatible("live", "max")
+    assert calls == [["codex", "debug", "models"]]
+    assert codex_catalog.catalog(probe=True, refresh=True) == {
+        "configured_model": "live",
+        "configured_effort": "ultra",
+        "catalog_source": "cache",
+        "models": [{"id": "cached"}],
+    }

@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
+source_sha256: sha256:797950260c6508df6093a738e1f5b8d62a40e9664a74eb8d0ab87e2944d00d94
 ---
 
 # Provedores
@@ -40,7 +40,7 @@ Ao criar uma sessão ou adicionar um agente, escolha o provedor e o modelo para 
 
 Ao criar uma sessão de supervisor, abra **Providers for delegated tasks**. Por exemplo, use Codex para coordenar, DeepSeek API para desenvolver e Claude Code para revisar. As funções sem ajustes herdam o provedor e o modelo do supervisor. Os agentes são iniciados quando o trabalho é delegado.
 
-Para Codex e Claude Code, informe um ID de modelo da sua conta ou use o padrão da CLI. Para DeepSeek, escolha um modelo da lista. Após uma alteração, verifique a conexão e atualize a lista no formulário. Uma conexão pronta não garante acesso a todos os modelos. O modelo e o nível de raciocínio valem para o novo agente. Para mudar, inicie outro agente. Salve suas preferências em Settings → Profiles. O Codex usa o cache local. Modelos compatíveis do Claude Code e DeepSeek também permitem escolher o nível. Níveis mais altos podem aumentar o tempo e o custo.
+Para Codex e Claude Code, informe um ID de modelo da sua conta ou use o padrão da CLI. Para DeepSeek, escolha um modelo da lista. Após uma alteração, verifique a conexão e atualize a lista no formulário. Uma conexão pronta não garante acesso a todos os modelos. O modelo e o nível de raciocínio valem para o novo agente. Para mudar, inicie outro agente. Salve suas preferências em Settings → Profiles. O O ThreadCells consulta os modelos e níveis de raciocínio do Codex CLI. Se a consulta falhar, indica que os dados vêm do cache local. Modelos compatíveis do Claude Code e DeepSeek também permitem escolher o nível. Níveis mais altos podem aumentar o tempo e o custo.
 
 A lista de modelos usa as configurações locais da CLI, o cache e os nomes alternativos aceitos. O acesso depende do plano. Se a lista estiver vazia, mantenha o padrão da CLI ou digite o identificador exato exibido por ela. Para Model API, selecione uma conexão salva. Se você a excluir, substitua a conexão em cada perfil afetado antes da próxima execução.
 

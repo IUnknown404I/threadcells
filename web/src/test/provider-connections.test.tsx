@@ -218,6 +218,28 @@ describe('Per-agent model selection', () => {
     vi.spyOn(api, 'listProviders').mockResolvedValue([{ name: 'codex', binary: 'codex', installed: true }])
   })
 
+  it('uses the CLI list, requires a compatible preset and clears unsupported levels on switch', async () => {
+    vi.mocked(api.getProviderConnections).mockResolvedValue(catalog({
+      ...codex, configured_model: 'old', configured_effort: 'ultra', catalog_source: 'cli',
+      models: [{id:'long',reasoning_levels:['high','xhigh','max','ultra','persistent']}, {id:'short',reasoning_levels:['low','high']}],
+    }))
+    const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
+    render(<AgentPanel navigationIntent="create-session" />)
+    await screen.findByText(/missing from Codex CLI/)
+    expect(button('Create Session')).toBeDisabled()
+    choose('Model', 'long')
+    choose('Reasoning', 'Extra high · xhigh')
+    choose('Model', 'short')
+    expect(button('Create Session')).toBeDisabled()
+    expect(screen.getByText(/previous level is unavailable/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('combobox',{ name: 'Reasoning' }))
+    expect(screen.queryByRole('option', {name:/xhigh/})).toBeNull()
+    fireEvent.click(screen.getByRole('option',{name:'Low'}))
+    fireEvent.click(button('Create Session'))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('codex','supervisor',undefined,undefined,undefined,undefined,
+      {provider_override:true, model:'short',reasoning_level:'low'}))
+  })
+
   it('selects a catalog model and preserves supported reasoning for this launch and its team', async () => {
     vi.mocked(api.getProviderConnections).mockResolvedValue(catalog({
       ...codex, configured_model:'demo', configured_effort:'high',

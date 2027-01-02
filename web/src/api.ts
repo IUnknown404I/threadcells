@@ -646,6 +646,7 @@ export interface DelegationResult {
 }
 
 export interface Flow {
+  selection?: SessionLaunchOptions | null
   name: string
   file_path: string
   schedule: string
@@ -1167,7 +1168,7 @@ export const api = {
 
   // Flows
   listFlows: (signal?: AbortSignal) => fetchJSON<Flow[]>('/flows', { signal }),
-  createFlow: (data: { name: string; schedule: string; agent_profile: string; provider?: string; prompt_template: string; projectId?: string }) =>
+  createFlow: (data: { selection?: SessionLaunchOptions; name: string; schedule: string; agent_profile: string; provider?: string; prompt_template: string; projectId?: string }) =>
     fetchJSON<Flow>('/flows', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

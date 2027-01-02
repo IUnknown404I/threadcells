@@ -176,7 +176,7 @@ function MixedTeam({ entries, team, setTeam }: { entries: ProviderConnection[]; 
   </div>
 }
 
-export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers: ProviderInfo[], connections: Connections, newSession: boolean) {
+export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers: ProviderInfo[], connections: Connections, newSession: boolean, scheduled = false) {
   const { t } = useI18n()
   const [explain, setExplain] = useState(false)
   const [chosen, setChosen] = useState<string>()
@@ -252,10 +252,10 @@ export function useAgentLaunch(profile: AgentProfileInfo | undefined, providers:
       <RouteFields entries={entries} provider={provider} setProvider={setProvider} model={model} onModel={setModel} />
       <button type="button" aria-expanded={explain} onClick={() => setExplain(!explain)}
         className="inline-flex min-h-10 items-center gap-1.5 text-left text-xs font-semibold text-gray-300 hover:text-emerald-300">
-        <ChevronDown className={explain ? 'rotate-180' : ''} size={15} aria-hidden="true"/>{t('launch.explain')}
+        <ChevronDown className={explain ? 'rotate-180' : ''} size={15} aria-hidden="true"/>{t(scheduled ? 'flows.explain' : 'launch.explain')}
       </button>
       {explain && <div className="space-y-1 text-xs leading-5 text-gray-300">
-        <p>{t('launch.once')}</p>
+        <p>{t(scheduled ? 'flows.recurring' : 'launch.once')}</p>
         <p>{t(provider === 'codex' ? 'launch.cached' : 'launch.providerList')}</p>
       </div>}
       {!available && <p role="status" className="text-sm text-amber-200">{t('launch.noConnection')}</p>}

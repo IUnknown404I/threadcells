@@ -1,6 +1,6 @@
 import { launchProfiles, roleLabel } from '../profileCaption'
 import { useCallback, useState, useEffect, useRef } from 'react'
-import { api, Flow, AgentProfileInfo, Project, ProviderInfo } from '../api'
+import { api, CaoApiError, Flow, AgentProfileInfo, Project, ProviderInfo } from '../api'
 import { useStore } from '../store'
 import { ConfirmModal } from './ConfirmModal'
 import { Clock, Play, Trash2, Plus, ChevronDown, Loader2, Search, X } from 'lucide-react'
@@ -8,7 +8,8 @@ import { CustomSelect } from './CustomSelect'
 import { ProfilePicker } from './ProfilePicker'
 import { ProjectPicker } from './ProjectPicker'
 import { useDialogFocus } from './useDialogFocus'
-import { providerIsAvailable, providerSelectOption } from '../providerAvailability'
+import { useAgentLaunch } from './AgentProviderFields'
+import { useProviderConnections } from '../providerConnections'
 import { useI18n, type TranslationKey } from '../i18n'
 import { formatAbsoluteTimestamp, useTimeZone } from '../timeZone'
 
@@ -59,7 +60,6 @@ export function FlowsPanel() {
   const [schedule, setSchedule] = useState('')
   const [scheduleMode, setScheduleMode] = useState<'preset' | 'custom'>('preset')
   const [agentProfile, setAgentProfile] = useState('')
-  const [provider, setProvider] = useState('codex')
   const [promptTemplate, setPromptTemplate] = useState('')
   const [creating, setCreating] = useState(false)
   const [projectId, setProjectId] = useState('')
@@ -147,14 +147,23 @@ export function FlowsPanel() {
     : cleanName === '.' || cleanName.includes('..') || /[\/\\\p{C}]/u.test(cleanName) || new TextEncoder().encode(cleanName).length > 247
       ? t('flows.invalidName') : ''
   const invalidSchedule = Boolean(schedule.trim()) && schedule.trim().split(/\s+/).length !== 5
-  const readyProvider = providers.some(item => item.name === provider && providerIsAvailable(item))
+  const connections = useProviderConnections(showCreateModal)
+  const selectedProfile = profiles.find(profile => profile.name === agentProfile)
+  const launch = useAgentLaunch(selectedProfile, providers, connections, true, true)
+  const selectedProject = projects.find(item => item.projectId === projectId)
+  const readyProvider = connections.state === 'ready' && !launch.blocked && Boolean(selectedProfile)
   const canCreate = optionsState === 'ready' && readyProvider && Boolean(
     cleanName && !nameError && schedule.trim() && !invalidSchedule && agentProfile.trim() && promptTemplate.trim()
   )
   const query = search.trim().toLocaleLowerCase()
+  // Legacy rows can contain a fallback provider that the profile never used.
+  const flowProvider = (flow: Flow) => {
+    const profile = profiles.find(item => item.name === flow.agent_profile)
+    return (!flow.selection && profile?.provider) || flow.provider
+  }
   const visibleFlows = flows.filter(flow => {
     if (enabledFilter !== null && flow.enabled !== enabledFilter) return false
-    return !query || [flow.name, flow.project_name, flow.agent_profile, roleLabel(flow.agent_profile, t, profiles), flow.provider]
+    return !query || [flow.name, flow.project_name, flow.selection?.model, flow.agent_profile, roleLabel(flow.agent_profile, t, profiles), flowProvider(flow)]
       .some(value => value?.toLocaleLowerCase().includes(query))
   })
   const filtering = Boolean(query) || enabledFilter !== null
@@ -167,7 +176,7 @@ export function FlowsPanel() {
     setSchedule('')
     setScheduleMode('preset')
     setAgentProfile('')
-    setProvider('codex')
+    launch.reset()
     setPromptTemplate('')
     setProjectId(projects.find(project => project.isDefault)?.projectId || '')
   }
@@ -181,7 +190,8 @@ export function FlowsPanel() {
         name: name.trim(),
         schedule: schedule.trim(),
         agent_profile: agentProfile.trim(),
-        provider: provider || undefined,
+        provider: launch.provider,
+        ...(launch.selection && { selection: launch.selection }),
         prompt_template: promptTemplate,
         ...(projectId ? { projectId } : {}),
       })
@@ -213,7 +223,11 @@ export function FlowsPanel() {
       await fetchFlows(true)
     } catch (error) {
       const fallback = action === 'run' ? t('flows.runFailed') : t('flows.toggleFailed')
-      showSnackbar({ type: 'error', message: error instanceof Error ? error.message : fallback })
+      const reason = error instanceof CaoApiError ? error.reasonCode : undefined
+      const message = reason === 'FLOW_PROJECT_NOT_READY' ? t('flows.gitReady')
+        : reason === 'FLOW_PROJECT_UNAVAILABLE' ? t('flows.projectChanged')
+        : error instanceof Error ? error.message : fallback
+      showSnackbar({ type: 'error', message })
     } finally {
       setPending(current => {
         const next = { ...current }
@@ -300,6 +314,9 @@ export function FlowsPanel() {
           {visibleFlows.map(f => {
             const isExpanded = expanded === f.name
             const detailsId = `flow-details-${encodeURIComponent(f.name)}`
+            const provider = flowProvider(f)
+            const linked = projects.find(project => project.projectId === f.projectId)
+            const unavailable = f.projectId && optionsState === 'ready' && (!linked || (f.project_path && linked.path !== f.project_path))
             const busy = Object.prototype.hasOwnProperty.call(pending, f.name)
             return (
             <article key={f.name} className="min-w-0 rounded-2xl border border-gray-700/60 bg-gray-900/70 [overflow-wrap:anywhere]">
@@ -319,11 +336,15 @@ export function FlowsPanel() {
                       <span className="inline-flex min-w-0 items-center gap-1.5" data-tip={f.schedule}>
                         <Clock size={14} className="shrink-0 text-gray-400"/>{cronToLabel(f.schedule, t)}
                       </span>
-                      {f.project_name && <span>{f.project_name}</span>}
+                      {f.project_name && <span>{linked?.name || f.project_name}</span>}
                       <span className="text-gray-400">{roleLabel(f.agent_profile, t, profiles)}</span>
-                      {f.provider && <span className="text-gray-400">{f.provider}</span>}
+                      {provider && <span className="text-gray-400">{provider}</span>}
                     </span>
-                    {f.enabled && f.next_run && <span className="block text-xs text-gray-400">
+                    {f.selection && (f.selection.model || f.selection.reasoning_level) && <span className="block text-xs text-emerald-300">
+                      {[f.selection.model, f.selection.reasoning_level && t(`launch.${f.selection.reasoning_level}`)].filter(Boolean).join(' · ')}
+                    </span>}
+                    {unavailable && <span className="block text-xs text-amber-300">{t('flows.projectChanged')}</span>}
+                    {!unavailable && f.enabled && f.next_run && <span className="block text-xs text-gray-400">
                       {t('flows.nextRun')} {formatAbsoluteTimestamp(f.next_run, locale, timeZone)}
                     </span>}
                   </span>
@@ -337,7 +358,7 @@ export function FlowsPanel() {
                       {pending[f.name] === 'toggle' ? <Loader2 size={16} className="animate-spin text-gray-900"/> : <span className="size-4 rounded-full bg-gray-50 shadow"/>}
                     </span>
                   </button>
-                  <button type="button" onClick={() => void runAction(f, 'run')} disabled={busy} data-tip={t('flows.runNow')}
+                  <button type="button" onClick={() => void runAction(f, 'run')} disabled={busy || Boolean(unavailable)} data-tip={t('flows.runNow')}
                     className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-400/10 px-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/20 disabled:opacity-50 md:flex-none">
                     {pending[f.name] === 'run' ? <Loader2 size={15} className="animate-spin"/> : <Play size={15}/>}
                     {t(pending[f.name] === 'run' ? 'flows.running' : 'flows.run')}
@@ -354,7 +375,7 @@ export function FlowsPanel() {
                   <div id={detailsId} className="px-3 pb-3 text-xs text-gray-300 space-y-3 border-t border-gray-700/30 pt-3">
                     <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
                       <div>{t('flows.schedule')} <span className="text-gray-300 font-mono">{f.schedule}</span></div>
-                      <div>{t('common.provider')}: <span className="text-gray-300">{f.provider || t('common.default')}</span></div>
+                      <div>{t('common.provider')}: <span className="text-gray-300">{provider || t('common.default')}</span></div>
                       <div>{t('common.profile')}: <span className="text-gray-300">{roleLabel(f.agent_profile, t, profiles)}</span></div>
                       {f.project_name && <div>{t('common.project')}: <span className="text-gray-300">{f.project_name}</span></div>}
                       {f.project_path && <div className="break-all sm:col-span-2">{t('flows.projectPath')} <span className="text-gray-300 font-mono">{f.project_path}</span></div>}
@@ -384,7 +405,7 @@ export function FlowsPanel() {
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeCreate} />
-          <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="create-flow-title" className="relative max-h-[calc(100dvh-1rem)] w-full min-w-0 max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-gray-700 bg-gray-900 shadow-2xl [overflow-wrap:anywhere]">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="create-flow-title" className="relative flex max-h-[calc(100dvh-1rem)] w-full min-w-0 max-w-2xl flex-col rounded-2xl border border-gray-700 bg-gray-900 shadow-2xl [overflow-wrap:anywhere]">
             {/* Modal header */}
             <div className="flex items-start justify-between gap-2 border-b border-gray-700/50 px-4 py-3 sm:p-5">
               <div>
@@ -403,97 +424,99 @@ export function FlowsPanel() {
             </div>
 
             {/* Modal body */}
-            <fieldset disabled={creating} className="min-w-0 space-y-4 p-4 disabled:opacity-70 sm:p-5">
-              <div>
-                <label htmlFor="flow-name" className="mb-1 block text-sm text-gray-300">{t('common.name')}</label>
-                <input
-                  ref={nameRef} id="flow-name" type="text" autoComplete="off"
-                  aria-invalid={Boolean(nameError)} aria-describedby={nameError ? "flow-name-error" : undefined}
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder={t('flows.namePlaceholder')}
-                  className="w-full bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none"
-                />
-                {nameError && <p role="alert" id="flow-name-error" className="mt-1 text-sm text-amber-300">{nameError}</p>}
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm text-gray-300">{t('flows.schedule').replace(/:$/, '')}</label>
-                <CustomSelect
-                  value={scheduleMode === 'custom' ? CUSTOM_CRON_VALUE : schedule}
-                  onChange={val => {
-                    if (val === CUSTOM_CRON_VALUE) {
-                      setScheduleMode('custom')
-                      setSchedule('')
-                    } else {
-                      setScheduleMode('preset')
-                      setSchedule(val)
-                    }
-                  }}
-                  placeholder={t('flows.pickSchedule')}
-                  options={scheduleSelectOptions}
-                />
-                {scheduleMode === 'custom' && (
+            <div className="min-h-0 overflow-y-auto overscroll-contain">
+              <fieldset disabled={creating} className="min-w-0 space-y-4 p-4 disabled:opacity-70 sm:p-5">
+                <div>
+                  <label htmlFor="flow-name" className="mb-1 block text-sm text-gray-300">{t('common.name')}</label>
                   <input
-                    type="text"
-                    aria-label={t('flows.customCron')} aria-invalid={invalidSchedule} aria-describedby="flow-cron-help"
-                    value={schedule}
-                    onChange={e => setSchedule(e.target.value)}
-                    placeholder="*/30 * * * *"
-                    className="w-full mt-2 bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none"
-                    autoFocus
+                    ref={nameRef} id="flow-name" type="text" autoComplete="off"
+                    aria-invalid={Boolean(nameError)} aria-describedby={nameError ? "flow-name-error" : undefined}
+                    value={name}
+                    onChange={e => setName(e.target.value)}
+                    placeholder={t('flows.namePlaceholder')}
+                    className="w-full bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 focus:border-emerald-500 focus:outline-none"
                   />
-                )}
-                <p id="flow-cron-help" className="mt-2 text-xs leading-relaxed text-gray-400">
-                  {t('flows.serverTime')} {scheduleMode === 'custom' ? t('flows.cronHelp') : schedule}
-                </p>
-                {invalidSchedule && <p role="alert" className="mt-1 text-sm text-amber-300">{t('flows.invalidCron')}</p>}
-              </div>
-
-              {optionsState === 'loading' && <p role="status" className="text-sm text-gray-300">{t('common.loading')}</p>}
-              {optionsState === 'error' && <div role="alert" className="rounded-xl bg-amber-950/50 px-3 py-2 text-sm text-amber-200">
-                {t('flows.optionsFailed')}
-                <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => setLoadAttempt(value => value + 1)}>{t('common.retry')}</button>
-              </div>}
-              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <label className="mb-1 block text-sm text-gray-300">{t('flows.agentProfile')}</label>
-                  <ProfilePicker profiles={profiles} value={agentProfile} onChange={setAgentProfile} disabled={profiles.length === 0} />
+                  {nameError && <p role="alert" id="flow-name-error" className="mt-1 text-sm text-amber-300">{nameError}</p>}
                 </div>
-                <div className="min-w-0">
-                  <label className="mb-1 block text-sm text-gray-300">{t('common.provider')}</label>
+
+                <div>
+                  <label className="mb-1 block text-sm text-gray-300">{t('flows.schedule').replace(/:$/, '')}</label>
                   <CustomSelect
-                    value={provider}
-                    onChange={setProvider}
-                    placeholder={t('common.default')}
-                    options={providers.map(item => providerSelectOption(item, t))}
+                    value={scheduleMode === 'custom' ? CUSTOM_CRON_VALUE : schedule}
+                    onChange={val => {
+                      if (val === CUSTOM_CRON_VALUE) {
+                        setScheduleMode('custom')
+                        setSchedule('')
+                      } else {
+                        setScheduleMode('preset')
+                        setSchedule(val)
+                      }
+                    }}
+                    placeholder={t('flows.pickSchedule')}
+                    options={scheduleSelectOptions}
+                  />
+                  {scheduleMode === 'custom' && (
+                    <input
+                      type="text"
+                      aria-label={t('flows.customCron')} aria-invalid={invalidSchedule} aria-describedby="flow-cron-help"
+                      value={schedule}
+                      onChange={e => setSchedule(e.target.value)}
+                      placeholder="*/30 * * * *"
+                      className="w-full mt-2 bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none"
+                      autoFocus
+                    />
+                  )}
+                  <p id="flow-cron-help" className="mt-2 text-xs leading-relaxed text-gray-400">
+                    {t('flows.serverTime')} {scheduleMode === 'custom' ? t('flows.cronHelp') : schedule}
+                  </p>
+                  {invalidSchedule && <p role="alert" className="mt-1 text-sm text-amber-300">{t('flows.invalidCron')}</p>}
+                </div>
+
+                {optionsState === 'loading' && <p role="status" className="text-sm text-gray-300">{t('common.loading')}</p>}
+                {optionsState === 'error' && <div role="alert" className="rounded-xl bg-amber-950/50 px-3 py-2 text-sm text-amber-200">
+                  {t('flows.optionsFailed')}
+                  <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => setLoadAttempt(value => value + 1)}>{t('common.retry')}</button>
+                </div>}
+                <div className="space-y-3 border-y border-gray-700/70 py-4">
+                  <div>
+                    <label className="mb-1 block text-sm text-gray-300">{t('flows.agentProfile')}</label>
+                    <ProfilePicker profiles={profiles} value={agentProfile} onChange={next => {
+                      if (next !== agentProfile) launch.reset()
+                      setAgentProfile(next)
+                    }} disabled={profiles.length === 0} />
+                  </div>
+                  {!selectedProfile && <p className="text-xs leading-5 text-gray-400">{t('flows.chooseRole')}</p>}
+                  {selectedProfile && connections.state !== 'error' && launch.fields}
+                  {connections.state === 'error' && <p role="alert" className="text-sm text-amber-300">
+                    {t('connections.refreshFailed')} <button type="button" className="min-h-11 underline" onClick={() => void connections.reload()}>{t('common.retry')}</button>
+                  </p>}
+                </div>
+
+                {optionsState === 'ready' && profiles.length === 0 && <p role="alert" className="text-sm text-amber-300">{t('flows.noProfiles')}</p>}
+                <div>
+                  <label className="mb-1 block text-sm text-gray-300">{t('common.project')} <span className="text-gray-400">({t('common.optional')})</span></label>
+                  <ProjectPicker projects={projects} value={projectId} onChange={setProjectId} />
+                  {selectedProject && <p className="mt-1 break-all font-mono text-xs leading-5 text-gray-400">{selectedProject.path}</p>}
+                  {selectedProject && <p className="mt-1 text-xs text-gray-400">{t('flows.gitReady')}</p>}
+                  {optionsState === 'ready' && !selectedProject && <p aria-live="polite" className="mt-1 text-xs text-amber-400">{t('flows.noProjects')}</p>}
+                </div>
+
+                <div>
+                  <label htmlFor="flow-prompt" className="mb-1 block text-sm text-gray-300">{t('flows.prompt')}</label>
+                  <textarea id="flow-prompt"
+                    value={promptTemplate}
+                    onChange={e => setPromptTemplate(e.target.value)}
+                    placeholder={t('flows.promptPlaceholder')}
+                    rows={5}
+                    className="w-full bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none resize-none min-h-28"
                   />
                 </div>
-              </div>
-
-              {optionsState === 'ready' && !readyProvider && <p role="alert" className="text-sm text-amber-300">{t('flows.noProvider')}</p>}
-              {optionsState === 'ready' && profiles.length === 0 && <p role="alert" className="text-sm text-amber-300">{t('flows.noProfiles')}</p>}
-              <div>
-                <label className="mb-1 block text-sm text-gray-300">{t('common.project')} <span className="text-gray-400">({t('common.optional')})</span></label>
-                <ProjectPicker projects={projects} value={projectId} onChange={setProjectId} />
-                {optionsState === 'ready' && projects.length === 0 && <p aria-live="polite" className="mt-1 text-xs text-amber-400">{t('flows.noProjects')}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="flow-prompt" className="mb-1 block text-sm text-gray-300">{t('flows.prompt')}</label>
-                <textarea id="flow-prompt"
-                  value={promptTemplate}
-                  onChange={e => setPromptTemplate(e.target.value)}
-                  placeholder={t('flows.promptPlaceholder')}
-                  rows={5}
-                  className="w-full bg-gray-900 border border-gray-700 text-gray-100 text-base sm:text-sm rounded-lg px-3 py-2.5 font-mono focus:border-emerald-500 focus:outline-none resize-none min-h-28"
-                />
-              </div>
-              {createError && <p role="alert" className="text-sm text-red-300">{createError}</p>}
-            </fieldset>
+                {createError && <p role="alert" className="text-sm text-red-300">{createError}</p>}
+              </fieldset>
+            </div>
 
             {/* Modal footer */}
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-700/50 p-3 sm:p-5">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-gray-700/50 p-3 sm:p-5">
               <button
                 onClick={closeCreate}
                 disabled={creating} className="min-h-11 rounded-lg px-3 py-2 text-sm text-gray-300 hover:bg-gray-800"
@@ -527,7 +550,7 @@ export function FlowsPanel() {
           { label: t('common.name'), value: pendingDelete.name },
           { label: t('flows.schedule').replace(/:$/, ''), value: pendingDelete.schedule },
           { label: t('common.profile'), value: roleLabel(pendingDelete.agent_profile, t, profiles) },
-          { label: t('common.provider'), value: pendingDelete.provider || t('common.default') },
+          { label: t('common.provider'), value: flowProvider(pendingDelete) || t('common.default') },
         ] : []}
         confirmLabel={t('flows.deleteTitle')}
         variant="danger"

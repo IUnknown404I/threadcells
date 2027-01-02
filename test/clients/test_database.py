@@ -1336,6 +1336,7 @@ class TestFlowOperations:
         mock_flow.last_run = None
         mock_flow.next_run = datetime.now()
         mock_flow.enabled = True
+        mock_flow.selection_json = None
         mock_flow.project_id = None
         mock_flow.project_name = None
         mock_flow.project_path = None
@@ -1368,6 +1369,7 @@ class TestFlowOperations:
         mock_flow.last_run = None
         mock_flow.next_run = datetime.now()
         mock_flow.enabled = True
+        mock_flow.selection_json = None
         mock_flow.project_id = None
         mock_flow.project_name = None
         mock_flow.project_path = None
@@ -1435,6 +1437,7 @@ class TestFlowOperations:
         mock_flow.last_run = None
         mock_flow.next_run = datetime.now()
         mock_flow.enabled = True
+        mock_flow.selection_json = None
         mock_flow.project_id = None
         mock_flow.project_name = None
         mock_flow.project_path = None

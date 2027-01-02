@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from cli_agent_orchestrator.constants import DEFAULT_PROVIDER
+from cli_agent_orchestrator.models.provider_selection import LaunchSelection
 
 
 class Flow(BaseModel):
@@ -18,6 +19,7 @@ class Flow(BaseModel):
     schedule: str = Field(..., description="Cron expression")
     agent_profile: str = Field(..., description="Agent profile to use")
     provider: str = Field(default=DEFAULT_PROVIDER, description="Provider to use")
+    selection: LaunchSelection | None = None
     script: str = Field("", description="Path to poll script (optional)")
     last_run: Optional[datetime] = Field(None, description="Last execution time")
     next_run: Optional[datetime] = Field(None, description="Next scheduled execution time")
@@ -29,3 +31,8 @@ class Flow(BaseModel):
     project_description: Optional[str] = Field(
         None, description="Historical launch project description"
     )
+
+    @field_serializer("last_run", "next_run", when_used="json")
+    def local_timestamp(self, value: datetime | None) -> str | None:
+        # SQLite returns server-local wall time without the original offset.
+        return value.astimezone().isoformat() if value else None

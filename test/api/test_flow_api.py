@@ -9,6 +9,7 @@ import pytest
 
 from cli_agent_orchestrator.api.main import app
 from cli_agent_orchestrator.models.flow import Flow
+from cli_agent_orchestrator.services.flow_service import FlowNotFoundError
 
 
 @pytest.fixture
@@ -146,7 +147,54 @@ class TestCreateFlow:
             response = client.post("/flows", json=payload)
         assert response.status_code == 201
         assert response.json()["name"] == sample_flow.name
-        add.assert_called_once_with(str(flow_root / "daily-review.flow.md"), project_context=None)
+        source = Path(add.call_args.args[0])
+        assert source.parent == flow_root and source.name.endswith(".flow.md")
+        add.assert_called_once_with(str(source), project_context=None)
+
+    def test_flow_route_round_trip_and_manual_delivery(self, client, payload, monkeypatch):
+        from cli_agent_orchestrator.providers import codex_catalog
+        from cli_agent_orchestrator.services import flow_service
+
+        monkeypatch.setattr(
+            codex_catalog,
+            "_cli_models",
+            lambda *_: [{"id": "flow-model", "reasoning_levels": ["high", "max"]}],
+        )
+        selection = {"provider_override": True, "model": "flow-model", "reasoning_level": "max"}
+        payload.update(
+            name="flow-route", selection=selection, prompt_template="Проверь README и [[literal]]"
+        )
+        response = client.post("/flows", json=payload)
+        assert response.status_code == 201, response.text
+        try:
+            stored = client.get("/flows/flow-route").json()
+            assert stored["selection"] == {**selection, "team": {}}
+            assert stored["prompt_template"] == payload["prompt_template"]
+            assert datetime.fromisoformat(stored["next_run"]).tzinfo is not None
+            with (
+                patch.object(flow_service, "create_terminal") as create,
+                patch.object(flow_service, "send_input", return_value=True) as send,
+                patch(
+                    "cli_agent_orchestrator.services.workflow_service.prepare_external_input",
+                    return_value={"accepted": True, "turn_id": 135, "queued": False},
+                ) as prepare,
+            ):
+                create.return_value.id = "terminal"
+                result = client.post("/flows/flow-route/run")
+                assert result.json() == {"executed": True}, result.text
+                assert create.call_args.kwargs["selection"].reasoning_level == "max"
+                assert create.call_args.kwargs["selection"].model == "flow-model"
+                prepare.assert_called_once_with("terminal", payload["prompt_template"])
+                send.assert_called_once()
+        finally:
+            client.delete("/flows/flow-route")
+        selection["reasoning_level"] = "ultra"
+        assert client.post("/flows", json=payload).status_code == 422
+
+    def test_explicit_unknown_provider_rejected_without_model(self, client, payload, flow_root):
+        payload["provider"] = "missing-provider"
+        assert client.post("/flows", json=payload).status_code == 422
+        assert not list(flow_root.iterdir())
 
     def test_create_flow_server_error(self, client, payload, flow_root):
         with patch(
@@ -342,7 +390,7 @@ class TestRunFlow:
     def test_run_flow_not_found(self, client):
         """POST /flows/{name}/run returns 404 for nonexistent flow."""
         with patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc:
-            mock_svc.execute_flow.side_effect = ValueError("Flow 'nonexistent' not found")
+            mock_svc.execute_flow.side_effect = FlowNotFoundError("Flow 'nonexistent' not found")
 
             response = client.post("/flows/nonexistent/run")
 

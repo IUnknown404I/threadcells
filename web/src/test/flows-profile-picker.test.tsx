@@ -7,6 +7,13 @@ const profile = { name: 'developer_terra_high', description: 'Complex defects, d
 const existingFlow = { name: 'existing-flow', file_path: '/flows/existing.md', schedule: '0 * * * *', agent_profile: profile.name, provider: 'kiro_cli', script: null, last_run: null, next_run: null, enabled: true, prompt_template: 'existing prompt' }
 
 function setup(flows = [existingFlow]) {
+  vi.spyOn(api, 'getProviderConnections').mockResolvedValue({
+    platform: 'windows', desktop_confirmation: false, providers: [{
+      adapter_id: 'codex', display_name: 'Codex', can_install: false, can_login: false, instructions: {},
+      runtime: { installed: true, available: true, availability: 'INSTALLED_AND_READY' },
+      configured_model: 'demo', models: [{ id: 'demo', reasoning_levels: ['low', 'max'] }],
+    }],
+  })
   vi.spyOn(api, 'listFlows').mockResolvedValue(flows)
   vi.spyOn(api, 'listProjects').mockResolvedValue([])
   vi.spyOn(api, 'listProfiles').mockResolvedValue([profile])
@@ -22,10 +29,10 @@ describe('Create Flow canonical defaults and profile selection', () => {
     await screen.findByText('existing-flow')
     expect(screen.getByText('kiro_cli')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Create Flow' }).slice(-1)[0])
-    expect(screen.getByRole('button', { name: 'codex' })).toBeInTheDocument()
+    expect(screen.getByText(/Choose a profile to see/)).toBeInTheDocument()
     fireEvent.click(screen.getByText('Cancel'))
     fireEvent.click(screen.getAllByRole('button', { name: 'Create Flow' }).slice(-1)[0])
-    expect(screen.getByRole('button', { name: 'codex' })).toBeInTheDocument()
+    expect(screen.getByText(/Choose a profile to see/)).toBeInTheDocument()
   })
 
   it('uses the shared searchable ProfilePicker and submits its canonical selection unchanged', async () => {
@@ -42,6 +49,7 @@ describe('Create Flow canonical defaults and profile selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pick a schedule...' }))
     fireEvent.click(screen.getByText('Every hour'))
     fireEvent.change(screen.getByPlaceholderText('Describe what this flow should do...'), { target: { value: 'Review the repository.' } })
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Create Flow' }).slice(-1)[0]).toBeEnabled())
     fireEvent.click(screen.getAllByRole('button', { name: 'Create Flow' }).slice(-1)[0])
     await waitFor(() => expect(create).toHaveBeenCalledWith({ name: 'daily-review', schedule: '0 * * * *', agent_profile: profile.name, provider: 'codex', prompt_template: 'Review the repository.' }))
     expect(screen.queryByPlaceholderText('e.g. developer')).not.toBeInTheDocument()
@@ -65,8 +73,32 @@ describe('Create Flow canonical defaults and profile selection', () => {
     fireEvent.click(screen.getByText('Select a profile...'))
     fireEvent.click(screen.getByText(profile.description))
     fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Review.' } })
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Create Flow' }).slice(-1)[0]).toBeEnabled())
     fireEvent.click(screen.getAllByRole('button', { name: 'Create Flow' }).slice(-1)[0])
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ schedule: '0 9 * * mon' }))
+  })
+
+  it('saves a portable role with the exact model and reasoning level', async () => {
+    setup([])
+    vi.mocked(api.listProfiles).mockResolvedValue([{...profile, name: 'developer', built_in: true}])
+    const create = vi.spyOn(api, 'createFlow').mockResolvedValue({} as never)
+    render(<FlowsPanel />)
+    fireEvent.click(await screen.findByRole('button', {name:'Create Flow'}))
+    fireEvent.change(screen.getByLabelText('Name'), {target:{value:'nightly'}})
+    fireEvent.click(screen.getByText('Pick a schedule...'))
+    fireEvent.click(screen.getByText('Every hour'))
+    fireEvent.click(screen.getByText('Select a profile...'))
+    fireEvent.click(await screen.findByText('Developer'))
+    fireEvent.click(await screen.findByRole('combobox',{name:'Model'}))
+    fireEvent.click(screen.getByRole('option',{name:'demo'}))
+    fireEvent.click(screen.getByRole('combobox',{name:'Reasoning'}))
+    expect(screen.queryByRole('option',{name:'Medium'})).toBeNull()
+    fireEvent.click(screen.getByRole('option',{name:'Maximum · max'}))
+    fireEvent.change(screen.getByLabelText('Prompt'), {target:{value:'Review.'}})
+    fireEvent.click(screen.getAllByRole('button',{name:'Create Flow'}).slice(-1)[0])
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      provider:'codex', agent_profile:'developer', selection:{provider_override:true,model:'demo',reasoning_level:'max'},
+    }))
   })
 
   it('searches by profile and lets the user clear an empty result', async () => {
@@ -95,7 +127,7 @@ describe('Create Flow canonical defaults and profile selection', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'new-flow' } })
     expect(await screen.findByText(/Couldn’t load the profiles/)).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('button', { name: 'codex' })).toBeInTheDocument()
+    expect(await screen.findByText('Select a profile...')).toBeInTheDocument()
     expect(screen.getByLabelText('Name')).toHaveValue('new-flow')
   })
 

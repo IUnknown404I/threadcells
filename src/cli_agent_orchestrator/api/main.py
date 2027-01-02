@@ -85,6 +85,7 @@ from cli_agent_orchestrator.models.flow import Flow
 from cli_agent_orchestrator.models.inbox import MessageStatus, OrchestrationType
 from cli_agent_orchestrator.models.project import Project, UpdateProject
 from cli_agent_orchestrator.models.provider_selection import (
+    PORTABLE_PROFILES,
     InvalidProviderSelection,
     LaunchSelection,
     selection_args,
@@ -120,6 +121,11 @@ from cli_agent_orchestrator.services import (
     ui_read_model_service,
     usage_service,
     workflow_service,
+)
+from cli_agent_orchestrator.services.flow_service import (
+    FlowBusyError,
+    FlowNotFoundError,
+    FlowProjectNotReady,
 )
 from cli_agent_orchestrator.services.inbox_service import LogFileHandler
 from cli_agent_orchestrator.services.operations_service import (
@@ -389,11 +395,11 @@ async def flow_daemon():
             flows = await _run_operational_io(flow_service.get_flows_to_run)
             for flow in flows:
                 try:
-                    executed = await _run_operational_io(flow_service.execute_flow, flow.name)
+                    executed = await _run_operational_io(flow_service.run_due_flow, flow)
                     if executed:
                         logger.info(f"Flow '{flow.name}' executed successfully")
                     else:
-                        logger.info(f"Flow '{flow.name}' skipped (execute=false)")
+                        logger.info(f"Flow '{flow.name}' skipped")
                 except Exception as e:
                     logger.error(f"Flow '{flow.name}' failed: {e}")
         except Exception as e:
@@ -569,6 +575,7 @@ class CreateFlowRequest(BaseModel):
     schedule: str
     agent_profile: str
     provider: str = "kiro_cli"
+    selection: LaunchSelection | None = None
     prompt_template: str
     project_id: Optional[str] = Field(
         default=None,
@@ -3552,12 +3559,18 @@ def _create_flow(body: CreateFlowRequest) -> Flow:
 
     # Quoted JSON strings are YAML scalars. Preserve names such as 'yes' and
     # '01', punctuation, and the exact profile and project identities.
-    metadata = {
+    metadata: dict[str, Any] = {
         "name": body.name,
         "schedule": body.schedule,
         "agent_profile": body.agent_profile,
-        "provider": body.provider,
     }
+    if "provider" in body.model_fields_set:
+        metadata["provider"] = body.provider
+    selection = body.selection
+    if selection is None and "provider" in metadata and body.agent_profile in PORTABLE_PROFILES:
+        selection = LaunchSelection(provider_override=True)
+    if selection is not None:
+        metadata["selection"] = selection.model_dump(exclude_none=True, exclude_defaults=True)
     if body.project_id:
         metadata["project_id"] = body.project_id
     header = "\n".join(
@@ -3566,14 +3579,9 @@ def _create_flow(body: CreateFlowRequest) -> Flow:
 
     flows_dir = CAO_HOME_DIR / "flows"
     flows_dir.mkdir(parents=True, exist_ok=True)
-    file_path = flows_dir / f"{body.name}.flow.md"
-    # Removing a registration leaves its source intact. Never truncate that
-    # source, even if two requests for the same name arrive concurrently.
-    try:
-        source = file_path.open("x", encoding="utf-8")
-    except FileExistsError:
-        file_path = flows_dir / f"{uuid4().hex}.flow.md"
-        source = file_path.open("x", encoding="utf-8")
+    # User-visible names may include Windows device names or reserved characters.
+    file_path = flows_dir / f"{uuid4().hex}.flow.md"
+    source = file_path.open("x", encoding="utf-8")
     try:
         with source:
             source.write(f"---\n{header}\n---\n{body.prompt_template}")
@@ -3643,6 +3651,8 @@ async def remove_flow(name: str) -> Dict:
     try:
         await _run_operational_io(flow_service.remove_flow, name)
         return {"success": True}
+    except FlowBusyError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except Exception as e:
@@ -3658,6 +3668,8 @@ async def enable_flow(name: str) -> Dict:
     try:
         await _run_operational_io(flow_service.enable_flow, name)
         return {"success": True}
+    except FlowBusyError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except Exception as e:
@@ -3673,6 +3685,8 @@ async def disable_flow(name: str) -> Dict:
     try:
         await _run_operational_io(flow_service.disable_flow, name)
         return {"success": True}
+    except FlowBusyError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except Exception as e:
@@ -3688,8 +3702,20 @@ async def run_flow(name: str) -> Dict:
     try:
         executed = await _run_operational_io(flow_service.execute_flow, name)
         return {"executed": executed}
+    except FlowBusyError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except FlowNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except FlowProjectNotReady as e:
+        raise HTTPException(
+            status_code=409, detail={"reason_code": "FLOW_PROJECT_NOT_READY"}
+        ) from e
+    except ProjectResolutionError as e:
+        raise HTTPException(
+            status_code=409, detail={"reason_code": "FLOW_PROJECT_UNAVAILABLE"}
+        ) from e
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

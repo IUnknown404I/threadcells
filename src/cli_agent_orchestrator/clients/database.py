@@ -1010,6 +1010,7 @@ class FlowModel(Base):
     schedule: Mapped[str] = mapped_column(String, nullable=False)
     agent_profile: Mapped[str] = mapped_column(String, nullable=False)
     provider: Mapped[str] = mapped_column(String, nullable=False)
+    selection_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     script: Mapped[str | None] = mapped_column(String, nullable=True)
     last_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     next_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -2673,6 +2674,7 @@ def _ensure_project_schema() -> None:
                 "project_description": "TEXT",
             },
             "flows": {
+                "selection_json": "TEXT",
                 "project_id": "TEXT",
                 "project_name": "TEXT",
                 "project_path": "TEXT",
@@ -25568,6 +25570,15 @@ def _git_review_snapshot(worktree: str) -> Optional[tuple[str, bool]]:
         return None
 
 
+def project_ready_for_flow(path: str) -> bool:
+    """Require the same verifiable source as a later reviewer handoff in Git projects."""
+    root = Path(path).resolve()
+    if not any((parent / ".git").exists() for parent in (root, *root.parents)):
+        return True
+    snapshot = _git_review_snapshot(str(root))
+    return bool(snapshot and snapshot[1])
+
+
 def _git_review_revision_available(worktree: str, revision: str) -> bool:
     """Prove that one full immutable commit exists in the review repository."""
     if not _REVIEW_REVISION_PATTERN.fullmatch(revision):
@@ -29172,7 +29183,8 @@ def _flow_to_model(flow: FlowModel) -> Flow:
             "schedule": flow.schedule,
             "agent_profile": flow.agent_profile,
             "provider": flow.provider,
-            "script": flow.script,
+            "script": flow.script or "",
+            "selection": json.loads(flow.selection_json) if flow.selection_json else None,
             "last_run": flow.last_run,
             "next_run": flow.next_run,
             "enabled": flow.enabled,
@@ -29196,6 +29208,7 @@ def create_flow(
     project_name: str | None = None,
     project_path: str | None = None,
     project_description: str | None = None,
+    selection_json: str | None = None,
 ) -> Flow:
     """Create flow record."""
     with SessionLocal() as db:
@@ -29206,6 +29219,7 @@ def create_flow(
             agent_profile=agent_profile,
             provider=provider,
             script=script,
+            selection_json=selection_json,
             next_run=next_run,
             project_id=project_id,
             project_name=project_name,

@@ -28,7 +28,7 @@ const label = 'block min-w-0 text-sm font-medium text-gray-200'
 const helper = 'text-xs leading-5 text-gray-300'
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50'
 // These adapters take the resolved instructions directly. Other CLIs require an external named agent.
-const direct = new Set(['codex','claude_code','deepseek_api','deepseek_harness','gemini_cli','kimi_cli','model_api'])
+const direct = new Set(['codex','claude_code','deepseek_api','deepseek_harness','antigravity','gemini_cli','kimi_cli','model_api'])
 
 function accessKey(profile: RecordItem): TranslationKey {
   const doc = profile.document
@@ -95,7 +95,8 @@ export function ProfileEditor({mode, profile, profiles, connections, failed, onC
   const initialManual = entry && !usesDeepSeekKey(entry.adapter_id) && entry.adapter_id !== 'model_api' &&
     model.id && !entry.models.some(m => m.id === model.id)
   const selected = initialManual ? {...model, manual:true} : model
-  const invalidModel = entry ? !validModel(entry, selected) : provider === 'builtin-model_api'
+  const route = entry?.adapter_id === 'codex' ? { ...entry, default_model: null } : entry
+  const invalidModel = route ? !validModel(route, selected) : provider === 'builtin-model_api'
   const change = () => { setDirty(true); setError(undefined); setDiscard(false) }
   const close = () => {
     if (busy) return
@@ -186,8 +187,8 @@ export function ProfileEditor({mode, profile, profiles, connections, failed, onC
               <ChoiceField label={t('common.provider')} className="w-full" value={provider} options={providers}
                 onChange={value=>{ if (provider !== value) {change();setProvider(value);setModel({id:''})} }}/>
             </div>
-            {entry && (entry.adapter_id !== 'model_api' || entry.models.length > 0) &&
-              <ModelField connection={entry.adapter_id === "codex" ? {...entry,default_model:null} : entry} value={selected} label={t('common.model')} onChange={value=>{change();setModel(value)}}/>}
+            {route && (route.adapter_id !== 'model_api' || route.models.length > 0) &&
+              <ModelField connection={route} value={selected} label={t('common.model')} onChange={value=>{change();setModel(value)}}/>}
           </div>
           <p className={helper}>{t('builder.pinned')}</p>
           {!entry && !failed && connections && <p className={helper}>{t('builder.notice')}</p>}

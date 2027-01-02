@@ -1,13 +1,13 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:927e8084f77cdf41254c101db74cdcc0fa78dc06adac91b4e1891a9f6d5cf338
+source_sha256: sha256:4bb01ace4af83dd82990d9c6175470b73f7dc41dd95b59117b1b03a0c30d8289
 ---
 # Первый проект и агент
 
 После [быстрого запуска](getting-started.md) оставьте ThreadCells работать и [подключите провайдера](providers.md). Попросите разработчика изменить учебный README, затем передайте изменения ревьюеру. Провайдер может взимать плату за запросы.
 
-[Что изменилось](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Первая задача · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[Что изменилось](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · Первая задача · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## Создайте учебный репозиторий
 

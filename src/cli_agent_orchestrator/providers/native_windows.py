@@ -87,6 +87,9 @@ def resolve_program(name: str) -> list[str] | None:
     if managed:
         return managed
     directories = _path_directories()
+    # The running desktop can predate the PATH change made by Google's installer.
+    if name == "agy" and (local := os.environ.get("LOCALAPPDATA")) and Path(local).is_absolute():
+        directories.append(Path(local) / "agy" / "bin")
     for directory in directories:
         binary = directory / f"{name}.exe"
         if binary.is_file():

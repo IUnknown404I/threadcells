@@ -99,7 +99,7 @@ class DeepSeekDriver:
         prefix = [{"role": "system", "content": system}]
         turn: list[dict[str, Any]] = [{"role": "user", "content": text}]
         effort = self.context.reasoning_effort
-        thinking = self.connection is None and effort in ("low", "high")
+        thinking = self.connection is None and effort in ("low", "high", "max")
         for _ in range(MAX_ROUNDS):
             if len(json.dumps(turn, ensure_ascii=False)) + len(system) > MAX_CONTEXT:
                 raise ConnectionFailure("DEEPSEEK_CONTEXT_LIMIT")

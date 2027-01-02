@@ -23,6 +23,7 @@ PROVIDERS_REQUIRING_WORKSPACE_ACCESS = {
     "gemini_cli",
     "kimi_cli",
     "kiro_cli",
+    "antigravity",
     "opencode_cli",
 }
 

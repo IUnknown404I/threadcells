@@ -35,9 +35,7 @@ from cli_agent_orchestrator.providers.contracts import (
 from cli_agent_orchestrator.providers.deepseek_terminal import (
     TurnContext,
     _read,
-    _write,
     create_provider,
-    python_argv,
 )
 
 DSH_VERSION = "0.4.0-rc.2"
@@ -125,34 +123,9 @@ def factory(context: ProviderLaunchContext, settings: AdapterSettings) -> BasePr
 
 
 def _projection(home: Path, ctx: TurnContext) -> Path:
-    config = home / "tools.json"
-    _write(
-        config,
-        dict(
-            terminal_id=ctx.terminal_id,
-            session_id=ctx.session_id,
-            workspace=str(ctx.workspace),
-            role=ctx.role,
-            model=ctx.model,
-            sandbox_mode=ctx.sandbox_mode,
-            allowed_tools=sorted(ctx.allowed_tools),
-            mcp_methods=sorted(ctx.mcp_methods),
-            mcp_command=ctx.mcp_command,
-            mcp_env={
-                k: v
-                for k, v in ctx.mcp_env.items()
-                if k
-                in (
-                    "CAO_HOME_DIR",
-                    "CAO_API_HOST",
-                    "CAO_API_PORT",
-                    "CAO_TERMINAL_ID",
-                    "CAO_RUNTIME_GENERATION",
-                )
-            },
-        ),
-    )
-    argv = python_argv("cli_agent_orchestrator.providers.deepseek_harness_tools", config)
+    from cli_agent_orchestrator.providers.deepseek_terminal import projected_tools
+
+    argv = projected_tools(home, ctx)
     overlay = "".join(f"- id: {row}\n  disabled: true\n" for row in _DISABLED)
     # JSON strings ensure that Windows paths cannot become YAML syntax.
     overlay += f"""- id: sandbox-policy

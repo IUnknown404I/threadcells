@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
+source_sha256: sha256:dd0d8845df9e7183f278a61349a8b59d8d83cfe77ebaa129b8b8c7c7ff6d0a1b
 ---
 # Como usar a interface web
 
@@ -55,6 +55,7 @@ O destinatário recebe uma mensagem sua. Os arquivos, as permissões de escrita 
 ## Outras seções
 
 - **Flows** agenda tarefas recorrentes. Acompanhe cada execução em **Agents**. [Statistics](statistics.md) exibe o consumo quando o provedor disponibiliza os dados.
+- Ao criar um fluxo, escolha o projeto, o modelo e o nível de raciocínio disponível. Projetos Git precisam de um commit e uma árvore de trabalho limpa. Se mover o projeto, recrie o fluxo. No Windows, escolha a pasta pelo Explorador.
 - Em **Docs**, pesquise nos guias incluídos nesta versão. Em **Settings → General**, escolha o fuso horário para datas e horas que incluem o deslocamento em relação a UTC. A preferência vale para o navegador atual.
 - Gerencie pastas em Configurações → Projetos. [Acesso local](operator-authorization.md) · [Telegram](telegram-notifications.md). Revise a prévia e confirme o plano antes da exclusão. Confirme novamente se houver alterações.
 

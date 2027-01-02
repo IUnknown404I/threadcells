@@ -13,9 +13,9 @@ Ejecuta agentes en un PC con Windows (versión preliminar x64), un equipo Linux 
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[Configuración rápida](getting-started.md)**
 
-**v1.2.2-beta** · **[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256) · [Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
+**v1.2.3-beta** · **[Descargar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256) · [Archivo para Linux](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz.sha256)
 
-[Notas de la versión](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Primera tarea · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[Notas de la versión](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · Primera tarea · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 Versión preliminar sin firma digital. Verifica la suma antes de ejecutar el instalador. Para agentes y scripts de instalación · [downloads.json](../../downloads.json)
 
@@ -48,7 +48,7 @@ Para delegar tareas, crea una sesión con un supervisor. En **Proveedores para t
 En Ubuntu o Debian, instala Git, Python 3.11+, uv, Node.js 24 con npm y tmux. Como usuario normal, ejecuta estos comandos en el directorio donde quieras guardar el proyecto.
 
 ```bash
-git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.3-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

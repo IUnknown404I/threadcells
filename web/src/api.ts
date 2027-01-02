@@ -646,6 +646,7 @@ export interface DelegationResult {
 }
 
 export interface Flow {
+  selection?: SessionLaunchOptions | null
   name: string
   file_path: string
   schedule: string
@@ -695,14 +696,15 @@ export interface ProviderInfo extends ProviderRuntimeInfo {
   capabilities?: Record<string, string>
 }
 
-export const CONNECTION_IDS = ['codex', 'claude_code', 'deepseek_harness', 'deepseek_api', 'gemini_cli', 'copilot_cli', 'opencode_cli', 'kiro_cli', 'kimi_cli', 'q_cli', 'model_api'] as const
+export const CONNECTION_IDS = ['codex', 'claude_code', 'deepseek_harness', 'deepseek_api', 'antigravity', 'gemini_cli', 'copilot_cli', 'opencode_cli', 'kiro_cli', 'kimi_cli', 'q_cli', 'model_api'] as const
 export type ConnectionId = typeof CONNECTION_IDS[number]
 export interface ProviderConnection {
   adapter_id: ConnectionId
   display_name: string
   runtime: ProviderRuntimeInfo
   configured_model?: string
-  configured_effort?: string
+  configured_effort?: ReasoningLevel
+  catalog_source?: 'cli' | 'cache'
   models: Array<{ id: string; reasoning_levels?: ReasoningLevel[]; label?: string | null; vendor?:string; name?:string; model?:string; endpoint?:string }>
   default_model?: string | null
   instructions: {
@@ -725,7 +727,7 @@ export interface ProviderConnections {
 }
 
 export type TeamRole = 'developer' | 'reviewer'
-export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high'
+export type ReasoningLevel = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'persistent'
 export type TeamMember = { provider: ConnectionId; model?: string; reasoning_level?: ReasoningLevel }
 export type AgentLaunchOptions = { provider_override: true; model?: string; reasoning_level?: ReasoningLevel }
 export type SessionLaunchOptions = AgentLaunchOptions & { team?: Partial<Record<TeamRole, TeamMember>> }
@@ -1166,7 +1168,7 @@ export const api = {
 
   // Flows
   listFlows: (signal?: AbortSignal) => fetchJSON<Flow[]>('/flows', { signal }),
-  createFlow: (data: { name: string; schedule: string; agent_profile: string; provider?: string; prompt_template: string; projectId?: string }) =>
+  createFlow: (data: { selection?: SessionLaunchOptions; name: string; schedule: string; agent_profile: string; provider?: string; prompt_template: string; projectId?: string }) =>
     fetchJSON<Flow>('/flows', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

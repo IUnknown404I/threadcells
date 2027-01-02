@@ -23,12 +23,14 @@ from cli_agent_orchestrator.models.agent_profile import (
 )
 from cli_agent_orchestrator.models.provider_selection import (
     BUILTIN_ROLES,
+    CODEX_LEVELS,
     COORDINATORS,
     PORTABLE_PROFILES,
     AgentChoice,
     InvalidProviderSelection,
     LaunchSelection,
     codex_default_model,
+    reasoning_levels,
 )
 from cli_agent_orchestrator.providers.contracts import (
     ProviderConfiguration,
@@ -141,7 +143,6 @@ def validate_profile_document(raw: Mapping[str, Any]) -> ProfileDefinition:
             ),
             ("/authority/sandbox_mode", profile.authority.sandbox_mode == "danger-full-access"),
             ("/execution_mode", profile.execution_mode == "owner_executor"),
-            ("/reasoning_level", profile.reasoning_level == "xhigh"),
             ("/owner_authorization_required", profile.owner_authorization_required),
         ):
             if blocked:
@@ -317,6 +318,24 @@ def list_provider_configurations(*, redact_secret_refs: bool = False) -> list[di
     return configurations
 
 
+def _valid_effort(provider: str, model: str | None, effort: str | None) -> bool:
+    if provider == "codex":
+        from cli_agent_orchestrator.providers.codex_catalog import compatible
+
+        return compatible(model, effort)
+    if provider == "antigravity":
+        from cli_agent_orchestrator.providers.antigravity import catalog
+
+        snapshot = catalog()
+        if snapshot:
+            for entry in snapshot["models"]:
+                if entry["id"] == (model or snapshot.get("default_model")):
+                    return not effort or effort in entry["reasoning_levels"]
+            if model:
+                return False
+    return not effort or effort in reasoning_levels(provider, model)
+
+
 def _require_saved_model(model: str | None) -> None:
     from cli_agent_orchestrator.providers import model_api
 
@@ -352,6 +371,18 @@ def save_profile(
                         "pointer": "/provider_config_id",
                         "code": "not_found",
                         "message": "must reference an installed provider configuration",
+                    }
+                ]
+            )
+        if not built_in and not _valid_effort(
+            provider_record.adapter_id, profile.model, profile.reasoning_level
+        ):
+            raise RegistryValidationError(
+                [
+                    {
+                        "pointer": "/reasoning_level",
+                        "code": "unsupported_reasoning",
+                        "message": "Select a supported reasoning level for this model",
                     }
                 ]
             )
@@ -530,7 +561,7 @@ def _profile_from_legacy(profile: AgentProfile) -> ProfileDefinition:
     allowed = resolve_allowed_tools(profile.allowedTools, profile.role, mcp_refs)
     codex = profile.codexConfig or {}
     reasoning = codex.get("model_reasoning_effort")
-    if reasoning not in {"minimal", "low", "medium", "high", "xhigh"}:
+    if reasoning not in CODEX_LEVELS:
         reasoning = None
     role = (
         profile.role
@@ -706,6 +737,10 @@ def resolve_launch(
         try:
             chosen = selection.choice(fallback_provider)
             for choice in (chosen, *selection.team.values()):
+                if not _valid_effort(
+                    choice.provider, choice.effective_model, choice.reasoning_level
+                ):
+                    raise InvalidProviderSelection()
                 if choice.provider == "model_api":
                     _require_saved_model(choice.model)
             provider_record = get_provider_configuration("builtin-" + chosen.provider)
@@ -746,6 +781,8 @@ def resolve_launch(
             raise InvalidProviderSelection() from None
     provider_document = dict(provider_record["document"])
     adapter_id = str(provider_document.get("adapter_id") or fallback_provider)
+    if not _valid_effort(adapter_id, definition.model, definition.reasoning_level):
+        raise InvalidProviderSelection()
     runtime_profile = _runtime_profile(definition, adapter_id)
     snapshot = {
         **route,

@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
+source_sha256: sha256:dd0d8845df9e7183f278a61349a8b59d8d83cfe77ebaa129b8b8c7c7ff6d0a1b
 ---
 # Uso de la interfaz web
 
@@ -55,6 +55,7 @@ El destinatario recibe un mensaje tuyo. Los archivos, los permisos de escritura 
 ## Otras secciones
 
 - **Flows** permite programar tareas periódicas. Sigue cada ejecución en **Agents**. [Statistics](statistics.md) muestra el consumo cuando el proveedor lo comunica.
+- Al crear un flujo, selecciona el proyecto, el modelo y el nivel de razonamiento disponible. Los proyectos Git necesitan un commit y un árbol de trabajo limpio. Si mueves el proyecto, vuelve a crear el flujo. En Windows puedes elegir la carpeta en el Explorador.
 - En **Docs** puedes buscar en las guías incluidas en esta versión. En **Settings → General**, elige la zona horaria para las fechas que incluyen un desfase horario. La preferencia se guarda en el navegador actual.
 - Gestiona carpetas en Ajustes → Proyectos. [Acceso local](operator-authorization.md) · [Telegram](telegram-notifications.md). Revisa la vista previa y confirma el plan antes de eliminar archivos. Confirma de nuevo si cambia.
 

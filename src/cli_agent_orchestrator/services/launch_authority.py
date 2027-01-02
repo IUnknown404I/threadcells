@@ -37,8 +37,6 @@ def is_privileged_revision(profile: Mapping[str, Any] | object) -> bool:
         or authority.get("owner_authorization_required")
         or document.get("execution_mode") == "owner_executor"
         or authority.get("execution_mode") == "owner_executor"
-        or document.get("reasoning_level") == "xhigh"
-        or codex.get("model_reasoning_effort") == "xhigh"
         or authority.get("sandbox_mode") == "danger-full-access"
         or codex.get("sandbox_mode") == "danger-full-access"
         or authority.get("unrestricted_tools_authorized") is True

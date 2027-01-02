@@ -1,7 +1,7 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:4a5593d5f5db816c2bce8539a39129aec371746fc889e8186121fb3d377bb5af
+source_sha256: sha256:9c37ba26002e194c61de90708b03fc0f0dd6326d9822797304f016fc3124425d
 ---
 
 # Operaciones
@@ -33,7 +33,9 @@ curl -fsS http://127.0.0.1:9889/health
 
 ## Inicio y detención
 
-Ejecute `threadcells-server` en loopback o use el servicio instalado canónico. Una desconexión del navegador no detiene los agentes respaldados por tmux. Un reinicio de servidor compatible conserva los runtimes de terminal legítimamente activos y después rehidrata el estado duradero de flujos de trabajo abiertos y de entrega de Inbox. Los runtimes cerrados se retiran por identidad exacta de terminal/proceso; los registros históricos de sesiones y resultados no dependen de que un panel tmux siga vivo.
+En Windows los agentes siguen trabajando en la bandeja. Detener el servidor cierra las terminales. El historial se conserva, pero los agentes interrumpidos pueden necesitar recuperación.
+
+**Linux / tmux** · Ejecute `threadcells-server` en loopback o use el servicio instalado canónico. Una desconexión del navegador no detiene los agentes respaldados por tmux. Un reinicio de servidor compatible conserva los runtimes de terminal legítimamente activos y después rehidrata el estado duradero de flujos de trabajo abiertos y de entrega de Inbox. Los runtimes cerrados se retiran por identidad exacta de terminal/proceso; los registros históricos de sesiones y resultados no dependen de que un panel tmux siga vivo.
 
 Antes de un reinicio planificado:
 

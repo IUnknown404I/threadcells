@@ -6,9 +6,15 @@ Open **Settings → Providers** and choose one connection. Codex, Claude Code an
 
 Use an eligible subscription through the provider’s official CLI sign-in. For a connection without a CLI, select Model API. Choose a cloud service, enter the exact model ID and an API key billed separately, or use Ollama, LM Studio or a local Chat Completions server with tool support. Enter its base URL, for example `http://127.0.0.1:11434/v1`. The check sends a short tool request without project files. Select the saved model per role at launch.
 
-Search by product or company name. For example, ChatGPT finds Codex and Google finds Gemini CLI. Verified connections appear first. If the CLI cannot report sign-in, check your account in its terminal. Use OpenCode for OpenRouter or Ollama and enter the full model ID from `opencode models`. Managed Kimi CLI sessions require Linux. For new Amazon Q installations, choose Kiro CLI.
+Search by product or company name. For example, ChatGPT finds Codex and Google finds Gemini CLI and Antigravity CLI. Verified connections appear first. If the CLI cannot report sign-in, check your account in its terminal. Use OpenCode for OpenRouter or Ollama and enter the full model ID from `opencode models`. Managed Kimi CLI sessions require Linux. For new Amazon Q installations, choose Kiro CLI.
 
 ![Provider setup in ThreadCells](assets/provider-connections.png)
+
+## Antigravity CLI (preview)
+
+Install [Google Antigravity CLI](https://antigravity.google/docs/cli/) on the computer running ThreadCells. Run `agy login` under the same operating system account. Open **Settings → Providers → Antigravity CLI** and choose **Check connection**. ThreadCells opens a temporary [ACP session](https://antigravity.google/docs/ide/extensions/acp/) to read model and thinking options without submitting a task. Refresh after changing accounts or when the 15-minute cache expires. Choose a model when starting an agent. Available reasoning levels depend on that model. ThreadCells checks the selection again before sending the first task.
+
+Start with a disposable project. The adapter asks for sandboxing and uses Plan mode for read-only roles. Actual isolation depends on the host and Google CLI settings. Actions that require interactive approval are declined, so tasks requiring those actions can stop. An interrupted conversation does not resume automatically.
 
 ## Install a CLI and sign in
 
@@ -34,7 +40,7 @@ You can choose a provider and model for each of the six built-in profiles when c
 
 For a new supervisor session, open **Providers for delegated tasks**. For example, keep the supervisor on Codex, choose DeepSeek API for development and Claude Code for review. Unchanged roles inherit both supervisor choices. Agents start when work is delegated.
 
-Codex and Claude Code accept a model ID from your account or the CLI default. For DeepSeek choose a listed model. Check the connection and refresh the launch list after a change. A ready connection does not guarantee access to every model. The model and reasoning level apply to the new agent. To change them, launch another agent. Save recurring choices in Settings → Profiles. Codex uses its local model cache. Reasoning controls also appear for supported Claude Code and DeepSeek models. Higher levels can take longer and cost more.
+Codex and Claude Code accept a model ID from your account or the CLI default. For DeepSeek choose a listed model. Check the connection and refresh the launch list after a change. A ready connection does not guarantee access to every model. The model and reasoning level apply to the new agent. To change them, launch another agent. Save recurring choices in Settings → Profiles. ThreadCells asks Codex CLI for the models and reasoning levels it offers. If the CLI cannot list them, ThreadCells labels the local cache as a fallback. If your configured model is missing, select one from the list. A higher reasoning level does not grant file or command permissions. Reasoning controls also appear for supported Claude Code and DeepSeek models. Higher levels can take longer and cost more.
 
 The model picker uses local CLI settings, cached choices and supported aliases. A listed model may still require a different plan. If the list is empty, keep the CLI default or enter the exact ID shown by that CLI. For Model API, choose a saved connection. If you delete it, select a replacement in each affected profile before launching again.
 
@@ -50,6 +56,7 @@ Expand **Other providers and adapter settings** to inspect the full list. Comman
 | DeepSeek API | Built-in HTTP client |
 | Model API | Built-in HTTP client |
 | DeepSeek Harness | `dsh` |
+| Antigravity CLI | `agy` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
@@ -68,6 +75,7 @@ This matrix describes the adapter contract in this release, not a promise that e
 | Model API | Supported | Unsupported | Conditional | Conditional | Saved connection | Tool call when saving |
 | DeepSeek Harness | Supported | Unsupported | Conditional | Conditional | Model and supported reasoning levels | DSH version and key check |
 | Amazon Q Developer | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
+| Antigravity CLI (preview) | Conditional | Unsupported | Conditional | Not reported | Account models and per-model thinking levels | Command, version and model access |
 | Gemini CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
 | GitHub Copilot CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
 | Kimi CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |

@@ -1,15 +1,15 @@
 # ThreadCells desktop preview for Windows x64
 
-## Install the published v1.2.2-beta preview
+## Install the published v1.2.3-beta preview
 
 Use a current 64-bit Windows installation with ConPTY, .NET Framework 4.8 and [Git for Windows](https://gitforwindows.org/) on PATH. The installer carries the Python interpreter, server, native terminal host, CLI, MCP server, web application and documentation. Installation and startup do not require WSL, Python, Node.js or an administrator account. Connect an existing CLI or install one from [Settings > Providers](../../docs/PROVIDERS.md). Installing Codex or DeepSeek Harness from the console requires Node.js and npm. The built-in DeepSeek API client only needs a key. Provider charges and network use still apply.
 
-Download **ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe** and the matching **.exe.sha256** from the same version in [GitHub Releases](https://github.com/IUnknown404I/threadcells/releases). The Windows installer has its own checksum. The Linux archive and its checksums are separate downloads.
+Download **ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe** and the matching **.exe.sha256** from the same version in [GitHub Releases](https://github.com/IUnknown404I/threadcells/releases). The Windows installer has its own checksum. The Linux archive and its checksums are separate downloads.
 
 The preview installer is unsigned. Check that you trust the source, then open PowerShell in the download folder and verify the file before running it. A matching checksum detects a damaged or mismatched download. It does not establish who supplied both files.
 
 ```powershell
-$setup = 'ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe'
+$setup = 'ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe'
 $expected = (Get-Content -Raw -LiteralPath "$setup.sha256" -ErrorAction Stop).Split(' ')[0]
 $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup -ErrorAction Stop).Hash
 if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) { throw 'Installer checksum mismatch' }
@@ -98,7 +98,7 @@ This downloads pinned packages into a temporary profile and uses local HTTP fixt
 Then check the complete installer with its embedded runtime.
 
 ```powershell
-python -X utf8 -I -B test/windows/install_smoke.py work/windows/preview/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe
+python -X utf8 -I -B test/windows/install_smoke.py work/windows/preview/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe
 ```
 
 Add `--desktop` on an interactive Windows desktop with WebView2 and the project's Python environment. This also checks that the toolbar sits above the workspace, a second launch reuses the window, and restoring from the tray preserves the server process.

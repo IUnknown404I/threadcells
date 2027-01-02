@@ -176,7 +176,7 @@ class ClaudeCodeProvider(BaseProvider):
             if profile
             else None
         )
-        if effort in ("low", "medium", "high"):
+        if effort in ("low", "medium", "high", "xhigh", "max"):
             args.extend(["--effort", str(effort)])
         prompt = (profile.system_prompt or "") if profile else ""
         prompt = self._apply_skill_prompt(prompt)

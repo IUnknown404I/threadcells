@@ -31,7 +31,7 @@ class DesktopStatus:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._previous: dict[str, tuple[bool, int | None, int]] | None = None
+        self._previous: dict[str, tuple[bool, int | None, int, bool]] | None = None
         self._completed = 0
         self._requests = 0
 
@@ -45,15 +45,16 @@ class DesktopStatus:
             # Establish a baseline without replaying historical outcomes. Comparing
             # by agent keeps concurrent deletions from hiding another agent's event.
             if self._previous is not None:
-                for key, (_, gate, completed) in agents.items():
-                    _, old_gate, old_completed = self._previous.get(key, (False, None, 0))
+                for key, (_, gate, completed, _) in agents.items():
+                    _, old_gate, old_completed, _ = self._previous.get(key, (False, None, 0, False))
                     self._completed += max(0, completed - old_completed)
                     self._requests += int(gate is not None and gate != old_gate)
             self._previous = agents
             return {
                 "pid": os.getpid(),
-                "active": sum(active for active, _, _ in agents.values()),
-                "attention": sum(gate is not None for _, gate, _ in agents.values()),
+                "active": sum(active for active, _, _, _ in agents.values()),
+                "recovery": sum(recovery for _, _, _, recovery in agents.values()),
+                "attention": sum(gate is not None for _, gate, _, _ in agents.values()),
                 "terminals": terminals,
                 "completed": self._completed,
                 "requests": self._requests,
@@ -114,6 +115,9 @@ def _serve(home: Path, port: int) -> None:
 
         def wait_for_stop() -> None:
             events.WaitForSingleObject(stop, events.INFINITE)
+            from cli_agent_orchestrator.clients.windows_terminal import native_terminals
+
+            native_terminals.begin_shutdown()
             server.should_exit = True
 
         process = psutil.Process()
@@ -160,11 +164,13 @@ def _running(home: Path) -> tuple[int, int, str] | None:
         return None
 
 
-def _stop(home: Path) -> None:
+def _stop(home: Path, expected_pid: int | None = None) -> None:
     current = _running(home)
     if current is None:
         return
     pid, _, name = current
+    if expected_pid is not None and pid != expected_pid:
+        raise RuntimeError("The local server changed. Reopen ThreadCells.")
     events = importlib.import_module("win32event")
     psutil = importlib.import_module("psutil")
     try:
@@ -236,6 +242,7 @@ def main() -> int:
         "--purge-desktop-data", choices=("portable", "user"), help=argparse.SUPPRESS
     )
     action.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--expected-pid", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--quiet", action="store_true", help="Do not show desktop error dialogs.")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--port", type=int, default=9889)
@@ -279,7 +286,7 @@ def main() -> int:
             return 0
         with _exclusive(home):
             if args.stop:
-                _stop(home)
+                _stop(home, args.expected_pid)
                 return 0
             port = _start(home, args.port)
         if args.no_browser:

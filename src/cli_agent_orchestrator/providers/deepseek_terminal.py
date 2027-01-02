@@ -46,6 +46,9 @@ _MAX_TURN_SECONDS = 1800
 _START_SECONDS = 60
 _MODULE = "cli_agent_orchestrator.providers.deepseek_terminal"
 _PUBLIC_ERRORS = {
+    "AUTHENTICATION_REQUIRED",
+    "ANTIGRAVITY_PERMISSION_REQUIRED",
+    "ANTIGRAVITY_REQUEST_FAILED",
     "DEEPSEEK_KEY_INVALID",
     "DEEPSEEK_INSUFFICIENT_BALANCE",
     "DEEPSEEK_RATE_LIMIT",
@@ -150,7 +153,7 @@ def _mcp_command() -> str:
     return str(command)
 
 
-def _settings(launch: ProviderLaunchContext, model: str) -> dict[str, Any]:
+def _settings(launch: ProviderLaunchContext, model: str, *, adapter: str = "") -> dict[str, Any]:
     from cli_agent_orchestrator.constants import CAO_HOME_DIR, SERVER_HOST, SERVER_PORT
     from cli_agent_orchestrator.runtime_generation import ACTIVE_RUNTIME_GENERATION
     from cli_agent_orchestrator.utils.agent_profiles import load_agent_profile
@@ -182,10 +185,11 @@ def _settings(launch: ProviderLaunchContext, model: str) -> dict[str, Any]:
     }:
         sandbox = "workspace-write"
     effort = options.get("model_reasoning_effort")
-    if effort == "xhigh":
-        effort = "max"
-    if effort not in {"off", "low", "high", "max"}:
-        effort = None
+    if adapter != "antigravity":
+        if effort == "xhigh":
+            effort = "max"
+        if effort not in {"off", "low", "high", "max"}:
+            effort = None
     return dict(
         role=role,
         sandbox_mode=sandbox,
@@ -219,12 +223,44 @@ def python_argv(module: str, path: Path) -> list[str]:
     return [str(python), "-I", "-B", "-X", "utf8", "-u", "-m", module, str(path)]
 
 
+def projected_tools(home: Path, ctx: TurnContext) -> list[str]:
+    """Project only this role's approved tools, without credentials on disk."""
+    config = home / "tools.json"
+    _write(
+        config,
+        dict(
+            terminal_id=ctx.terminal_id,
+            session_id=ctx.session_id,
+            workspace=str(ctx.workspace),
+            role=ctx.role,
+            model=ctx.model,
+            sandbox_mode=ctx.sandbox_mode,
+            allowed_tools=sorted(ctx.allowed_tools),
+            mcp_methods=sorted(ctx.mcp_methods),
+            mcp_command=ctx.mcp_command,
+            mcp_env={
+                k: v
+                for k, v in ctx.mcp_env.items()
+                if k
+                in (
+                    "CAO_HOME_DIR",
+                    "CAO_API_HOST",
+                    "CAO_API_PORT",
+                    "CAO_TERMINAL_ID",
+                    "CAO_RUNTIME_GENERATION",
+                )
+            },
+        ),
+    )
+    return python_argv("cli_agent_orchestrator.providers.deepseek_harness_tools", config)
+
+
 class DeepSeekProvider(BaseProvider):
     def __init__(self, launch: ProviderLaunchContext, adapter_id: str, default_model: str):
         from cli_agent_orchestrator.constants import CAO_HOME_DIR
         from cli_agent_orchestrator.providers.connections import DEEPSEEK_IDS
 
-        if adapter_id not in DEEPSEEK_IDS | {"model_api"} or not re.fullmatch(
+        if adapter_id not in DEEPSEEK_IDS | {"model_api", "antigravity"} or not re.fullmatch(
             r"[A-Za-z0-9_-]{1,96}", launch.terminal_id
         ):
             raise ValueError("Invalid terminal identity")
@@ -262,14 +298,16 @@ class DeepSeekProvider(BaseProvider):
         )
         from cli_agent_orchestrator.utils.terminal import wait_for_shell
 
-        params = _settings(self.launch, self.default_model)
+        params = _settings(self.launch, self.default_model, adapter=self.adapter_id)
         self._session = uuid.uuid4().hex
         folder = self.directory / self._session
         _private_directory(self.directory.parent)
         _private_directory(self.directory)
         folder.mkdir(mode=0o700)
         config = folder / "launch.json"
-        if self.adapter_id == "model_api":
+        if self.adapter_id == "antigravity":
+            ticket = ""
+        elif self.adapter_id == "model_api":
             from cli_agent_orchestrator.providers.model_api import load
 
             load(params["model"])
@@ -297,7 +335,8 @@ class DeepSeekProvider(BaseProvider):
                 time.sleep(0.1)
             raise TimeoutError("Provider did not start in time")
         finally:
-            cleanup_deepseek_ticket(ticket)
+            if ticket:
+                cleanup_deepseek_ticket(ticket)
             config.unlink(missing_ok=True)
 
     def get_status(self, tail_lines: int | None = None) -> TerminalStatus:
@@ -376,7 +415,9 @@ def _load_driver(config: Path) -> tuple[TurnContext, Driver]:
     adapter = options.pop("adapter_id")
     ticket = options.pop("ticket")
     spec = None
-    if adapter == "model_api":
+    if adapter == "antigravity":
+        key = ""
+    elif adapter == "model_api":
         from cli_agent_orchestrator.providers.model_api import load
 
         model_id = options["model"]
@@ -401,6 +442,10 @@ def _load_driver(config: Path) -> tuple[TurnContext, Driver]:
         from cli_agent_orchestrator.providers.deepseek_api import DeepSeekDriver
 
         return context, DeepSeekDriver(context, connection=spec)
+    if adapter == "antigravity":
+        from cli_agent_orchestrator.providers.antigravity import Antigravity
+
+        return context, Antigravity(context)
     if adapter == "deepseek_harness":
         from cli_agent_orchestrator.providers import deepseek_harness
 
@@ -589,9 +634,9 @@ def _error_code(error: BaseException) -> str:
 def main() -> int:
     config = Path(sys.argv[1])
     state_file = config.with_name("state.json")
-    model_api = False
+    adapter = None
     try:
-        model_api = _read(config).get("adapter_id") == "model_api"
+        adapter = _read(config).get("adapter_id")
         with _terminal():
             print("\033[?2004hStarting agent", flush=True)
             asyncio.run(_run(config))
@@ -602,7 +647,9 @@ def main() -> int:
         return 0
     except (Exception, KeyboardInterrupt) as error:
         code = _error_code(error)
-        if model_api:
+        if adapter == "antigravity" and code.startswith("DEEPSEEK_"):
+            code = "ANTIGRAVITY_REQUEST_FAILED"
+        if adapter == "model_api":
             code = code.replace("DEEPSEEK_", "MODEL_")
         with suppress(OSError):
             _write(state_file, {"status": TerminalStatus.ERROR, "reason": code, "stopped": True})

@@ -1,15 +1,15 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
+source_sha256: sha256:4a381b72374cca0484f3b7cb30d0cf51e42d2d2d097957c28def95e406b343d5
 ---
 # Início rápido do ThreadCells
 
-[Notas da versão](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Primeira tarefa · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[Notas da versão](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · Primeira tarefa · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## Prévia para Windows x64
 
-**[Baixar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
+**[Baixar para Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256)
 
 Versão prévia sem assinatura digital. Confira a soma antes de executar o instalador. Instale o Git for Windows. Salve o instalador e o arquivo de verificação na mesma pasta.
 
@@ -23,6 +23,8 @@ Compare o SHA-256 de `Get-FileHash` com o primeiro valor do arquivo `.sha256`. S
 
 O ThreadCells abre uma janela própria com o Microsoft Edge WebView2 Runtime. Iniciar o programa outra vez traz a mesma janela para a frente. Ao fechar, escolha **Minimizar na bandeja** para manter os agentes ativos ou **Sair do ThreadCells** para encerrar o servidor e os terminais. Você pode salvar essa escolha.
 
+Antes de parar, reiniciar ou sair, confira os agentes e terminais. Cancele para que terminem. O histórico é mantido, mas alterações não salvas podem ser perdidas. Tarefas interrompidas podem exigir recuperação e não são repetidas automaticamente.
+
 [Prévia para Windows x64](installation.md)
 
 ## Computador ou servidor Linux
@@ -32,7 +34,7 @@ Use uma conta comum em um servidor Ubuntu ou Debian de confiança. Instale Pytho
 ## Clone o repositório e inicie o servidor
 
 ```bash
-git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.3-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

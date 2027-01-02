@@ -29,7 +29,7 @@ def context(root, role="reviewer"):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("effort", [None, "off", "low", "high"])
+@pytest.mark.parametrize("effort", [None, "off", "low", "high", "max"])
 async def test_conversation_round_trip_and_accounting(tmp_path, monkeypatch, effort, caplog):
     (tmp_path / "README.md").write_text("unique content", encoding="utf-8")
     steps = []
@@ -81,14 +81,14 @@ async def test_conversation_round_trip_and_accounting(tmp_path, monkeypatch, eff
         assert await driver.handle_turn("Continue") == "Finished"
         assert steps[-1]["messages"][-2]["content"] == "Finished"
         for body in steps:
-            if effort in ("low", "high"):
+            if effort in ("low", "high", "max"):
                 assert body["thinking"] == {"type": "enabled"}
                 assert body["reasoning_effort"] == effort
             else:
                 assert body["thinking"] == {"type": "disabled"}
                 assert "reasoning_effort" not in body
                 assert "reasoning_content" not in json.dumps(body)
-        if effort in ("low", "high"):
+        if effort in ("low", "high", "max"):
             assert steps[1]["messages"][-2]["reasoning_content"] == "private-1"
             assert [
                 m["reasoning_content"] for m in steps[2]["messages"] if m["role"] == "assistant"

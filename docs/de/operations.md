@@ -1,7 +1,7 @@
 ---
 slug: operations
 source: docs/OPERATIONS.md
-source_sha256: sha256:4a5593d5f5db816c2bce8539a39129aec371746fc889e8186121fb3d377bb5af
+source_sha256: sha256:9c37ba26002e194c61de90708b03fc0f0dd6326d9822797304f016fc3124425d
 ---
 # Betrieb
 
@@ -32,7 +32,9 @@ curl -fsS http://127.0.0.1:9889/health
 
 ## Starten und Stoppen
 
-Führen Sie `threadcells-server` auf Loopback aus oder verwenden Sie den kanonisch installierten Dienst. Eine Browsertrennung beendet keine tmux-gestützten Agents. Ein unterstützter Serverneustart bewahrt rechtmäßig aktive Terminal-Laufzeiten und hydriert danach den dauerhaften Zustand offener Workflows und der Inbox-Zustellung wieder. Geschlossene Laufzeiten werden anhand exakter Terminal-/Prozessidentität stillgelegt; historische Sitzungs- und Ergebnisdatensätze hängen nicht davon ab, dass ein tmux-Pane aktiv bleibt.
+Unter Windows laufen Agenten im Infobereich weiter. Beim Stoppen schließen die Terminals. Der Verlauf bleibt erhalten. Unterbrochene Agenten müssen eventuell wiederhergestellt werden.
+
+**Linux / tmux** · Führen Sie `threadcells-server` auf Loopback aus oder verwenden Sie den kanonisch installierten Dienst. Eine Browsertrennung beendet keine tmux-gestützten Agents. Ein unterstützter Serverneustart bewahrt rechtmäßig aktive Terminal-Laufzeiten und hydriert danach den dauerhaften Zustand offener Workflows und der Inbox-Zustellung wieder. Geschlossene Laufzeiten werden anhand exakter Terminal-/Prozessidentität stillgelegt; historische Sitzungs- und Ergebnisdatensätze hängen nicht davon ab, dass ein tmux-Pane aktiv bleibt.
 
 Vor einem geplanten Neustart:
 

@@ -102,3 +102,29 @@ def test_inbox_keeps_legacy_default_kind_and_requires_an_actual_timestamp():
     with pytest.raises(ValidationError) as error:
         db._inbox_model_to_message(row)
     assert error.value.errors()[0]["loc"] == ("created_at",)
+
+
+def test_flow_selection_migration_keeps_existing_schedule_and_project(tmp_path, monkeypatch):
+    from cli_agent_orchestrator import constants
+
+    old = tmp_path / "legacy.db"
+    engine = create_engine(f"sqlite:///{old}")
+    monkeypatch.setattr(db, "engine", engine)
+    monkeypatch.setattr(constants, "DATABASE_FILE", old)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE terminals (id TEXT PRIMARY KEY)")
+        conn.exec_driver_sql(
+            "CREATE TABLE flows (name TEXT PRIMARY KEY, file_path TEXT, schedule TEXT, agent_profile TEXT, provider TEXT, script TEXT, last_run DATETIME, next_run DATETIME, enabled BOOLEAN, project_id TEXT, project_path TEXT)"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO flows VALUES ('old','old.md','0 9 * * mon','developer','codex',NULL,NULL,'2026-01-05 09:00:00',0,'demo','/repo')"
+        )
+    db._ensure_project_schema()
+    db._ensure_project_schema()
+    with Session(engine) as session:
+        flow = db._flow_to_model(session.get(db.FlowModel, "old"))
+        assert flow.selection is None and flow.script == ""
+        assert flow.schedule == "0 9 * * mon" and not flow.enabled
+        assert flow.next_run == datetime(2026, 1, 5, 9)
+        assert (flow.project_id, flow.project_path) == ("demo", "/repo")
+    engine.dispose()

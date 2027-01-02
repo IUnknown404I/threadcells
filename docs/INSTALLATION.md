@@ -4,7 +4,7 @@ This guide explains the supported local installation path and the reason ThreadC
 
 ## Windows x64 preview
 
-**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
+**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256)
 
 Unsigned preview. Verify the checksum before running the installer. Install Git for Windows. Download the installer and its checksum into the same folder.
 
@@ -12,7 +12,7 @@ Open PowerShell in that folder and run the check below. Stop on any error. A mat
 
 ```powershell
 & {
-  $file = "ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe"
+  $file = "ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe"
   $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
   $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
   if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -96,14 +96,14 @@ This discipline is more deliberate than running directly from a changing checkou
 
 ## Install the Linux archive
 
-[Linux archive](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
+[Linux archive](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz.sha256)
 
 Download both files into an empty folder. Open Bash there and run the checks below. Stop on any error. If verification succeeds, skip the build step and continue with the installation preview in the same shell.
 
 ```bash
-candidate="$PWD/threadcells-1.2.2b0-local" &&
-sha256sum -c threadcells-1.2.2b0-local.tar.gz.sha256 &&
-tar -xzf threadcells-1.2.2b0-local.tar.gz &&
+candidate="$PWD/threadcells-1.2.3b0-local" &&
+sha256sum -c threadcells-1.2.3b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.2.3b0-local.tar.gz &&
 python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
 ```
 

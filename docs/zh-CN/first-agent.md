@@ -1,13 +1,13 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:927e8084f77cdf41254c101db74cdcc0fa78dc06adac91b4e1891a9f6d5cf338
+source_sha256: sha256:4bb01ace4af83dd82990d9c6175470b73f7dc41dd95b59117b1b03a0c30d8289
 ---
 # 第一个项目和智能体
 
 完成[快速设置](getting-started.md)后，保持 ThreadCells 运行并[连接提供商](providers.md)。请开发者修改示例 README，然后让审查者检查差异。提供商可能会收费。
 
-[发行说明](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 第一个任务 · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[发行说明](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · 第一个任务 · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## 创建练习仓库
 

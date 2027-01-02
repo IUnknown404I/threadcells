@@ -143,6 +143,7 @@ def _safe_version(program: list[str]) -> Optional[str]:
 
 def _auth_command(program: list[str], adapter_id: str) -> AuthenticationState:
     commands = {
+        "antigravity": [*program, "models"],
         "codex": [*program, "login", "status"],
         "kiro_cli": [*program, "whoami"],
         "q_cli": [*program, "whoami"],
@@ -166,6 +167,10 @@ def _auth_command(program: list[str], adapter_id: str) -> AuthenticationState:
             timeout=8,
         )
     except (OSError, subprocess.TimeoutExpired):
+        return AuthenticationState.UNKNOWN
+    if adapter_id == "antigravity" and completed.returncode:
+        if "sign in" in (completed.stdout + completed.stderr).lower():
+            return AuthenticationState.NOT_AUTHENTICATED
         return AuthenticationState.UNKNOWN
     if adapter_id == "opencode_cli":
         if completed.returncode:
@@ -400,6 +405,8 @@ def _definition(
 
 def _managed_definition(adapter_id: str, title: str, description: str) -> ProviderAdapterDefinition:
     def preflight(config: ProviderConfiguration, settings: AdapterSettings) -> ProviderPreflight:
+        if adapter_id == "antigravity":
+            return _cli_preflight("agy", adapter_id)(config, settings)
         if adapter_id == "model_api":
             from cli_agent_orchestrator.providers.model_api import status
 
@@ -413,7 +420,7 @@ def _managed_definition(adapter_id: str, title: str, description: str) -> Provid
         return check_harness(config, settings)
 
     def factory(context: ProviderLaunchContext, settings: AdapterSettings) -> BaseProvider:
-        if adapter_id == "model_api":
+        if adapter_id in {"model_api", "antigravity"}:
             from cli_agent_orchestrator.providers.deepseek_terminal import create_provider
 
             return create_provider(context, adapter_id, default_model="")
@@ -425,6 +432,11 @@ def _managed_definition(adapter_id: str, title: str, description: str) -> Provid
 
         return harness_factory(context, settings)
 
+    usage = (
+        CapabilitySupport.UNSUPPORTED
+        if adapter_id == "antigravity"
+        else CapabilitySupport.CONDITIONAL
+    )
     cap = AdapterCapabilities(
         reasoning_controls=(
             CapabilitySupport.UNSUPPORTED
@@ -434,9 +446,9 @@ def _managed_definition(adapter_id: str, title: str, description: str) -> Provid
         model_selection=CapabilitySupport.SUPPORTED,
         resume_turn=CapabilitySupport.UNSUPPORTED,
         session_persistence=CapabilitySupport.UNSUPPORTED,
-        usage=CapabilitySupport.CONDITIONAL,
-        input_tokens=CapabilitySupport.CONDITIONAL,
-        output_tokens=CapabilitySupport.CONDITIONAL,
+        usage=usage,
+        input_tokens=usage,
+        output_tokens=usage,
     )
     return ProviderAdapterDefinition(
         manifest=_manifest(adapter_id, title, description, cap),
@@ -468,6 +480,7 @@ def builtin_adapter_definitions() -> tuple[ProviderAdapterDefinition, ...]:
         model_selection=CapabilitySupport.SUPPORTED,
     )
     return (
+        _managed_definition("antigravity", "Antigravity CLI", "Google Antigravity over ACP"),
         _managed_definition(
             "model_api", "Model API", "Direct cloud and local models with tool calling"
         ),

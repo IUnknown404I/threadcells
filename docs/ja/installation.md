@@ -1,7 +1,7 @@
 ---
 slug: installation
 source: docs/INSTALLATION.md
-source_sha256: sha256:5a5684b2f2a08a897004e61bc8ad64e21540ddd1f100eb60097acca3eeddd627
+source_sha256: sha256:7de7b2084c2032ab480d63d69d0b47f620235ccbe860997f4000d7b9a883921b
 ---
 # インストール
 
@@ -9,7 +9,7 @@ source_sha256: sha256:5a5684b2f2a08a897004e61bc8ad64e21540ddd1f100eb60097acca3ee
 
 ## Windows x64 プレビュー版
 
-**[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
+**[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256)
 
 プレビュー版に電子署名はありません。実行前にチェックサムを確認してください。 Git for Windows をインストールし、インストーラーとチェックサムファイルを同じフォルダーに保存します。
 
@@ -17,7 +17,7 @@ source_sha256: sha256:5a5684b2f2a08a897004e61bc8ad64e21540ddd1f100eb60097acca3ee
 
 ```powershell
 & {
-  $file = "ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe"
+  $file = "ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe"
   $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop).Trim() -split '\s+')[0]
   $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
   if ($expected -notmatch '^[a-f0-9]{64}$' -or $actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -101,14 +101,14 @@ ThreadCells は、CLI が存在しないアダプターを登録できます。�
 
 ## Linux 用アーカイブからインストールする
 
-[Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
+[Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz.sha256)
 
 両方のファイルを空のフォルダーに保存します。そこで Bash を開き、次の検証を実行します。エラーがあれば中止してください。検証に成功したらビルドを飛ばし、同じシェルでインストールのプレビューに進みます。
 
 ```bash
-candidate="$PWD/threadcells-1.2.2b0-local" &&
-sha256sum -c threadcells-1.2.2b0-local.tar.gz.sha256 &&
-tar -xzf threadcells-1.2.2b0-local.tar.gz &&
+candidate="$PWD/threadcells-1.2.3b0-local" &&
+sha256sum -c threadcells-1.2.3b0-local.tar.gz.sha256 &&
+tar -xzf threadcells-1.2.3b0-local.tar.gz &&
 python3 "$candidate/scripts/verify_local_candidate.py" --candidate "$candidate"
 ```
 

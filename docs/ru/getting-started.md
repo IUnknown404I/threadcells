@@ -1,15 +1,15 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
+source_sha256: sha256:4a381b72374cca0484f3b7cb30d0cf51e42d2d2d097957c28def95e406b343d5
 ---
 # Быстрый запуск ThreadCells
 
-[Что изменилось](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Первая задача · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[Что изменилось](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · Первая задача · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## Windows x64, предварительная версия
 
-**[Скачать для Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
+**[Скачать для Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256)
 
 Предварительная версия без цифровой подписи. Перед запуском проверьте контрольную сумму. Установите Git for Windows. Скачайте установщик и файл контрольной суммы в одну папку.
 
@@ -23,6 +23,8 @@ source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53
 
 ThreadCells открывает консоль в собственном окне с помощью Microsoft Edge WebView2 Runtime. Повторный запуск возвращает это окно на передний план. При закрытии выберите **Свернуть в трей**, чтобы агенты продолжили работу, или **Выйти из ThreadCells**, чтобы остановить сервер и завершить работу терминалов. Выбор можно запомнить.
 
+Перед остановкой, перезапуском или выходом проверьте число агентов и терминалов. Нажмите «Отмена», чтобы дать им закончить работу. История сохранится. Незавершённые задачи могут потребовать восстановления, а несохранённые изменения можно потерять. Сервер не повторяет прерванные задачи автоматически.
+
 [Windows x64, предварительная версия](installation.md)
 
 ## Компьютер или сервер с Linux
@@ -32,7 +34,7 @@ ThreadCells открывает консоль в собственном окне
 ## Скачайте проект и запустите сервер
 
 ```bash
-git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.3-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

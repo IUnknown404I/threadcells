@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:758058642d687ae3da0b07a766977522ad235e143603f4bf2c225d5bc6b5fff0
+source_sha256: sha256:23dcf67a8c821b090601d048a4657a9eeb2a22ffd9b650839d61afcff313bf7d
 ---
 # リリースプロセス
 
@@ -45,6 +45,6 @@ Python パッケージのバージョン対応表 `v1.0.0-beta` → `1.0.0b0`, `
 - `v0.3.3-alpha` では認証済み UI に英語とロシア語のローカライズを追加し、アプリと公開サイトがロケール別の単一の正規 Docs コーパスを共有します。
 - `v0.4.0-alpha` では、ワークフロー、リカバリー、削除、Housekeeping の永続状態を、認証済み UI、公開 Docs、リリースメディアと一致させます。
 - `v1.0.0-beta` では Code Quality ジョブで `src` 全体の `mypy` チェックに合格する必要があります。
-- `v1.2.2-beta` の Windows インストーラーと Linux アーカイブは同じコミットからビルドします。公開前に [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.2-beta/downloads.json) を参照し、両ファイルとチェックサムを確認してください。
+- `v1.2.3-beta` の Windows インストーラーと Linux アーカイブは同じコミットからビルドします。公開前に [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.3-beta/downloads.json) を参照し、両ファイルとチェックサムを確認してください。
 
 既存のタグを移動してはいけません。リポジトリガバナンスの変更だけではバージョン更新やリリースの契機になりません。次の意味のある実装輪郭が公開準備できたときに限り、すべての正規バージョン表記サーフェスをまとめて更新します。

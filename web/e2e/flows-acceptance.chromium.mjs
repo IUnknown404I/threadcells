@@ -37,7 +37,7 @@ const server = http.createServer(async (request, response) => {
   if (request.method === 'POST' && url.pathname === '/flows') {
     const body = await readJson(request)
     requests.creates += 1
-    const created = flow(body.name, { schedule: body.schedule, agent_profile: body.agent_profile, provider: body.provider, prompt_template: body.prompt_template, projectId: body.projectId })
+    const created = flow(body.name, { selection: body.selection, schedule: body.schedule, agent_profile: body.agent_profile, provider: body.provider, prompt_template: body.prompt_template, projectId: body.projectId })
     flows = [...flows, created]
     return json(response, created, 201)
   }
@@ -55,6 +55,9 @@ const server = http.createServer(async (request, response) => {
     return json(response, { success: true })
   }
   if (request.method === 'GET' && url.pathname === '/agents/profiles') return json(response, [{ name: 'developer', description: 'Implements and reviews code.', source: 'built-in' }])
+  if (url.pathname === '/api/v1/provider-connections') return json(response, {platform:'windows', desktop_confirmation:false, providers:[
+    {adapter_id:'codex', display_name:'Codex', runtime:{installed:true,available:true,availability:'INSTALLED_AND_READY'},
+      configured_model:'demo', configured_effort:'high', catalog_source:'cli', models:[{id:'demo',reasoning_levels:['low','medium','high','xhigh','max','ultra']}]}]})
   if (request.method === 'GET' && url.pathname === '/agents/providers') return json(response, [{ name: 'codex', binary: 'codex', installed: true, available: true, availability: 'AVAILABLE' }])
   if (request.method === 'GET' && url.pathname === '/projects') return json(response, [project])
   if (request.method === 'GET' && url.pathname === '/settings/branding') return json(response, runtimeBranding)
@@ -92,10 +95,13 @@ try {
   await page.getByRole('button', { name: 'Every hour 0 * * * *', exact: true }).click()
   await page.getByText('Select a profile...', { exact: true }).click()
   await page.getByRole('button', { name: 'Developer Implements features, fixes bugs and runs tests', exact: true }).click()
+  await page.getByRole('combobox', {name:'Reasoning'}).click()
+  await page.getByRole('option',{name:'Maximum · max'}).click()
   await page.getByPlaceholder('Describe what this flow should do...').fill('Run the bounded release review.')
   await page.getByRole('button', { name: 'Create Flow', exact: true }).last().click()
   await page.getByText('release-review', { exact: true }).waitFor()
   assert.equal(requests.creates, 1)
+  assert.equal(flows.at(-1).selection.reasoning_level, 'max')
 
   await page.locator('[data-tip="Disable flow"]').last().click()
   await page.getByText('disabled', { exact: true }).waitFor()
@@ -150,6 +156,10 @@ try {
     const dialog = page.getByRole('dialog', { name: 'Create Flow' })
     assert.equal(await dialog.evaluate(el => el.scrollWidth - el.clientWidth), 0, `create dialog overflow at ${width}px`)
     await dialog.getByRole('textbox', { name: 'Name' }).fill('draft')
+    await dialog.getByText('Select a profile...', { exact: true }).click()
+    await page.getByRole('button', { name: 'Developer Implements features, fixes bugs and runs tests', exact: true }).click()
+    await dialog.getByRole('combobox', {name:'Reasoning'}).scrollIntoViewIfNeeded()
+    assert.equal(await dialog.evaluate(el => el.scrollWidth - el.clientWidth), 0, `reasoning overflow at ${width}px`)
     if (process.env.THREADCELLS_FLOWS_EVIDENCE_DIR) {
       await page.screenshot({ path: `${process.env.THREADCELLS_FLOWS_EVIDENCE_DIR}/flows-create-${width}.png` })
     }

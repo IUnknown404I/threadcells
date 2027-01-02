@@ -47,17 +47,30 @@ internal sealed partial class DesktopWindow {
         } finally { polling = false; }
     }
 
+    async Task<DesktopStatus> CheckActivity() {
+        try { return await Task.Run(() => server.Status()); }
+        catch (Exception ex) { LogFailure(ex); return null; }
+    }
+
     async Task<bool> ConfirmStop(string command) {
-        if (state == "stopped") return true;
-        DesktopStatus sample = null;
-        try { sample = await Task.Run(() => server.Status()); }
-        catch (Exception ex) { LogFailure(ex); }
-        if (sample != null && sample.terminals == 0 && sample.active == 0) return true;
-        Reveal();
-        string counts = sample == null ? LabelFor("unknown") :
-            LabelFor("agents") + "   " + sample.active + "     ·     " + LabelFor("terminals") + "   " + sample.terminals;
-        bool remember;
-        return Prompt(command, counts + "\n\n" + LabelFor("warning"), false, out remember) == "quit";
+        if (state == "stopped" || server.Pid == 0) return true;
+        var sample = await CheckActivity();
+        while (!externalClose && !exiting) {
+            Reveal();
+            string counts = sample == null ? LabelFor("unknown") :
+                LabelFor("agents") + "   " + sample.active + "     ·     " + LabelFor("terminals") + "   " + sample.terminals;
+            bool remember;
+            string warning = sample != null && sample.terminals == 0 && sample.active == 0 ?
+                LabelFor("idleStop") : LabelFor("warning");
+            if (Prompt(command, counts + "\n\n" + warning, false, out remember) != "quit") return false;
+            var fresh = await CheckActivity();
+            if (externalClose || exiting) return false;
+            if (sample == null ? fresh == null :
+                fresh != null && fresh.active <= sample.active && fresh.terminals <= sample.terminals &&
+                fresh.attention <= sample.attention) return true;
+            sample = fresh;
+        }
+        return false;
     }
 
     Task ClearDiskCache() {
@@ -186,7 +199,8 @@ internal sealed partial class DesktopWindow {
             var core = target.CoreWebView2;
             SetMemoryTarget();
             core.Settings.AreHostObjectsAllowed = false;
-            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.IsWebMessageEnabled = true;
+            EnableProjectPicker(target, core);
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
@@ -214,6 +228,10 @@ internal sealed partial class DesktopWindow {
                     e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
                     BeginInvoke(new Action(delegate { if (view == target) ViewError(); }));
             };
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "if(window===top && location.origin==='" + server.Url.TrimEnd('/') +
+                "') window.threadCellsProjectPicker=true;");
+            if (target != view || exiting) return;
             if (settings.Language == "ru")
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
                     "if(location.origin==='" + server.Url.TrimEnd('/') + "' && !localStorage.getItem('threadcells.app.locale')) " +

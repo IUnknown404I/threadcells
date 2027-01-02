@@ -1,10 +1,10 @@
 # ThreadCells Quick Setup
 
-[Release notes](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · First task · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Russian](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[Release notes](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · First task · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Russian](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## Windows x64 preview
 
-**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
+**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256)
 
 Unsigned preview. Verify the checksum before running the installer. Install Git for Windows. Download the installer and its checksum into the same folder.
 
@@ -18,6 +18,8 @@ Compare the SHA-256 from `Get-FileHash` with the first value in the `.sha256` fi
 
 ThreadCells opens its own window using Microsoft Edge WebView2 Runtime. Launching again brings the same window forward. When closing it, choose **Keep running in tray** to leave agents working or **Quit ThreadCells** to stop the server and terminals. You can remember that choice.
 
+Before stopping, restarting or quitting from the window, check the agent and terminal counts in the confirmation dialog. Cancel to let work finish. Saved history remains available. Interrupted agents may need recovery and unsaved work can be lost. Restarting the server does not replay interrupted tasks.
+
 See [Installation](docs/INSTALLATION.md) for data locations and limits.
 
 ## Linux workstation or server
@@ -27,7 +29,7 @@ Use a regular account on a trusted Ubuntu or Debian computer. Install Python 3.1
 ## Clone and start
 
 ```bash
-git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.3-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

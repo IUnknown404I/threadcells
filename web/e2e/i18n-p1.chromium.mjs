@@ -58,7 +58,7 @@ const vite = await createViteServer({
   plugins: [(await import('@vitejs/plugin-react')).default()],
   define: {
     __THREADCELLS_REVISION__: JSON.stringify('i18n-p1-browser-evidence'),
-    __THREADCELLS_VERSION__: JSON.stringify('1.2.2-beta'),
+    __THREADCELLS_VERSION__: JSON.stringify('1.2.3-beta'),
   },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },

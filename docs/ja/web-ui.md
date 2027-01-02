@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
+source_sha256: sha256:dd0d8845df9e7183f278a61349a8b59d8d83cfe77ebaa129b8b8c7c7ff6d0a1b
 ---
 # Web UI の使い方
 
@@ -55,6 +55,7 @@ Inbox には選択した状態に一致する最新の 50 件が古い順に表�
 ## その他の画面
 
 - **Flows** で定期実行を設定し、**Agents** で各回の進捗を追えます。プロバイダーが使用量を報告すると、[Statistics](statistics.md) に表示されます。
+- フロー作成時にプロジェクト、モデル、対応する推論レベルを選びます。Git にはコミットと変更のない作業ツリーが必要です。移動後はフローを作り直してください。Windows ではエクスプローラーでフォルダーを選べます。
 - **Docs** ではこのバージョンに付属のガイドを検索できます。**Settings → General** で、時差情報を含む日時の表示タイムゾーンを選べます。この設定は現在のブラウザーに適用されます。
 - 設定 → プロジェクトでフォルダーを管理します。 [ローカルアクセス](operator-authorization.md) · [Telegram](telegram-notifications.md). 削除前にプレビューで計画を確認します。計画が変わった場合は再度確認が必要です。
 

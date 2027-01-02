@@ -5,6 +5,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from cli_agent_orchestrator.models.provider_selection import ReasoningLevel
+
 PROFILE_SCHEMA_VERSION = 1
 PROFILE_EXECUTION_MODES = ("orchestrator", "executor", "reviewer")
 _REGISTRY_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
@@ -78,7 +80,7 @@ class ProfileDefinition(BaseModel):
     owner_authorization_required: bool = False
     authority: ProfileAuthority = Field(default_factory=ProfileAuthority)
     model: Optional[str] = Field(default=None, max_length=120)
-    reasoning_level: Optional[Literal["minimal", "low", "medium", "high", "xhigh"]] = None
+    reasoning_level: Optional[ReasoningLevel] = None
     allowed_tools: List[str] = Field(default_factory=list, max_length=128)
     mcp_server_refs: List[str] = Field(default_factory=list, max_length=32)
     timeouts: Dict[str, int] = Field(default_factory=dict)

@@ -1,15 +1,15 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
+source_sha256: sha256:4a381b72374cca0484f3b7cb30d0cf51e42d2d2d097957c28def95e406b343d5
 ---
 # ThreadCells schnell einrichten
 
-[Versionshinweise](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Erste Aufgabe · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[Versionshinweise](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · Erste Aufgabe · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## Windows x64 als Vorschau
 
-**[Für Windows 11 x64 herunterladen](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
+**[Für Windows 11 x64 herunterladen](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256)
 
 Die Vorschau ist nicht digital signiert. Prüfe vor dem Start die Prüfsumme. Installiere Git for Windows. Lade das Installationsprogramm und die Prüfsummendatei in denselben Ordner.
 
@@ -23,6 +23,8 @@ Vergleiche den SHA-256-Wert von `Get-FileHash` mit dem ersten Wert der Datei `.s
 
 ThreadCells öffnet ein eigenes Fenster mit der Microsoft Edge WebView2 Runtime. Ein erneuter Start holt dieses Fenster in den Vordergrund. Wähle beim Schließen **Im Infobereich behalten**, damit die Agenten weiterarbeiten, oder **ThreadCells beenden**, um Server und Terminals zu stoppen. Du kannst die Auswahl speichern.
 
+Prüfe vor dem Stoppen, Neustarten oder Beenden die Anzahl der Agenten und Terminals. Mit Abbrechen können die Agenten weiterarbeiten. Der Verlauf bleibt erhalten. Ungespeicherte Arbeit kann verloren gehen. Unterbrochene Aufgaben müssen eventuell wiederhergestellt werden und starten nicht automatisch neu.
+
 [Windows x64 als Vorschau](installation.md)
 
 ## Linux-Rechner oder Linux-Server
@@ -32,7 +34,7 @@ Nutze ein normales Benutzerkonto auf einem vertrauenswürdigen Ubuntu- oder Debi
 ## Repository klonen und Server starten
 
 ```bash
-git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.3-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

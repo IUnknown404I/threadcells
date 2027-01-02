@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.3-beta](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) - 2027-01-02
+
+### Changed
+
+- Choose a project folder with the Windows folder picker or enter the path manually.
+- Choose a model and reasoning level when creating a flow. The available levels depend on the provider and model. Existing flows keep their original provider routing.
+- Flows check the registered project before launch. For Git projects, commit or stash local changes first. A moved or removed project stops the launch.
+- See live terminals and agents awaiting recovery separately in the Windows menu. Stopping or restarting closes terminals. Cancel to let work finish. Interrupted tasks do not resume automatically.
+- Try Google Antigravity CLI (preview). Install agy, sign in and check the connection to load account models. Actions that need manual permission are declined. See the provider guide for limitations.
+- Start a session or open provider settings directly from empty Statistics.
+
 ## [1.2.2-beta](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) - 2027-01-02
 
 ### Added

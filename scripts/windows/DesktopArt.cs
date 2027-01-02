@@ -192,6 +192,23 @@ internal sealed class DesktopMenuRenderer : ToolStripProfessionalRenderer {
     }
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) {
         e.TextColor = e.Item.Enabled ? e.Item.ForeColor : DesktopStyle.Muted;
+        string symbol = e.Item.Tag as string;
+        if (e.ToolStrip is ContextMenuStrip) {
+            int left = symbol == null ? 14 : 42;
+            e.TextRectangle = new Rectangle(left, 0, e.Item.Width-left-10, e.Item.Height);
+            e.TextFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+        }
+        if (symbol != null && e.ToolStrip is ContextMenuStrip) {
+            using (var font = new Font("Segoe MDL2 Assets", 11)) {
+                TextRenderer.DrawText(e.Graphics, symbol, font, new Rectangle(6, 0, 32, e.Item.Height),
+                    e.Item.Enabled && e.Item.ForeColor == DesktopStyle.Ink ? DesktopStyle.Muted : e.TextColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+        }
+        if (e.ToolStrip is ContextMenuStrip && symbol == null && !e.Item.Enabled) {
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, DesktopStyle.Muted, e.TextFormat);
+            return;
+        }
         base.OnRenderItemText(e);
     }
     protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) {

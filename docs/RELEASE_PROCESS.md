@@ -40,6 +40,6 @@ Python packages use `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` → `0.3.3a0`.
 - `v0.3.3-alpha` adds English/Russian authenticated UI localization and one canonical locale-owned Docs corpus for both the app and public site.
 - `v0.4.0-alpha` aligns durable workflow, recovery, deletion, and Housekeeping truth with the authenticated UI, public Docs, and release media.
 - `v1.0.0-beta` requires the full `src` directory to pass `mypy` in the Code Quality job.
-- Build the Windows installer and Linux archive for `v1.2.2-beta` from the same commit. Check both downloads and their checksums against [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.2-beta/downloads.json) before publishing.
+- Build the Windows installer and Linux archive for `v1.2.3-beta` from the same commit. Check both downloads and their checksums against [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.3-beta/downloads.json) before publishing.
 
 Never move an existing tag. Repository-governance changes alone do not trigger a version bump or release. Update all canonical version-bearing surfaces together only when the next meaningful implementation contour is ready for publication.

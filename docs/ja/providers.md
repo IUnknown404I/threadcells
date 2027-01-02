@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
+source_sha256: sha256:5c5c0fc6dfd230243fc54ca7eca6fa66238d6dcb6a21df3a7d2f9ac18e427f0f
 ---
 # プロバイダー
 
@@ -14,6 +14,12 @@ source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2
 製品名や会社名で検索できます。ChatGPT で Codex、Google で Gemini CLI が見つかります。確認済みの接続が先に表示されます。CLI でログイン状態を取得できない場合は端末でアカウントを確認してください。OpenRouter や Ollama には OpenCode を選び、`opencode models` の完全なモデル ID を指定します。Kimi CLI の管理セッションには Linux が必要です。Amazon Q を新しく導入する場合は Kiro CLI を選択してください。
 
 ![ThreadCells のプロバイダー設定](../assets/provider-connections.png)
+
+## Antigravity CLI (Preview)
+
+ThreadCells のホストに [Google Antigravity CLI](https://antigravity.google/docs/cli/) をインストールし、`agy login` を実行します。プロバイダー設定で接続を確認すると、一時的な [ACP](https://antigravity.google/docs/ide/extensions/acp/) セッションでタスクを送信せずにモデルと推論レベルを取得します。15 分後またはアカウント変更後に更新してください。最初のタスクの前に選択内容を再確認します。
+
+まずテスト用プロジェクトで試してください。アダプターはサンドボックスと読み取り専用ロール用の Plan モードを要求します。実際の制限はシステムと CLI 設定に依存します。手動承認が必要な操作は拒否され、中断した会話は自動再開されません。
 
 ## CLI のインストールとログイン
 
@@ -39,7 +45,7 @@ ThreadCells は DeepSeek の確認結果を 5 分間保持します。再び **N
 
 スーパーバイザーのセッションを作成するときは、**Providers for delegated tasks** を開きます。たとえば、管理に Codex、開発に DeepSeek API、レビューに Claude Code を指定できます。変更しなかったロールはスーパーバイザーのプロバイダーとモデルを引き継ぎます。エージェントは作業を委任したときに起動します。
 
-Codex と Claude Code ではアカウントで使えるモデル ID を入力するか、CLI の既定値を使います。DeepSeek では一覧から選びます。変更後は接続を確認し、起動画面の一覧を更新してください。接続が準備済みでも、すべてのモデルが使えるとは限りません。 モデルと思考レベルは新しいエージェントに適用されます。変更するには別のエージェントを起動してください。よく使う設定は Settings → Profiles に保存できます。Codex はローカルキャッシュを使います。対応する Claude Code と DeepSeek のモデルでも思考レベルを選べます。高いレベルでは時間と費用が増える場合があります。
+Codex と Claude Code ではアカウントで使えるモデル ID を入力するか、CLI の既定値を使います。DeepSeek では一覧から選びます。変更後は接続を確認し、起動画面の一覧を更新してください。接続が準備済みでも、すべてのモデルが使えるとは限りません。 モデルと思考レベルは新しいエージェントに適用されます。変更するには別のエージェントを起動してください。よく使う設定は Settings → Profiles に保存できます。ThreadCells は Codex CLI からモデルと推論レベルを取得します。取得できない場合は、ローカルキャッシュを使用していることを表示します。対応する Claude Code と DeepSeek のモデルでも思考レベルを選べます。高いレベルでは時間と費用が増える場合があります。
 
 モデルの候補には、ローカルの CLI 設定、キャッシュ、対応する別名が使われます。利用できるモデルは契約プランによって異なります。候補がない場合は CLI の既定値を使うか、CLI に表示される正確な ID を入力してください。Model API では保存済みの接続を選びます。接続を削除した場合は、次回の起動前に関連する各プロファイルで別の接続を選び直してください。
 
@@ -55,6 +61,7 @@ Codex と Claude Code ではアカウントで使えるモデル ID を入力す
 | DeepSeek API | 内蔵 HTTP クライアント |
 | Model API | 内蔵 HTTP クライアント |
 | DeepSeek Harness | `dsh` |
+| Antigravity CLI | `agy` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
@@ -73,6 +80,7 @@ Codex と Claude Code ではアカウントで使えるモデル ID を入力す
 | Model API | サポート | 非対応 | 条件付き | 条件付き | 保存済みの接続 | 保存時にツール呼び出しを確認 |
 | DeepSeek Harness | サポート | 非対応 | 条件付き | 条件付き | モデルと対応する推論レベル | DSH のバージョンとキーの確認 |
 | Amazon Q Developer | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |
+| Antigravity CLI | 条件付き | 非対応 | 条件付き | 報告なし | モデルと推論レベル | バージョンとモデルへのアクセス |
 | Gemini CLI | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |
 | GitHub Copilot CLI | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |
 | Kimi CLI | サポート | 条件付き | 条件付き | 報告なし | 条件付き | コマンドとバージョン。認証は未検証 |

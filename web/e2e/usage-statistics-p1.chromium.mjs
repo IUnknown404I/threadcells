@@ -100,6 +100,18 @@ try {
   assert.equal(await page.getByText('Unknown project').count(), 1, 'historical project fallback must be visible')
   assert.equal(await page.getByText('Legacy session: reused').count(), 1, 'unreconciled legacy session remains visibly separate')
   assert.equal(await page.getByText('Up to 10 entries ranked by reported tokens').count(), 5)
+  await page.route('**/usage/statistics', route => route.fulfill({ json: {
+    global: { provider_run_count: 0 }, sessions: [], terminals: [], providers: [], profiles: [], projects: [],
+  } }))
+  await page.evaluate(() => localStorage.setItem('threadcells.app.locale', 'ru'))
+  await page.reload()
+  await page.getByRole('heading', { name: 'Пока нет данных о расходе токенов' }).waitFor({ timeout: 6000 })
+  for (const width of [1440, 834, 390, 320]) {
+    await page.setViewportSize({ width, height: width < 400 ? 740 : 900 })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.screenshot({ path: path.join(screenshotDir, 'empty-' + width + '.png') })
+  }
+  assert.deepEqual(pageErrors, [])
   console.log(JSON.stringify({ screenshotDir, screenshots: [1440, 834, 390, 320].map(width => path.join(screenshotDir, `statistics-${width}.png`)) }))
 } finally {
   await browser?.close()

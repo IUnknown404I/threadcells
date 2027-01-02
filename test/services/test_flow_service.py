@@ -194,6 +194,7 @@ Test prompt.
 
             result = add_flow(f.name)
             assert result.provider == "claude_code"
+            assert '"provider_override":true' in mock_db_create.call_args.kwargs["selection_json"]
 
 
 class TestListFlows:
@@ -406,6 +407,7 @@ Simple prompt without variables.
 
         assert result is True
         mock_create_terminal.assert_called_once()
+        assert "selection" not in mock_create_terminal.call_args.kwargs
         prepare.assert_called_once_with("terminal-simple-flow", "Simple prompt without variables.")
         mock_send_input.assert_called_once()
 
@@ -456,7 +458,7 @@ Simple prompt without variables.
 
         mock_send_input.assert_not_called()
         mock_update_times.assert_not_called()
-        mock_update_next.assert_called_once()
+        mock_update_next.assert_not_called()
 
     @patch("cli_agent_orchestrator.services.flow_service.send_input")
     @patch("cli_agent_orchestrator.services.flow_service.create_terminal")
@@ -466,7 +468,7 @@ Simple prompt without variables.
     )
     @patch("cli_agent_orchestrator.services.flow_service.db_update_flow_run_times")
     @patch("cli_agent_orchestrator.services.flow_service.db_get_flow")
-    def test_deleted_project_flow_uses_frozen_snapshot(
+    def test_deleted_project_never_runs_from_frozen_snapshot(
         self, mock_db_get, _update, _session, create, _send
     ):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
@@ -490,24 +492,10 @@ Simple prompt without variables.
                 "cli_agent_orchestrator.services.flow_service.project_service.launch_context",
                 side_effect=project_service.ProjectResolutionError("Unknown projectId"),
             ),
-            patch(
-                "cli_agent_orchestrator.services.flow_service.project_service.database.get_project",
-                return_value=None,
-            ) as registry,
-            patch(
-                "cli_agent_orchestrator.services.workflow_service.prepare_external_input",
-                return_value={"accepted": True, "turn_id": 102, "queued": False},
-            ),
+            pytest.raises(project_service.ProjectResolutionError),
         ):
-            assert execute_flow("historical") is True
-        assert create.call_args.kwargs["working_directory"] == "/legacy/a"
-        assert create.call_args.kwargs["project_context"] == {
-            "id": "6d7606b5-32ba-4f6b-8b1b-edc4ac0cbd80",
-            "name": "Frozen A",
-            "path": "/legacy/a",
-            "description": "frozen comment",
-        }
-        registry.assert_called_once_with("6d7606b5-32ba-4f6b-8b1b-edc4ac0cbd80")
+            execute_flow("historical")
+        create.assert_not_called()
 
     @patch("cli_agent_orchestrator.services.flow_service.send_input")
     @patch("cli_agent_orchestrator.services.flow_service.create_terminal")
@@ -517,7 +505,7 @@ Simple prompt without variables.
     )
     @patch("cli_agent_orchestrator.services.flow_service.db_update_flow_run_times")
     @patch("cli_agent_orchestrator.services.flow_service.db_get_flow")
-    def test_registered_flow_project_overrides_its_frozen_snapshot(
+    def test_registered_flow_project_accepts_rename_but_rejects_path_change(
         self, mock_db_get, _update, _session, create, _send
     ):
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
@@ -550,6 +538,10 @@ Simple prompt without variables.
                 return_value={"accepted": True, "turn_id": 103, "queued": False},
             ),
         ):
+            with pytest.raises(project_service.ProjectResolutionError):
+                execute_flow("current")
+            create.assert_not_called()
+            mock_db_get.return_value.project_path = "/current"
             assert execute_flow("current") is True
         assert create.call_args.kwargs["working_directory"] == "/current"
         assert create.call_args.kwargs["project_context"] == current
@@ -790,3 +782,100 @@ class TestGetFlowsToRun:
         result = get_flows_to_run()
 
         assert result == []
+
+
+def test_scheduler_fences_concurrent_paused_and_rescheduled_runs(tmp_path, monkeypatch):
+    from datetime import timedelta
+
+    from cli_agent_orchestrator.services import flow_service as service
+
+    monkeypatch.setattr(service, "CAO_HOME_DIR", tmp_path)
+    due = Flow(
+        name="scheduled",
+        file_path="source.md",
+        schedule="* * * * *",
+        agent_profile="developer",
+        next_run=datetime.now() - timedelta(minutes=1),
+    )
+    with (
+        patch.object(service, "db_get_flow", return_value=due) as current,
+        patch.object(service, "_execute", return_value=True) as run,
+    ):
+        with service._flow_lock(due.name):
+            with pytest.raises(service.FlowBusyError):
+                execute_flow(due.name)
+            assert service.run_due_flow(due) is False
+        for change in [
+            {"enabled": False},
+            {"file_path": "replacement.md"},
+            {"next_run": datetime.now() + timedelta(hours=1)},
+        ]:
+            current.return_value = due.model_copy(update=change)
+            assert service.run_due_flow(due) is False
+        run.assert_not_called()
+        current.return_value = due
+        assert service.run_due_flow(due)
+        run.assert_called_once_with(due, scheduled=True)
+
+
+def test_script_cannot_launch_with_string_false(tmp_path, monkeypatch):
+    from cli_agent_orchestrator.services import flow_service as service
+
+    monkeypatch.setattr(service, "CAO_HOME_DIR", tmp_path)
+    source = tmp_path / "sample.md"
+    source.write_text("Check README")
+    flow = Flow(
+        name="script",
+        file_path=str(source),
+        schedule="* * * * *",
+        agent_profile="developer",
+        script=str(source),
+    )
+    with (
+        patch.object(service, "db_get_flow", return_value=flow),
+        patch.object(service, "db_update_flow_next_run"),
+        patch.object(service, "create_terminal") as create,
+        patch.object(
+            service.subprocess,
+            "run",
+            return_value=MagicMock(returncode=0, stdout='{"execute":"false","output":{}}'),
+        ),
+    ):
+        with pytest.raises(ValueError, match="boolean"):
+            execute_flow(flow.name)
+        create.assert_not_called()
+
+
+def test_scheduled_dirty_project_advances_without_starting_session(tmp_path, monkeypatch):
+    from cli_agent_orchestrator.services import flow_service as service
+
+    monkeypatch.setattr(service, "CAO_HOME_DIR", tmp_path)
+    source = tmp_path / "sample.md"
+    source.write_text("Check README")
+    flow = Flow(
+        name="review",
+        file_path=str(source),
+        schedule="* * * * *",
+        agent_profile="developer",
+        project_id="example",
+        project_path=str(tmp_path),
+        next_run=datetime.now(),
+    )
+    with (
+        patch.object(service, "db_get_flow", return_value=flow),
+        patch.object(
+            service.project_service,
+            "launch_context",
+            return_value=(str(tmp_path), {"id": "example"}),
+        ),
+        patch.object(service, "project_ready_for_flow", return_value=False),
+        patch.object(service, "db_update_flow_next_run") as advance,
+        patch.object(service, "db_update_flow_run_times") as started,
+        patch.object(service, "create_terminal") as create,
+        pytest.raises(service.FlowProjectNotReady),
+    ):
+        service.run_due_flow(flow)
+    advance.assert_called_once()
+    assert advance.call_args.args[1].timestamp() > flow.next_run.timestamp()
+    started.assert_not_called()
+    create.assert_not_called()

@@ -1,11 +1,11 @@
 import { ProjectsSettings } from '../components/SettingsPanel'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { SettingsPanel } from '../components/SettingsPanel'
 
 describe('Settings orchestration capacity', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
   it('retries when directories fail to load', async () => {
     vi.spyOn(api, 'getAgentDirs').mockRejectedValueOnce(new Error('offline'))
@@ -156,6 +156,49 @@ describe('Settings orchestration capacity', () => {
     expect(screen.getByText('YELLOW · 10.62 GiB free')).toBeInTheDocument()
   })
 
+  it('picks folders only for the requesting Windows form and preserves manual paths on cancel', async () => {
+    const webview = Object.assign(new EventTarget(), { postMessage: vi.fn() })
+    vi.stubGlobal('chrome', { webview })
+    vi.stubGlobal('threadCellsProjectPicker', true)
+    vi.spyOn(api, 'listProjects').mockResolvedValue([{ projectId: 'a', name: 'Demo', path: 'C:\\Demo', isDefault: true, description: '' }])
+    const create = vi.spyOn(api, 'createProject')
+    render(<ProjectsSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Register New Project' }))
+    const path = screen.getByLabelText('New project path')
+    const browse = screen.getByRole('button', { name: 'Choose folder' })
+    const checkbox = screen.getByLabelText('Create the project folder if it is missing')
+    const reply = (index: number, result: string | null, failed = false) => act(() => {
+      const projectFolderRequest = webview.postMessage.mock.calls[index][0]
+      webview.dispatchEvent(new MessageEvent('message', { data: { projectFolderRequest, path: result, failed } }))
+    })
+    fireEvent.change(path, { target: { value: 'C:\\Manual' } })
+    fireEvent.click(checkbox)
+    fireEvent.click(browse)
+    expect(browse).toBeDisabled()
+    reply(0, null)
+    expect(path).toHaveValue('C:\\Manual')
+    expect(checkbox).toBeChecked()
+    fireEvent.click(browse)
+    reply(0, 'C:\\Stale')
+    expect(path).toHaveValue('C:\\Manual')
+    reply(1, 'D:\\Мои проекты\\Demo')
+    expect(path).toHaveValue('D:\\Мои проекты\\Demo')
+    expect(checkbox).not.toBeChecked()
+    expect(create).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Demo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }))
+    reply(2, null, true)
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the path manually')
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }))
+    reply(3, 'D:\\New')
+    expect(screen.getByLabelText('Project path')).toHaveValue('D:\\New')
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }))
+    fireEvent.change(screen.getByLabelText('Project path'), { target: { value: 'D:\\Typed' } })
+    reply(4, 'D:\\Delayed')
+    expect(screen.getByLabelText('Project path')).toHaveValue('D:\\Typed')
+  })
+
   it('keeps the project list separate from registration and preserves project guidance in both forms', async () => {
     const project = { projectId: 'project-a', name: 'Project A', path: '/workspace/project-a', description: 'Existing guidance', isDefault: true }
     vi.spyOn(api, 'getAgentDirs').mockResolvedValue({ agent_dirs: {}, extra_dirs: [] })
@@ -172,6 +215,7 @@ describe('Settings orchestration capacity', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Register New Project' }))
 
     const createDialog = screen.getByRole('dialog', { name: 'Register New Project' })
+    expect(within(createDialog).queryByRole('button', { name: 'Choose folder' })).toBeNull()
     expect(within(createDialog).getByText('Used both as a human-readable description and as project-scoped operational guidance for agents and flows')).toBeInTheDocument()
     fireEvent.change(within(createDialog).getByLabelText('New project name'), { target: { value: 'Project B' } })
     fireEvent.change(within(createDialog).getByLabelText('New project path'), { target: { value: '/workspace/project-b' } })

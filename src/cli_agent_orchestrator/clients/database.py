@@ -1010,6 +1010,7 @@ class FlowModel(Base):
     schedule: Mapped[str] = mapped_column(String, nullable=False)
     agent_profile: Mapped[str] = mapped_column(String, nullable=False)
     provider: Mapped[str] = mapped_column(String, nullable=False)
+    selection_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     script: Mapped[str | None] = mapped_column(String, nullable=True)
     last_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     next_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -2673,6 +2674,7 @@ def _ensure_project_schema() -> None:
                 "project_description": "TEXT",
             },
             "flows": {
+                "selection_json": "TEXT",
                 "project_id": "TEXT",
                 "project_name": "TEXT",
                 "project_path": "TEXT",
@@ -9195,20 +9197,21 @@ def list_terminal_ui_summary_page(
     }
 
 
-def desktop_agent_activity() -> dict[str, tuple[bool, int | None, int]]:
+def desktop_agent_activity() -> dict[str, tuple[bool, int | None, int, bool]]:
     """Read the tray's lifecycle, current owner decision and completion totals in one snapshot.
 
-    Match the Home lifecycle predicates without projecting workspaces, task text or
+    Separate interrupted agents from live work without projecting workspaces, task text or
     provider state. A queued successor can already be active by the next tray poll,
     so count completed workflows even when they are no longer the latest.
     """
     sql = text("""
         SELECT t.id,
-               COALESCE(t.runtime_lifecycle, 'starting') NOT IN ('exited', 'recovery_fenced'),
+               COALESCE(t.runtime_lifecycle, 'starting') NOT IN ('exited', 'recovery_fenced', 'recovery_required'),
                CASE WHEN latest.status = 'owner_gate'
                     AND NULLIF(TRIM(latest.terminal_reason), '') IS NOT NULL THEN latest.id END,
                (SELECT COUNT(*) FROM workflows w
-                WHERE w.root_terminal_id = t.id AND w.status = 'terminal')
+                WHERE w.root_terminal_id = t.id AND w.status = 'terminal'),
+               t.runtime_lifecycle = 'recovery_required'
         FROM terminals t
         LEFT JOIN workflows latest ON latest.id = (
             SELECT MAX(w.id) FROM workflows w WHERE w.root_terminal_id = t.id
@@ -9220,7 +9223,8 @@ def desktop_agent_activity() -> dict[str, tuple[bool, int | None, int]]:
     """)
     with SessionLocal() as db:
         return {
-            key: (bool(active), gate, completed) for key, active, gate, completed in db.execute(sql)
+            key: (bool(active), gate, completed, bool(recovery))
+            for key, active, gate, completed, recovery in db.execute(sql)
         }
 
 
@@ -25568,6 +25572,15 @@ def _git_review_snapshot(worktree: str) -> Optional[tuple[str, bool]]:
         return None
 
 
+def project_ready_for_flow(path: str) -> bool:
+    """Require the same verifiable source as a later reviewer handoff in Git projects."""
+    root = Path(path).resolve()
+    if not any((parent / ".git").exists() for parent in (root, *root.parents)):
+        return True
+    snapshot = _git_review_snapshot(str(root))
+    return bool(snapshot and snapshot[1])
+
+
 def _git_review_revision_available(worktree: str, revision: str) -> bool:
     """Prove that one full immutable commit exists in the review repository."""
     if not _REVIEW_REVISION_PATTERN.fullmatch(revision):
@@ -29172,7 +29185,8 @@ def _flow_to_model(flow: FlowModel) -> Flow:
             "schedule": flow.schedule,
             "agent_profile": flow.agent_profile,
             "provider": flow.provider,
-            "script": flow.script,
+            "script": flow.script or "",
+            "selection": json.loads(flow.selection_json) if flow.selection_json else None,
             "last_run": flow.last_run,
             "next_run": flow.next_run,
             "enabled": flow.enabled,
@@ -29196,6 +29210,7 @@ def create_flow(
     project_name: str | None = None,
     project_path: str | None = None,
     project_description: str | None = None,
+    selection_json: str | None = None,
 ) -> Flow:
     """Create flow record."""
     with SessionLocal() as db:
@@ -29206,6 +29221,7 @@ def create_flow(
             agent_profile=agent_profile,
             provider=provider,
             script=script,
+            selection_json=selection_json,
             next_run=next_run,
             project_id=project_id,
             project_name=project_name,

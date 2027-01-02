@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
+source_sha256: sha256:5c5c0fc6dfd230243fc54ca7eca6fa66238d6dcb6a21df3a7d2f9ac18e427f0f
 ---
 
 # Proveedores
@@ -15,6 +15,12 @@ Para una suscripción compatible inicia sesión por la CLI oficial. Sin CLI, eli
 Busca por producto o empresa. ChatGPT encuentra Codex y Google encuentra Gemini CLI. Las conexiones verificadas aparecen primero. Si la CLI no indica si has iniciado sesión, compruébalo en su terminal. Para OpenRouter u Ollama elige OpenCode e introduce el ID completo de `opencode models`. Las sesiones gestionadas de Kimi CLI requieren Linux. Para instalaciones nuevas de Amazon Q elige Kiro CLI.
 
 ![Configuración de proveedores de ThreadCells](../assets/provider-connections.png)
+
+## Antigravity CLI (Preview)
+
+Instala [Google Antigravity CLI](https://antigravity.google/docs/cli/) en el equipo de ThreadCells y ejecuta `agy login`. Comprueba la conexión en Proveedores. Una sesión temporal de [ACP](https://antigravity.google/docs/ide/extensions/acp/) obtiene los modelos y niveles de razonamiento sin enviar tareas. Actualiza la lista tras 15 minutos o al cambiar de cuenta. La selección se verifica antes de la primera tarea.
+
+Empieza con un proyecto de prueba. El adaptador solicita aislamiento y el modo Plan para roles de solo lectura. La protección depende del sistema y de la configuración de la CLI. Se rechazan las acciones que requieren autorización manual. La sesión interrumpida no se reanuda automáticamente.
 
 ## Instalación de la CLI e inicio de sesión
 
@@ -40,7 +46,7 @@ Al crear una sesión o añadir un agente puedes elegir proveedor y modelo para c
 
 Al iniciar una sesión de supervisor, abre **Providers for delegated tasks**. Por ejemplo, mantén Codex para supervisar, elige DeepSeek API para desarrollar y Claude Code para revisar. Los roles sin cambios heredan el proveedor y el modelo del supervisor. Los agentes se inician al delegar el trabajo.
 
-Para Codex y Claude Code, indica el ID de un modelo de tu cuenta o usa el predeterminado de la CLI. Para DeepSeek, elige un modelo de la lista. Tras un cambio, comprueba la conexión y actualiza la lista del formulario. Una conexión lista no garantiza acceso a todos los modelos. El modelo y el nivel de razonamiento se aplican al agente nuevo. Para cambiarlos, inicia otro agente. Guarda tus preferencias en Settings → Profiles. Codex utiliza su caché local. Los modelos compatibles de Claude Code y DeepSeek también permiten elegir el nivel. Un nivel superior puede aumentar el tiempo y el coste.
+Para Codex y Claude Code, indica el ID de un modelo de tu cuenta o usa el predeterminado de la CLI. Para DeepSeek, elige un modelo de la lista. Tras un cambio, comprueba la conexión y actualiza la lista del formulario. Una conexión lista no garantiza acceso a todos los modelos. El modelo y el nivel de razonamiento se aplican al agente nuevo. Para cambiarlos, inicia otro agente. Guarda tus preferencias en Settings → Profiles. ThreadCells consulta los modelos y niveles de razonamiento de Codex CLI. Si la consulta falla, indica que usa la caché local. Los modelos compatibles de Claude Code y DeepSeek también permiten elegir el nivel. Un nivel superior puede aumentar el tiempo y el coste.
 
 La lista de modelos usa los ajustes locales de la CLI, la caché y los alias admitidos. El acceso depende de tu plan. Si la lista está vacía, usa el modelo predeterminado o introduce el identificador exacto que muestra la CLI. Para Model API, elige una conexión guardada. Si la eliminas, sustitúyela en cada perfil afectado antes del próximo inicio.
 
@@ -56,6 +62,7 @@ Abre **Other providers and adapter settings** para ver la lista completa. La tab
 | DeepSeek API | Cliente HTTP integrado |
 | Model API | Cliente HTTP integrado |
 | DeepSeek Harness | `dsh` |
+| Antigravity CLI | `agy` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
 | Kimi CLI | `kimi` |
@@ -74,6 +81,7 @@ Esta matriz describe el contrato del adaptador en esta versión, no promete que 
 | Model API | Compatible | No compatible | Condicional | Condicional | Conexión guardada | Prueba de llamada a herramientas al guardar |
 | DeepSeek Harness | Compatible | No compatible | Condicional | Condicional | Modelo y niveles de razonamiento disponibles | Versión de DSH y comprobación de la clave |
 | Amazon Q Developer | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
+| Antigravity CLI | Condicional | No | Condicional | No informado | Modelos y razonamiento | Versión y acceso a modelos |
 | Gemini CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
 | GitHub Copilot CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |
 | Kimi CLI | Compatible | Condicional | Condicional | No informado | Condicional | Comando y versión; autenticación sin verificar |

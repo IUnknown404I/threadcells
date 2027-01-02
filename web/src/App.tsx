@@ -236,7 +236,7 @@ export default function App() {
             {tab === 'home' && <DashboardHome onNavigate={navigateHome} overviewState={overviewState} />}
             {tab === 'agents' && <AgentPanel navigationSearch={navigationSearch} onNavigationSearchChange={setNavigationSearch} navigationIntent={agentIntent} onNavigationIntentConsumed={() => setAgentIntent(null)} />}
             {tab === 'flows' && <FlowsPanel />}
-            {tab === 'statistics' && <UsageStatistics />}
+            {tab === 'statistics' && <UsageStatistics onNavigate={navigateHome} />}
             {tab === 'settings' && <ControlPlaneSettings section={settingsSection} navigate={navigateSettings} />}
             {tab === 'docs' && <DocsPanel />}
           </Suspense>

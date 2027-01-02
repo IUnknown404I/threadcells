@@ -429,7 +429,7 @@ def verify_history(request, session, agent_id, revision):
     return item["result"]["id"], worker
 
 
-def exercise(home, serve, port, installer=None):
+def exercise(home, serve, port, installer=None, flow=None):
     env, project = setup(home, installer)
     revision = subprocess.check_output(
         ["git", "-C", project, "rev-parse", "HEAD"], env=env, text=True
@@ -471,27 +471,91 @@ def exercise(home, serve, port, installer=None):
             if serve:
                 server.wait()
                 return
-            terminal = request(
-                "/sessions",
-                {},
-                provider="community.echo",
-                agent_profile="offline-supervisor",
-                projectId=registered["projectId"],
-            )
-            check(terminal["provider"] == "community.echo", "Unexpected provider")
-            agent_id = terminal["id"]
-            for _ in range(80):
-                if request(f"/terminals/{agent_id}")["status"] == "idle":
-                    break
-                time.sleep(0.3)
+            if flow:
+                (project / "unsaved.txt").write_bytes(b"local edits\n")
+                before_status = subprocess.check_output(
+                    ["git", "status", "--porcelain"], cwd=project, env=env
+                )
+                request(
+                    "/flows",
+                    {
+                        "name": "offline-review",
+                        "schedule": "* * * * *" if flow == "scheduled" else "0 0 1 1 *",
+                        "agent_profile": "offline-supervisor",
+                        "provider": "community.echo",
+                        "prompt_template": TASK,
+                        "projectId": registered["projectId"],
+                    },
+                )
+                try:
+                    request("/flows/offline-review/run", {})
+                except RuntimeError as exc:
+                    cause = exc.__cause__
+                    check(
+                        isinstance(cause, HTTPError) and cause.code == 409,
+                        "Unexpected Git check failure",
+                    )
+                    check(
+                        json.load(cause)["detail"]["reason_code"] == "FLOW_PROJECT_NOT_READY",
+                        "Wrong blocker",
+                    )
+                else:
+                    raise AssertionError("Flow launched from an uncommitted source")
+                check(not request("/sessions"), "Rejected flow created a session")
+                check(
+                    not request("/flows/offline-review")["last_run"],
+                    "Rejected flow marked as launched",
+                )
+                check(
+                    (project / "unsaved.txt").read_bytes() == b"local edits\n", "Local file changed"
+                )
+                check(
+                    subprocess.check_output(["git", "status", "--porcelain"], cwd=project, env=env)
+                    == before_status,
+                    "Local changes lost",
+                )
+                (project / "unsaved.txt").rename(home / "saved-test-file.txt")
+                if flow == "scheduled":
+                    for _ in range(145):
+                        if request("/flows/offline-review")["last_run"]:
+                            break
+                        time.sleep(1)
+                    else:
+                        raise TimeoutError("Scheduler did not run the flow")
+                    request("/flows/offline-review/disable", {})
+                else:
+                    check(request("/flows/offline-review/run", {})["executed"], "Flow skipped")
+                sessions = request("/sessions")
+                check(len(sessions) == 1, "Flow should launch one session")
+                agents = request("/sessions/" + sessions[0]["id"] + "/terminals")
+                terminal = next(
+                    request("/terminals/" + t["id"])
+                    for t in agents
+                    if t["agent_profile"] == "offline-supervisor"
+                )
+                agent_id = terminal["id"]
             else:
-                raise TimeoutError("Agent not ready")
-            verify_terminal(port, agent_id)
-            outcome = request(
-                f"/terminals/{agent_id}/workflow-input",
-                {"message": TASK, "request_id": str(uuid.uuid4())},
-            )
-            check(outcome["accepted"] and not outcome["duplicate"], "Task not admitted")
+                terminal = request(
+                    "/sessions",
+                    {},
+                    provider="community.echo",
+                    agent_profile="offline-supervisor",
+                    projectId=registered["projectId"],
+                )
+                check(terminal["provider"] == "community.echo", "Unexpected provider")
+                agent_id = terminal["id"]
+                for _ in range(80):
+                    if request(f"/terminals/{agent_id}")["status"] == "idle":
+                        break
+                    time.sleep(0.3)
+                else:
+                    raise TimeoutError("Agent not ready")
+                verify_terminal(port, agent_id)
+                outcome = request(
+                    f"/terminals/{agent_id}/workflow-input",
+                    {"message": TASK, "request_id": str(uuid.uuid4())},
+                )
+                check(outcome["accepted"] and not outcome["duplicate"], "Task not admitted")
             session = terminal["session_id"]
             observed_processing = False
             for _ in range(100):
@@ -514,6 +578,19 @@ def exercise(home, serve, port, installer=None):
                 verify_history(request, session, agent_id, revision) == (result_id, worker),
                 "History changed on restart",
             )
+        if flow:
+            check((project / "README.md").read_bytes() == README, "Flow changed source content")
+            check(
+                not subprocess.check_output(["git", "status", "--porcelain"], cwd=project, env=env),
+                "Flow changed project files",
+            )
+            check(
+                subprocess.check_output(
+                    ["git", "rev-parse", "HEAD"], cwd=project, env=env, text=True
+                ).strip()
+                == revision,
+                "Flow moved source HEAD",
+            )
         verify_logs(home)
         print("Verified MCP handoff, acknowledgement, Inbox, exit, History after restart and logs")
     finally:
@@ -530,6 +607,9 @@ if __name__ == "__main__":
         os.execv(BIN / "python", [str(BIN / "python"), *sys.argv])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", action="store_true")
+    parser.add_argument(
+        "--flow", choices=("manual", "scheduled"), help="Start the task from a registered flow"
+    )
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--installer", type=Path)
     args = parser.parse_args()
@@ -537,6 +617,6 @@ if __name__ == "__main__":
         parser.error("--installer requires Windows")
     try:
         with tempfile.TemporaryDirectory(prefix="offline-") as work:
-            exercise(Path(work), args.serve, args.port, args.installer)
+            exercise(Path(work), args.serve, args.port, args.installer, args.flow)
     except KeyboardInterrupt:
         pass

@@ -685,18 +685,22 @@ class TestAgentProviders:
 
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 11
         names = [p["name"] for p in data]
-        assert "deepseek_api" in names
-        assert "deepseek_harness" in names
-        assert "kiro_cli" in names
-        assert "claude_code" in names
-        assert "q_cli" in names
-        assert "codex" in names
-        assert "gemini_cli" in names
-        assert "kimi_cli" in names
-        assert "copilot_cli" in names
-        assert "opencode_cli" in names
+        assert len(names) == len(set(names))
+        assert set(names) == {
+            "antigravity",
+            "claude_code",
+            "codex",
+            "copilot_cli",
+            "deepseek_api",
+            "deepseek_harness",
+            "gemini_cli",
+            "kimi_cli",
+            "kiro_cli",
+            "model_api",
+            "opencode_cli",
+            "q_cli",
+        }
         for p in data:
             assert p["installed"] is True
 
@@ -2566,7 +2570,7 @@ class TestFlowDaemon:
 
         with patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc:
             mock_svc.get_flows_to_run.return_value = [mock_flow]
-            mock_svc.execute_flow.return_value = True
+            mock_svc.run_due_flow.return_value = True
 
             # Run one iteration then cancel
             with patch("asyncio.sleep", side_effect=asyncio.CancelledError):
@@ -2574,7 +2578,7 @@ class TestFlowDaemon:
                     await flow_daemon()
 
             mock_svc.get_flows_to_run.assert_called_once()
-            mock_svc.execute_flow.assert_called_once_with("test-flow")
+            mock_svc.run_due_flow.assert_called_once_with(mock_flow)
 
     @pytest.mark.asyncio
     async def test_flow_daemon_handles_execute_error(self):
@@ -2584,14 +2588,14 @@ class TestFlowDaemon:
 
         with patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc:
             mock_svc.get_flows_to_run.return_value = [mock_flow]
-            mock_svc.execute_flow.side_effect = Exception("Execution failed")
+            mock_svc.run_due_flow.side_effect = Exception("Execution failed")
 
             with patch("asyncio.sleep", side_effect=asyncio.CancelledError):
                 with pytest.raises(asyncio.CancelledError):
                     await flow_daemon()
 
             # Should still have attempted execution
-            mock_svc.execute_flow.assert_called_once_with("fail-flow")
+            mock_svc.run_due_flow.assert_called_once_with(mock_flow)
 
     @pytest.mark.asyncio
     async def test_flow_daemon_handles_get_flows_error(self):
@@ -2613,13 +2617,13 @@ class TestFlowDaemon:
 
         with patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc:
             mock_svc.get_flows_to_run.return_value = [mock_flow]
-            mock_svc.execute_flow.return_value = False
+            mock_svc.run_due_flow.return_value = False
 
             with patch("asyncio.sleep", side_effect=asyncio.CancelledError):
                 with pytest.raises(asyncio.CancelledError):
                     await flow_daemon()
 
-            mock_svc.execute_flow.assert_called_once_with("skipped-flow")
+            mock_svc.run_due_flow.assert_called_once_with(mock_flow)
 
     @pytest.mark.asyncio
     async def test_flow_daemon_multiple_flows(self):
@@ -2631,13 +2635,13 @@ class TestFlowDaemon:
 
         with patch("cli_agent_orchestrator.api.main.flow_service") as mock_svc:
             mock_svc.get_flows_to_run.return_value = [flow1, flow2]
-            mock_svc.execute_flow.return_value = True
+            mock_svc.run_due_flow.return_value = True
 
             with patch("asyncio.sleep", side_effect=asyncio.CancelledError):
                 with pytest.raises(asyncio.CancelledError):
                     await flow_daemon()
 
-            assert mock_svc.execute_flow.call_count == 2
+            assert mock_svc.run_due_flow.call_count == 2
 
 
 class TestWorkflowDaemon:

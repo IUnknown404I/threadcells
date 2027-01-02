@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
-from typing import Literal, Self, TypedDict
+from typing import Literal, Self, TypedDict, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
@@ -41,7 +41,31 @@ def codex_default_model() -> str | None:
     return model if len(value) < 100 and re.fullmatch(MODEL_ID, model) else None
 
 
-ReasoningLevel = Literal["minimal", "low", "medium", "high"]
+ReasoningLevel = Literal[
+    "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent", "none"
+]
+CODEX_LEVELS: tuple[str, ...] = tuple(x for x in get_args(ReasoningLevel) if x != "none")
+
+
+def reasoning_levels(provider: str, model: str | None) -> tuple[str, ...]:
+    if provider == "antigravity":
+        # Keep saved flows readable even if the account catalog changes.
+        return ("none", "low", "medium", "high", "xhigh", "max")
+    if provider == "codex":
+        return CODEX_LEVELS
+    if provider in DEEPSEEK_IDS:
+        return ("low", "high", "max")
+    if provider != "claude_code":
+        return ()
+    name = (model or "").lower().removeprefix("claude-")
+    common = ("low", "medium", "high")
+    if name in ("", "sonnet", "opus"):
+        return common + ("max",)
+    if re.match(r"^(opus-4-6|sonnet-4-6)(?:-|$)", name):
+        return common + ("max",)
+    if re.match(r"^(opus-(4-[789]|[5-9])|sonnet-[5-9]|haiku-5-5|fable)(?:-|$)", name):
+        return common + ("xhigh", "max")
+    return ()
 
 
 class AgentChoice(BaseModel):
@@ -52,6 +76,7 @@ class AgentChoice(BaseModel):
         "model_api",
         "deepseek_api",
         "deepseek_harness",
+        "antigravity",
         "gemini_cli",
         "copilot_cli",
         "opencode_cli",
@@ -65,17 +90,7 @@ class AgentChoice(BaseModel):
     @model_validator(mode="after")
     def valid_model(self) -> Self:
         if self.reasoning_level:
-            levels = {
-                "codex": ("minimal", "low", "medium", "high"),
-                "claude_code": (
-                    ()
-                    if (self.model or "").startswith(("haiku", "claude-haiku"))
-                    else ("low", "medium", "high")
-                ),
-                "deepseek_api": ("low", "high"),
-                "deepseek_harness": ("low", "high"),
-            }
-            if self.reasoning_level not in levels.get(self.provider, ()):
+            if self.reasoning_level not in reasoning_levels(self.provider, self.model):
                 raise ValueError("Unsupported reasoning level for provider")
         if self.provider == "model_api":
             from cli_agent_orchestrator.providers.model_api import IDENTITY

@@ -217,6 +217,7 @@ def run_installer(installer: Path, *, desktop: bool = False) -> None:
                 == {
                     "pid": data["pid"],
                     "active": 0,
+                    "recovery": 0,
                     "terminals": 0,
                     "attention": 0,
                     "requests": 0,

@@ -50,6 +50,7 @@ The recipient gets a message from you. No files, write rights or task ownership 
 ## Other sections
 
 - **Flows** schedules recurring tasks. Follow each run in **Agents**. [Statistics](STATISTICS.md) shows usage when the provider reports it.
+- When creating a flow, select the project, model and reasoning level where supported. Git projects need a commit and a clean working tree. Recreate the flow if you move the project. In the Windows app you can browse for the project folder.
 - **Docs** searches the guides packaged with this build. In **Settings → General**, choose the time zone for timestamps that include an offset. This preference applies to the current browser.
 - Manage folders under Settings → Projects. [Local access](OPERATOR_AUTHORIZATION.md) · [Telegram](TELEGRAM_NOTIFICATIONS.md). Review the preview and confirm the exact plan before deleting files. A new plan requires a new confirmation.
 

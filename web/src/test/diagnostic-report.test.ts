@@ -6,14 +6,14 @@ describe('safe diagnostic report', () => {
 
   it('copies only explicitly allowlisted scalar fields', () => {
     const report = buildSafeDiagnosticReport({
-      version: '1.2.2-beta',
+      version: '1.2.3-beta',
       revision: 'abcdef0',
       uiState: 'disconnected',
       reasonCode: 'RECOVERY_REQUIRED',
       correlationId: 'corr_123456',
       ...({ cookie: 'secret', nested: { resume_token: 'private' } } as object),
     })
-    expect(report).toContain('version: 1.2.2-beta')
+    expect(report).toContain('version: 1.2.3-beta')
     expect(report).toContain('reason_code: RECOVERY_REQUIRED')
     expect(report).toContain('correlation_id: corr_123456')
     expect(report).not.toContain('secret')

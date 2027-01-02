@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
+source_sha256: sha256:5c5c0fc6dfd230243fc54ca7eca6fa66238d6dcb6a21df3a7d2f9ac18e427f0f
 ---
 # プロバイダー
 
@@ -17,7 +17,7 @@ source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad1
 
 ## Antigravity CLI (Preview)
 
-ThreadCells のホストに [Google Antigravity CLI](https://antigravity.google/docs/cli/) をインストールし、`agy login` を実行します。プロバイダー設定で接続を確認すると、一時的な ACP セッションでタスクを送信せずにモデルと推論レベルを取得します。15 分後またはアカウント変更後に更新してください。最初のタスクの前に選択内容を再確認します。
+ThreadCells のホストに [Google Antigravity CLI](https://antigravity.google/docs/cli/) をインストールし、`agy login` を実行します。プロバイダー設定で接続を確認すると、一時的な [ACP](https://antigravity.google/docs/ide/extensions/acp/) セッションでタスクを送信せずにモデルと推論レベルを取得します。15 分後またはアカウント変更後に更新してください。最初のタスクの前に選択内容を再確認します。
 
 まずテスト用プロジェクトで試してください。アダプターはサンドボックスと読み取り専用ロール用の Plan モードを要求します。実際の制限はシステムと CLI 設定に依存します。手動承認が必要な操作は拒否され、中断した会話は自動再開されません。
 

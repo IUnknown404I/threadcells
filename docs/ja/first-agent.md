@@ -1,13 +1,13 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:927e8084f77cdf41254c101db74cdcc0fa78dc06adac91b4e1891a9f6d5cf338
+source_sha256: sha256:4bb01ace4af83dd82990d9c6175470b73f7dc41dd95b59117b1b03a0c30d8289
 ---
 # 最初のプロジェクトとエージェント
 
 [クイックセットアップ](getting-started.md)の後は ThreadCells を起動したまま[プロバイダーを接続](providers.md)します。開発担当にサンプルの README の編集を依頼し、レビュー担当に差分を確認してもらいます。プロバイダーの利用料がかかる場合があります。
 
-[リリースノート](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 最初のタスク · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[リリースノート](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · 最初のタスク · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## 練習用リポジトリを作る
 

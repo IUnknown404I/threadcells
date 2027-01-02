@@ -36,7 +36,7 @@ jobs:
         run: >
           uv run --locked python -I .github/scripts/windows_test.py -m pytest -q --no-cov
           test/windows test/providers/test_native_windows.py
-          test/api/test_provider_connections.py test/providers/test_deepseek_api.py
+          test/api/test_provider_connections.py test/providers/test_antigravity.py test/providers/test_deepseek_api.py
           test/providers/test_deepseek_harness.py test/providers/test_claude_usage.py
           test/providers/test_claude_code_unit.py test/services/test_control_plane_registry.py
           test/clients/test_ui_read_models.py

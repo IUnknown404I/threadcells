@@ -2,7 +2,7 @@
 
 After [Quick Setup](../QUICK_SETUP.md), leave ThreadCells running and [connect a provider](PROVIDERS.md). Ask a developer to edit a sample README, then have a reviewer check the diff. Provider charges may apply.
 
-[Release notes](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · First task · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Russian](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[Release notes](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · First task · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Russian](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 ## Create a practice repository
 

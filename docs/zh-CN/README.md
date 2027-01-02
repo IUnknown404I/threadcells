@@ -13,9 +13,9 @@
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[快速设置](getting-started.md)**
 
-**v1.2.2-beta** · **[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256) · [Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
+**v1.2.3-beta** · **[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/ThreadCells-1.2.3-beta-windows-x64-preview-setup.exe.sha256) · [Linux 压缩包](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-1.2.3b0-local.tar.gz.sha256)
 
-[发行说明](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 第一个任务 · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+[发行说明](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.3-beta) · 第一个任务 · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.3-beta/threadcells-start-ru.pdf)
 
 此预览版未签名。运行安装程序前请核对校验和。 供安装智能体和脚本使用 · [downloads.json](../../downloads.json)
 
@@ -48,7 +48,7 @@
 在 Ubuntu 或 Debian 上安装 Git、Python 3.11+、uv、Node.js 24（含 npm）和 tmux。以普通用户身份进入存放项目的目录，执行以下命令。
 
 ```bash
-git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.3-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

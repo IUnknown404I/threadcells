@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
+source_sha256: sha256:dd0d8845df9e7183f278a61349a8b59d8d83cfe77ebaa129b8b8c7c7ff6d0a1b
 ---
 # Die Weboberfläche nutzen
 
@@ -55,6 +55,7 @@ Der Empfänger erhält eine Nachricht von dir. Dateien, Schreibrechte und Zustä
 ## Weitere Bereiche
 
 - Unter **Flows** planen Sie wiederkehrende Aufgaben. Verfolgen Sie die einzelnen Läufe unter **Agents**. [Statistics](statistics.md) zeigt den Verbrauch, sofern der Anbieter ihn meldet.
+- Wähle beim Erstellen Projekt, Modell und verfügbare Denkstufe. Git-Projekte benötigen einen Commit und einen sauberen Arbeitsbaum. Erstelle den Ablauf nach einem Umzug neu. In Windows kannst du den Projektordner im Explorer wählen.
 - **Docs** durchsucht die Anleitungen dieser Version. Unter **Settings → General** wählen Sie die Zeitzone für Zeitstempel mit UTC-Versatz. Die Einstellung gilt für den aktuellen Browser.
 - Ordner unter Einstellungen → Projekte verwalten. [Lokaler Zugriff](operator-authorization.md) · [Telegram](telegram-notifications.md). Vor dem Löschen die Vorschau prüfen und den genauen Plan bestätigen. Neue Pläne erneut bestätigen.
 

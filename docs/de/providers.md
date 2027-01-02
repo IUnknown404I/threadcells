@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
+source_sha256: sha256:5c5c0fc6dfd230243fc54ca7eca6fa66238d6dcb6a21df3a7d2f9ac18e427f0f
 ---
 
 # Anbieter
@@ -18,7 +18,7 @@ Suche nach Produkt oder Unternehmen. ChatGPT findet Codex, Google findet Gemini 
 
 ## Antigravity CLI (Preview)
 
-Installiere [Google Antigravity CLI](https://antigravity.google/docs/cli/) auf dem ThreadCells-Rechner und führe `agy login` aus. Prüfe die Verbindung unter Anbieter. Eine temporäre ACP-Sitzung lädt Modelle und Denkstufen ohne Aufgabe. Aktualisiere die Liste nach 15 Minuten oder einem Kontowechsel. Vor der ersten Aufgabe wird die Auswahl erneut geprüft.
+Installiere [Google Antigravity CLI](https://antigravity.google/docs/cli/) auf dem ThreadCells-Rechner und führe `agy login` aus. Prüfe die Verbindung unter Anbieter. Eine temporäre [ACP](https://antigravity.google/docs/ide/extensions/acp/)-Sitzung lädt Modelle und Denkstufen ohne Aufgabe. Aktualisiere die Liste nach 15 Minuten oder einem Kontowechsel. Vor der ersten Aufgabe wird die Auswahl erneut geprüft.
 
 Beginne mit einem Testprojekt. Der Adapter fordert eine Sandbox und für Leserollen den Plan-Modus an. Der Schutz hängt vom System und den CLI-Einstellungen ab. Manuelle Freigaben werden abgelehnt. Unterbrochene Sitzungen werden nicht automatisch fortgesetzt.
 

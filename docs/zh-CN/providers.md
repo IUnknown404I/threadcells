@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
+source_sha256: sha256:5c5c0fc6dfd230243fc54ca7eca6fa66238d6dcb6a21df3a7d2f9ac18e427f0f
 ---
 # 提供商
 
@@ -17,7 +17,7 @@ source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad1
 
 ## Antigravity CLI (Preview)
 
-在 ThreadCells 主机上安装 [Google Antigravity CLI](https://antigravity.google/docs/cli/) 并运行 `agy login`。在提供商设置中检查连接。临时 ACP 会话会获取模型和推理级别，不会发送任务。请在 15 分钟后或切换账号后刷新列表。发送第一个任务前会再次验证选择。
+在 ThreadCells 主机上安装 [Google Antigravity CLI](https://antigravity.google/docs/cli/) 并运行 `agy login`。在提供商设置中检查连接。临时 [ACP](https://antigravity.google/docs/ide/extensions/acp/) 会话会获取模型和推理级别，不会发送任务。请在 15 分钟后或切换账号后刷新列表。发送第一个任务前会再次验证选择。
 
 建议先使用测试项目。适配器会请求沙盒，并为只读角色请求 Plan 模式。实际限制取决于系统和 CLI 设置。需要手动批准的操作会被拒绝，中断的会话不会自动恢复。
 

@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
+source_sha256: sha256:dd0d8845df9e7183f278a61349a8b59d8d83cfe77ebaa129b8b8c7c7ff6d0a1b
 ---
 # 使用网页控制台
 
@@ -55,6 +55,7 @@ Inbox 按时间从早到晚列出符合所选状态的最近 50 条消息。向�
 ## 其他页面
 
 - 在 **Flows** 中为重复任务设置计划，在 **Agents** 中跟踪每次运行。提供商上报用量后，可在 [Statistics](statistics.md) 中查看。
+- 创建流程时选择项目、模型和支持的推理级别。Git 项目须有提交且工作树干净。移动项目后请重新创建流程。在 Windows 中可通过文件资源管理器选择项目文件夹。
 - 使用 **Docs** 搜索当前版本附带的指南。在 **Settings → General** 中选择显示时区，适用于带有时区偏移量的时间戳。该偏好仅在当前浏览器中生效。
 - 在设置 → 项目中管理文件夹。 [本地访问](operator-authorization.md) · [Telegram](telegram-notifications.md). 删除前检查并确认预览计划。计划有变化时请重新确认。
 

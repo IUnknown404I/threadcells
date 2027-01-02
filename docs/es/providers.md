@@ -1,7 +1,7 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:ce61e787408740be34f37876fc43b4e3c951de2ea2129d0d955745bad19a9816
+source_sha256: sha256:5c5c0fc6dfd230243fc54ca7eca6fa66238d6dcb6a21df3a7d2f9ac18e427f0f
 ---
 
 # Proveedores
@@ -18,7 +18,7 @@ Busca por producto o empresa. ChatGPT encuentra Codex y Google encuentra Gemini 
 
 ## Antigravity CLI (Preview)
 
-Instala [Google Antigravity CLI](https://antigravity.google/docs/cli/) en el equipo de ThreadCells y ejecuta `agy login`. Comprueba la conexión en Proveedores. Una sesión temporal de ACP obtiene los modelos y niveles de razonamiento sin enviar tareas. Actualiza la lista tras 15 minutos o al cambiar de cuenta. La selección se verifica antes de la primera tarea.
+Instala [Google Antigravity CLI](https://antigravity.google/docs/cli/) en el equipo de ThreadCells y ejecuta `agy login`. Comprueba la conexión en Proveedores. Una sesión temporal de [ACP](https://antigravity.google/docs/ide/extensions/acp/) obtiene los modelos y niveles de razonamiento sin enviar tareas. Actualiza la lista tras 15 minutos o al cambiar de cuenta. La selección se verifica antes de la primera tarea.
 
 Empieza con un proyecto de prueba. El adaptador solicita aislamiento y el modo Plan para roles de solo lectura. La protección depende del sistema y de la configuración de la CLI. Se rechazan las acciones que requieren autorización manual. La sesión interrumpida no se reanuda automáticamente.
 

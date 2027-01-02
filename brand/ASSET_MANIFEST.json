@@ -29,6 +29,6 @@
     {"source": "logos/bg-black/threadcells-logo-horizontal.png", "destination": "website/public/threadcells-logo-horizontal.webp", "sha256": "bda20c7d48332d8013d9d068945927a3abc9ecf0c88d8c92214b2b5d59824f9e", "transform": "webp-quality-92"},
     {"source": "logos/bg-true-black/threadcells-logo-horizontal.png", "destination": "website/public/threadcells-logo-horizontal-true-black.webp", "sha256": "206e5fa72a078fe13103ee033b2fa1451070e3c64cba8993c2d573b9050b301b", "transform": "webp-quality-92"},
     {"source": "symbols/bg-101622/threadcells-symbol-1024.png", "destination": "website/public/threadcells-symbol.webp", "sha256": "d3676404c6959f06841b2adbbef4083e1f493ca1edc32ac34f3a678a7457c2dd", "transform": "webp-quality-92"},
-    {"source": "symbols/bg-101622/threadcells-symbol-1024.png", "destination": "website/public/media/threadcells-social.png", "sha256": "0d823ed6bf33d1d503318a10b97e43c49a2c9e90c43d2cd49ee0d3d04a5ece25", "transform": "website/scripts/capture-social.mjs"}
+    {"source": "symbols/bg-101622/threadcells-symbol-1024.png", "destination": "website/public/media/threadcells-social.png", "sha256": "a7e8e9adac0d80ffeabff37dbaaedb7f00bd61084353bde6a98295b1815b7215", "transform": "website/scripts/capture-social.mjs"}
   ]
 }

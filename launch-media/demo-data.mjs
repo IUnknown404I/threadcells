@@ -74,7 +74,7 @@ const profiles = [...new Set([...builtins, ...agents.map(agent => agent.agent_pr
 const providers = [
   ['codex', 'Codex', 'ready'], ['claude_code', 'Claude Code', 'ready'],
   ['deepseek_harness', 'DeepSeek Harness', 'missing'], ['deepseek_api', 'DeepSeek API', 'key'],
-  ['gemini_cli', 'Gemini CLI', 'ready'], ['copilot_cli', 'GitHub Copilot CLI', 'login'],
+  ['antigravity', 'Antigravity CLI', 'missing'], ['gemini_cli', 'Gemini CLI', 'ready'], ['copilot_cli', 'GitHub Copilot CLI', 'login'],
   ['opencode_cli', 'OpenCode', 'missing'], ['kiro_cli', 'Kiro CLI', 'missing'],
   ['kimi_cli', 'Kimi CLI', 'missing'], ['q_cli', 'Amazon Q Developer', 'missing'],
   ['model_api', 'Model API', 'key'],

@@ -12,9 +12,7 @@ Search by product or company name. For example, ChatGPT finds Codex and Google f
 
 ## Antigravity CLI (preview)
 
-1. Install [Google Antigravity CLI](https://antigravity.google/docs/cli/) on the computer running ThreadCells. Run `agy login` under the same operating system account.
-2. Open **Settings → Providers → Antigravity CLI** and choose **Check connection**. ThreadCells opens a temporary [ACP session](https://antigravity.google/docs/ide/extensions/acp/) to read model and thinking options without submitting a task. Refresh after changing accounts or when the 15-minute cache expires.
-3. Choose a model when starting an agent. Available reasoning levels depend on that model. ThreadCells checks the selection again before sending the first task.
+Install [Google Antigravity CLI](https://antigravity.google/docs/cli/) on the computer running ThreadCells. Run `agy login` under the same operating system account. Open **Settings → Providers → Antigravity CLI** and choose **Check connection**. ThreadCells opens a temporary [ACP session](https://antigravity.google/docs/ide/extensions/acp/) to read model and thinking options without submitting a task. Refresh after changing accounts or when the 15-minute cache expires. Choose a model when starting an agent. Available reasoning levels depend on that model. ThreadCells checks the selection again before sending the first task.
 
 Start with a disposable project. The adapter asks for sandboxing and uses Plan mode for read-only roles. Actual isolation depends on the host and Google CLI settings. Actions that require interactive approval are declined, so tasks requiring those actions can stop. An interrupted conversation does not resume automatically.
 

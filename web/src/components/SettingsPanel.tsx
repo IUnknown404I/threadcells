@@ -58,6 +58,76 @@ export function SettingsDialog({ title, onClose, closeLabel, busy, children, act
 const fieldClass = 'mt-1 min-h-11 w-full min-w-0 rounded-lg border border-gray-600 bg-gray-950 px-3 text-base text-gray-100 focus:border-emerald-400'
 const actionClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-1 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-gray-700 disabled:text-gray-300'
 
+type ProjectPickerWindow = Window & {
+  threadCellsProjectPicker?: boolean
+  chrome?: { webview?: EventTarget & { postMessage: (message: string) => void } }
+}
+
+function ProjectPathField({ value, onChange, onPicked, disabled = false, creating = false }: {
+  value: string
+  onChange: (path: string) => void
+  onPicked?: () => void
+  disabled?: boolean
+  creating?: boolean
+}) {
+  const { t } = useI18n()
+  const host = window as ProjectPickerWindow
+  const picker = host.threadCellsProjectPicker && host.chrome?.webview
+  const [waiting, setWaiting] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const browseButton = useRef<HTMLButtonElement>(null)
+  const cleanup = useRef<(() => void) | null>(null)
+  useEffect(() => () => cleanup.current?.(), [])
+
+  function browse() {
+    if (!picker || cleanup.current) return
+    const request = 'project-folder:' + crypto.randomUUID()
+    const receive = (event: Event) => {
+      const reply = (event as MessageEvent).data
+      if (reply?.projectFolderRequest !== request) return
+      cleanup.current?.()
+      setWaiting(false)
+      requestAnimationFrame(() => browseButton.current?.focus())
+      if (reply.failed) setFailed(true)
+      else if (typeof reply.path === 'string' && reply.path) {
+        onChange(reply.path)
+        onPicked?.()
+      }
+    }
+    cleanup.current = () => {
+      picker.removeEventListener('message', receive)
+      cleanup.current = null
+    }
+    setWaiting(true)
+    setFailed(false)
+    picker.addEventListener('message', receive)
+    try { picker.postMessage(request) }
+    catch { cleanup.current(); setWaiting(false); setFailed(true) }
+  }
+
+  const id = creating ? 'register-project-path' : 'edit-project-path'
+  return <div>
+    <label htmlFor={id}>{t('common.path')}</label>
+    <div className="flex items-end gap-2">
+      <input id={id} aria-label={t(creating ? 'settings.projects.newPath' : 'settings.projects.pathAria')}
+        value={value} required disabled={disabled} onChange={e => {
+          cleanup.current?.()
+          setWaiting(false)
+          setFailed(false)
+          onChange(e.target.value)
+        }}
+        spellCheck={false} autoCapitalize="none" placeholder={t('settings.projects.pathPlaceholder')}
+        className={fieldClass + ' flex-1'} />
+      {picker && <button ref={browseButton} type="button" disabled={disabled || waiting} onClick={browse}
+        aria-label={t('settings.projects.browse')} title={t('settings.projects.browse')}
+        className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/40 px-3 text-sm font-medium text-emerald-300 hover:bg-emerald-900/60 focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:opacity-60">
+        <FolderOpen size={18} aria-hidden="true" /><span className="hidden sm:inline">{t('settings.projects.browse')}</span>
+      </button>}
+    </div>
+    {failed && <p role="alert" className="mt-1 text-sm text-amber-300">{t('settings.projects.browseFailed')}</p>}
+  </div>
+}
+
 const minimumCapacity = (key: string) => key === 'max_resident_supervisors' ? 2 : 1
 const withinLimit = (key: string, value: string) => /^\d+$/.test(value) && Number(value) >= minimumCapacity(key) && Number(value) <= 50
 
@@ -687,10 +757,8 @@ export function ProjectsSettings() {
             <input aria-label={t('settings.projects.newName')} value={projectName} required onChange={e => setProjectName(e.target.value)}
               placeholder={t('settings.projects.namePlaceholder')} className={fieldClass} />
           </label>
-          <label className="block">{t('common.path')}
-            <input aria-label={t('settings.projects.newPath')} value={projectPath} required onChange={e => setProjectPath(e.target.value)}
-              spellCheck={false} autoCapitalize="none" placeholder={t('settings.projects.pathPlaceholder')} className={fieldClass} />
-          </label>
+          <ProjectPathField creating value={projectPath} onChange={setProjectPath}
+            onPicked={() => setCreateProjectDirectory(false)} />
           <label className="flex min-h-11 items-center gap-3">
             <input type="checkbox" checked={createProjectDirectory} onChange={e => setCreateProjectDirectory(e.target.checked)} className="shrink-0 cursor-pointer" />
             {t('settings.projects.createDirectory')}
@@ -704,7 +772,8 @@ export function ProjectsSettings() {
       </SettingsDialog>}
       <ConfirmModal open={!!editingProject} title={t('settings.projects.edit')} message={t('settings.projects.editMessage')} confirmLabel={t('settings.projects.save')} variant="warning" loading={projectBusy} confirmDisabled={!editingProject?.name.trim() || !editingProject.path.trim()} onConfirm={saveProjectEdit} onCancel={() => setEditingProject(null)}>
         <label className="block text-xs text-gray-400">{t('common.name')}<input aria-label={t('settings.projects.nameAria')} value={editingProject?.name || ''} onChange={e => setEditingProject(current => current ? { ...current, name: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
-        <label className="block text-xs text-gray-400">{t('common.path')}<input aria-label={t('settings.projects.pathAria')} value={editingProject?.path || ''} onChange={e => setEditingProject(current => current ? { ...current, path: e.target.value } : current)} disabled={projectBusy} className={fieldClass + ' font-mono'} /></label>
+        <ProjectPathField value={editingProject?.path || ''} disabled={projectBusy}
+          onChange={path => setEditingProject(current => current ? { ...current, path } : current)} />
         <label className="block text-xs text-gray-400">{t('common.description')}<textarea aria-label={t('settings.projects.descriptionAria')} value={editingProject?.description || ''} onChange={e => setEditingProject(current => current ? { ...current, description: e.target.value || null } : current)} disabled={projectBusy} className={fieldClass + ' py-2'} /></label>
         {editingProject && (!editingProject.name.trim() || !editingProject.path.trim()) && <p role="alert" className="text-sm text-amber-200">{t('settings.projects.required')}</p>}
         <p className="text-xs text-gray-400">{t('settings.projects.guidanceHelp')}</p>

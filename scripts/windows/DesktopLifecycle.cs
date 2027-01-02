@@ -186,7 +186,8 @@ internal sealed partial class DesktopWindow {
             var core = target.CoreWebView2;
             SetMemoryTarget();
             core.Settings.AreHostObjectsAllowed = false;
-            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.IsWebMessageEnabled = true;
+            EnableProjectPicker(target, core);
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
@@ -214,6 +215,10 @@ internal sealed partial class DesktopWindow {
                     e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
                     BeginInvoke(new Action(delegate { if (view == target) ViewError(); }));
             };
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "if(window===top && location.origin==='" + server.Url.TrimEnd('/') +
+                "') window.threadCellsProjectPicker=true;");
+            if (target != view || exiting) return;
             if (settings.Language == "ru")
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
                     "if(location.origin==='" + server.Url.TrimEnd('/') + "' && !localStorage.getItem('threadcells.app.locale')) " +

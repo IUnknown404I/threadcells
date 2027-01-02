@@ -23,7 +23,8 @@ describe('UsageStatistics', () => {
       ] })
       .mockRejectedValueOnce(new Error('refresh'))
       .mockResolvedValueOnce(empty)
-    render(<UsageStatistics />)
+    const navigate = vi.fn()
+    render(<UsageStatistics onNavigate={navigate} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Usage statistics are unavailable')
     const reload = screen.getByRole('button', { name: 'Refresh' })
     fireEvent.click(reload)
@@ -36,6 +37,10 @@ describe('UsageStatistics', () => {
     expect(await screen.findByText('No usage reports yet')).toBeVisible()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('table')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
+    expect(navigate).toHaveBeenCalledWith({ tab: 'agents', intent: 'create-session' })
+    fireEvent.click(screen.getByRole('button', { name: 'Provider settings' }))
+    expect(navigate).toHaveBeenCalledWith({ tab: 'settings', section: 'providers' })
   })
 
   it('labels truthful provider telemetry and shows bounded, readable aggregation surfaces', async () => {
@@ -64,7 +69,8 @@ describe('UsageStatistics', () => {
       profiles: [{ id: 'developer', label: 'developer', ...aggregate(15, 10, 2, 5) }],
     })
 
-    render(<UsageStatistics />)
+    const navigate = vi.fn()
+    render(<UsageStatistics onNavigate={navigate} />)
 
     await screen.findByText('By terminal')
     expect(screen.getByText(/Usage reported by providers/)).toBeInTheDocument()

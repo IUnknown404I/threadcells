@@ -685,18 +685,22 @@ class TestAgentProviders:
 
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 11
         names = [p["name"] for p in data]
-        assert "deepseek_api" in names
-        assert "deepseek_harness" in names
-        assert "kiro_cli" in names
-        assert "claude_code" in names
-        assert "q_cli" in names
-        assert "codex" in names
-        assert "gemini_cli" in names
-        assert "kimi_cli" in names
-        assert "copilot_cli" in names
-        assert "opencode_cli" in names
+        assert len(names) == len(set(names))
+        assert set(names) == {
+            "antigravity",
+            "claude_code",
+            "codex",
+            "copilot_cli",
+            "deepseek_api",
+            "deepseek_harness",
+            "gemini_cli",
+            "kimi_cli",
+            "kiro_cli",
+            "model_api",
+            "opencode_cli",
+            "q_cli",
+        }
         for p in data:
             assert p["installed"] is True
 

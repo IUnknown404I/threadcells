@@ -1,7 +1,7 @@
 ---
 slug: housekeeping
 source: docs/HOUSEKEEPING.md
-source_sha256: sha256:53e8ef1f2138e178b44485152642ced819f3bb91bbac4e9a2d71171346cae658
+source_sha256: sha256:27a9f12e9755ac3ddc5ac62b708e1d1c372fa8c743dfc9d5d4070f93423d7606
 ---
 # Housekeeping
 
@@ -15,7 +15,7 @@ Vergleichen Sie in den Wartungseinstellungen die Laufwerksbelegung mit der Grö�
 
 Windows bewahrt geschlossene Protokolle und freigegebene Arbeitsbäume von Unteragenten sieben Tage auf, temporäre App-Dateien einen Tag. Terminalausgaben, Sitzungsordner, Datenbanken, Änderungen und unbestätigte Ergebnisse bleiben geschützt. Den WebView2-Cache leeren Sie separat in den Fenstereinstellungen. Die Arbeitsbaumbereinigung muss separat aktiviert werden. Schließen Sie vorher externe Editoren und stoppen Sie Builds.
 
-Die automatische Bereinigung ist zunächst deaktiviert. Der laufende Server prüft nach Aktivierung jede Minute, ob der nächste Lauf fällig ist. Standardintervall sind sechs Stunden. Bestätigen Sie Änderungen und manuelle Läufe in Windows oder über den eingerichteten Operatorzugang. Übersprungene Einträge stehen im Verlauf. Die folgenden Serveranweisungen gelten für Linux.
+Die automatische Bereinigung ist zunächst deaktiviert. Die Einstellungen benötigen kein separates Passwort. Sensible Aktionen bei Aufforderung im Windows-Dialog bestätigen. Standardintervall 6 Stunden.
 
 ## Was bereinigt werden kann
 
@@ -72,7 +72,7 @@ Die letzte Gefahrenaktion in Settings → Housekeeping heißt **Delete all syste
 
 Full Cleanup ist nur verfügbar, wenn die Lebenszykluswahrheit des Backends beweist, dass jeder relevante Agent Ready, Exited oder in einem ausdrücklich gleichwertigen nicht ausführenden Zustand ist. Working, Processing, Starting, in die Warteschlange gestellte Dateisystemmutationen, Provider-Ausführung, Heavy-Arbeit, Laufzeitoperationen und unbekannte Lebenszyklusidentität blockieren die Ausführung. Der Server erwirbt die kanonischen Admission-Fences und prüft dieses Leerlauf-Gate unmittelbar vor der Mutation erneut; wird ein Agent nach der Vorschau aktiv, bricht der Lauf ab, ohne etwas zu löschen.
 
-Die Vorschau ist schreibgeschützt. Die Zulassung zur Ausführung erfordert die bestehende kurzlebige Operator-Entsperrung und das bestehende Bestätigungsmodal für dauerhafte Aktionen; es gibt kein Full-Cleanup-Passwort und kein clientseitig gespeichertes Secret. Die Zulassung erzeugt eine undurchsichtige Operations-ID, die an die exakte 64 Zeichen lange `plan_id` gebunden ist, und enthält keinen beliebigen Pfad. Nach der Zulassung bleiben Fortschritt und Abschlussbericht über Browser-Trennungen, den Ablauf der Entsperrung und Neustarts der Control Plane hinweg dauerhaft erhalten. Eine Wiederholung derselben Operation beobachtet sie, statt einen zweiten destruktiven Durchlauf zu starten; ein anderer Plan erfordert eine neue Autorisierung.
+Vor dem Löschen die Vorschau prüfen und den genauen Plan bestätigen. Neue Pläne erneut bestätigen. (`plan_id`)
 
 Jeder pfadnamensbasierte Full-Cleanup-Kandidat wird durch den eng begrenzten, socket-aktivierten Root-Helper ausgeführt, nachdem dieser eine einmal verwendbare Server-Capability verbraucht, den exakten Plan neu erstellt, das Leerlauf-Gate nachgewiesen und geprüft hat, dass die Control Plane weiterhin alle Admission-Fences hält. Das rohe Operator-Credential wird nie an den Helper gesendet. Der Helper verschiebt jeden Kandidaten in eine Root-exklusive Quarantäne auf demselben Dateisystem, sperrt den erfassten Verzeichnisbaum gegen Mutationen durch den Runtime-Benutzer und löscht anschließend ausschließlich die verifizierten Identitäten über Verzeichnisdeskriptoren. Er speichert den begrenzten Abschlussbericht vor seiner Antwort; Neustart- und Polling-Abgleich erhalten einen noch lebenden exakten Helper oder melden ein wahrheitsgemäßes fehlgeschlagenes/unbestimmtes Ergebnis, ohne den destruktiven Durchlauf zu wiederholen. Eine geänderte Identität wird aufbewahrt und gemeldet; nicht dateisystemgebundene Lebenszyklusressourcen laufen weiterhin über ihre kanonischen transaktionalen Executor-Pfade.
 
@@ -114,7 +114,7 @@ Settings → Housekeeping trennt Richtlinie, Zeitplan, Planung, Ausführung und 
 
 Installierte Timer können alle 15 Minuten pollen, mit gestaffelter Erstaktivierung, sodass häufige und wöchentliche Prüfungen normalerweise nicht zusammenfallen. Dauerhafte Quittungen verhindern, dass eine Zeitplanklasse vor Fälligkeit zweimal läuft. Ein geplanter Poll, der die kanonische Housekeeping-Engine bereits aktiv vorfindet, endet erfolgreich als übersprungen und versucht es später erneut; manuelle Sperrkonkurrenz bleibt ein Fehler. Ein geplanter Lauf erstellt und führt seinen fälligen Plan unter einer Service-Sperre aus; er verwendet keinen von Menschen genehmigten manuellen Plan wieder.
 
-Housekeeping-Änderungen und manuelle Ausführung sind durch [Operator-Autorisierung](operator-authorization.md) geschützt.
+[Lokaler Zugriff](operator-authorization.md) · Die Einstellungen benötigen kein separates Passwort. Sensible Aktionen bei Aufforderung im Windows-Dialog bestätigen.
 
 ## Verhalten bei Festplattendruck
 

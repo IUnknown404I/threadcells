@@ -54,17 +54,17 @@ Confirm the child recorded a durable result and that it was delivered to the cor
 
 Restart the supported runtime once and inspect the exact workflow and Inbox identities. Current builds reconcile a pending ordinary Inbox transport whose bound workflow is no longer open, then allow the newer open owner turn to continue. Do not rebind or manually edit the Inbox row; retain the database and report a defect if the stale transport remains pending or any payload crosses workflow identity.
 
-## Operator authorization not configured
+## Local access
 
-Confirm `THREADCELLS_OPERATOR_VERIFIER_FILE` reaches the real server process and restart. If configuration is invalid, check schema, absolute/canonical path, file owner/mode, readability, and every parent directory. The service account must not own or be able to replace the verifier.
+Settings take effect without a separate password. Confirm sensitive actions in the Windows dialog when prompted.
 
-## Correct operator secret fails
+## HTTP 403
 
-Confirm the server loaded the same verifier the CLI generated. The minimum is exactly five characters. Check for an old server process or a recently replaced verifier; do not log the entered secret.
+Open the console from its local address and keep the same host and port. Check the proxy settings if you see a 403 response.
 
 ## Telegram is not configured or a test fails
 
-Open Settings → Telegram after unlocking operator changes. `Not configured` requires both a valid bot token and chat ID. `Invalid` means the private token file failed its ownership, regular-file, or mode checks. A successful connection check validates the bot credential; send an explicit test notification to validate the chat and optional topic ID. Check outbound HTTPS/DNS if either action fails. Safe errors intentionally omit Telegram response bodies and the token. See [Telegram notifications](TELEGRAM_NOTIFICATIONS.md).
+Settings → Telegram. `Not configured` requires both a valid bot token and chat ID. `Invalid` means the private token file failed its ownership, regular-file, or mode checks. A successful connection check validates the bot credential; send an explicit test notification to validate the chat and optional topic ID. Check outbound HTTPS/DNS if either action fails. Safe errors intentionally omit Telegram response bodies and the token. See [Telegram notifications](TELEGRAM_NOTIFICATIONS.md).
 
 ## Statistics missing a current session
 

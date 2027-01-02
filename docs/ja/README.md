@@ -13,7 +13,9 @@ Windows PC（x64 プレビュー版）、Linux PC、Linux サーバーでコー�
 **[GitHub](https://github.com/IUnknown404I/threadcells)** ·
 **[クイックセットアップ](getting-started.md)**
 
-**v1.2.1-beta** · **[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256) · [Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/threadcells-1.2.1b0-local.tar.gz.sha256)
+**v1.2.2-beta** · **[Windows 11 x64 版をダウンロード](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256) · [Linux アーカイブ](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz) · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-1.2.2b0-local.tar.gz.sha256)
+
+[リリースノート](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 最初のタスク · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
 
 プレビュー版に電子署名はありません。実行前にチェックサムを確認してください。 セットアップ用のエージェントとスクリプト向け · [downloads.json](../../downloads.json)
 
@@ -35,7 +37,7 @@ Git for Windows をインストールし、インストーラーとチェック�
 
 リポジトリのルートでエージェントが `python scripts/download_release.py windows` または `python3 scripts/download_release.py linux` を実行できます。スクリプトは SHA-256 を検証し、ファイルを保存してパスを JSON で出力します。インストーラーは起動しません。
 
-**設定 → プロバイダー** で Codex、Claude Code、DeepSeek Harness または DeepSeek API に[接続](providers.md)します。ここから Codex や Harness をインストールするには Node.js と npm が必要です。API に直接接続する場合は DeepSeek のキーだけで利用できます。 サーバーでログインやキーの変更を行う前にオペレーター権限を解除します。オペレーターが設定されていない場合、Windows アプリは確認画面を表示します。
+**Settings → [プロバイダー](providers.md)**. 対応するサブスクリプションでは公式 CLI からログインします。CLI なしの場合は Model API でクラウドのモデル ID と別料金の API キーを指定するか、Ollama、LM Studio、ツール対応のローカル Chat Completions サーバーに接続します。ベース URL の例は `http://127.0.0.1:11434/v1` です。確認時にプロジェクトファイルは送信しません。起動時に役割ごとにモデルを選びます。
 
 タスクを委任するには、監督役のセッションを作成します。**委任タスクのプロバイダー** で監督役と同じプロバイダーとモデルを使うか、開発担当とレビュー担当に別々の設定を選べます。
 
@@ -46,7 +48,7 @@ Git for Windows をインストールし、インストーラーとチェック�
 Ubuntu または Debian に Git、Python 3.11 以上、uv、npm 付き Node.js 24、tmux をインストールします。一般ユーザーとしてプロジェクトを置くディレクトリに移動し、次のコマンドを実行します。
 
 ```bash
-git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py

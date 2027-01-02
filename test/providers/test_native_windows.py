@@ -135,7 +135,10 @@ def test_codex_direct_launch_preserves_toml_and_keeps_capability_out_of_argv(nat
     monkeypatch.setattr(codex, "tmux_client", client)
     monkeypatch.setattr(codex, "wait_for_shell", Mock(side_effect=AssertionError))
     profile = SimpleNamespace(
-        model=None, system_prompt=PROMPT, mcpServers={"cao-mcp-server": {}}, codexConfig={}
+        model="chosen",
+        system_prompt=PROMPT,
+        mcpServers={"cao-mcp-server": {}},
+        codexConfig={"model_reasoning_effort": "medium"},
     )
     provider = codex.CodexProvider("abcdef12", "session", "win", "dev", resolved_profile=profile)
     monkeypatch.setattr(provider, "_handle_trust_prompt", Mock())
@@ -148,6 +151,8 @@ def test_codex_direct_launch_preserves_toml_and_keeps_capability_out_of_argv(nat
     assert call.kwargs["env"] == {"CODEX_HOME": str(native.parent)}
     assert "fictional-capability" not in str(call)
     config = tomllib.loads("\n".join(args[i + 1] for i, val in enumerate(args) if val == "-c"))
+    assert args[args.index("--model") + 1] == "chosen"
+    assert config["model_reasoning_effort"] == "medium"
     assert config["developer_instructions"] == PROMPT
     assert config["mcp_servers"]["cao-mcp-server"]["command"] == mcp
     assert "CAO_TERMINAL_AUTH_TOKEN" in config["mcp_servers"]["cao-mcp-server"]["env_vars"]
@@ -353,8 +358,9 @@ def test_native_rollout_writer_detection(native):
         (q_cli, q_cli.QCliProvider, "q"),
     ],
 )
+@pytest.mark.parametrize("with_model", [False, True])
 def test_direct_launch_skips_shell_and_keeps_environment_separate(
-    native, monkeypatch, module, klass, name
+    native, monkeypatch, module, klass, name, with_model
 ):
     binary = native / f"{name}.exe"
     binary.touch()
@@ -366,7 +372,20 @@ def test_direct_launch_skips_shell_and_keeps_environment_separate(
     if hasattr(module, "wait_until_status"):
         monkeypatch.setattr(module, "wait_until_status", Mock(return_value=True))
     profile = "worker & review" if name in {"q", "kiro-cli", "opencode"} else None
-    provider = klass("abcdef12", "session", "win", agent_profile=profile)
+    kwargs = {}
+    if with_model:
+        if name in {"gemini", "kimi"}:
+            from cli_agent_orchestrator.models.agent_profile import AgentProfile
+
+            profile = "developer"
+            kwargs["resolved_profile"] = AgentProfile(
+                name=profile, description="Demo", system_prompt="Check", model="chosen"
+            )
+        else:
+            kwargs["model"] = "chosen"
+            if name == "copilot":
+                profile = "developer"
+    provider = klass("abcdef12", "session", "win", agent_profile=profile, **kwargs)
     monkeypatch.setattr(provider, "get_status", lambda: TerminalStatus.IDLE)
     if name == "claude":
         monkeypatch.setattr(provider, "_handle_startup_prompts", Mock())
@@ -381,7 +400,9 @@ def test_direct_launch_skips_shell_and_keeps_environment_separate(
     call = client.launch_provider.call_args
     argv = call.args[2]
     assert argv[0] == str(binary)
-    if profile:
+    if with_model:
+        assert argv[argv.index("--model") + 1] == "chosen"
+    if profile and name not in {"gemini", "kimi"}:
         assert argv[argv.index("--agent") + 1] == profile
     if name == "opencode":
         assert call.kwargs["env"]["OPENCODE_CLIENT"] == "cao"

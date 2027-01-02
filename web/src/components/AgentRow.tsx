@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Bot, ChevronRight, Copy, FileText, FolderOpen, History, LogOut, Mail, Monitor, PenLine, Send, Trash2 } from 'lucide-react'
-import type { AgentSummary, SessionSummary } from '../api'
+import type { AgentProfileInfo, AgentSummary, SessionSummary } from '../api'
 import { useI18n } from '../i18n'
 import { builtinRole, roleLabel } from '../profileCaption'
 import { useStore } from '../store'
@@ -12,6 +12,7 @@ import { AgentContext } from './WorkspaceInfo'
 import { WorkflowRecoveryNotice } from './WorkflowRecoveryNotice'
 
 interface RowProps {
+  profiles?: AgentProfileInfo[]
   agent: AgentSummary
   parent?: SessionSummary
   home?: boolean
@@ -53,7 +54,7 @@ function WorkspacePath({ agent }: { agent: AgentSummary }) {
   </div>
 }
 
-export function AgentRow({ agent, parent, home, exiting, deleting, onHistory, onInbox, onOutput,
+export function AgentRow({ profiles, agent, parent, home, exiting, deleting, onHistory, onInbox, onOutput,
   onTerminal, onCompose, onExit, onDelete }: RowProps) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
@@ -64,7 +65,7 @@ export function AgentRow({ agent, parent, home, exiting, deleting, onHistory, on
   const badge = lifecycleBadgeStatus(agent.workflow_state, agent.activity, agent.lifecycle, agent.execution_state)
   const profile = { name: agent.agent_profile === 'code_supervisor' ? 'supervisor' : agent.agent_profile || '', built_in: true }
   const role = builtinRole(profile)
-  const name = agent.agent_profile ? roleLabel(agent.agent_profile, t) : t('common.default')
+  const name = agent.agent_profile ? roleLabel(agent.agent_profile, t, profiles) : t('common.default')
   const writer = !retired && agent.workspace?.writer_status === 'held' && agent.workspace.writer?.id === agent.id
   const deleteHint = agent.lifecycle === 'exited' ? t('home.deleteExited') : t('home.exitBeforeDelete')
   const exitLabel = home ? t('home.gracefulExit') : t(exiting ? 'agents.exiting' : 'agents.gracefulExitTitle')
@@ -129,6 +130,7 @@ export function AgentRow({ agent, parent, home, exiting, deleting, onHistory, on
         <code className="select-all text-gray-200">{agent.id}</code>
         {agent.agent_profile && <span>{agent.agent_profile}</span>}
         <span>{agent.provider} {agent.model}</span>
+        {agent.reasoning_level && <span>{t('common.reasoning')} · {agent.reasoning_level}</span>}
         {agent.project_name && agent.project_name !== parent?.project_name && <span>{agent.project_name}</span>}
       </div>
       {closed && !retired && <p>{t('agents.terminalEnded')}</p>}

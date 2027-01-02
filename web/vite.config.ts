@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   define: {
     __THREADCELLS_REVISION__: JSON.stringify(process.env.THREADCELLS_SOURCE_REVISION || 'source'),
-    __THREADCELLS_VERSION__: JSON.stringify(process.env.npm_package_version || '1.2.1-beta'),
+    __THREADCELLS_VERSION__: JSON.stringify(process.env.npm_package_version || '1.2.2-beta'),
   },
   build: {
     outDir: '../src/cli_agent_orchestrator/web_ui',
@@ -25,12 +25,13 @@ export default defineConfig({
     host: 'localhost',
     port: 5173,
     proxy: {
+      // Preserve the browser host for same-origin writes and terminal sockets.
       // Keep /settings and its subpages in the SPA. Only the settings API is proxied.
-      '^/(?:ui|api|usage|operator|delegation-results|sessions|health|agents|flows|projects|settings/(?:branding|agent-dirs|orchestration-capacity))(?:[/?]|$)': {
+      '^/(?:ui|api|usage|delegation-results|sessions|health|agents|flows|projects|settings/(?:branding|agent-dirs|orchestration-capacity))(?:[/?]|$)': {
         target: process.env.CAO_API_URL || 'http://127.0.0.1:9889',
-        changeOrigin: true,
+        changeOrigin: false,
       },
-      '/terminals': { target: process.env.CAO_API_URL || 'http://127.0.0.1:9889', changeOrigin: true, ws: true },
+      '/terminals': { target: process.env.CAO_API_URL || 'http://127.0.0.1:9889', changeOrigin: false, ws: true },
     },
   },
 })

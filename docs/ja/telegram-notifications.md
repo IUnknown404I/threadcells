@@ -1,7 +1,7 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:c9d009740a5494f2285b6152b780c07bd13d8ffd50f8a0eeb4895f0e57518b6a
+source_sha256: sha256:b8b0aab81ad39026f548e487a326877d83580f77a2114064de521f9db847f0ef
 ---
 # Telegram 通知
 
@@ -13,7 +13,7 @@ ThreadCells は、1つの Telegram 宛先に低ノイズのライフサイクル
 
 1. Telegram がサポートするボット管理フローで Telegram ボットを作成または選択します。
 2. 宛先チャット ID を取得します。フォーラムトピックの場合は、正のメッセージスレッド ID も取得します。
-3. **Settings → Telegram** を開き、オペレーター変更をアンロックします。
+3. **Settings → Telegram**
 4. ボットトークン、チャット ID、任意のトピック/スレッド ID を入力します。
 5. 通知を無効にしたまま保存します。
 6. **Check connection** でボット資格情報を検証し、続けて **Send test notification** で宛先を検証します。
@@ -65,4 +65,4 @@ Telegram 配信はエージェント作業に対してフェイルオープン�
 - **Invalid token storage:** トークンが、ランタイムアカウント所有でグループ/その他の権限がない通常の非シンボリックリンクファイルであることを確認してください。
 - **Connection failed:** 送信 HTTPS/DNS を確認し、拒否されたボットトークンをローテーションまたは置き換えてください。安全な UI エラーは意図的に Telegram 応答詳細を省略します。
 - **Connection works but test fails:** ボットが宛先に所属し、そこへ投稿できることを確認してください。チャット ID と任意のトピック ID を確認します。
-- **No lifecycle message:** Enabled がオンであることを確認し、通知されるのはトップレベル完了、オーナー注意、予期しないトップレベル障害だけであることを覚えておいてください。無効時に発生したイベントは再送されません。
+3. **Settings → Telegram**

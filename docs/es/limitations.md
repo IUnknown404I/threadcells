@@ -1,7 +1,7 @@
 ---
 slug: limitations
 source: docs/LIMITATIONS.md
-source_sha256: sha256:8ae4303267f9f3443cde1ba572427f260b6689854cbb7d58632ea792ab859da5
+source_sha256: sha256:2746df94642ce8915613dff9c69acc5068bf59441bf2568ee1b02861eff7b08a
 ---
 # Limitaciones actuales
 
@@ -26,7 +26,7 @@ Ejecuta agentes en un PC con Windows (versión preliminar x64), un equipo Linux 
 
 - La UI ordinaria no tiene un inicio de sesión general de usuarios integrado.
 - El servidor debe permanecer solo en loopback a menos que esté protegido por un proxy HTTPS autenticado externo.
-- La autorización del operador protege los ajustes sensibles; no reemplaza el control de acceso externo.
+- Usa un equipo de confianza o un túnel SSH privado. Los procesos locales pueden controlar ThreadCells. Protege el acceso remoto con autenticación externa.
 - La PWA instalable depende de la red y no proporciona control de agentes sin conexión.
 
 ## Proveedores y telemetría

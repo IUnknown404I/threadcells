@@ -1,7 +1,7 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
+source_sha256: sha256:7011d07c05d7ec6bae84c4f7d6e59d6971ef49bddd1ede2ebb13ab51670f9146
 ---
 
 # Kapazitäts- und Ressourcenmodell
@@ -98,7 +98,7 @@ Die Zulassung wird an Start- und Fortsetzungsgrenzen erneut geprüft. Ein warten
 
 ## Konfigurieren und beobachten
 
-Verwenden Sie Settings → Orchestration Capacity für aktuelle Nutzung, Grenzen, Empfehlungen und Draining-Zustand. Kapazitätsänderungen sind durch [Operatorautorisierung](operator-authorization.md) geschützt und werden auditiert.
+Unter Einstellungen → Allgemein werden Änderungen der Startlimits protokolliert. Belegung wählen (70/85/92 %, zusätzliche Warnung unter 10 GiB frei) oder drei absteigende Grenzen für freien Speicher in GiB. [Lokaler Zugriff](operator-authorization.md)
 
 Die Befehlszeilen-Statusansicht lautet:
 

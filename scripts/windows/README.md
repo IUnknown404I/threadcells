@@ -1,15 +1,15 @@
 # ThreadCells desktop preview for Windows x64
 
-## Install the published v1.2.1-beta preview
+## Install the published v1.2.2-beta preview
 
 Use a current 64-bit Windows installation with ConPTY, .NET Framework 4.8 and [Git for Windows](https://gitforwindows.org/) on PATH. The installer carries the Python interpreter, server, native terminal host, CLI, MCP server, web application and documentation. Installation and startup do not require WSL, Python, Node.js or an administrator account. Connect an existing CLI or install one from [Settings > Providers](../../docs/PROVIDERS.md). Installing Codex or DeepSeek Harness from the console requires Node.js and npm. The built-in DeepSeek API client only needs a key. Provider charges and network use still apply.
 
-Download **ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe** and the matching **.exe.sha256** from the same version in [GitHub Releases](https://github.com/IUnknown404I/threadcells/releases). The Windows installer has its own checksum. The Linux archive and its checksums are separate downloads.
+Download **ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe** and the matching **.exe.sha256** from the same version in [GitHub Releases](https://github.com/IUnknown404I/threadcells/releases). The Windows installer has its own checksum. The Linux archive and its checksums are separate downloads.
 
 The preview installer is unsigned. Check that you trust the source, then open PowerShell in the download folder and verify the file before running it. A matching checksum detects a damaged or mismatched download. It does not establish who supplied both files.
 
 ```powershell
-$setup = 'ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe'
+$setup = 'ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe'
 $expected = (Get-Content -Raw -LiteralPath "$setup.sha256" -ErrorAction Stop).Split(' ')[0]
 $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup -ErrorAction Stop).Hash
 if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) { throw 'Installer checksum mismatch' }
@@ -54,11 +54,7 @@ Open Settings → Maintenance to compare space on the drive with the size of Thr
 
 On Windows, the default rules keep closed application logs and eligible child worktrees for seven days and temporary desktop files for one day. Terminal output, session workspaces, databases and modified or unconfirmed work stay protected. Clear the WebView2 disk cache separately in the desktop window settings. Worktree cleanup requires a separate opt-in. Close external editors and builds before enabling it.
 
-Automatic cleanup is off by default. When enabled, the server checks every minute and runs overdue maintenance on the next check. The default interval is six hours. Confirm changes and manual cleanup in the Windows dialog or use operator authorization if configured. Check history for skipped items.
-
-### Optional operator authorization
-
-The installer does not create an operator secret. Everyday use does not require one. An administrator can provision the [operator verifier](../../docs/OPERATOR_AUTHORIZATION.md) JSON separately under `%ProgramFiles%\ThreadCells\operator-verifier.json` or another protected local folder. Set `THREADCELLS_OPERATOR_VERIFIER_FILE` to the full expanded drive-letter path and restart as your normal user. The file and every directory in the chain must belong to SYSTEM, Administrators or TrustedInstaller. Ordinary users may read the verifier but must have no rights to modify or delete it or the containing directories. Do not use symlinks, junctions or a hard-linked verifier.
+Automatic cleanup is off by default. When enabled, the server checks every minute and runs overdue maintenance on the next check. The default interval is six hours. Confirm changes and manual cleanup in the Windows dialog. Check history for skipped items.
 
 ## Build from a reviewed checkout
 
@@ -102,7 +98,7 @@ This downloads pinned packages into a temporary profile and uses local HTTP fixt
 Then check the complete installer with its embedded runtime.
 
 ```powershell
-python -X utf8 -I -B test/windows/install_smoke.py work/windows/preview/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe
+python -X utf8 -I -B test/windows/install_smoke.py work/windows/preview/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe
 ```
 
 Add `--desktop` on an interactive Windows desktop with WebView2 and the project's Python environment. This also checks that the toolbar sits above the workspace, a second launch reuses the window, and restoring from the tray preserves the server process.

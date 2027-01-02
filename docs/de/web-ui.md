@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570ce29b54
+source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
 ---
 # Die Weboberfläche nutzen
 
@@ -11,11 +11,13 @@ Der Ring zeigt den Anteil der aktiven Agenten. Wählen Sie eine Zahl aus, um die
 
 ![Startseite mit Beispielsitzungen und Aktivitätsfiltern](../../web/public/media/screenshots/threadcells-home.webp)
 
+Ohne Sitzungen zeigt die Startseite **Your first task**. Verbinde einen Anbieter, wähle eine Rolle und erstelle eine Sitzung. Für Fragen ohne Dateizugriff kannst du das Projekt überspringen. Öffne die Sitzung unter **Agents** und wähle **Task → Use example → Send task**. Die Antwort erscheint im Terminal, gespeicherte Ergebnisse im Verlauf.
+
 ## Eine Sitzung finden oder starten
 
 1. Suchen Sie unter **Home** eine Sitzung oder wählen Sie **Create Session**. Wählen Sie Projekt, Profil, Anbieter und Modell. Für einen Supervisor können Sie getrennte Anbieter für Entwicklung und Review festlegen. Prüfen Sie die [Verbindungen](providers.md).
 2. Wählen Sie Sitzungstitel, Projekt, Datum oder Statusübersicht aus, um die Agenten in der Reihenfolge ihrer Erstellung zu sehen. Bei großen Teams kennzeichnen **First** und **Last** den ersten und den letzten hinzugefügten Agenten. Unter **Agents → Sessions** öffnet **Add Agent** ein weiteres Terminal. Gleichnamige Sitzungen haben getrennte Verläufe.
-3. Geben Sie dem Agenten unter **Terminal → Workflow Composer** eine Aufgabe. Über **Needs attention** unter **Home** finden Sie Workflows, die auf Ihre Entscheidung warten. Lesen Sie den Grund auf der Agentenkarte und wählen Sie **Continue workflow**.
+3. Wähle auf der Agentenkarte **Task**, gib deine Anfrage ein und klicke auf **Send task**. Geben Sie dem Agenten unter **Terminal → Workflow Composer** eine Aufgabe. Über **Needs attention** unter **Home** finden Sie Workflows, die auf Ihre Entscheidung warten. Lesen Sie den Grund auf der Agentenkarte und wählen Sie **Continue workflow**.
 4. Unter **Agents → Statuses** sehen Sie die Aktivität des Anbieters und den Zustand des Workflows getrennt. Auch ein Agent mit dem Status **Ready** kann einen offenen Workflow haben. Über **Profiles** finden Sie Agenten mit einer bestimmten Rolle.
 
 ![Aufgeklappte Beispielsitzung mit drei Agenten](../../web/public/media/screenshots/threadcells-agents.webp)
@@ -54,7 +56,7 @@ Der Empfänger erhält eine Nachricht von dir. Dateien, Schreibrechte und Zustä
 
 - Unter **Flows** planen Sie wiederkehrende Aufgaben. Verfolgen Sie die einzelnen Läufe unter **Agents**. [Statistics](statistics.md) zeigt den Verbrauch, sofern der Anbieter ihn meldet.
 - **Docs** durchsucht die Anleitungen dieser Version. Unter **Settings → General** wählen Sie die Zeitzone für Zeitstempel mit UTC-Versatz. Die Einstellung gilt für den aktuellen Browser.
-- Unter **Settings** verwalten Sie Anbieter, Profile, Kapazitäten und [Telegram-Benachrichtigungen](telegram-notifications.md). Die [Autorisierung für Betreiber](operator-authorization.md) schützt sensible Änderungen. Prüfen Sie die Vorschau unter Housekeeping. Full Cleanup kann frühere Versionen für ein Rollback entfernen.
+- Ordner unter Einstellungen → Projekte verwalten. [Lokaler Zugriff](operator-authorization.md) · [Telegram](telegram-notifications.md). Vor dem Löschen die Vorschau prüfen und den genauen Plan bestätigen. Neue Pläne erneut bestätigen.
 
 ## Auf dem Smartphone und mit der Tastatur
 

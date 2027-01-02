@@ -217,6 +217,7 @@ class TerminalModel(Base):
         String, nullable=True, index=True
     )
     provider_model: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reasoning_level: Mapped[str | None] = mapped_column(Text, nullable=True)
     launch_snapshot_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     launch_snapshot_status: Mapped[str | None] = mapped_column(String, nullable=True)
     # UTC registration times. Copy the first registration onto every member
@@ -521,6 +522,7 @@ class CapacitySettingsModel(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    disk_policy_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     max_resident_supervisors: Mapped[int] = mapped_column(Integer, nullable=False)
     max_provider_executions: Mapped[int] = mapped_column(Integer, nullable=False)
     max_work_contexts: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -644,18 +646,6 @@ class OwnerLaunchGrantModel(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     consumed_terminal_id: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
-
-
-class OperatorSessionModel(Base):
-    """Digest-only, revocable browser session for the configured operator."""
-
-    __tablename__ = "operator_sessions"
-
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    token_sha256: Mapped[str] = mapped_column(String, nullable=False, unique=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
-    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ControlPlaneSchemaModel(Base):
@@ -1582,7 +1572,12 @@ def admit_full_cleanup_operation(
         or not isinstance(plan_id, str)
         or not _FULL_CLEANUP_PLAN_ID.fullmatch(plan_id)
         or type(retire_dirty_worktrees) is not bool
-        or actor_kind not in {"operator_session", "operator_bearer"}
+        or actor_kind
+        not in {
+            "local_browser",
+            "local_cli",
+            "trusted_proxy",
+        }
         or not isinstance(operation_token, str)
         or not 32 <= len(operation_token) <= 128
     ):
@@ -1859,22 +1854,24 @@ def _ensure_control_plane_schema() -> None:
                 "provider_config_revision_id",
                 "launch_snapshot_json",
                 "provider_model",
+                "reasoning_level",
                 "launch_snapshot_status",
             ):
                 if name not in terminal_columns:
                     connection.exec_driver_sql(f"ALTER TABLE terminals ADD COLUMN {name} TEXT")
-            if (
-                "provider_model" not in terminal_columns
-                and "launch_snapshot_json" in terminal_columns
+            # Read snapshots only during migration. Keep frequently polled summaries small.
+            for column, key in (
+                ("provider_model", "model"),
+                ("reasoning_level", "reasoning_level"),
             ):
-                # Only the migration reads snapshots. Normal history queries stay bounded.
-                connection.exec_driver_sql(
-                    "UPDATE terminals SET provider_model = CASE "
-                    "WHEN json_valid(launch_snapshot_json) THEN CASE "
-                    "WHEN json_type(launch_snapshot_json, '$.model') = 'text' "
-                    "THEN json_extract(launch_snapshot_json, '$.model') END END "
-                    "WHERE launch_snapshot_json IS NOT NULL"
-                )
+                if column not in terminal_columns and "launch_snapshot_json" in terminal_columns:
+                    connection.exec_driver_sql(
+                        f"UPDATE terminals SET {column} = CASE "
+                        "WHEN json_valid(launch_snapshot_json) THEN CASE "
+                        f"WHEN json_type(launch_snapshot_json, '$.{key}') = 'text' "
+                        f"THEN json_extract(launch_snapshot_json, '$.{key}') END END "
+                        "WHERE launch_snapshot_json IS NOT NULL"
+                    )
             connection.exec_driver_sql(
                 "UPDATE terminals SET launch_snapshot_status = 'legacy_unavailable' "
                 "WHERE launch_snapshot_status IS NULL"
@@ -1968,6 +1965,7 @@ def validate_capacity_settings(values: Mapping[str, Any]) -> Dict[str, int]:
 def _capacity_row_dict(row: CapacitySettingsModel) -> Dict[str, Any]:
     return {
         "schema_version": row.schema_version,
+        **({"disk_policy": json.loads(row.disk_policy_json)} if row.disk_policy_json else {}),
         **{key: int(getattr(row, key)) for key in CAPACITY_SETTING_KEYS},
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
@@ -1981,8 +1979,13 @@ def ensure_capacity_settings(legacy_config: Mapping[str, Any]) -> Dict[str, Any]
         CapacitySettingsAuditModel.__table__.create(bind=engine, checkfirst=True)
         MigrationReceiptModel.__table__.create(bind=engine, checkfirst=True)
         OwnerLaunchGrantModel.__table__.create(bind=engine, checkfirst=True)
-        OperatorSessionModel.__table__.create(bind=engine, checkfirst=True)
         with engine.begin() as connection:
+            if "disk_policy_json" not in {
+                r[1] for r in connection.exec_driver_sql("PRAGMA table_info(capacity_settings)")
+            }:
+                connection.exec_driver_sql(
+                    "ALTER TABLE capacity_settings ADD COLUMN disk_policy_json TEXT"
+                )
             grant_columns = {
                 row[1]
                 for row in connection.exec_driver_sql(
@@ -2044,7 +2047,13 @@ def update_capacity_settings(
     values: Mapping[str, Any], *, actor: str, reason: str = "operator_update"
 ) -> Dict[str, Any]:
     """Atomically replace all four limits and append their audit record."""
-    settings = validate_capacity_settings(values)
+    from cli_agent_orchestrator.models.disk_policy import DiskPolicy
+
+    inputs = dict(values)
+    policy = (
+        DiskPolicy.model_validate(inputs.pop("disk_policy")) if "disk_policy" in inputs else None
+    )
+    settings = validate_capacity_settings(inputs)
     if not actor or len(actor) > 120:
         raise ValueError("capacity settings actor is required")
     with SessionLocal() as db:
@@ -2052,7 +2061,11 @@ def update_capacity_settings(
         row = db.get(CapacitySettingsModel, 1)
         if row is None:
             raise RuntimeError("capacity settings are not initialized")
-        previous = {key: int(getattr(row, key)) for key in CAPACITY_SETTING_KEYS}
+        previous: dict[str, Any] = {key: int(getattr(row, key)) for key in CAPACITY_SETTING_KEYS}
+        if row.disk_policy_json:
+            previous["disk_policy"] = json.loads(row.disk_policy_json)
+        if policy:
+            row.disk_policy_json = policy.model_dump_json()
         now = datetime.now()
         for key, value in settings.items():
             setattr(row, key, value)
@@ -2062,7 +2075,18 @@ def update_capacity_settings(
                 actor=actor,
                 reason=reason,
                 previous_json=json.dumps(previous, sort_keys=True, separators=(",", ":")),
-                settings_json=json.dumps(settings, sort_keys=True, separators=(",", ":")),
+                settings_json=json.dumps(
+                    {
+                        **settings,
+                        **(
+                            {"disk_policy": json.loads(row.disk_policy_json)}
+                            if row.disk_policy_json
+                            else {}
+                        ),
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
                 created_at=now,
             )
         )
@@ -2495,57 +2519,6 @@ def finish_telegram_delivery(event_key: str, state: str, error_code: Optional[st
         if updated:
             db.commit()
         return updated == 1
-
-
-def create_operator_session(ttl_seconds: int = 300) -> str:
-    if not 30 <= ttl_seconds <= 900:
-        raise ValueError("operator session ttl must be between 30 and 900 seconds")
-    token = secrets.token_urlsafe(32)
-    now = datetime.now()
-    with SessionLocal() as db:
-        db.add(
-            OperatorSessionModel(
-                id=str(uuid.uuid4()),
-                token_sha256=hashlib.sha256(token.encode("utf-8", "strict")).hexdigest(),
-                created_at=now,
-                expires_at=now + timedelta(seconds=ttl_seconds),
-            )
-        )
-        db.commit()
-    return token
-
-
-def authenticate_operator_session(token: str, now: Optional[datetime] = None) -> Optional[str]:
-    session = get_operator_session_status(token, now=now)
-    return str(session["id"]) if session is not None else None
-
-
-def get_operator_session_status(
-    token: str, now: Optional[datetime] = None
-) -> Optional[Dict[str, Any]]:
-    """Return non-secret status for one live operator session cookie."""
-    digest = hashlib.sha256(token.encode("utf-8", "strict")).hexdigest()
-    now = now or datetime.now()
-    with SessionLocal() as db:
-        row = db.query(OperatorSessionModel).filter_by(token_sha256=digest).first()
-        if row is None or row.revoked_at is not None or row.expires_at < now:
-            return None
-        return {"id": str(row.id), "expires_at": row.expires_at}
-
-
-def revoke_operator_session(token: str) -> bool:
-    digest = hashlib.sha256(token.encode("utf-8", "strict")).hexdigest()
-    with SessionLocal() as db:
-        changed = (
-            db.query(OperatorSessionModel)
-            .filter(
-                OperatorSessionModel.token_sha256 == digest,
-                OperatorSessionModel.revoked_at.is_(None),
-            )
-            .update({OperatorSessionModel.revoked_at: datetime.now()}, synchronize_session=False)
-        )
-        db.commit()
-        return changed == 1
 
 
 def _ensure_usage_schema() -> None:
@@ -6458,6 +6431,11 @@ def create_terminal(
             auth_token_sha256=auth_token_sha256,
             profile_revision_id=profile_revision_id,
             provider_config_revision_id=provider_config_revision_id,
+            reasoning_level=(
+                launch_snapshot["reasoning_level"]
+                if launch_snapshot and isinstance(launch_snapshot.get("reasoning_level"), str)
+                else None
+            ),
             provider_model=(
                 launch_snapshot["model"]
                 if launch_snapshot and isinstance(launch_snapshot.get("model"), str)
@@ -8710,7 +8688,7 @@ WITH selected_terminals AS MATERIALIZED (
            COALESCE(terminals.session_id, 'legacy:' || terminals.tmux_session)
              AS stable_session_id,
            terminals.agent_profile, terminals.runtime_lifecycle, terminals.context_role,
-           terminals.provider_model AS selected_model,
+           terminals.provider_model AS selected_model, terminals.reasoning_level,
            terminals.launch_worktree, terminals.runtime_operation_kind,
            terminals.managed_worktree_kind, terminals.managed_worktree_commit,
            terminals.managed_worktree_branch, terminals.writable_work_context_id,
@@ -8813,7 +8791,7 @@ WITH selected_terminals AS MATERIALIZED (
 ), projected AS MATERIALIZED (
     SELECT t.id, t.tmux_window AS name, t.provider,
            t.tmux_session AS session_name, t.stable_session_id AS session_id,
-           t.agent_profile, t.selected_model AS model,
+           t.agent_profile, t.selected_model AS model, t.reasoning_level,
            CASE
              WHEN COALESCE(t.runtime_lifecycle, 'starting') = 'recovery_fenced'
                   THEN 'recovery_fenced'

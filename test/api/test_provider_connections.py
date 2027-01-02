@@ -41,8 +41,8 @@ def test_no_key_echo_even_on_invalid_requests(client, monkeypatch):
         response = client.put(ENDPOINT, json=body)
         assert response.status_code == 422 and KEY not in response.text
     response = client.put(ENDPOINT, json={"api_key": KEY})
-    assert response.status_code in (401, 503) and KEY not in response.text
-    assert client.delete(ENDPOINT).status_code in (401, 503)
+    assert response.status_code == 403 and KEY not in response.text
+    assert client.delete(ENDPOINT).status_code == 403
     verify.assert_not_called()
 
 
@@ -167,3 +167,140 @@ def test_local_codex_preference_is_visible(tmp_path, monkeypatch):
     monkeypatch.setattr(provider_selection, "CAO_HOME_DIR", tmp_path)
     (tmp_path / "codex-model.txt").write_text("local-model")
     assert service.describe("codex")["default_model"] == "local-model"
+
+
+@pytest.mark.parametrize(
+    "vendor",
+    [
+        "openai",
+        "gemini",
+        "anthropic",
+        "groq",
+        "mistral",
+        "moonshot",
+        "openrouter",
+        "xai",
+        "local",
+        "ollama",
+        "lmstudio",
+    ],
+)
+def test_saved_model_roundtrip_and_ticket_binding(monkeypatch, vendor):
+    from cli_agent_orchestrator.providers import model_api
+
+    local = vendor in model_api.LOCAL
+    body = {"name": "Review", "model": "org/my-model:7b", "vendor": vendor}
+    if local:
+        body["endpoint"] = "http://127.0.0.1:9123/v1/"
+    else:
+        body["api_key"] = KEY
+    base = "http://127.0.0.1:9889"
+    c = TestClient(main.app, base_url=base, client=("127.0.0.1", 2222), headers={"Origin": base})
+
+    def respond(req):
+        assert (
+            str(req.url)
+            == model_api.CLOUD.get(vendor, "http://127.0.0.1:9123/v1") + "/chat/completions"
+        )
+        assert req.headers.get("authorization") == (None if local else "Bearer " + KEY)
+        payload = json.loads(req.content)
+        assert payload["model"] == body["model"]
+        assert "thinking" not in payload
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "type": "function",
+                                    "function": {"name": "check_connection", "arguments": "{}"},
+                                    "id": "check",
+                                }
+                            ]
+                        },
+                    }
+                ]
+            },
+        )
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real(**kw, transport=httpx.MockTransport(respond))
+    )
+    url = PATH + "/models"
+    result = c.post(url, json=body)
+    assert result.status_code == 200 and KEY not in result.text
+    identity = result.json()["id"]
+    assert model_api.entries() == [result.json()]
+    assert model_api.load(identity).api_key.get_secret_value() == body.get("api_key", "")
+    ticket = connections.make_deepseek_ticket("deadbeef", connection_id=identity)
+    with pytest.raises(connections.ConnectionFailure):
+        connections.consume_deepseek_ticket("deadbeef", ticket, connection_id="model-" + "0" * 24)
+    with pytest.raises(connections.ConnectionFailure):
+        connections.consume_deepseek_ticket("deadbeef", ticket, connection_id=identity)
+    assert c.delete(url + "/" + identity).status_code == 200
+    with pytest.raises(connections.ConnectionFailure):
+        model_api.load(identity)
+
+
+def test_model_targets_redaction_and_support_check(monkeypatch):
+    base = "http://127.0.0.1:9889"
+    c = TestClient(main.app, base_url=base, client=("127.0.0.1", 2222), headers={"Origin": base})
+    body = {"name": "Trial", "model": "model", "vendor": "local", "api_key": KEY}
+    url = PATH + "/models"
+    for endpoint in (
+        "http://example.org:80",
+        "http://localhost:123@elsewhere",
+        "http://localhost:65536",
+        "http://127.0.0.1:123/../x",
+        "http://localhost:10/?test",
+    ):
+        result = c.post(url, json={**body, "endpoint": endpoint})
+        assert result.status_code == 422 and KEY not in result.text
+    body.update(vendor="openai")
+    assert c.post(url, json={**body, "endpoint": "http://127.0.0.1:9123/v1"}).status_code == 422
+    assert c.post(url, json=body, headers={"Origin": "https://example.com"}).status_code == 403
+    real = httpx.AsyncClient
+
+    def respond(req):
+        return httpx.Response(
+            code, json={"choices": [{"message": {"content": KEY}, "finish_reason": "stop"}]}
+        )
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real(**kw, transport=httpx.MockTransport(respond))
+    )
+    for code, reason in [
+        (401, "MODEL_KEY_INVALID"),
+        (429, "MODEL_QUOTA"),
+        (200, "MODEL_TOOLS_REQUIRED"),
+        (307, "MODEL_CHECK_FAILED"),
+    ]:
+        result = c.post(url, json=body)
+        assert result.status_code == 400 and KEY not in result.text
+        assert result.json()["detail"]["reason_code"] == reason
+
+
+def test_codex_picker_limited_to_displayable_local_fields(tmp_path, monkeypatch):
+    from cli_agent_orchestrator.models import provider_selection
+    from cli_agent_orchestrator.providers.codex_catalog import catalog
+
+    monkeypatch.setattr(provider_selection, "CAO_HOME_DIR", tmp_path)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "config.toml").write_text(
+        'model = "sample"\nmodel_reasoning_effort = "high"\nother = "private"'
+    )
+    cache = tmp_path / "models_cache.json"
+    cache.write_text(
+        '{"models":[{"slug":"sample","visibility":"list","supported_reasoning_levels":[{"effort":"medium"},{"effort":"xhigh"}],"other":"private"},{"visibility":"hide","slug":"excluded"}]}'
+    )
+    assert catalog() == {
+        "configured_model": "sample",
+        "configured_effort": "high",
+        "models": [{"id": "sample", "reasoning_levels": ["medium"]}],
+    }
+    cache.write_text("{")
+    assert catalog()["models"] == []

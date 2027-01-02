@@ -9,6 +9,7 @@ import { ProductShot } from '@/components/ProductShot'
 import { ExecutionMesh } from '@/components/ExecutionMesh'
 import { meshCopy } from '@/lib/mesh-copy'
 import { SiteFooter } from '@/components/SiteFooter'
+import { StartGuides } from '@/components/StartGuides'
 import { SiteHeader } from '@/components/SiteHeader'
 import { assetPath, canonicalUrl, site } from '@/lib/site'
 import { docsPath, localeCopy, type Locale } from '@/lib/locales'
@@ -30,11 +31,11 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
     { title: t.status, text: t.statusText, slug: 'web-ui' },
     { title: t.worktrees, text: t.worktreesText, slug: 'projects-and-worktrees' },
     { title: t.results, text: t.resultsText, slug: 'workflows-and-results' },
-    { title: t.cleanup, text: t.cleanupText, slug: 'housekeeping' },
+    { title: t.cleanup, text: t.cleanupText, slug: 'resource-model' },
   ]
   const gallery = [
     { name: 'session-workflow', label: t.session, alt: t.sessionAlt, slug: 'workflows-and-results' },
-    { name: 'agents', label: t.agents, alt: t.agentsAlt, slug: 'web-ui' },
+    { name: 'agents', label: t.agents, alt: t.agentsAlt, slug: 'profiles' },
     { name: 'housekeeping', label: t.housekeeping, alt: t.housekeepingAlt, slug: 'housekeeping' },
     { name: 'capacity', label: t.capacity, alt: t.capacityAlt, slug: 'resource-model' },
     { name: 'statistics', label: t.statistics, alt: t.statisticsAlt, slug: 'statistics' },
@@ -120,6 +121,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
               <a className="text-link" href={guide('getting-started')}>{t.quickSetup} <ArrowRight /></a>
             </div>
           </div>
+          <StartGuides locale={locale} />
         </section>
 
         <section className="desktop-app section-shell" aria-labelledby="app-title">
@@ -217,7 +219,8 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale }) {
             <p className="eyebrow">{t.providers}</p>
             <h2 id="team-title">{t.teamTitle}</h2>
             <p>{t.teamText}</p>
-            <a className="text-link" href={guide('providers')}>{t.compatibility} <ArrowRight /></a>
+            <p>{t.profilesText}</p>
+            <a className="text-link" href={guide('profiles')}>{t.profilesLink} <ArrowRight /></a>
           </div>
           <ZoomableImage className="provider-shot" src={assetPath('/media/provider-connections.png')} alt={t.providerAlt} width={1440} height={860} locale={locale} />
         </section>

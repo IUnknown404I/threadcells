@@ -16,13 +16,13 @@ The ordinary UI and packaged Docs do not implement general user login. Bind to `
 
 An installed PWA retains the same network trust boundary. Its service worker cannot provide offline operational state and does not cache APIs, terminals, authorization, workflows, results, or Statistics.
 
-### Operator authorization
+### Local access
 
-Sensitive control-plane mutations use a separate operator verifier provisioned by a distinct OS principal. The exact minimum secret length is five characters; longer randomly generated values are recommended.
+Settings take effect without a separate password. Confirm sensitive actions in the Windows dialog when prompted.
 
-ThreadCells stores a salted scrypt verifier and audit records. Protect the verifier and its parent directories from changes by the service account. The five-minute browser session uses an `HttpOnly`, `SameSite=Strict` cookie.
+Open the console from its local address and keep the same host and port. Check the proxy settings if you see a 403 response.
 
-This boundary protects configured mutations. It does not turn the whole Web UI into a multi-user authenticated application.
+Use a trusted PC or a private SSH tunnel. All local processes can control ThreadCells. Protect remote access with external authentication.
 
 ### Agent access
 
@@ -38,13 +38,13 @@ Per-terminal control credentials are scoped to the terminal/provider process. Th
 
 ### Telegram notifications
 
-Telegram delivery is optional, disabled by default, installation-global, and independent of project configuration. Its bot token is a write-only Web setting stored outside SQLite in the private ThreadCells state root as a runtime-owned `0600` regular file. Read APIs expose only safe configuration state. Operator authorization protects updates and explicit connection/test actions.
+Telegram · `0600`. Tokens are kept outside SQLite and never returned by the API.
 
 Lifecycle messages use fixed safe summaries and omit prompts, terminal output, exception bodies, paths, and credentials. External delivery is fail-open for workflow execution and durably de-duplicated; enabling notifications does not replay events observed while disabled.
 
 ## Data sensitivity
 
-Treat the SQLite database, terminal logs, prompts, results, attachments, managed worktrees, backups, operator verifier, and provider-native rollout history as sensitive. They may contain proprietary code or user-supplied content even when ThreadCells itself avoids logging credentials.
+Protect the state directory, backups and API keys. Never log credentials.
 
 Do not put plaintext operator/provider/Telegram secrets in repositories, environment dumps, support bundles, telemetry, browser storage, API responses, or screenshots.
 
@@ -52,9 +52,9 @@ Do not put plaintext operator/provider/Telegram secrets in repositories, environ
 
 Housekeeping is plan-first and fails closed. Unknown, unreadable, open, active, referenced, identity-changed, or metadata-incomplete resources remain protected. Backups are never automatically deleted.
 
-Full Cleanup is a more aggressive retention mode inside the same Housekeeping authority, not a separate deletion subsystem. It reuses the server-side operator session and permanent-action confirmation, accepts no caller-selected filesystem path, serializes with launch/provider/Heavy admission, and revalidates an all-idle lifecycle immediately before mutation. The active release, SQLite state, Ready-agent continuation authority, credentials/provider state, current source/tool authority, and ambiguous resources remain protected. Proven inactive local rollback releases are intentionally removed only by this explicit operation.
+Full Cleanup · Review the preview and confirm the exact plan before deleting files. A new plan requires a new confirmation.
 
-Pathname deletion is confined to the socket-activated root helper. It reauthenticates the same operator authority, accepts only an exact canonical plan ID, requires the control-plane process to hold every admission fence, and locks quarantined directory identities against runtime-user replacement before descriptor-relative deletion. The unprivileged API has no arbitrary-path or weaker fallback operation.
+Only the Linux helper can delete approved paths. It checks the plan and idle state. Arbitrary paths are rejected.
 
 Deployment preserves a rollback runtime and database backup. Publication, public network exposure, and destructive history changes remain separate owner decisions.
 
@@ -66,7 +66,7 @@ Deployment preserves a rollback runtime and database backup. Publication, public
 - Back up and test restore of durable state.
 - Inspect diffs/results before merge, deployment, or publication.
 - Preserve loopback or authenticated-proxy access controls.
-- Rotate provider credentials and replace the operator verifier through a safe administrative process.
+- Check local access and confirm that the console is not publicly accessible.
 
 ## Reporting a security issue
 

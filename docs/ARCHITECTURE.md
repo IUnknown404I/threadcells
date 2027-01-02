@@ -55,6 +55,6 @@ Resident supervisors, provider executions, Work contexts, and Heavy executions h
 
 ## Security boundary
 
-ThreadCells assumes one trusted host and operator environment. General UI access is protected externally by loopback/SSH or an authenticated reverse proxy. Sensitive Settings mutations use a distinct operator-verifier/session boundary, but that is not a general login system.
+Use a trusted PC or a private SSH tunnel. All local processes can control ThreadCells. Protect remote access with external authentication.
 
 Provider packages and native CLIs are trusted executable code. Imported configuration is constrained declarative data. See [Security model](SECURITY_MODEL.md).

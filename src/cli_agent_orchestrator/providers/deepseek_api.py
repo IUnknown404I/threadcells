@@ -26,6 +26,7 @@ from cli_agent_orchestrator.providers.deepseek_tools import AgentTools
 if TYPE_CHECKING:
     from cli_agent_orchestrator.providers.base import BaseProvider
     from cli_agent_orchestrator.providers.deepseek_terminal import TurnContext
+    from cli_agent_orchestrator.providers.model_api import ModelConnection
 
 API_URL = "https://api.deepseek.com"
 MAX_ROUNDS = 16
@@ -62,19 +63,25 @@ def factory(context: ProviderLaunchContext, settings: AdapterSettings) -> BasePr
 
 
 class DeepSeekDriver:
-    def __init__(self, context: TurnContext):
+    def __init__(self, context: TurnContext, *, connection: ModelConnection | None = None):
+        self.connection = connection
         self.context = context
         self.tools = AgentTools(context)
-        self.client = httpx.AsyncClient(
-            base_url=API_URL,
-            headers={"Authorization": "Bearer " + context.api_key},
-            follow_redirects=False,
-            timeout=httpx.Timeout(120, connect=10),
+        self.client = (
+            connection.client()
+            if connection
+            else httpx.AsyncClient(
+                base_url=API_URL,
+                headers={"Authorization": "Bearer " + context.api_key},
+                follow_redirects=False,
+                timeout=httpx.Timeout(120, connect=10),
+            )
         )
-        self.history: list[list[dict[str, Any]]] = []
+        # Private transport state only. Never forward this to the terminal or usage store.
+        self._history: list[list[dict[str, Any]]] = []
 
     async def start(self) -> None:
-        if self.context.model not in DEEPSEEK_MODELS:
+        if not self.connection and self.context.model not in DEEPSEEK_MODELS:
             raise ConnectionFailure("INVALID_PROVIDER_SELECTION")
         await self.tools.start()
 
@@ -82,6 +89,7 @@ class DeepSeekDriver:
         try:
             await self.tools.close()
         finally:
+            self._history.clear()
             await self.client.aclose()
 
     async def handle_turn(self, text: str) -> str:
@@ -90,27 +98,36 @@ class DeepSeekDriver:
             system += "\nUse the local functions by their exact names. Claim any required workflow receipt before performing work. Submit delegated results with submit_handoff_result_v1 when requested."
         prefix = [{"role": "system", "content": system}]
         turn: list[dict[str, Any]] = [{"role": "user", "content": text}]
+        effort = self.context.reasoning_effort
+        thinking = self.connection is None and effort in ("low", "high")
         for _ in range(MAX_ROUNDS):
             if len(json.dumps(turn, ensure_ascii=False)) + len(system) > MAX_CONTEXT:
                 raise ConnectionFailure("DEEPSEEK_CONTEXT_LIMIT")
             while (
-                self.history
-                and len(json.dumps([self.history, turn], ensure_ascii=False)) + len(system)
+                self._history
+                and len(json.dumps([self._history, turn], ensure_ascii=False)) + len(system)
                 > MAX_CONTEXT
             ):
-                self.history.pop(0)
+                self._history.pop(0)
             body: dict[str, Any] = {
                 "model": self.context.model,
-                "messages": prefix + [m for pair in self.history for m in pair] + turn,
-                "thinking": {"type": "disabled"},
-                "max_tokens": 8192,
+                "messages": prefix + [m for pair in self._history for m in pair] + turn,
                 "stream": False,
             }
+            if self.connection:
+                body.update(self.connection.output_limit())
+            else:
+                body["max_tokens"] = 8192
+                body["thinking"] = {"type": "enabled" if thinking else "disabled"}
+                if thinking:
+                    body["reasoning_effort"] = effort
             if self.tools.schemas:
                 body["tools"] = self.tools.schemas
             try:
                 async with asyncio.timeout(180):
-                    response = await self.client.post("/chat/completions", json=body)
+                    response = await self.client.post(
+                        "chat/completions" if self.connection else "/chat/completions", json=body
+                    )
                 if response.status_code != 200:
                     code = {
                         401: "DEEPSEEK_KEY_INVALID",
@@ -133,21 +150,29 @@ class DeepSeekDriver:
                 answer = msg.get("content") or ""
                 if not isinstance(answer, str):
                     raise ValueError
+                assistant: dict[str, Any] = {"role": "assistant", "content": answer}
+                # DeepSeek requires every prior assistant message (including final
+                # replies) to retain this field when tools accompany the request.
+                if thinking and self.tools.schemas and msg.get("reasoning_content") is not None:
+                    if not isinstance(msg["reasoning_content"], str):
+                        raise ValueError
+                    assistant["reasoning_content"] = msg["reasoning_content"]
                 if (
                     choice["finish_reason"] == "stop"
                     and not msg.get("tool_calls")
                     and answer.strip()
                 ):
-                    turn.append({"role": "assistant", "content": answer})
-                    self.history.append(turn)
-                    self.history = self.history[-10:]
+                    turn.append(assistant)
+                    self._history.append(turn)
+                    self._history = self._history[-10:]
                     return answer
                 if choice["finish_reason"] != "tool_calls":
                     raise ConnectionFailure("DEEPSEEK_INCOMPLETE_RESPONSE")
                 calls = msg["tool_calls"]
                 if not isinstance(calls, list) or not 1 <= len(calls) <= 12:
                     raise ValueError
-                turn.append({"role": "assistant", "content": answer, "tool_calls": calls})
+                assistant["tool_calls"] = calls
+                turn.append(assistant)
                 for call in calls:
                     function = call["function"]
                     name = function["name"]

@@ -2,6 +2,8 @@
 
 After [Quick Setup](../QUICK_SETUP.md), leave ThreadCells running and [connect a provider](PROVIDERS.md). Ask a developer to edit a sample README, then have a reviewer check the diff. Provider charges may apply.
 
+[Release notes](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · First task · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Russian](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+
 ## Create a practice repository
 
 Open a second terminal on the computer running ThreadCells. Run only the block for your system and save the absolute path on the last line. The author name and email apply only to this sample commit.
@@ -49,13 +51,13 @@ Register only repositories you trust. Codex can load their settings and run hook
 
 Open `http://127.0.0.1:9889`. For a remote server, connect through the [SSH tunnel](REMOTE_ACCESS.md) first.
 
-1. Under **Settings → General → Projects**, select **Register New Project**. Enter a name, paste the path and leave directory creation unchecked. Select **Register project**, check the path and confirm.
+1. Under **Settings → Projects**, select **Register New Project**. Enter a name, paste the path and leave directory creation unchecked. Select **Register project**, check the path and confirm.
 2. Choose **Home → Create Session**. Pick an available provider and a compatible [profile](PROFILES.md).
 3. Select the sample under **Project** and check the path. Choose **Create Session** once. This starts the terminal. You will send the task in the next step.
 
 ## Send the task
 
-In **Agents → Sessions**, expand the new session if it is still closed. On the agent’s card, select **Open Workflow Composer**, paste the request below and choose **Send task**.
+In **Agents → Sessions**, expand the new session if it is still closed. On the agent’s card, select **Task**, paste the request below and choose **Send task**.
 
 ```text
 Add a two-line Usage section to README.md. Change only that file.

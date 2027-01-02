@@ -71,7 +71,7 @@ describe('session creation and canonical ordering', () => {
     const spawnButtons = screen.getAllByText('Create Session')
     fireEvent.click(spawnButtons[spawnButtons.length - 1])
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'CAO-UI-T1-IMPLEMENTATION', undefined, undefined, undefined, undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'CAO-UI-T1-IMPLEMENTATION', undefined, undefined, undefined, { provider_override: true }))
   })
 
   it('uses canonical runtime availability and explains disabled provider CLIs', async () => {
@@ -111,7 +111,7 @@ describe('session creation and canonical ordering', () => {
       'codex',
       'developer',
       'CAO — Mobile UI Adaptation',
-      undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, { provider_override: true },
     ))
   })
 
@@ -123,7 +123,7 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.change(screen.getByPlaceholderText('e.g. THREADCELLS-UI-IMPLEMENTATION'), { target: { value: 'a.b.c' } })
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'a_b_c', undefined, undefined, undefined, undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', 'a_b_c', undefined, undefined, undefined, { provider_override: true }))
   })
 
   it('keeps a user-selected main Create Session provider', async () => {
@@ -140,7 +140,7 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, undefined, undefined, undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, undefined, undefined, { provider_override: true }))
   })
 
   it('keeps launch blocked on a project error, retries and restores focus inside the dialog', async () => {
@@ -186,7 +186,7 @@ describe('session creation and canonical ordering', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Developer' }))
     fireEvent.click(screen.getAllByText('Create Session').slice(-1)[0])
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, 'project-b', expect.any(String), undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, 'project-b', expect.any(String), { provider_override: true }))
   })
 
   it('reuses one work-context request identity after an uncertain Project launch response', async () => {
@@ -219,7 +219,7 @@ describe('session creation and canonical ordering', () => {
     const spawnButtons = screen.getAllByText('Create Session')
     fireEvent.click(spawnButtons[spawnButtons.length - 1])
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, undefined, undefined, undefined))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'developer', undefined, undefined, undefined, undefined, { provider_override: true }))
     expect(screen.getByRole('alert')).toHaveTextContent("Session 'cao-duplicate' already exists")
   })
 
@@ -238,14 +238,13 @@ describe('session creation and canonical ordering', () => {
     expect(screen.getByRole('button', { name: 'Creating...' })).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByText('Working Directory')).not.toBeInTheDocument()
     expect(create).toHaveBeenCalledTimes(1)
-    expect(create).toHaveBeenCalledWith('codex', 'developer', undefined, undefined, undefined, undefined, undefined)
+    expect(create).toHaveBeenCalledWith('codex', 'developer', undefined, undefined, undefined, undefined, { provider_override: true })
 
     resolveCreate()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Creating...' })).not.toBeInTheDocument())
   })
 
   it('offers the six roles without asking for a password or an operator session', async () => {
-    const login = vi.spyOn(api, 'createOperatorSession')
     const create = vi.spyOn(api, 'createSession').mockResolvedValue({} as never)
     const roles = ['architect', 'developer', 'reviewer', 'frontend', 'investigator', 'supervisor']
     vi.mocked(api.listProfiles).mockResolvedValue(roles.map(name => ({ name, description: name, source: 'built-in' })))
@@ -253,12 +252,15 @@ describe('session creation and canonical ordering', () => {
     const picker = within(await screen.findByRole('group', { name: 'Choose a role' }))
     expect(picker.getAllByRole('button')).toHaveLength(6)
     expect(picker.getByRole('button', { name: 'Supervisor' })).toHaveAttribute('aria-pressed', 'true')
+    const designer = picker.getByRole('button', { name: 'UX/UI designer' })
+    expect(designer).toHaveAttribute('data-profile', 'frontend')
+    fireEvent.click(designer)
+    expect(screen.getByText(/Plans user journeys/)).toHaveTextContent('can build the interface')
     fireEvent.click(picker.getByRole('button', { name: 'Bug investigator' }))
     expect(screen.getByText(/Traces a bug/)).toHaveTextContent('without editing files')
     expect(document.querySelector('input[type=password]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Create Session' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'investigator', undefined, undefined, undefined, undefined, undefined))
-    expect(login).not.toHaveBeenCalled()
+    await waitFor(() => expect(create).toHaveBeenCalledWith('kiro_cli', 'investigator', undefined, undefined, undefined, undefined, { provider_override: true }))
   })
 
   it.each([false, true])('focuses a newly created agent unless the user moved on (%s)', async movedOn => {
@@ -509,7 +511,7 @@ describe('session creation and canonical ordering', () => {
     expect(screen.getAllByRole('button').some(button => button.textContent?.includes('codex'))).toBe(true)
     expect(screen.getByRole('button', { name: 'Developer' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'codex', 'developer', '/srv/session-root', undefined, undefined))
+    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'codex', 'developer', '/srv/session-root', undefined, { provider_override: true }))
   })
 
   it('keeps Add Agent project inheritance blank until deliberately selected and resolves its canonical path', async () => {
@@ -535,7 +537,7 @@ describe('session creation and canonical ordering', () => {
     fireEvent.click(screen.getByText('B'))
     expect(screen.getByTestId('add-agent-resolved-working-directory')).toHaveTextContent('/b')
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'kiro_cli', 'developer', '/b', 'b', undefined))
+    await waitFor(() => expect(addTerminal).toHaveBeenCalledWith('cao-existing', 'kiro_cli', 'developer', '/b', 'b', { provider_override: true }))
   })
 
   it('defaults to developer and excludes a second supervisor when the active session already has one', async () => {

@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, Radio, Send, ShieldCheck } from 'lucide-react'
 import { api, TelegramSettings as TelegramSettingsState } from '../api'
 import { ConfirmModal } from './ConfirmModal'
-import { OperatorAccessCard, useOperatorAccess } from './OperatorAccess'
 import { useI18n, type TranslationKey } from '../i18n'
 import { formatAbsoluteTimestamp, useTimeZone } from '../timeZone'
 
@@ -18,7 +17,6 @@ const RESULT_LABELS: Record<string, TranslationKey> = {
 export function TelegramSettings() {
   const { locale, t } = useI18n()
   const { timeZone } = useTimeZone()
-  const access = useOperatorAccess()
   const [settings, setSettings] = useState<TelegramSettingsState | null>(null)
   const [enabled, setEnabled] = useState(false)
   const [chatId, setChatId] = useState('')
@@ -78,7 +76,6 @@ export function TelegramSettings() {
       }
     } catch (reason: any) {
       setError(reason.message || t('telegram.operationFailed'))
-      await access.refresh()
     } finally { setBusy(null) }
   }
 
@@ -103,7 +100,6 @@ export function TelegramSettings() {
       <div className="min-w-0"><h1 id="telegram-settings-heading" className="text-xl font-semibold text-white">{t('telegram.title')}</h1><p className="mt-1 max-w-3xl text-sm leading-6 text-gray-400">{t('telegram.description')}</p></div>
       <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${settings.configuration_state === 'enabled' ? 'bg-emerald-500/10 text-emerald-300' : settings.configuration_state === 'invalid' ? 'bg-red-500/10 text-red-300' : 'bg-gray-800 text-gray-400'}`}>{statusLabel}</span>
     </div>
-    <OperatorAccessCard access={access} compact />
     <fieldset disabled={busy !== null} className="min-w-0 space-y-5 border-t border-gray-800 pt-4">
       <Toggle label={t('telegram.enableLabel')} value={enabled} onChange={setEnabled}>
         <span>
@@ -126,10 +122,10 @@ export function TelegramSettings() {
         <span className="mt-1 block text-xs leading-5 text-gray-400">{t('telegram.tokenHelp')}</span>
       </label>
       <div className="flex flex-wrap gap-2">
-        <button disabled={!access.status?.authenticated || busy !== null} onClick={() => void run('save')} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white disabled:opacity-40"><ShieldCheck size={15}/>{busy === 'save' ? t('common.saving') : t('telegram.save')}</button>
-        <button disabled={!access.status?.authenticated || busy !== null || dirty || !settings.token_configured} onClick={() => void run('check')} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-4 text-sm text-gray-300 disabled:opacity-40"><Radio size={15}/>{busy === 'check' ? t('common.checking') : t('telegram.check')}</button>
-        <button disabled={!access.status?.authenticated || busy !== null || dirty || !configured} onClick={() => void run('test')} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-4 text-sm text-gray-300 disabled:opacity-40"><Send size={15}/>{busy === 'test' ? t('common.sending') : t('telegram.sendTest')}</button>
-        <button disabled={!access.status?.authenticated || busy !== null || dirty || settings.token_state === 'missing'} onClick={() => setConfirmClear(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-800/70 px-4 text-sm text-red-300 disabled:opacity-40">{t('telegram.clear')}</button>
+        <button disabled={busy !== null} onClick={() => void run('save')} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white disabled:opacity-40"><ShieldCheck size={15}/>{busy === 'save' ? t('common.saving') : t('telegram.save')}</button>
+        <button disabled={busy !== null || dirty || !settings.token_configured} onClick={() => void run('check')} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-4 text-sm text-gray-300 disabled:opacity-40"><Radio size={15}/>{busy === 'check' ? t('common.checking') : t('telegram.check')}</button>
+        <button disabled={busy !== null || dirty || !configured} onClick={() => void run('test')} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-4 text-sm text-gray-300 disabled:opacity-40"><Send size={15}/>{busy === 'test' ? t('common.sending') : t('telegram.sendTest')}</button>
+        <button disabled={busy !== null || dirty || settings.token_state === 'missing'} onClick={() => setConfirmClear(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-800/70 px-4 text-sm text-red-300 disabled:opacity-40">{t('telegram.clear')}</button>
       </div>
       {dirty && <p role="status" className="text-sm text-amber-200">{t('telegram.saveFirst')}</p>}
     </fieldset>

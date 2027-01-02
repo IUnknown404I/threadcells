@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Search, Menu, X, ZoomIn } from 'lucide-react'
+import { GuideDownload } from './FirstSteps'
 import { appLocales, useI18n, type AppLocale, type TranslationKey } from '../i18n'
 
 type Heading = { level: string; text: string; anchor: string }
@@ -345,6 +346,7 @@ export function DocsPanel() {
       <section ref={article} tabIndex={-1} className="min-w-0 flex-1 py-3 focus-visible:outline-none lg:px-4" onClick={followLink}>
         {current ? <>
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">{groupLabel(current.group)}</p>
+          {current.slug === 'first-agent' && <GuideDownload/>}
           <Markdown key={locale + slug} markdown={current.markdown}/>
           <nav aria-label={t('docs.pages')} className="mt-10 grid gap-3 border-t border-gray-800 pt-5 sm:grid-cols-2">
             {previous && <button className="flex min-w-0 items-center gap-2 rounded-xl border border-gray-700 p-3 text-left text-sm text-gray-300 hover:border-emerald-600 hover:text-white"

@@ -24,6 +24,8 @@ The download buttons and structured data use [downloads.json](../downloads.json)
 
 The static `/llms.txt` route publishes the canonical guide URLs and release assets from the same manifest. Its links use `SITE_URL`, including the repository base path.
 
+The English and Russian quick guides on the landing page and documentation index come from `web/public/threadcells-start-en.pdf` and `web/public/threadcells-start-ru.pdf`. The build copies them under the site base path. The browser checks verify the PDF headers, and the locale checks verify link destinations and language order.
+
 The screenshots and videos show the console with sample data. After a media or headline change, build the site, run `npm run media:social` and rebuild to include the new share image. The capture updates the image’s SHA-256 digest in both `brand/ASSET_MANIFEST.json` and `brand/SHA256SUMS`. Review these changes with the image.
 
 `SITE_URL` is the externally reachable deployment root, including any repository Pages subpath. The current public authority is `https://iunknown404i.github.io/threadcells`; a future owner-approved custom domain can replace it without changing routes. The canonical repository is `https://github.com/IUnknown404I/threadcells`. Set `NEXT_PUBLIC_BASE_PATH=/threadcells` for repository Pages hosting; public Docs always remain part of this same static export.

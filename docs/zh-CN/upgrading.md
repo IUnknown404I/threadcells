@@ -1,7 +1,7 @@
 ---
 slug: upgrading
 source: docs/UPGRADING.md
-source_sha256: sha256:6ad8dd1d585eb8bb2f0560fd0d506d0a2774f6a0906c7f61197d7c6e60a4bdc7
+source_sha256: sha256:ff484c3ecc41feaf66fbba954c38abc47c6eeda0b57f86c902697de327357b03
 ---
 # 升级 ThreadCells
 
@@ -49,7 +49,7 @@ python3 scripts/verify_local_candidate.py --candidate "$candidate"
 2. 打开 Home 并检查容量/磁盘状态。
 3. 打开现有 Agents/Flows，并确认持久化关系仍存在。
 4. 比较 Settings 和 Spawn 中的提供商就绪状态。
-5. 确认操作员授权已配置，且受保护变更在解锁前仍保持锁定。
+5. 检查本地访问，确保控制台不对外开放。
 6. 打开 Statistics，并确认刷新/重启不会重复用量。
 7. 打开 Docs 路由并验证打包构建身份。
 8. 检查终端流/重新连接。

@@ -1,7 +1,7 @@
 ---
 slug: deployment
 source: docs/DEPLOYMENT.md
-source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a75e8e9a
+source_sha256: sha256:e54610d07eb905458519a8492452f281c3c32a02c1eea7a52b7b140b6902fd80
 ---
 # 本地部署
 
@@ -63,7 +63,7 @@ sudo python3 deployment/promote-ops-p1.py \
 - 健康状态和 Settings → About 构建身份；
 - Home、Agents、Flows、Statistics、Settings、Docs 和 Spawn Agent；
 - 提供商清单和一次安全预检；
-- 操作员已配置/锁定/解锁/受保护变更行为；
+- 检查本地访问，确保控制台不对外开放。
 - 全局 Telegram 安全配置状态；仅当已配置原生凭据时，才进行显式连接/测试行为；
 - 终端连接与重新连接；
 - 工作流/结果延续；

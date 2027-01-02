@@ -120,6 +120,9 @@ function rewriteLinks(markdown: string, source: string, slugs: Map<string, strin
       return `](/media/${path.basename(resolved)})`
     }
     if (resolved === path.join(productRoot, 'downloads.json')) return '](/downloads.json)'
+    if (path.dirname(resolved) === path.join(productRoot, 'web/public') && /^threadcells-start-(en|ru)\.pdf$/.test(path.basename(resolved))) {
+      return '](/' + path.basename(resolved) + ')'
+    }
     if (path.dirname(resolved) === path.join(productRoot, 'web/public/media/screenshots') && path.extname(resolved) === '.webp') {
       const media = path.join(productRoot, 'website/public/media/screenshots', path.basename(resolved))
       if (!fs.existsSync(media)) throw new Error('Missing public documentation media: ' + target)
@@ -157,7 +160,7 @@ function loadDocs(locale: Locale): PublicDoc[] {
       locale,
       group: localeCopy[locale].docsUi.groups[item.group] || item.group,
       title: locale === 'en' && item.title ? item.title : markdownTitle(original, item.slug),
-      description: description(original, locale),
+      description: item.slug === 'getting-started' ? localeCopy[locale].docsUi.quickSetupHint : description(original, locale),
       headings: headingRows(original),
       markdown: rewriteLinks(original, paths.get(item.slug)!, sources, locale),
     }

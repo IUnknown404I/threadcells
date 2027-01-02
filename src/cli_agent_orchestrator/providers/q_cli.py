@@ -36,11 +36,13 @@ class QCliProvider(BaseProvider):
         window_name: str,
         agent_profile: str,
         allowed_tools: Optional[list] = None,
+        model: Optional[str] = None,
     ):
         super().__init__(terminal_id, session_name, window_name, allowed_tools)
         # TODO: remove the ._initialized if it's not referenced anywhere
         self._initialized = False
         self._agent_profile = agent_profile
+        self._model = model
         # Create dynamic prompt pattern based on agent profile (ANSI-free)
         # Matches: [agent] !> or [agent] > or [agent] X% > or [agent] λ > or [agent] X% λ >
         # after ANSI codes are stripped
@@ -53,6 +55,8 @@ class QCliProvider(BaseProvider):
     def initialize(self) -> bool:
         """Initialize Q CLI provider by starting q chat command."""
         argv = ["q", "chat", "--agent", self._agent_profile]
+        if self._model:
+            argv.extend(["--model", self._model])
         if sys.platform == "win32":
             tmux_client.launch_provider(
                 self.session_name, self.window_name, native_windows.provider_argv(argv)

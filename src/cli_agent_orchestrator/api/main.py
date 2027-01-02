@@ -36,6 +36,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, field_validator
 from starlette.concurrency import run_in_threadpool
+from starlette.types import ASGIApp, Receive, Scope, Send
 from watchdog.observers.polling import PollingObserver
 
 from cli_agent_orchestrator.cli.commands.init import seed_default_skills
@@ -79,6 +80,7 @@ from cli_agent_orchestrator.constants import (
     SERVER_VERSION,
     TERMINAL_LOG_DIR,
 )
+from cli_agent_orchestrator.models.disk_policy import DiskPolicy
 from cli_agent_orchestrator.models.flow import Flow
 from cli_agent_orchestrator.models.inbox import MessageStatus, OrchestrationType
 from cli_agent_orchestrator.models.project import Project, UpdateProject
@@ -90,6 +92,7 @@ from cli_agent_orchestrator.models.provider_selection import (
 from cli_agent_orchestrator.models.result import HandoffResultDocumentV1
 from cli_agent_orchestrator.models.terminal import Terminal, TerminalId, TerminalLifecycle
 from cli_agent_orchestrator.plugins import PluginRegistry
+from cli_agent_orchestrator.providers import model_api
 from cli_agent_orchestrator.providers.connections import ConnectionFailure
 from cli_agent_orchestrator.providers.contracts import (
     classify_provider_preflight,
@@ -262,12 +265,7 @@ class CapacitySettingsUpdate(BaseModel):
     max_provider_executions: int = Field(ge=1, le=50)
     max_work_contexts: int = Field(ge=1, le=50)
     max_heavy_execution_slots: int = Field(ge=1, le=50)
-
-
-class OperatorLoginRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    secret: str = Field(min_length=5, max_length=4096)
+    disk_policy: DiskPolicy | None = None
 
 
 class IndeterminateEffectRetirementRequest(BaseModel):
@@ -287,6 +285,10 @@ class RegistryImportRequest(BaseModel):
 
     document: Dict[str, object]
     duplicate_builtin: bool = False
+
+
+class ProfileImportRequest(RegistryImportRequest):
+    expected_revision: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class ProfileEnabledUpdate(BaseModel):
@@ -740,6 +742,10 @@ app = FastAPI(
 @app.exception_handler(RequestValidationError)
 async def safe_request_validation_error(request: Request, exc: RequestValidationError):
     """Never echo sensitive payloads from a framework validation error."""
+    if request.url.path.startswith("/api/v1/provider-connections/models"):
+        return JSONResponse(
+            status_code=422, content={"detail": {"reason_code": "MODEL_INPUT_INVALID"}}
+        )
     if request.url.path.startswith("/api/v1/provider-connections/"):
         return JSONResponse(
             status_code=422, content={"detail": {"reason_code": "DEEPSEEK_KEY_INVALID"}}
@@ -893,11 +899,10 @@ async def get_orchestration_capacity_endpoint() -> Dict:
 async def update_orchestration_capacity_endpoint(
     body: CapacitySettingsUpdate,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     """Atomically update capacity; active work is projected as draining, never killed."""
-    actor = _require_operator(request, authorization)
-    set_capacity_settings(body.model_dump(), actor=actor)
+    actor = _require_operator(request)
+    set_capacity_settings(body.model_dump(exclude_none=True), actor=actor)
     return get_resource_status()
 
 
@@ -911,9 +916,8 @@ async def get_telegram_settings_endpoint() -> Dict:
 async def update_telegram_settings_endpoint(
     body: TelegramSettingsUpdate,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
-    actor = _require_operator(request, authorization)
+    actor = _require_operator(request)
     try:
         values = body.model_dump(exclude={"bot_token"})
         values["bot_token"] = body.bot_token
@@ -928,27 +932,21 @@ async def update_telegram_settings_endpoint(
 @app.post("/api/v1/telegram/check")
 async def check_telegram_connection_endpoint(
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
-    from starlette.concurrency import run_in_threadpool
 
-    _require_operator(request, authorization)
+    _require_operator(request)
     return await run_in_threadpool(telegram_notification_service.check_connection)
 
 
 @app.post("/api/v1/telegram/test")
 async def send_telegram_test_endpoint(
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
-    from starlette.concurrency import run_in_threadpool
 
-    _require_operator(request, authorization)
+    _require_operator(request)
     return await run_in_threadpool(telegram_notification_service.send_test_notification)
 
 
-OPERATOR_SESSION_COOKIE = "threadcells_operator_session"
-OPERATOR_SESSION_TTL_SECONDS = 300
 TRUSTED_PROXY_ORIGINS_ENV = "THREADCELLS_TRUSTED_PROXY_ORIGINS"
 LEGACY_TRUSTED_PROXY_ORIGINS_ENV = "THREADMESH_TRUSTED_PROXY_ORIGINS"
 
@@ -999,60 +997,91 @@ def _trusted_proxy_origins() -> set[str]:
     return origins
 
 
-def _validated_operator_browser_origin(request: Request) -> Optional[str]:
-    """Validate an Origin header against loopback or explicit proxy origins."""
-    supplied = request.headers.get("origin")
-    if not supplied:
-        return None
-    origin = _canonical_http_origin(supplied)
-    base_origin = _canonical_http_origin(str(request.base_url))
-    if origin is None or base_origin is None:
-        raise _OperatorOriginError("operator session origin mismatch")
-    if origin != base_origin and origin not in _trusted_proxy_origins():
-        raise _OperatorOriginError("operator session origin mismatch")
-    return origin
-
-
-def _operator_auth_error(exc: Exception) -> HTTPException:
-    from cli_agent_orchestrator.services.operator_auth_service import (
-        OperatorAuthUnavailable,
-    )
-
-    if isinstance(exc, OperatorAuthUnavailable):
-        return HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"reason_code": "OPERATOR_AUTH_NOT_CONFIGURED"},
-        )
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail={"reason_code": "OPERATOR_AUTHENTICATION_FAILED"},
-    )
-
-
-def _require_operator(request: Request, authorization: Optional[str]) -> str:
-    from cli_agent_orchestrator.clients.database import authenticate_operator_session
-    from cli_agent_orchestrator.services.operator_auth_service import (
-        OperatorAuthenticationError,
-        authenticate_operator_secret,
-        load_operator_verifier,
-    )
-
+def _browser_origin_allowed(origin: str | None, expected: str | None) -> bool:
+    if not origin:
+        return False
+    if origin == expected:
+        return True
     try:
-        # Removing the configured authority invalidates even unexpired cookies.
-        load_operator_verifier()
-        session_token = request.cookies.get(OPERATOR_SESSION_COOKIE)
-        if session_token:
-            session_id = authenticate_operator_session(session_token)
-            if session_id:
-                _validated_operator_browser_origin(request)
-                return f"operator_session:{session_id}"
-        prefix = "Bearer "
-        if authorization and authorization.startswith(prefix):
-            authenticate_operator_secret(authorization[len(prefix) :])
-            return "operator_bearer"
-        raise OperatorAuthenticationError("operator authentication failed")
-    except (OperatorAuthenticationError, RuntimeError, _OperatorOriginError) as exc:
-        raise _operator_auth_error(exc) from exc
+        return origin in _trusted_proxy_origins()
+    except _OperatorOriginError:
+        return False
+
+
+class LocalRequestGuard:
+    """Block foreign pages before processing any browser mutation, including terminal input."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            client = scope.get("client")
+            if not client or client[0] not in ("127.0.0.1", "::1"):
+                await JSONResponse(
+                    {"detail": {"reason_code": "LOCAL_ACCESS_REQUIRED"}}, status_code=403
+                )(scope, receive, send)
+                return
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD", "OPTIONS"):
+            request = Request(scope)
+            origins = request.headers.getlist("origin")
+            if request.headers.get("sec-fetch-site") not in (None, "same-origin") or (
+                origins
+                and (
+                    len(origins) != 1
+                    or not _browser_origin_allowed(
+                        _canonical_http_origin(origins[0]),
+                        _canonical_http_origin(str(request.base_url)),
+                    )
+                )
+            ):
+                await JSONResponse(
+                    {"detail": {"reason_code": "LOCAL_ACCESS_REQUIRED"}}, status_code=403
+                )(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(LocalRequestGuard)
+
+
+def _require_operator(request: Request) -> str:
+    """Passwordless local control plane. Never grant access from a cookie or bearer."""
+    headers = request.headers
+    local = ("127.0.0.1", "::1", "localhost")
+    denied = HTTPException(403, detail={"reason_code": "LOCAL_ACCESS_REQUIRED"})
+    if (
+        not request.client
+        or request.client.host not in local[:2]
+        or request.url.hostname not in local
+        or len(headers.getlist("host")) != 1
+    ):
+        raise denied
+    origins = headers.getlist("origin")
+    if len(origins) > 1:
+        raise denied
+    same_site = headers.get("sec-fetch-site")
+    if same_site not in (None, "same-origin"):
+        raise denied
+    forwarded = any(
+        h in headers
+        for h in ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto")
+    )
+    if origins:
+        origin = _canonical_http_origin(origins[0])
+        if origin and not forwarded and origin == _canonical_http_origin(str(request.base_url)):
+            return "local_browser"
+        try:
+            if origin and origin in _trusted_proxy_origins():
+                return "trusted_proxy"
+        except _OperatorOriginError:
+            pass
+    elif not forwarded:
+        if request.method == "GET" and same_site == "same-origin":
+            return "local_browser"
+        if same_site is None and headers.get("x-threadcells-client") == "cli":
+            return "local_cli"
+    raise denied
 
 
 @app.post("/api/v1/workflow-effects/{effect_id}/retire-indeterminate")
@@ -1060,10 +1089,9 @@ async def retire_indeterminate_effect_endpoint(
     effect_id: int,
     body: IndeterminateEffectRetirementRequest,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     """Preserve an unknown outcome while permanently stopping future execution."""
-    _require_operator(request, authorization)
+    _require_operator(request)
     from cli_agent_orchestrator.clients.database import retire_indeterminate_workflow_effect
 
     result = await _run_workflow_io(
@@ -1080,87 +1108,6 @@ async def retire_indeterminate_effect_endpoint(
             detail={"reason_code": result.get("reason_code")},
         )
     return result
-
-
-@app.get("/operator/session")
-async def get_operator_session_endpoint(request: Request) -> Dict:
-    """Project operator-auth readiness without exposing verifier material or paths."""
-    from cli_agent_orchestrator.clients.database import get_operator_session_status
-    from cli_agent_orchestrator.services.operator_auth_service import (
-        OPERATOR_VERIFIER_FILE_ENV,
-        OperatorAuthUnavailable,
-        load_operator_verifier,
-    )
-
-    try:
-        load_operator_verifier()
-    except (OperatorAuthUnavailable, RuntimeError) as exc:
-        reference_present = bool(os.environ.get(OPERATOR_VERIFIER_FILE_ENV))
-        if reference_present:
-            logger.warning("Configured operator verifier failed safe validation: %s", exc)
-        return {
-            "configured": False,
-            "configuration_state": "invalid" if reference_present else "missing",
-            "authenticated": False,
-            "expires_in_seconds": 0,
-            "session_ttl_seconds": OPERATOR_SESSION_TTL_SECONDS,
-            "verifier_reference": OPERATOR_VERIFIER_FILE_ENV,
-        }
-    token = request.cookies.get(OPERATOR_SESSION_COOKIE)
-    session = get_operator_session_status(token) if token else None
-    expires_in = 0
-    if session is not None:
-        expires_in = max(
-            0,
-            int((session["expires_at"] - datetime.now()).total_seconds()),
-        )
-    return {
-        "configured": True,
-        "configuration_state": "ready",
-        "authenticated": session is not None,
-        "expires_in_seconds": expires_in,
-        "session_ttl_seconds": OPERATOR_SESSION_TTL_SECONDS,
-        "verifier_reference": OPERATOR_VERIFIER_FILE_ENV,
-    }
-
-
-@app.post("/operator/session")
-async def create_operator_session_endpoint(
-    body: OperatorLoginRequest, request: Request, response: Response
-) -> Dict[str, bool]:
-    from cli_agent_orchestrator.clients.database import create_operator_session
-    from cli_agent_orchestrator.services.operator_auth_service import (
-        OperatorAuthenticationError,
-        authenticate_operator_secret,
-    )
-
-    try:
-        browser_origin = _validated_operator_browser_origin(request)
-        authenticate_operator_secret(body.secret)
-    except (OperatorAuthenticationError, RuntimeError, _OperatorOriginError) as exc:
-        raise _operator_auth_error(exc) from exc
-    token = create_operator_session()
-    response.set_cookie(
-        OPERATOR_SESSION_COOKIE,
-        token,
-        max_age=OPERATOR_SESSION_TTL_SECONDS,
-        httponly=True,
-        secure=request.url.scheme == "https"
-        or bool(browser_origin and browser_origin.startswith("https://")),
-        samesite="strict",
-        path="/",
-    )
-    return {"authenticated": True}
-
-
-@app.delete("/operator/session")
-async def delete_operator_session_endpoint(request: Request, response: Response) -> Dict[str, bool]:
-    from cli_agent_orchestrator.clients.database import revoke_operator_session
-
-    token = request.cookies.get(OPERATOR_SESSION_COOKIE)
-    revoked = revoke_operator_session(token) if token else False
-    response.delete_cookie(OPERATOR_SESSION_COOKIE, path="/", samesite="strict")
-    return {"revoked": revoked}
 
 
 def _registry_http_error(exc: Exception) -> HTTPException:
@@ -1208,7 +1155,7 @@ async def _connection_action(
         ):
             raise HTTPException(403, detail={"reason_code": "PROVIDER_ACTION_UNAVAILABLE"})
     else:
-        _require_operator(request, request.headers.get("authorization"))
+        _require_operator(request)
     try:
         record = await run_in_threadpool(
             provider_connections.perform,
@@ -1222,6 +1169,39 @@ async def _connection_action(
         raise HTTPException(
             409 if exc.code == "PROVIDER_ACTION_BUSY" else 400, detail={"reason_code": exc.code}
         ) from None
+
+
+async def _model_action(request: Request, action: str) -> None:
+    _require_operator(request)
+    if provider_connections.desktop_confirmation():
+        expected = f"http://127.0.0.1:{os.environ.get('CAO_API_PORT')}"
+        if request.headers.get("origin") != expected or not await run_in_threadpool(
+            provider_connections.confirm_desktop_action, "model_api", action
+        ):
+            raise HTTPException(403, detail={"reason_code": "MODEL_CANCELLED"})
+
+
+@app.post("/api/v1/provider-connections/models")
+async def add_model(request: Request, body: model_api.ModelConnection) -> JSONResponse:
+    await _model_action(request, "model_add")
+    try:
+        await model_api.verify(body)
+        record = await run_in_threadpool(model_api.save, body)
+        return JSONResponse(record, headers={"Cache-Control": "no-store"})
+    except ConnectionFailure as exc:
+        raise HTTPException(400, detail={"reason_code": exc.code}) from None
+    except OSError:
+        raise HTTPException(400, detail={"reason_code": "PROVIDER_STORAGE_FAILED"}) from None
+
+
+@app.delete("/api/v1/provider-connections/models/{identity}")
+async def delete_model(request: Request, identity: str) -> dict[str, bool]:
+    await _model_action(request, "model_delete")
+    try:
+        await run_in_threadpool(model_api.remove, identity)
+    except (ConnectionFailure, OSError):
+        raise HTTPException(400, detail={"reason_code": "PROVIDER_STORAGE_FAILED"}) from None
+    return {"removed": True}
 
 
 @app.post("/api/v1/provider-connections/{provider_id}/{action}")
@@ -1302,13 +1282,12 @@ async def validate_provider_settings_endpoint(body: RegistryImportRequest) -> Di
 async def import_provider_settings_endpoint(
     body: RegistryImportRequest,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     from cli_agent_orchestrator.services.control_plane_registry import (
         save_provider_configuration,
     )
 
-    actor = _require_operator(request, authorization)
+    actor = _require_operator(request)
     try:
         return save_provider_configuration(
             body.document,
@@ -1385,18 +1364,18 @@ async def validate_profile_settings_endpoint(body: RegistryImportRequest) -> Dic
 
 @app.post("/api/v1/profiles/import", status_code=status.HTTP_201_CREATED)
 async def import_profile_settings_endpoint(
-    body: RegistryImportRequest,
+    body: ProfileImportRequest,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     from cli_agent_orchestrator.services.control_plane_registry import save_profile
 
-    actor = _require_operator(request, authorization)
+    actor = _require_operator(request)
     try:
         return save_profile(
             body.document,
             actor=actor,
             duplicate_builtin=body.duplicate_builtin,
+            expected_revision=body.expected_revision,
         )
     except Exception as exc:
         raise _registry_http_error(exc) from exc
@@ -1451,11 +1430,10 @@ async def update_profile_enabled_endpoint(
     profile_id: str,
     body: ProfileEnabledUpdate,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     from cli_agent_orchestrator.services.control_plane_registry import set_profile_enabled
 
-    actor = _require_operator(request, authorization)
+    actor = _require_operator(request)
     try:
         return set_profile_enabled(profile_id, body.enabled, actor=actor)
     except Exception as exc:
@@ -1493,14 +1471,13 @@ async def housekeeping_storage_endpoint() -> Dict:
 
 async def _maintenance_authority(
     request: Request,
-    authorization: Optional[str],
     *,
     values: Optional[Dict] = None,
     plan_id: Optional[str] = None,
     dry_run: bool = False,
 ) -> str:
     if not provider_connections.desktop_confirmation():
-        return _require_operator(request, authorization)
+        return _require_operator(request)
     expected = f"http://127.0.0.1:{os.environ.get('CAO_API_PORT')}"
     if (
         request.headers.get("origin") != expected
@@ -1527,7 +1504,6 @@ async def _maintenance_authority(
 async def update_housekeeping_settings_endpoint(
     body: HousekeepingSettingsUpdate,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     from cli_agent_orchestrator.services.housekeeping_service import (
         set_housekeeping_settings,
@@ -1535,7 +1511,7 @@ async def update_housekeeping_settings_endpoint(
 
     try:
         values = body.model_dump(mode="json")
-        actor = await _maintenance_authority(request, authorization, values=values)
+        actor = await _maintenance_authority(request, values=values)
         return _maintenance_capabilities(
             await run_in_threadpool(set_housekeeping_settings, values, actor=actor)
         )
@@ -1554,7 +1530,6 @@ async def update_housekeeping_settings_endpoint(
 async def get_housekeeping_plan_endpoint(
     mode: Literal["frequent", "weekly", "pressure"] = "frequent",
 ) -> Dict:
-    from starlette.concurrency import run_in_threadpool
 
     from cli_agent_orchestrator.services.housekeeping_service import (
         plan_housekeeping_serialized,
@@ -1576,18 +1551,15 @@ async def get_housekeeping_plan_endpoint(
 async def run_housekeeping_endpoint(
     body: HousekeepingRunRequest,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     if sys.platform == "win32" and body.mode != "frequent":
         raise HTTPException(422, detail={"reason_code": "HOUSEKEEPING_MODE_UNSUPPORTED"})
-
-    from starlette.concurrency import run_in_threadpool
 
     from cli_agent_orchestrator.services.housekeeping_service import run_housekeeping
 
     desktop = provider_connections.desktop_confirmation()
     if not desktop:
-        _require_operator(request, authorization)
+        _require_operator(request)
     if not body.dry_run and body.expected_plan_id is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -1596,7 +1568,7 @@ async def run_housekeeping_endpoint(
     try:
         if desktop:
             await _maintenance_authority(
-                request, authorization, plan_id=body.expected_plan_id, dry_run=body.dry_run
+                request, plan_id=body.expected_plan_id, dry_run=body.dry_run
             )
         summary = await run_in_threadpool(
             lambda: run_housekeeping(
@@ -1622,7 +1594,6 @@ async def run_housekeeping_endpoint(
 
 @app.get("/api/v1/housekeeping/full-cleanup/plan")
 async def get_full_cleanup_plan_endpoint(retire_dirty_worktrees: bool = False) -> Dict:
-    from starlette.concurrency import run_in_threadpool
 
     from cli_agent_orchestrator.services.housekeeping_service import (
         plan_full_cleanup_serialized,
@@ -1647,14 +1618,11 @@ async def get_full_cleanup_plan_endpoint(retire_dirty_worktrees: bool = False) -
 async def run_full_cleanup_endpoint(
     body: FullCleanupRunRequest,
     request: Request,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict:
     if sys.platform == "win32":
         raise HTTPException(
             status_code=501, detail={"reason_code": "HOUSEKEEPING_UNSUPPORTED_PLATFORM"}
         )
-
-    from starlette.concurrency import run_in_threadpool
 
     from cli_agent_orchestrator.services.full_cleanup_helper import (
         FullCleanupHelperError,
@@ -1662,8 +1630,7 @@ async def run_full_cleanup_endpoint(
     )
     from cli_agent_orchestrator.services.housekeeping_service import run_full_cleanup
 
-    actor = _require_operator(request, authorization)
-    actor_kind = "operator_session" if actor.startswith("operator_session:") else "operator_bearer"
+    actor_kind = _require_operator(request)
     from cli_agent_orchestrator.clients.database import get_full_cleanup_operation
     from cli_agent_orchestrator.services.full_cleanup_operation_service import (
         public_operation,
@@ -1748,11 +1715,7 @@ async def run_full_cleanup_endpoint(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=detail,
             ) from exc
-        if reason == "OPERATOR_AUTHENTICATION_FAILED":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=detail,
-            ) from exc
+
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=detail,
@@ -2462,10 +2425,9 @@ async def get_terminal_working_directory(terminal_id: TerminalId) -> WorkingDire
 async def get_recovery_takeover_endpoint(
     request: Request,
     takeover_id: str,
-    authorization: Annotated[Optional[str], Header()] = None,
 ) -> Dict[str, Any]:
     """Return one durable, non-secret recovery saga state to its operator."""
-    _require_operator(request, authorization)
+    _require_operator(request)
     if re.fullmatch(r"[0-9a-f]{32}", takeover_id) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -3390,14 +3352,16 @@ async def terminal_ws(websocket: WebSocket, terminal_id: str):
     """
     # Reject connections from non-loopback clients
     client_host = websocket.client.host if websocket.client else None
-    if client_host not in (None, "127.0.0.1", "::1", "localhost"):
+    if client_host not in ("127.0.0.1", "::1"):
         await websocket.close(code=4003, reason="WebSocket access is restricted to localhost")
         return
 
-    if sys.platform == "win32" and "origin" in websocket.headers:
+    if "origin" in websocket.headers:
         origin = _canonical_http_origin(websocket.headers["origin"])
         expected = _canonical_http_origin("http://" + websocket.headers.get("host", ""))
-        if not origin or origin != expected:
+        if len(websocket.headers.getlist("origin")) != 1 or not _browser_origin_allowed(
+            origin, expected
+        ):
             await websocket.close(code=4003, reason="Local terminal requires same origin")
             return
 
@@ -3805,7 +3769,7 @@ def main():
         CAO_API_PORT=str(port),
         CAO_HOME_DIR=str(CAO_HOME_DIR.resolve()),
     )
-    uvicorn.run(app, host=host, port=port)
+    uvicorn.run(app, host=host, port=port, proxy_headers=False)
 
 
 if __name__ == "__main__":

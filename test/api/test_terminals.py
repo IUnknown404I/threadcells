@@ -567,12 +567,19 @@ class TestCreateInboxMessageEndpoint:
 class TestWebSocketLocalhostRestriction:
     """Test that WebSocket endpoint rejects non-loopback clients."""
 
-    def test_websocket_rejects_non_loopback(self, client):
-        """WebSocket should close with 4003 for non-localhost clients."""
-        # TestClient uses "testclient" as host, which is not in the allowlist
-        with pytest.raises(Exception):
-            with client.websocket_connect("/terminals/abcd1234/ws"):
+    @pytest.mark.parametrize(
+        "peer,origin", [("192.0.2.1", "http://localhost"), ("127.0.0.1", "https://example.org")]
+    )
+    def test_websocket_rejects_non_loopback_or_foreign_origin(self, peer, origin):
+        from starlette.websockets import WebSocketDisconnect
+
+        client = TestClient(app, client=(peer, 1234))
+        with pytest.raises(WebSocketDisconnect) as rejected:
+            with client.websocket_connect(
+                "ws://localhost/terminals/abcd1234/ws", headers={"origin": origin}
+            ):
                 pass
+        assert rejected.value.code == 4003
 
     @pytest.mark.parametrize("term", [None, "dumb"])
     def test_web_terminal_uses_its_own_term_when_the_server_is_headless(self, monkeypatch, term):

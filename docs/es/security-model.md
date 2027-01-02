@@ -1,7 +1,7 @@
 ---
 slug: security-model
 source: docs/SECURITY_MODEL.md
-source_sha256: sha256:02f8670da48a89831da327d72fe629554fde754103a2eae8cee1437e63ea3c9e
+source_sha256: sha256:8603412078f4fa286907f6cb2872744dc05494362ae3615e756e20cba8c88bda
 ---
 # Modelo de seguridad
 
@@ -21,13 +21,13 @@ La UI ordinaria y los Docs empaquetados no implementan un inicio de sesión gene
 
 Una PWA instalada conserva el mismo límite de confianza de red. Su service worker no puede proporcionar estado operativo sin conexión y no almacena en caché API, terminales, autorización, workflows, resultados ni Statistics.
 
-### Autorización del operador
+### Acceso local
 
-Las mutaciones sensibles del plano de control usan un verificador de operador independiente, provisionado por un principal de sistema operativo distinto. La longitud mínima exacta del secreto es de cinco caracteres; se recomiendan valores más largos generados aleatoriamente.
+Los ajustes no requieren otra contraseña. Confirma las acciones sensibles en la ventana de Windows cuando se solicite.
 
-ThreadCells guarda un verificador scrypt con sal y registros de auditoría. Protege el archivo y sus directorios superiores frente a cambios de la cuenta de servicio. La sesión de cinco minutos usa una cookie `HttpOnly`, `SameSite=Strict`.
+Abre la consola local con el mismo host y puerto. Si aparece el error 403, revisa el proxy.
 
-Este límite protege las mutaciones configuradas. No convierte toda la Web UI en una aplicación autenticada multiusuario.
+Usa un equipo de confianza o un túnel SSH privado. Los procesos locales pueden controlar ThreadCells. Protege el acceso remoto con autenticación externa.
 
 ### Acceso de agentes
 
@@ -43,13 +43,13 @@ Las credenciales de control por terminal están limitadas al proceso del termina
 
 ### Notificaciones de Telegram
 
-La entrega a Telegram es opcional, está deshabilitada de forma predeterminada, es global a la instalación e independiente de la configuración del proyecto. Su token de bot es una configuración Web de solo escritura almacenada fuera de SQLite en la raíz de estado privada de ThreadCells como un archivo regular `0600` propiedad del runtime. Las API de lectura exponen únicamente el estado seguro de configuración. La autorización del operador protege las actualizaciones y las acciones explícitas de conexión/prueba.
+Telegram · `0600`. Los tokens se guardan fuera de SQLite y no se devuelven por API.
 
 Los mensajes de ciclo de vida usan resúmenes seguros fijos y omiten prompts, salida del terminal, cuerpos de excepciones, rutas y credenciales. La entrega externa es de fallo abierto para la ejecución de workflows y se desduplica de forma duradera; habilitar las notificaciones no reproduce eventos observados mientras estaban deshabilitadas.
 
 ## Sensibilidad de los datos
 
-Trate como sensibles la base de datos SQLite, los registros de terminal, prompts, resultados, adjuntos, worktrees administrados, copias de seguridad, el verificador del operador y el historial de despliegue nativo de proveedores. Pueden contener código propietario o contenido suministrado por el usuario aunque ThreadCells evite registrar credenciales.
+Protege los datos, copias y claves API. No registres credenciales.
 
 No incluya secretos de operador/proveedor/Telegram en texto sin cifrar en repositorios, volcados de entorno, paquetes de soporte, telemetría, almacenamiento del navegador, respuestas de API ni capturas de pantalla.
 
@@ -57,9 +57,9 @@ No incluya secretos de operador/proveedor/Telegram en texto sin cifrar en reposi
 
 El housekeeping se planifica primero y falla de forma cerrada. Los recursos desconocidos, ilegibles, abiertos, activos, referenciados, con identidad modificada o con metadatos incompletos permanecen protegidos. Las copias de seguridad nunca se eliminan automáticamente.
 
-Full Cleanup es un modo de retención más agresivo dentro de la misma autoridad de Housekeeping, no un subsistema de eliminación separado. Reutiliza la sesión de operador del servidor y la confirmación de acción permanente, no acepta ninguna ruta del sistema de archivos seleccionada por el llamador, se serializa con la admisión de lanzamientos/proveedores/Heavy y vuelve a validar un ciclo de vida completamente inactivo inmediatamente antes de la mutación. La release activa, el estado de SQLite, la autoridad de continuación de agentes Ready, las credenciales/estado de proveedores, la autoridad actual sobre código fuente/herramientas y los recursos ambiguos permanecen protegidos. Las releases locales de rollback inactivas demostradas solo se eliminan intencionadamente mediante esta operación explícita.
+Full Cleanup · Revisa la vista previa y confirma el plan antes de eliminar archivos. Confirma de nuevo si cambia.
 
-La eliminación basada en rutas se limita al root helper activado por socket. Este vuelve a autenticar la misma autoridad del operador, solo acepta un ID de plan canónico exacto, exige que el proceso del plano de control mantenga todos los límites de admisión y bloquea las identidades de los directorios en cuarentena frente a sustituciones del usuario de runtime antes de la eliminación relativa a descriptores. La API sin privilegios no ofrece ninguna operación de ruta arbitraria ni un fallback más débil.
+Solo el servicio Linux borra rutas aprobadas tras comprobar el plan y la inactividad. No admite rutas arbitrarias.
 
 El despliegue conserva un runtime de reversión y una copia de seguridad de la base de datos. La publicación, la exposición pública a la red y los cambios destructivos del historial siguen siendo decisiones independientes del propietario.
 
@@ -71,7 +71,7 @@ El despliegue conserva un runtime de reversión y una copia de seguridad de la b
 - Haga copias de seguridad y pruebe la restauración del estado duradero.
 - Inspeccione diffs/resultados antes de una fusión, despliegue o publicación.
 - Conserve controles de acceso de loopback o de proxy autenticado.
-- Rote las credenciales de proveedores y reemplace el verificador del operador mediante un proceso administrativo seguro.
+- Comprueba el acceso local y que la consola no sea pública.
 
 ## Informar de un problema de seguridad
 

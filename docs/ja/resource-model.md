@@ -1,7 +1,7 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
+source_sha256: sha256:7011d07c05d7ec6bae84c4f7d6e59d6971ef49bddd1ede2ebb13ab51670f9146
 ---
 # 容量とリソースモデル
 
@@ -97,7 +97,7 @@ YELLOW は増加を調査して Housekeeping を計画する合図です。RED �
 
 ## 設定と監視
 
-現在の使用量、上限、推奨、ドレイン状態には Settings → Orchestration Capacity を使用してください。容量変更は [オペレーター認可](operator-authorization.md) により保護され、監査されます。
+設定 → 一般で起動制限を変更すると記録されます。使用率（既定 70/85/92%、空き 10 GiB 未満でも警告）または空き容量を GiB で大きい順に 3 段階指定します。 [ローカルアクセス](operator-authorization.md)
 
 コマンドライン状態ビューは次のとおりです。
 

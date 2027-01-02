@@ -101,7 +101,11 @@ def test_connection_catalog_matches_portable_choices():
         provider_connections.NAMES
     )
     for name in provider_connections.NAMES:
-        if name == "kimi_cli" and sys.platform != "linux":
+        if name == "model_api":
+            with pytest.raises(ValidationError):
+                AgentChoice(provider=name)
+            assert AgentChoice(provider=name, model="model-" + "1" * 24).provider == name
+        elif name == "kimi_cli" and sys.platform != "linux":
             with pytest.raises(ValidationError):
                 AgentChoice(provider=name)
         else:

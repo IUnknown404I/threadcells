@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2-beta](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) - 2027-01-02
+
+### Added
+
+- Follow the first task on Home, try an example prompt or download the one-page guide in [English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) or [Russian](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf).
+- Connect cloud models or local servers through Model API. ThreadCells checks tool calling before saving a connection.
+- Create a profile from a role, add instructions and save a provider, model and supported reasoning level. Use the UX/UI designer for a design review or interface implementation.
+- Choose disk thresholds by percentage used or GiB free. Open application files, data and logs from Windows desktop settings.
+
+### Changed
+
+- The model picker uses local CLI configuration, cached models and supported aliases. A model's availability depends on the account.
+- Projects have their own Settings tab. The designer keeps the `frontend` ID, and existing runs keep their original profile revision.
+- Settings no longer require a separate operator password. Keep ThreadCells on loopback and use an SSH tunnel for remote access. Windows still asks for confirmation before sensitive actions.
+
 ## [1.2.1-beta] - 2027-01-01
 
 ### Windows and workspace

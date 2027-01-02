@@ -1,8 +1,10 @@
 # ThreadCells Quick Setup
 
+[Release notes](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · First task · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Russian](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+
 ## Windows x64 preview
 
-**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
+**[Download for Windows 11 x64](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
 
 Unsigned preview. Verify the checksum before running the installer. Install Git for Windows. Download the installer and its checksum into the same folder.
 
@@ -25,7 +27,7 @@ Use a regular account on a trusted Ubuntu or Debian computer. Install Python 3.1
 ## Clone and start
 
 ```bash
-git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -53,8 +55,8 @@ The console has no general login screen. Keep it on loopback. See [Remote access
 
 ## Run an agent and resume work
 
-On a server, unlock operator access before signing in or changing keys. Windows Desktop prompts for confirmation if no operator is configured.
+Manage folders under Settings → Projects. Settings take effect without a separate password. Confirm sensitive actions in the Windows dialog when prompted.
 
-In **Settings > Providers**, [connect](docs/PROVIDERS.md) Codex, Claude Code, DeepSeek Harness or DeepSeek API. For a mixed team, choose a provider for the supervisor, developer and reviewer. The direct API only needs a DeepSeek key. In [Your first project and agent](docs/FIRST_AGENT.md), you will edit a sample README and send the diff to a second agent for review. The [starter example](examples/threadcells-starter/README.md) shows how a supervisor can delegate work instead.
+In **Settings → Providers**, [connect](docs/PROVIDERS.md) a CLI such as Codex or Claude Code, or choose Model API for a cloud model or local server. For a mixed team, choose a provider for each role. In [Your first project and agent](docs/FIRST_AGENT.md), you will edit a sample README and send the diff to a second agent for review. The [starter example](examples/threadcells-starter/README.md) shows how a supervisor can delegate work instead.
 
 Stop the server with `Ctrl-C`. Run `python3 scripts/quickstart.py` again to reuse the installed commit. Check Agents for terminals still running in tmux. The database and history live outside the checkout by default. Back them up before [upgrading](docs/UPGRADING.md).

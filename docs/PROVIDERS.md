@@ -2,7 +2,9 @@
 
 Open **Settings → Providers** and choose one connection. Codex, Claude Code and DeepSeek Harness run a CLI on the ThreadCells host. The built-in [DeepSeek API](https://api-docs.deepseek.com/) client calls DeepSeek directly and needs no CLI.
 
-On a server, unlock [operator access](OPERATOR_AUTHORIZATION.md) to install, sign in, verify a connection or change a key. Windows Desktop without a configured operator asks for confirmation in a Windows dialog. You can read the instructions without unlocking.
+[Local access](OPERATOR_AUTHORIZATION.md) · Settings take effect without a separate password. Confirm sensitive actions in the Windows dialog when prompted.
+
+Use an eligible subscription through the provider’s official CLI sign-in. For a connection without a CLI, select Model API. Choose a cloud service, enter the exact model ID and an API key billed separately, or use Ollama, LM Studio or a local Chat Completions server with tool support. Enter its base URL, for example `http://127.0.0.1:11434/v1`. The check sends a short tool request without project files. Select the saved model per role at launch.
 
 Search by product or company name. For example, ChatGPT finds Codex and Google finds Gemini CLI. Verified connections appear first. If the CLI cannot report sign-in, check your account in its terminal. Use OpenCode for OpenRouter or Ollama and enter the full model ID from `opencode models`. Managed Kimi CLI sessions require Linux. For new Amazon Q installations, choose Kiro CLI.
 
@@ -32,7 +34,9 @@ You can choose a provider and model for each of the six built-in profiles when c
 
 For a new supervisor session, open **Providers for delegated tasks**. For example, keep the supervisor on Codex, choose DeepSeek API for development and Claude Code for review. Unchanged roles inherit both supervisor choices. Agents start when work is delegated.
 
-Codex and Claude Code accept a model ID from your account or the CLI default. For DeepSeek choose a listed model. Check the connection and refresh the launch list after a change. A ready connection does not guarantee access to every model.
+Codex and Claude Code accept a model ID from your account or the CLI default. For DeepSeek choose a listed model. Check the connection and refresh the launch list after a change. A ready connection does not guarantee access to every model. The model and reasoning level apply to the new agent. To change them, launch another agent. Save recurring choices in Settings → Profiles. Codex uses its local model cache. Reasoning controls also appear for supported Claude Code and DeepSeek models. Higher levels can take longer and cost more.
+
+The model picker uses local CLI settings, cached choices and supported aliases. A listed model may still require a different plan. If the list is empty, keep the CLI default or enter the exact ID shown by that CLI. For Model API, choose a saved connection. If you delete it, select a replacement in each affected profile before launching again.
 
 ## Built-in providers
 
@@ -44,6 +48,7 @@ Expand **Other providers and adapter settings** to inspect the full list. Comman
 | Claude Code | `claude` |
 | Codex | `codex` |
 | DeepSeek API | Built-in HTTP client |
+| Model API | Built-in HTTP client |
 | DeepSeek Harness | `dsh` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
@@ -58,9 +63,10 @@ This matrix describes the adapter contract in this release, not a promise that e
 | Provider | Start/cancel | Resume and persistence | Structured completion | Usage telemetry | Model/reasoning controls | Readiness probe |
 | --- | --- | --- | --- | --- | --- | --- |
 | Codex | Supported | Conditional resume; supported persistence | Conditional | Supported provider-native token fields | Supported | Command, version, and authentication |
-| Claude Code | Supported | Conditional | Conditional | Conditional provider-native fields | Model selection supported; other controls adapter-dependent | Command, version, and authentication |
-| DeepSeek API | Supported | Unsupported | Conditional | Conditional | Model selection | Key check |
-| DeepSeek Harness | Supported | Unsupported | Conditional | Conditional | Model selection | DSH version and key check |
+| Claude Code | Supported | Conditional | Conditional | Conditional provider-native fields | Model and supported reasoning levels | Command, version, and authentication |
+| DeepSeek API | Supported | Unsupported | Conditional | Conditional | Model and supported reasoning levels | Key check |
+| Model API | Supported | Unsupported | Conditional | Conditional | Saved connection | Tool call when saving |
+| DeepSeek Harness | Supported | Unsupported | Conditional | Conditional | Model and supported reasoning levels | DSH version and key check |
 | Amazon Q Developer | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
 | Gemini CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |
 | GitHub Copilot CLI | Supported | Conditional | Conditional | Not reported | Conditional | Command and version; authentication unverified |

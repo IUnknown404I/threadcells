@@ -1,13 +1,15 @@
 ---
 slug: providers
 source: docs/PROVIDERS.md
-source_sha256: sha256:f524ab3093a25128a0fd4959858bcbce1d764c4109bc05f3471c84e0fd235137
+source_sha256: sha256:d0cc64178436b9e0941d4ae54ec1640b27229917b11f0a6be10b8474f2f8917e
 ---
 # 提供商
 
 打开 **Settings → Providers**，选择一个连接。Codex、Claude Code 和 DeepSeek Harness 在运行 ThreadCells 的计算机上启动 CLI。内置的 [DeepSeek API](https://api-docs.deepseek.com/) 客户端直接连接 DeepSeek，无需安装 CLI。
 
-在服务器上，先解锁[操作员权限](operator-authorization.md)，再安装程序、打开登录窗口、检查连接或更改密钥。Windows 桌面版如果没有配置操作员，会弹出系统对话框请你确认。查看操作说明无需解锁。
+[本地访问](operator-authorization.md) · 设置无需单独密码。Windows 提示时，请在系统对话框中确认敏感操作。
+
+支持订阅时通过官方 CLI 登录。不使用 CLI 时，选择 Model API，输入云服务的模型 ID 和单独计费的 API 密钥，或连接 Ollama、LM Studio 和支持工具调用的本地 Chat Completions 服务。填写基础地址，例如 `http://127.0.0.1:11434/v1`。检查时不发送项目文件。启动时按角色选择保存的模型。
 
 可按产品或公司名称搜索。例如，输入 ChatGPT 可找到 Codex，输入 Google 可找到 Gemini CLI。已验证的连接排在前面。如果 CLI 无法显示登录状态，请在终端中确认账号。使用 OpenRouter 或 Ollama 时，请选择 OpenCode 并输入 `opencode models` 列出的完整模型 ID。托管的 Kimi CLI 会话需要 Linux。全新安装 Amazon Q 时请选择 Kiro CLI。
 
@@ -37,7 +39,9 @@ Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `060
 
 新建主管会话时，展开 **Providers for delegated tasks**。例如，用 Codex 协调任务，用 DeepSeek API 开发，用 Claude Code 审查。未单独设置的角色继承主管的提供商和模型。委派任务时才会启动相应的智能体。
 
-使用 Codex 和 Claude Code 时，可以输入账号有权使用的模型 ID，也可以采用 CLI 默认值。使用 DeepSeek 时请从列表中选择模型。变更后，请检查连接并刷新启动表单中的列表。连接就绪并不表示账号有权使用所有模型。
+使用 Codex 和 Claude Code 时，可以输入账号有权使用的模型 ID，也可以采用 CLI 默认值。使用 DeepSeek 时请从列表中选择模型。变更后，请检查连接并刷新启动表单中的列表。连接就绪并不表示账号有权使用所有模型。 模型和推理强度仅应用于新启动的智能体。如需更改，请启动另一个智能体。常用设置可保存在 Settings → Profiles 中。Codex 使用本地模型缓存。兼容的 Claude Code 和 DeepSeek 模型也可选择推理强度。提高强度可能会增加时间和费用。
+
+模型列表来自本地 CLI 设置、缓存和支持的别名。实际权限取决于套餐。如果列表为空，请沿用 CLI 默认值或输入 CLI 显示的完整标识符。使用 Model API 时请选择已保存的连接。删除连接后，请在再次启动前为所有相关配置选择新连接。
 
 ## 内置提供商
 
@@ -49,6 +53,7 @@ Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `060
 | Claude Code | `claude` |
 | Codex | `codex` |
 | DeepSeek API | 内置 HTTP 客户端 |
+| Model API | 内置 HTTP 客户端 |
 | DeepSeek Harness | `dsh` |
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI | `copilot` |
@@ -63,9 +68,10 @@ Windows 使用 DPAPI 保护本地密钥。Linux 将密钥保存在权限为 `060
 | 提供商 | 启动/取消 | 恢复与持久化 | 结构化完成 | 用量遥测 | 模型/推理控制 | 就绪探测 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Codex | 支持 | 有条件恢复；支持持久化 | 有条件支持 | 支持提供商原生 token 字段 | 支持 | 命令、版本和认证 |
-| Claude Code | 支持 | 有条件支持 | 有条件支持 | 有条件的提供商原生字段 | 支持模型选择；其他控制取决于适配器 | 命令、版本和认证 |
-| DeepSeek API | 支持 | 不支持 | 有条件支持 | 有条件支持 | 选择模型 | 检查密钥 |
-| DeepSeek Harness | 支持 | 不支持 | 有条件支持 | 有条件支持 | 选择模型 | 检查 DSH 版本和密钥 |
+| Claude Code | 支持 | 有条件支持 | 有条件支持 | 有条件的提供商原生字段 | 模型及支持的推理级别 | 命令、版本和认证 |
+| DeepSeek API | 支持 | 不支持 | 有条件支持 | 有条件支持 | 模型及支持的推理级别 | 检查密钥 |
+| Model API | 支持 | 不支持 | 有条件支持 | 有条件支持 | 已保存的连接 | 保存时测试工具调用 |
+| DeepSeek Harness | 支持 | 不支持 | 有条件支持 | 有条件支持 | 模型及支持的推理级别 | 检查 DSH 版本和密钥 |
 | Amazon Q Developer | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
 | Gemini CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |
 | GitHub Copilot CLI | 支持 | 有条件支持 | 有条件支持 | 未报告 | 有条件支持 | 命令和版本；认证未经验证 |

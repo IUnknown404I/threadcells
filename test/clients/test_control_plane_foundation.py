@@ -10,7 +10,6 @@ from cli_agent_orchestrator.clients.database import (
     Base,
     CapacitySettingsAuditModel,
     MigrationReceiptModel,
-    OperatorSessionModel,
     TerminalModel,
 )
 from cli_agent_orchestrator.runtime_generation import ACTIVE_RUNTIME_GENERATION
@@ -166,17 +165,12 @@ def test_retired_profile_cannot_be_created_or_authorized(control_plane_db):
         assert db.get(database.TerminalModel, "agent") is None
 
 
-def test_operator_session_is_short_lived_digest_only_and_revocable(control_plane_db):
-    token = database.create_operator_session(ttl_seconds=30)
-    session_id = database.authenticate_operator_session(token)
-
-    assert session_id is not None
-    with control_plane_db() as db:
-        row = db.get(OperatorSessionModel, session_id)
-        assert row.token_sha256 == hashlib.sha256(token.encode()).hexdigest()
-        assert token not in row.token_sha256
-    assert database.revoke_operator_session(token)
-    assert database.authenticate_operator_session(token) is None
+def test_disk_policy_is_persisted_and_survives_limit_updates(control_plane_db):
+    database.ensure_capacity_settings(_legacy())
+    policy = dict(mode="free_gib", warning=30, danger=15, critical=5)
+    database.update_capacity_settings({**_legacy(), "disk_policy": policy}, actor="local_browser")
+    database.update_capacity_settings(_legacy(max_provider_executions=4), actor="local_browser")
+    assert database.get_capacity_settings()["disk_policy"] == policy
 
 
 def test_residency_reconciliation_uses_session_topology_and_child_parentage(

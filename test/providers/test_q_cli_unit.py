@@ -19,8 +19,22 @@ def load_fixture(filename: str) -> str:
         return f.read()
 
 
+@patch("cli_agent_orchestrator.providers.q_cli.sys.platform", "linux")
 class TestQCliProviderInitialization:
-    """Test Q CLI provider initialization."""
+    """Exercise the tmux launch path on all build hosts."""
+
+    @patch(
+        "cli_agent_orchestrator.providers.q_cli.native_windows.provider_argv",
+        side_effect=lambda argv: argv,
+    )
+    @patch("cli_agent_orchestrator.providers.q_cli.wait_until_status", return_value=True)
+    @patch("cli_agent_orchestrator.providers.q_cli.tmux_client")
+    def test_native_model(self, tmux, status, argv):
+        with patch("cli_agent_orchestrator.providers.q_cli.sys.platform", "win32"):
+            QCliProvider("tid", "s", "w", "agent", model="chosen").initialize()
+        tmux.launch_provider.assert_called_once_with(
+            "s", "w", ["q", "chat", "--agent", "agent", "--model", "chosen"]
+        )
 
     @patch("cli_agent_orchestrator.providers.q_cli.wait_for_shell")
     @patch("cli_agent_orchestrator.providers.q_cli.wait_until_status")

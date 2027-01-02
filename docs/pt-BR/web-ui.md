@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570ce29b54
+source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
 ---
 # Como usar a interface web
 
@@ -11,11 +11,13 @@ O anel mostra a proporção de agentes ativos. Selecione um número para abrir a
 
 ![Página inicial com exemplos de sessões e filtros de atividade](../../web/public/media/screenshots/threadcells-home.webp)
 
+Se ainda não houver sessões, siga **Your first task** na página inicial. Conecte um provedor, escolha uma função e crie uma sessão. Para uma pergunta sem acesso a arquivos, você pode pular o projeto. Em **Agents**, expanda a sessão e escolha **Task → Use example → Send task**. A resposta aparece no terminal e os resultados salvos ficam no histórico.
+
 ## Como encontrar ou iniciar uma sessão
 
 1. Em **Home**, encontre uma sessão ou escolha **Create Session**. Selecione projeto, perfil, provedor e modelo. Com um supervisor, você pode indicar provedores diferentes para desenvolvimento e revisão. Verifique as [conexões](providers.md).
 2. Selecione o título da sessão, o projeto, a data ou o resumo de status para ver os agentes em ordem de criação. Em equipes grandes, **First** e **Last** indicam o primeiro e o último agente adicionados. Use **Add Agent** em **Agents → Sessions** para abrir outro terminal. Sessões com o mesmo nome mantêm históricos separados.
-3. Abra **Terminal → Workflow Composer** para passar uma tarefa ao agente. Selecione **Needs attention** em **Home** para encontrar fluxos que aguardam sua decisão. Leia o motivo no cartão do agente e use **Continue workflow**.
+3. No cartão do agente, escolha **Task**, digite o pedido e clique em **Send task**. Abra **Terminal → Workflow Composer** para passar uma tarefa ao agente. Selecione **Needs attention** em **Home** para encontrar fluxos que aguardam sua decisão. Leia o motivo no cartão do agente e use **Continue workflow**.
 4. Em **Agents → Statuses**, confira separadamente a atividade do provedor e o estado do fluxo. Um agente com status **Ready** ainda pode ter um fluxo aberto. Em **Profiles**, encontre os agentes com uma função específica.
 
 ![Exemplo de uma sessão expandida com três agentes](../../web/public/media/screenshots/threadcells-agents.webp)
@@ -54,7 +56,7 @@ O destinatário recebe uma mensagem sua. Os arquivos, as permissões de escrita 
 
 - **Flows** agenda tarefas recorrentes. Acompanhe cada execução em **Agents**. [Statistics](statistics.md) exibe o consumo quando o provedor disponibiliza os dados.
 - Em **Docs**, pesquise nos guias incluídos nesta versão. Em **Settings → General**, escolha o fuso horário para datas e horas que incluem o deslocamento em relação a UTC. A preferência vale para o navegador atual.
-- **Settings** reúne provedores, perfis, limites e [notificações do Telegram](telegram-notifications.md). A [autorização do operador](operator-authorization.md) protege alterações sensíveis. Confira a prévia em Housekeeping. Full Cleanup pode remover versões usadas para reversão.
+- Gerencie pastas em Configurações → Projetos. [Acesso local](operator-authorization.md) · [Telegram](telegram-notifications.md). Revise a prévia e confirme o plano antes da exclusão. Confirme novamente se houver alterações.
 
 ## No celular ou com o teclado
 

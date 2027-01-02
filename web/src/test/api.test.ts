@@ -272,16 +272,6 @@ describe('API wrapper', () => {
     )
   })
 
-  it('uses the canonical operator session status and revocation endpoints', async () => {
-    mockResponse({ configured: true, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
-    await api.getOperatorSession()
-    expect(mockFetch).toHaveBeenCalledWith('/operator/session', expect.any(Object))
-
-    mockResponse({ revoked: true })
-    await api.deleteOperatorSession()
-    expect(mockFetch).toHaveBeenCalledWith('/operator/session', expect.objectContaining({ method: 'DELETE' }))
-  })
-
   it('deleteSession sends DELETE', async () => {
     mockResponse({ success: true, deleted: [], errors: [] })
     await api.deleteSession('s1')

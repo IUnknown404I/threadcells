@@ -1,7 +1,7 @@
 ---
 slug: resource-model
 source: docs/RESOURCE_MODEL.md
-source_sha256: sha256:a3eabd5171c1474fb0fbd01c4a504d6bfb06dff6f2f6c5b0dc393f7ff9c3b376
+source_sha256: sha256:7011d07c05d7ec6bae84c4f7d6e59d6971ef49bddd1ede2ebb13ab51670f9146
 ---
 # 容量和资源模型
 
@@ -97,7 +97,7 @@ YELLOW 提示应检查增长并计划 Housekeeping。RED 可拒绝有风险的�
 
 ## 配置和观察
 
-使用 Settings → Orchestration Capacity 查看当前用量、限制、建议和排空状态。容量变更受[操作员授权](operator-authorization.md)保护，并会被审计。
+在设置 → 常规中调整启动限制，系统会记录更改。可选择已用比例（默认 70/85/92%，剩余不足 10 GiB 另有提醒），或仅按剩余 GiB 设置三个递减阈值。 [本地访问](operator-authorization.md)
 
 命令行状态视图为：
 

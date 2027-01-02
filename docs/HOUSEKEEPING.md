@@ -10,7 +10,7 @@ Open Settings → Maintenance to compare space on the drive with the size of Thr
 
 On Windows, the default rules keep closed application logs and eligible child worktrees for seven days and temporary desktop files for one day. Terminal output, session workspaces, databases and modified or unconfirmed work stay protected. Clear the WebView2 disk cache separately in the desktop window settings. Worktree cleanup requires a separate opt-in. Close external editors and builds before enabling it.
 
-Automatic cleanup is off by default. When enabled, the server checks every minute and runs overdue maintenance on the next check. The default interval is six hours. Confirm changes and manual cleanup in the Windows dialog or use operator authorization if configured. Check history for skipped items. The server procedures below apply to Linux.
+Automatic cleanup is off by default. Settings take effect without a separate password. Confirm sensitive actions in the Windows dialog when prompted. Default interval: 6 hours.
 
 ## What can be cleaned
 
@@ -67,7 +67,7 @@ The final danger-zone action in Settings → Housekeeping is **Delete all system
 
 Full Cleanup is available only when backend lifecycle truth proves every relevant agent is Ready, Exited, or an explicitly equivalent non-executing state. Working, Processing, Starting, queued filesystem mutation, provider execution, Heavy work, runtime operations, and unknown lifecycle identity block execution. The server acquires the canonical admission fences and rechecks this idle gate immediately before mutation; an agent becoming active after preview aborts the run without deleting anything.
 
-Preview is read-only. Execution admission requires the existing short-lived operator unlock and the existing permanent-action confirmation modal; there is no Full Cleanup password or client-stored secret. Admission creates one opaque operation ID bound to the exact 64-character `plan_id` and carries no arbitrary path. Once admitted, that operation keeps durable progress and a terminal report across browser disconnects, unlock expiry, and control-plane restarts. Repeating the same operation observes it rather than starting another destructive pass; a different plan requires fresh authorization.
+Review the preview and confirm the exact plan before deleting files. A new plan requires a new confirmation. (`plan_id`)
 
 Every pathname-based Full Cleanup candidate is executed by the narrow, socket-activated root helper after it consumes a single-use server capability, rebuilds the exact plan, proves the idle gate, and verifies the control plane still holds every admission fence. The raw operator credential is never sent to the helper. The helper moves each candidate into a root-exclusive same-filesystem quarantine, locks the captured directory tree against runtime-user mutation, and then deletes only the verified identities through directory descriptors. It persists the bounded terminal report before replying; restart and polling reconciliation preserve a still-live exact helper or report a truthful failed/indeterminate outcome without replaying the destructive pass. A changed identity is retained and reported, and non-filesystem lifecycle resources continue through their canonical transactional executors.
 
@@ -109,7 +109,7 @@ Settings → Housekeeping separates policy, schedule, planning, execution, and r
 
 Installed timers may poll every 15 minutes, with staggered initial activation so the frequent and weekly checks do not normally collide. Durable receipts keep a schedule class from running twice before it is due. A scheduled poll that finds the canonical Housekeeping engine already active exits successfully as skipped and tries again later; manual lock contention remains an error. A scheduled run creates and executes its due plan under one service lock; it does not reuse a human-approved manual plan.
 
-Housekeeping changes and manual execution are protected by [Operator authorization](OPERATOR_AUTHORIZATION.md).
+[Local access](OPERATOR_AUTHORIZATION.md) · Settings take effect without a separate password. Confirm sensitive actions in the Windows dialog when prompted.
 
 ## Disk-pressure behavior
 

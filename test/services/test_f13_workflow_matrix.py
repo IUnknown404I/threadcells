@@ -7898,7 +7898,7 @@ def test_f13_codex_compaction_restores_admitted_turn_without_reclaim_or_effect_r
         "cwd": "/tmp/project",
         "source": "compact",
     }
-    client = TestClient(api_main.app, headers={"Host": "localhost"})
+    client = TestClient(api_main.app, client=("127.0.0.1", 45678), headers={"Host": "localhost"})
 
     def compact_endpoint(_url, *, json, headers, timeout):
         assert timeout == 20.0
@@ -9820,7 +9820,9 @@ def test_f13_public_assign_metadata_cannot_borrow_the_prior_admission(workflow_d
 
     with (patch.object(api_main.terminal_service, "send_input", return_value=True) as send,):
         api_main.app.state.plugin_registry = PluginRegistry()
-        response = TestClient(api_main.app, headers={"Host": "localhost"}).post(
+        response = TestClient(
+            api_main.app, client=("127.0.0.1", 45678), headers={"Host": "localhost"}
+        ).post(
             f"/terminals/{root}/input",
             params={
                 "message": "public turn two",

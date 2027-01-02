@@ -1,11 +1,13 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:18dafc7f6d56678745c9edd280166cbc437c0043b1f82218d75e420be8b307a4
+source_sha256: sha256:927e8084f77cdf41254c101db74cdcc0fa78dc06adac91b4e1891a9f6d5cf338
 ---
 # 第一个项目和智能体
 
 完成[快速设置](getting-started.md)后，保持 ThreadCells 运行并[连接提供商](providers.md)。请开发者修改示例 README，然后让审查者检查差异。提供商可能会收费。
+
+[发行说明](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 第一个任务 · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
 
 ## 创建练习仓库
 
@@ -54,13 +56,13 @@ source_sha256: sha256:18dafc7f6d56678745c9edd280166cbc437c0043b1f82218d75e420be8
 
 打开 `http://127.0.0.1:9889`。如果使用远程服务器，请先建立 [SSH 隧道](remote-access.md)。
 
-1. 在 **Settings → General → Projects** 中选择 **Register New Project**。输入名称，粘贴路径，不要勾选创建目录的选项。点击 **Register project**，核对路径并确认。
+1. 在 **Settings → Projects** 中选择 **Register New Project**。输入名称，粘贴路径，不要勾选创建目录的选项。点击 **Register project**，核对路径并确认。
 2. 选择 **Home → Create Session**。选择可用的提供商和兼容的[配置](profiles.md)。
 3. 在 **Project** 中选择练习项目并核对路径。点击一次 **Create Session** 启动终端。下一步再发送任务。
 
 ## 发送任务
 
-在 **Agents → Sessions** 中找到新会话。如果会话仍处于折叠状态，请将其展开。在智能体卡片上点击 **Open Workflow Composer**，粘贴下面的请求，然后点击 **Send task**。
+在 **Agents → Sessions** 中找到新会话。如果会话仍处于折叠状态，请将其展开。在智能体卡片上点击 **Task**，粘贴下面的请求，然后点击 **Send task**。
 
 ```text
 Add a two-line Usage section to README.md. Change only that file.

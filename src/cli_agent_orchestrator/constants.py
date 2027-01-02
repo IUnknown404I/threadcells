@@ -121,7 +121,7 @@ DATABASE_URL = f"sqlite:///{DATABASE_FILE}"
 # FastAPI server settings for the CAO API
 SERVER_HOST = os.environ.get("CAO_API_HOST", "127.0.0.1")
 SERVER_PORT = int(os.environ.get("CAO_API_PORT", "9889"))
-SERVER_VERSION = "1.2.1-beta"
+SERVER_VERSION = "1.2.2-beta"
 
 
 _url_host = (

@@ -1,13 +1,15 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:f4753021706e61e3bcd4daf0ba392baed322a5c6bb0ad531e05a5f0feed3bbd5
+source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
 ---
 # ThreadCells schnell einrichten
 
+[Versionshinweise](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · Erste Aufgabe · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+
 ## Windows x64 als Vorschau
 
-**[Für Windows 11 x64 herunterladen](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
+**[Für Windows 11 x64 herunterladen](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
 
 Die Vorschau ist nicht digital signiert. Prüfe vor dem Start die Prüfsumme. Installiere Git for Windows. Lade das Installationsprogramm und die Prüfsummendatei in denselben Ordner.
 
@@ -30,7 +32,7 @@ Nutze ein normales Benutzerkonto auf einem vertrauenswürdigen Ubuntu- oder Debi
 ## Repository klonen und Server starten
 
 ```bash
-git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -58,8 +60,8 @@ Die Konsole hat keine allgemeine Anmeldung. Lass den Server nur lokal lauschen. 
 
 ## Agenten starten und weiterarbeiten
 
-Entsperre auf dem Server den Operatorzugang, bevor du dich anmeldest oder Schlüssel änderst. Ohne konfigurierten Operator fragt die Windows-App nach einer Bestätigung.
+Ordner unter Einstellungen → Projekte verwalten. Die Einstellungen benötigen kein separates Passwort. Sensible Aktionen bei Aufforderung im Windows-Dialog bestätigen.
 
-[Verbinde](providers.md) unter **Einstellungen > Anbieter** Codex, Claude Code, DeepSeek Harness oder DeepSeek API. Wähle für ein gemischtes Team die Anbieter für Koordination, Entwicklung und Review einzeln aus. Für die direkte API genügt ein DeepSeek-Schlüssel. In [Dein erstes Projekt und dein erster Agent](first-agent.md) lässt du eine Beispiel-README ändern und schickst den Diff an einen zweiten Agenten zur Prüfung. Das [Beispiel zur Delegation](../../examples/threadcells-starter/README.md) zeigt, wie ein Supervisor die Arbeit verteilen kann.
+[Verbinde](providers.md) unter **Einstellungen → Anbieter** eine CLI wie Codex oder Claude Code. Wähle für ein Cloud-Modell oder einen lokalen Server ohne CLI die Option Model API. In einem gemischten Team kannst du für jede Rolle einen eigenen Anbieter wählen. In [Dein erstes Projekt und dein erster Agent](first-agent.md) lässt du eine Beispiel-README ändern und schickst den Diff an einen zweiten Agenten zur Prüfung. Das [Beispiel zur Delegation](../../examples/threadcells-starter/README.md) zeigt, wie ein Supervisor die Arbeit verteilen kann.
 
 Beende den Server mit `Ctrl-C`. Ein erneuter Aufruf von `python3 scripts/quickstart.py` verwendet die installierte Version. Prüfe unter „Agenten“, welche Terminals in tmux weiterlaufen. Datenbank und Verlauf liegen standardmäßig außerhalb des Repositorys. Sichere sie vor dem [Upgrade](upgrading.md).

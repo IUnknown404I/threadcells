@@ -17,7 +17,6 @@ from cli_agent_orchestrator.services import housekeeping_service as maintenance
 from cli_agent_orchestrator.services import inbox_service
 from cli_agent_orchestrator.services import managed_worktree_service as worktrees
 from cli_agent_orchestrator.services import operations_service as operations
-from cli_agent_orchestrator.services import operator_auth_service as operator
 from cli_agent_orchestrator.services import telegram_notification_service as telegram
 from cli_agent_orchestrator.services import terminal_artifact_service as artifacts
 from cli_agent_orchestrator.services import terminal_attachments as attachments
@@ -363,48 +362,6 @@ def test_protected_token_acl_rejects_an_untrusted_reader(tmp_path, monkeypatch):
     )
     with pytest.raises(telegram.TelegramSecretError):
         telegram._load_token()
-
-
-def test_operator_requires_os_provisioning(tmp_path, monkeypatch):
-    document = operator.build_operator_verifier("test-only-verifier")
-    path = tmp_path / "verifier.json"
-    path.write_text(json.dumps(document), encoding="utf-8")
-    monkeypatch.setenv(operator.OPERATOR_VERIFIER_FILE_ENV, str(path))
-    with pytest.raises(operator.OperatorAuthUnavailable, match="OS-provisioned"):
-        operator.load_operator_verifier()
-
-
-def test_only_trusted_principals_can_modify_verifier_or_ancestors(tmp_path, monkeypatch):
-    """Use in-memory ACLs. The test account never needs elevation."""
-    import ntsecuritycon
-    import win32security as security
-
-    path = tmp_path / "verifier.json"
-    document = operator.build_operator_verifier("test-only-verifier")
-    path.write_text(json.dumps(document), encoding="utf-8")
-    monkeypatch.setenv(operator.OPERATOR_VERIFIER_FILE_ENV, str(path))
-    monkeypatch.setattr(security, "CheckTokenMembership", lambda _token, _sid: False)
-    principal = security.CreateWellKnownSid(security.WinBuiltinAdministratorsSid)
-    readers = security.CreateWellKnownSid(security.WinWorldSid)
-    permissions = security.ACL()
-    permissions.AddAccessAllowedAce(security.ACL_REVISION, ntsecuritycon.FILE_ALL_ACCESS, principal)
-    permissions.AddAccessAllowedAce(security.ACL_REVISION, ntsecuritycon.FILE_GENERIC_READ, readers)
-    descriptor = security.SECURITY_DESCRIPTOR()
-    descriptor.SetSecurityDescriptorOwner(principal, False)
-    descriptor.SetSecurityDescriptorDacl(True, permissions, False)
-    metadata = []
-
-    def query(_handle, _kind, _flags):
-        metadata.append(1)
-        return descriptor
-
-    monkeypatch.setattr(security, "GetSecurityInfo", query)
-    assert operator.load_operator_verifier() == document
-    assert len(metadata) == len(path.parents) + 1
-    permissions.AddAccessAllowedAce(security.ACL_REVISION, ntsecuritycon.FILE_DELETE_CHILD, readers)
-    descriptor.SetSecurityDescriptorDacl(True, permissions, False)
-    with pytest.raises(operator.OperatorAuthUnavailable, match="OS-provisioned"):
-        operator.load_operator_verifier()
 
 
 def test_git_worktree_inventory_pipe_supports_unicode_and_caps_output(tmp_path):

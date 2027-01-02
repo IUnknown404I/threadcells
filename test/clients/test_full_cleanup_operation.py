@@ -46,7 +46,7 @@ def test_full_cleanup_operation_is_single_claimed_and_terminally_idempotent():
         operation_id,
         plan_id,
         retire_dirty_worktrees=False,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         operation_token=token,
     )
     assert admitted["created"] is True
@@ -62,7 +62,7 @@ def test_full_cleanup_operation_is_single_claimed_and_terminally_idempotent():
         operation_id,
         plan_id,
         retire_dirty_worktrees=False,
-        actor_kind="operator_bearer",
+        actor_kind="local_cli",
         operation_token="a-different-token-that-must-not-gain-authority",
     )
     assert duplicate["created"] is False
@@ -71,7 +71,7 @@ def test_full_cleanup_operation_is_single_claimed_and_terminally_idempotent():
             "c" * 32,
             "d" * 64,
             retire_dirty_worktrees=False,
-            actor_kind="operator_session",
+            actor_kind="local_browser",
             operation_token="another-operation-token-with-enough-entropy",
         )
 
@@ -150,7 +150,7 @@ def test_full_cleanup_operation_preserves_a_determinate_failed_report():
         operation_id,
         plan_id,
         retire_dirty_worktrees=False,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         operation_token=token,
     )
     assert claim_full_cleanup_operation(
@@ -192,7 +192,7 @@ def test_full_cleanup_operation_rejects_wrong_token_generation_and_plan():
         operation_id,
         plan_id,
         retire_dirty_worktrees=True,
-        actor_kind="operator_bearer",
+        actor_kind="local_cli",
         operation_token=token,
     )
 
@@ -201,7 +201,7 @@ def test_full_cleanup_operation_rejects_wrong_token_generation_and_plan():
             operation_id,
             "0" * 64,
             retire_dirty_worktrees=True,
-            actor_kind="operator_bearer",
+            actor_kind="local_cli",
             operation_token=token,
         )
     assert not claim_full_cleanup_operation(
@@ -254,7 +254,7 @@ def test_restart_reconciliation_distinguishes_unstarted_running_and_live_helper(
         admitted_id,
         plan_id,
         retire_dirty_worktrees=False,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         operation_token=token,
     )
     result = reconcile_interrupted_full_cleanup_operations(
@@ -268,7 +268,7 @@ def test_restart_reconciliation_distinguishes_unstarted_running_and_live_helper(
         running_id,
         plan_id,
         retire_dirty_worktrees=False,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         operation_token=token,
     )
     assert claim_full_cleanup_operation(
@@ -285,7 +285,7 @@ def test_restart_reconciliation_distinguishes_unstarted_running_and_live_helper(
         live_id,
         plan_id,
         retire_dirty_worktrees=False,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         operation_token=token,
     )
     assert claim_full_cleanup_operation(
@@ -311,7 +311,7 @@ def test_full_cleanup_operation_documents_are_bounded():
         operation_id,
         "6" * 64,
         retire_dirty_worktrees=False,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         operation_token=token,
     )
     assert claim_full_cleanup_operation(
@@ -341,7 +341,7 @@ def test_admitted_full_cleanup_fences_new_resource_authority():
         "7" * 32,
         "8" * 64,
         retire_dirty_worktrees=False,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         operation_token="operation-token-with-at-least-thirty-two-bytes",
     )
     with pytest.raises(AdmissionDenied) as denied:

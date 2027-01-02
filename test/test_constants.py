@@ -16,14 +16,14 @@ class TestServerConstants:
     def test_server_version_matches_release(self):
         from cli_agent_orchestrator.constants import SERVER_VERSION
 
-        assert SERVER_VERSION == "1.2.1-beta"
+        assert SERVER_VERSION == "1.2.2-beta"
 
     def test_package_metadata_matches_beta_release(self):
         project = tomllib.loads(
             (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
         )["project"]
 
-        assert project["version"] == "1.2.1b0"
+        assert project["version"] == "1.2.2b0"
         assert "Development Status :: 3 - Alpha" not in project["classifiers"]
         assert "Development Status :: 4 - Beta" in project["classifiers"]
 

@@ -58,7 +58,7 @@ const vite = await createViteServer({
   plugins: [(await import('@vitejs/plugin-react')).default()],
   define: {
     __THREADCELLS_REVISION__: JSON.stringify('i18n-p1-browser-evidence'),
-    __THREADCELLS_VERSION__: JSON.stringify('1.2.1-beta'),
+    __THREADCELLS_VERSION__: JSON.stringify('1.2.2-beta'),
   },
   appType: 'spa',
   server: { middlewareMode: true, hmr: false },
@@ -82,7 +82,6 @@ const server = http.createServer((request, response) => {
   if (request.method === 'GET' && url.pathname === '/agents/providers') return json(response, [{ name: 'codex', binary: 'codex', installed: true, available: true, availability: 'INSTALLED_AND_READY' }])
   if (request.method === 'GET' && url.pathname === '/agents/profiles') return json(response, profiles)
   if (request.method === 'GET' && url.pathname === '/projects') return json(response, [])
-  if (request.method === 'GET' && url.pathname === '/operator/session') return json(response, { configured: true, authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 300, verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE' })
   if (request.method === 'GET' && url.pathname === '/api/v1/housekeeping') return json(response, housekeeping)
   if (request.method === 'GET' && url.pathname === '/api/v1/housekeeping/report') return json(response, {})
   if (request.method === 'GET' && url.pathname === '/settings/orchestration-capacity') return json(response, capacity)

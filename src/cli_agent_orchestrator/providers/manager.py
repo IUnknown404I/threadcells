@@ -126,12 +126,10 @@ class ProviderManager:
             )
             from cli_agent_orchestrator.services.terminal_service import build_runtime_skill_prompt
 
-            profile = restore_runtime_profile(
-                profile_revision, metadata["agent_profile"], metadata["provider"]
-            )
             snapshot = metadata.get("launch_snapshot") or {}
-            if snapshot.get("provider_override"):
-                profile = profile.model_copy(update={"model": snapshot.get("model")})
+            profile = restore_runtime_profile(
+                profile_revision, metadata["agent_profile"], metadata["provider"], snapshot=snapshot
+            )
             if allowed_tools is None:
                 allowed_tools = snapshot.get("tools", profile.allowedTools)
             project = None

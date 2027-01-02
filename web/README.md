@@ -37,7 +37,7 @@ in the client router. The dev server forwards real actions to the chosen API.
 | Queue and History | `InteractionHistoryDrawer` uses separate cursors and cancellation via `useInteractionFeed`. Search is a read-only POST. Keep user-entered terms out of URLs. |
 | Inbox | `InboxPanel` requests the most recent messages. A submitted message can still be waiting for delivery. Preserve drafts across refreshes and failed sends. |
 | Terminal | `TerminalView` loads xterm.js on demand. Check focus, paste and resizing in a real browser. |
-| Flows, statistics and settings | `FlowsPanel`, `UsageStatistics` and `ControlPlaneSettings` load independently. Preserve unknown usage values and operator authorization checks. |
+| Flows, statistics and settings | `FlowsPanel`, `UsageStatistics` and `ControlPlaneSettings` load independently. Preserve unknown usage values and local origin checks. |
 | Transport and state | `src/api.ts` defines API types and requests. `src/store.ts` holds shared Zustand state. |
 | Text and layout | `src/i18n/catalogs.ts` contains English and Russian labels. Tailwind and `src/index.css` define shared navigation, responsive layouts and focus styles. |
 

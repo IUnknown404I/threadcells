@@ -12,18 +12,18 @@ The table shows each role’s tools. The Codex sandbox for `supervisor` allows w
 | `developer` | Fix a defect and add a regression test | Workspace write |
 | `reviewer` | Check a diff for regressions and missing tests | Read only |
 | `architect` | Compare migration options and design a rollout | Read only |
-| `frontend` | Implement an accessible form for desktop and mobile | Workspace write |
+| UX/UI designer (`frontend`) | Design a mobile checkout flow and, if requested, implement it and check keyboard navigation | Workspace write |
 | `investigator` | Trace a failure and explain how to reproduce it | Read only |
 
 You can choose a provider and model for each of the six built-in profiles when creating a session or adding an agent. Use a model available to your account. Provider tools determine which actions the agent can perform.
 
-ThreadCells launches agents without an operator password. Sign in to your provider before the first launch. Protected changes in Settings still require authorization.
+Sign in before starting an agent. You can save a profile before connecting a CLI.
 
 ## Customize a profile
 
-In **Settings → Profiles**, duplicate a built-in profile. Name the copy, edit its instructions and check the preview for tools and permissions before launching a small test task.
+Open **Settings → Profiles → Create profile**, or choose **Use as template** on a role. Enter a name and choose a role. Check its permissions and expand the role instructions to see what the agent already knows. Add your own instructions and choose a provider and model. Save the profile, then select it under **Custom profiles** when creating a session.
 
-Each launch records the profile revision. Existing sessions keep their original settings. Older nonprivileged profile IDs remain compatible with earlier configurations.
+The editor supports Codex, Claude Code, Gemini CLI, Kimi CLI (Linux), DeepSeek API, DeepSeek Harness and saved Model API connections. Other CLIs need a native agent definition. For mixed teams use the built-in supervisor. Editing a profile leaves running agents on the original revision.
 
 ## Import and export
 

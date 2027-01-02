@@ -1,11 +1,13 @@
 ---
 slug: first-agent
 source: docs/FIRST_AGENT.md
-source_sha256: sha256:18dafc7f6d56678745c9edd280166cbc437c0043b1f82218d75e420be8b307a4
+source_sha256: sha256:927e8084f77cdf41254c101db74cdcc0fa78dc06adac91b4e1891a9f6d5cf338
 ---
 # 最初のプロジェクトとエージェント
 
 [クイックセットアップ](getting-started.md)の後は ThreadCells を起動したまま[プロバイダーを接続](providers.md)します。開発担当にサンプルの README の編集を依頼し、レビュー担当に差分を確認してもらいます。プロバイダーの利用料がかかる場合があります。
+
+[リリースノート](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 最初のタスク · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
 
 ## 練習用リポジトリを作る
 
@@ -54,13 +56,13 @@ ThreadCells を実行している PC で別のターミナルを開きます。�
 
 `http://127.0.0.1:9889` を開きます。リモートサーバーの場合は先に [SSH トンネル](remote-access.md)を確立します。
 
-1. **Settings → General → Projects** で **Register New Project** を選択します。名前を入力し、パスを貼り付け、ディレクトリ作成のチェック欄は空のままにします。**Register project** を押し、パスを確認して登録します。
+1. **Settings → Projects** で **Register New Project** を選択します。名前を入力し、パスを貼り付け、ディレクトリ作成のチェック欄は空のままにします。**Register project** を押し、パスを確認して登録します。
 2. **Home → Create Session** を選びます。利用できるプロバイダーと対応する[プロファイル](profiles.md)を選択します。
 3. **Project** で練習用のプロジェクトを選び、パスを確認します。**Create Session** を一度押すとターミナルが起動します。タスクは次の手順で送ります。
 
 ## タスクを送る
 
-**Agents → Sessions** で新しいセッションが折りたたまれていたら展開します。エージェントのカードで **Open Workflow Composer** を押し、以下の依頼文を貼り付けて **Send task** を押します。
+**Agents → Sessions** で新しいセッションが折りたたまれていたら展開します。エージェントのカードで **Task** を押し、以下の依頼文を貼り付けて **Send task** を押します。
 
 ```text
 Add a two-line Usage section to README.md. Change only that file.

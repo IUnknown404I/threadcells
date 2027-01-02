@@ -175,7 +175,11 @@ def execute_via_privileged_helper(
         raise FullCleanupHelperError("FULL_CLEANUP_PLAN_ID_INVALID")
     if not _OPERATION_ID.fullmatch(operation_id):
         raise FullCleanupHelperError("FULL_CLEANUP_OPERATION_ID_INVALID")
-    if actor_kind not in {"operator_session", "operator_bearer"}:
+    if actor_kind not in {
+        "local_browser",
+        "local_cli",
+        "trusted_proxy",
+    }:
         raise FullCleanupHelperError("FULL_CLEANUP_OPERATOR_AUTHORITY_INVALID")
     from cli_agent_orchestrator.services.operations_service import load_operations_config
 

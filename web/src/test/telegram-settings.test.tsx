@@ -19,16 +19,8 @@ const settings = {
 describe('Telegram settings', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  const operator = (authenticated = true) => vi.spyOn(api, 'getOperatorSession').mockResolvedValue({
-    configured: true,
-    authenticated,
-    expires_in_seconds: authenticated ? 240 : 0,
-    session_ttl_seconds: 300,
-    verifier_reference: 'THREADCELLS_OPERATOR_VERIFIER_FILE',
-  })
 
   it('presents one global destination and never renders the configured secret', async () => {
-    operator()
     vi.spyOn(api, 'getTelegramSettings').mockResolvedValue(settings)
     render(<TelegramSettings />)
 
@@ -42,7 +34,6 @@ describe('Telegram settings', () => {
   })
 
   it('sets or replaces a token only through the privileged save action', async () => {
-    operator()
     vi.spyOn(api, 'getTelegramSettings').mockResolvedValue(settings)
     const update = vi.spyOn(api, 'updateTelegramSettings').mockResolvedValue({
       ...settings,
@@ -68,7 +59,6 @@ describe('Telegram settings', () => {
   })
 
   it('allows retry and prevents tests going to the previously saved destination', async () => {
-    operator()
     vi.spyOn(api, 'getTelegramSettings').mockRejectedValueOnce(new Error()).mockResolvedValue(settings)
     render(<TelegramSettings />)
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
@@ -79,7 +69,6 @@ describe('Telegram settings', () => {
   })
 
   it('keeps connection check and test delivery explicit', async () => {
-    operator()
     vi.spyOn(api, 'getTelegramSettings').mockResolvedValue(settings)
     const check = vi.spyOn(api, 'checkTelegramConnection').mockResolvedValue({ ok: true, status: 'connected' })
     const send = vi.spyOn(api, 'sendTelegramTest').mockResolvedValue({ ok: true, status: 'sent' })
@@ -95,7 +84,6 @@ describe('Telegram settings', () => {
   })
 
   it('confirms token clearing, disables delivery, and retains the destination', async () => {
-    operator()
     vi.spyOn(api, 'getTelegramSettings').mockResolvedValue({
       ...settings,
       enabled: true,
@@ -127,13 +115,12 @@ describe('Telegram settings', () => {
     expect(screen.getByText('Telegram bot token cleared and notifications disabled')).toBeInTheDocument()
   })
 
-  it('keeps protected actions unavailable while operator changes are locked', async () => {
-    operator(false)
+  it('allows local changes without a password', async () => {
     vi.spyOn(api, 'getTelegramSettings').mockResolvedValue(settings)
     render(<TelegramSettings />)
 
-    expect(await screen.findByRole('button', { name: 'Save settings' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Check connection' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Send test notification' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Save settings' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Check connection' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Send test notification' })).toBeEnabled()
   })
 })

@@ -134,13 +134,17 @@ internal sealed class DesktopSettings {
     private static readonly Color Mint = DesktopStyle.Mint;
     private static readonly Color Ground = DesktopStyle.Base;
 
-    private static GraphicsPath Rounded(Rectangle bounds, int radius) {
+    private static GraphicsPath Rounded(Rectangle bounds, int radius, bool flatLeft = false, bool flatRight = false) {
         var path = new GraphicsPath();
         int d = radius * 2;
-        path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
+        if (flatLeft) path.AddLine(bounds.Left, bounds.Bottom, bounds.Left, bounds.Top);
+        else path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
+        if (flatRight) path.AddLine(bounds.Right, bounds.Top, bounds.Right, bounds.Bottom);
+        else {
+            path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        }
+        if (!flatLeft) path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
     }
@@ -151,23 +155,50 @@ internal sealed class DesktopSettings {
         public bool Primary;
         public bool Dropdown;
         public string Symbol;
+        public bool Quiet;
+        public Color SymbolColor = Mint;
+        public string Detail;
+        public bool JoinLeft, JoinRight;
+        public ActionButton() { DoubleBuffered = true; }
         protected override void OnPaint(PaintEventArgs e) {
             e.Graphics.Clear(Parent.BackColor);
             bool hot = Enabled && ClientRectangle.Contains(PointToClient(Cursor.Position));
-            Color bg = Primary ? Mint : Enabled ? Surface : Ground;
+            Color bg = Primary ? Mint : Quiet ? Parent.BackColor : Enabled ? Surface : Ground;
             if (hot) bg = Primary ? Color.FromArgb(127, 244, 210) : DesktopStyle.Hover;
             Color fg = !Enabled ? Muted : Primary ? Ground : ForeColor;
             var bounds = new Rectangle(1, 1, Width - 3, Height - 3);
+            if (JoinLeft) { bounds.X = 0; bounds.Width++; }
+            if (JoinRight) bounds.Width += 2;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = Rounded(bounds, Pill ? bounds.Height / 2 : Height / 5))
+            using (var path = Rounded(bounds, Pill ? bounds.Height / 2 : Height / 5, JoinLeft, JoinRight))
             using (var brush = new SolidBrush(bg))
-            using (var border = new Pen(Focused && ShowFocusCues ? Ink : Primary ? bg : Line)) {
+            using (var border = new Pen(Focused && ShowFocusCues ? Ink : Primary || Quiet ? bg : Line)) {
                 g.FillPath(brush, path);
                 g.DrawPath(border, path);
             }
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-            if (Dropdown) {
+            if (Detail != null) {
+                int inset = Height / 6;
+                int iconWidth = Height * 5 / 9;
+                var icon = new Rectangle(inset, (Height - iconWidth) / 2, iconWidth, iconWidth);
+                using (var path = Rounded(icon, Height / 7))
+                using (var brush = new SolidBrush(Color.FromArgb(24, SymbolColor)))
+                using (var glyph = new Font("Segoe MDL2 Assets", 13)) {
+                    g.FillPath(brush, path);
+                    TextRenderer.DrawText(g, Symbol, glyph, icon, SymbolColor,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
+                bounds.X = icon.Right + inset;
+                bounds.Width = Width - bounds.X - inset;
+                bounds.Y = Height / 2 - Height / 3;
+                bounds.Height = Height / 3;
+                TextRenderer.DrawText(g, Text, Font, bounds, fg, flags);
+                bounds.Y += bounds.Height;
+                using (var small = new Font("Segoe UI", 9))
+                    TextRenderer.DrawText(g, Detail, small, bounds, Muted, flags);
+                return;
+            } else if (Dropdown) {
                 bounds.Inflate(-Height / 3, 0);
                 int x = bounds.Right - Height / 7, y = bounds.Height / 2, d = Height / 9;
                 using (var pen = new Pen(Muted, 1.6f))
@@ -179,7 +210,7 @@ internal sealed class DesktopSettings {
                     int labelWidth = TextRenderer.MeasureText(g, Text, Font).Width;
                     int inset = Math.Max(0, (bounds.Width - labelWidth - iconWidth) / 2);
                     var iconBounds = new Rectangle(bounds.Left + inset, bounds.Top, iconWidth, bounds.Height);
-                    TextRenderer.DrawText(g, Symbol, symbolFont, iconBounds, Primary ? fg : Mint,
+                    TextRenderer.DrawText(g, Symbol, symbolFont, iconBounds, !Enabled || Primary ? fg : SymbolColor,
                         TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter);
                     bounds.X += inset + iconWidth;
                     bounds.Width -= inset + iconWidth;
@@ -189,14 +220,43 @@ internal sealed class DesktopSettings {
         }
     }
 
-    private sealed class Switch : CheckBox {
+    private sealed class ServerStatus : Label {
         protected override void OnPaint(PaintEventArgs e) {
             var g = e.Graphics;
+            g.Clear(Parent.BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            int size = Height / 4;
+            int w = Math.Min(Width, TextRenderer.MeasureText(g, Text, Font).Width + Height + size);
+            var rect = new Rectangle(Width - w, 0, w, Height);
+            using (var path = Rounded(rect, Height / 2))
+            using (var background = new SolidBrush(Color.FromArgb(24, ForeColor)))
+            using (var dot = new SolidBrush(ForeColor)) {
+                g.FillPath(background, path);
+                g.FillEllipse(dot, rect.X + Height / 3, (Height - size) / 2, size, size);
+            }
+            rect.X += Height / 2 + size;
+            rect.Width -= Height / 2 + size;
+            TextRenderer.DrawText(g, Text, Font, rect, ForeColor,
+                TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    private sealed class Switch : CheckBox {
+        public string Symbol;
+        public Switch() { DoubleBuffered = true; }
+        protected override void OnPaint(PaintEventArgs e) {
+            var g = e.Graphics;
+            bool hot = Enabled && ClientRectangle.Contains(PointToClient(Cursor.Position));
+            g.Clear(Parent.BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (hot) {
+                using (var path = Rounded(new Rectangle(0, 0, Width - 1, Height - 1), Height / 5))
+                using (var brush = new SolidBrush(Surface)) g.FillPath(brush, path);
+            }
             Color track = Checked ? Mint : Color.FromArgb(68, 85, 100);
             int height = Height / 2, width = height * 2;
             int y = (Height - height) / 2;
-            var bounds = new Rectangle(Width - width - 3, y, width, height);
+            var bounds = new Rectangle(Width - width - Height / 4, y, width, height);
             using (var path = Rounded(bounds, height / 2))
             using (var brush = new SolidBrush(track))
             using (var thumb = new SolidBrush(Checked ? Ground : Ink)) {
@@ -206,7 +266,10 @@ internal sealed class DesktopSettings {
                     y + gap, height - gap * 2, height - gap * 2);
                 if (Focused && ShowFocusCues) g.DrawPath(Pens.White, path);
             }
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, bounds.Left - 8, Height), ForeColor,
+            using (var icons = new Font("Segoe MDL2 Assets", 11))
+                TextRenderer.DrawText(g, Symbol, icons, new Rectangle(0, 0, Height, Height),
+                    hot ? Mint : Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(Height, 0, bounds.Left - Height - 8, Height), ForeColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
     }
@@ -217,12 +280,16 @@ internal sealed class DesktopSettings {
         private readonly Action<string> run;
         private readonly Timer timer = new Timer();
         private readonly Panel content = new Panel();
+        private readonly Panel footer = new Panel();
         private readonly Switch autoStart, minimized, notifications;
         private readonly ActionButton toggle, restart, browser, check, cache;
         private bool clearing;
         private readonly Label status, release;
         private readonly Font heading;
         private readonly Font strong;
+        private readonly Font sectionTitle;
+        private readonly Font glyphs;
+        private readonly ToolTip paths = new ToolTip();
         private readonly float scale;
         private readonly string version;
         private int language, closing;
@@ -241,69 +308,86 @@ internal sealed class DesktopSettings {
             Font = new Font("Segoe UI", 10);
             heading = new Font("Segoe UI Semibold", 17);
             strong = new Font("Segoe UI Semibold", 10);
+            sectionTitle = new Font("Segoe UI Semibold", 11.5f);
+            glyphs = new Font("Segoe MDL2 Assets", 11);
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MinimizeBox = MaximizeBox = ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             using (var g = CreateGraphics()) scale = g.DpiX / 96f;
             var workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
-            ClientSize = new Size(Math.Min(Px(620), workArea.Width - Px(20)),
-                                  Math.Min(Px(568), workArea.Height - Px(56)));
-            AutoScroll = true;
-            content.Size = new Size(Px(600), Px(568));
-            content.Left = Math.Max(0, (ClientSize.Width - content.Width) / 2);
-            Controls.Add(content);
+            int offset = s.portable ? -40 : 0;
+            content.Size = new Size(Px(656), Px(570 + offset));
+            footer.Height = Px(64);
+            footer.Dock = DockStyle.Bottom;
+            var viewport = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
+            ClientSize = new Size(Math.Min(Px(680), workArea.Width - Px(20)),
+                                  Math.Min(content.Height + footer.Height, workArea.Height - Px(56)));
+            // Reserve the scrollbar before centering so short displays need only vertical scrolling.
+            int scroll = ClientSize.Height < content.Height + footer.Height ? SystemInformation.VerticalScrollBarWidth : 0;
+            content.Left = Math.Max(0, (ClientSize.Width - scroll - content.Width) / 2);
+            viewport.Controls.Add(content);
+            Controls.Add(viewport);
+            Controls.Add(footer);
             DesktopStyle.Dark(this);
             LabelAt(t("App settings","Настройки приложения","App-Einstellungen","Ajustes de la aplicación",
-                "Configurações do app","应用设置","アプリの設定"), 16, 10, 565, 46).Font = heading;
-            LabelAt(t("Local server","Локальный сервер","Lokaler Server","Servidor local","Servidor local",
-                "本地服务器","ローカルサーバー"), 16, 62, 288, 26).Font = strong;
-            status = LabelAt("", 306, 62, 278, 26);
-            status.TextAlign = ContentAlignment.MiddleRight;
+                "Configurações do app","应用设置","アプリの設定"), 14, 8, 356, 40).Font = heading;
+            version = InstalledVersion();
+            release = LabelAt("ThreadCells  " + version, 370, 10, 270, 38);
+            release.ForeColor = Muted;
+            release.TextAlign = ContentAlignment.MiddleRight;
+            Section("\uE7C0", t("Local server","Локальный сервер","Lokaler Server","Servidor local","Servidor local",
+                "本地服务器","ローカルサーバー"), 58);
+            status = new ServerStatus();
+            Position(status, 368, 59, 272, 28);
             browser = ButtonAt(t("Open in browser","Открыть в браузере","Im Browser öffnen","Abrir en navegador",
-                "Abrir no navegador","在浏览器中打开","ブラウザーで開く"), 16, 96, 218, delegate { run("browser"); });
+                "Abrir no navegador","在浏览器中打开","ブラウザーで開く"), 16, 96, 238, delegate { run("browser"); });
+            browser.Symbol = "\uE774";
             restart = ButtonAt(t("Restart","Перезапустить","Neu starten","Reiniciar","Reiniciar","重新启动","再起動"),
-                242, 96, 170, delegate { run("restart"); });
-            toggle = ButtonAt("", 420, 96, 164, delegate { run(state() == "running" ? "stop" : "start"); });
-            Divider(150);
+                262, 96, 194, delegate { run("restart"); });
+            restart.Symbol = "\uE72C";
+            toggle = ButtonAt("", 464, 96, 176, delegate { run(state() == "running" ? "stop" : "start"); });
+            Divider(148);
 
+            Section("\uE713", t("Window and notifications","Окно и уведомления","Fenster und Benachrichtigungen",
+                "Ventana y notificaciones","Janela e notificações","窗口和通知","ウィンドウと通知"), 158);
             language = Array.IndexOf(Languages, s.Language);
             closing = Array.IndexOf(CloseActions, s.CloseBehavior);
-            Choice(t("Window language","Язык окна","Fenstersprache","Idioma de la ventana","Idioma da janela",
-                "窗口语言","ウィンドウの言語"), 164, LanguageNames, language, i => language = i);
-            Choice(t("When closing the window","При закрытии окна","Beim Schließen","Al cerrar la ventana",
-                "Ao fechar a janela","关闭窗口时","ウィンドウを閉じるとき"), 210, new[] {
+            Choice("\uE8C1", t("Window language","Язык окна","Fenstersprache","Idioma de la ventana","Idioma da janela",
+                "窗口语言","ウィンドウの言語"), 196, LanguageNames, language, i => language = i);
+            Choice("\uE8BB", t("When closing the window","При закрытии окна","Beim Schließen","Al cerrar la ventana",
+                "Ao fechar a janela","关闭窗口时","ウィンドウを閉じるとき"), 240, new[] {
                 t("Ask every time","Всегда спрашивать","Immer fragen","Preguntar siempre","Sempre perguntar","每次询问","毎回確認する"),
                 t("Minimize to tray","Свернуть в трей","Im Infobereich ablegen","Minimizar a la bandeja",
                     "Minimizar para a bandeja","最小化到托盘","トレイに最小化"),
                 t("Quit ThreadCells","Выйти из ThreadCells","ThreadCells beenden","Salir de ThreadCells",
                     "Sair do ThreadCells","退出 ThreadCells","ThreadCells を終了")
             }, closing, i => closing = i);
-            autoStart = SwitchAt(t("Start when I sign in to Windows","Запускать при входе в Windows",
+            autoStart = SwitchAt("\uE7E8", t("Start when I sign in to Windows","Запускать при входе в Windows",
                 "Bei Windows-Anmeldung starten","Iniciar al entrar en Windows","Iniciar ao entrar no Windows",
-                "登录 Windows 时启动","Windows サインイン時に起動"), 259, s.AutoStart);
+                "登录 Windows 时启动","Windows サインイン時に起動"), 284, s.AutoStart);
             autoStart.Visible = !s.portable;
-            int offset = s.portable ? -40 : 0;
-            minimized = SwitchAt(t("Start minimized to tray","Запускать свёрнутым в трей","Im Infobereich starten",
-                "Iniciar en la bandeja","Iniciar na bandeja","启动时最小化到托盘","トレイに最小化して起動"), 299 + offset, s.StartMinimized);
-            notifications = SwitchAt(t("Notify me when tasks finish or need my input","Уведомлять о завершении задач и запросах агентов",
+            minimized = SwitchAt("\uE896", t("Start minimized to tray","Запускать свёрнутым в трей","Im Infobereich starten",
+                "Iniciar en la bandeja","Iniciar na bandeja","启动时最小化到托盘","トレイに最小化して起動"), 324 + offset, s.StartMinimized);
+            notifications = SwitchAt("\uE91C", t("Notify me when tasks finish or need my input","Уведомлять о завершении задач и запросах агентов",
                 "Bei Abschluss oder Rückfragen benachrichtigen","Avisarme al terminar tareas o si debo intervenir",
                 "Avisar ao concluir tarefas ou precisar de mim","任务完成或需要我处理时通知我","タスクの完了時や対応が必要なときに通知"),
-                339 + offset, s.Notifications);
-            Divider(392 + offset);
-            version = InstalledVersion();
-            release = LabelAt("ThreadCells  " + version, 16, 404 + offset, 302, 38);
-            check = ButtonAt(t("Check for updates","Проверить обновления","Nach Updates suchen","Buscar actualizaciones",
-                "Verificar atualizações","检查更新","更新を確認"), 326, 404 + offset, 258, CheckUpdates);
-            ButtonAt(t("Data folder","Папка данных","Datenordner","Carpeta de datos","Pasta de dados","数据文件夹","データフォルダー"),
-                16, 452 + offset, 184, delegate { Open(s.state); }).Symbol = "\uED25";
-            ButtonAt(t("Logs","Журналы","Protokolle","Registros","Registros","日志","ログ"),
-                208, 452 + offset, 184, delegate { Open(Path.Combine(s.state, "logs")); }).Symbol = "\uE9D5";
-            ButtonAt("GitHub", 400, 452 + offset, 184, delegate { Open(Releases); }).Symbol = "\uE8A7";
-            Divider(504 + offset);
+                364 + offset, s.Notifications);
+            Divider(414 + offset);
+            Section("\uED25", t("Folders","Папки","Ordner","Carpetas","Pastas","文件夹","フォルダー"), 424 + offset);
+            Folder("\uE8A9", Color.FromArgb(140, 193, 255), t("App folder","Папка приложения","App-Ordner",
+                "Carpeta de la app","Pasta do app","应用目录","アプリフォルダー"), "Uninstall.exe", 16, 460 + offset, 208,
+                Path.GetFullPath(Path.Combine(Application.StartupPath, ".."))).JoinRight = true;
+            Folder("\uE81E", DesktopStyle.Amber, t("Data folder","Папка данных","Datenordner","Carpeta de datos",
+                "Pasta de dados","数据文件夹","データフォルダー"), t("History and settings","История и настройки",
+                "Verlauf und Optionen","Historial y ajustes","Histórico e ajustes","历史记录和设置","履歴と設定"),
+                224, 460 + offset, 220, s.state).JoinLeft = true;
+            Folder("\uE9D5", Mint, t("Logs","Журналы","Protokolle","Registros","Registros","日志","ログ"),
+                t("Diagnostics","Диагностика","Diagnose","Diagnóstico","Diagnóstico","诊断","診断"),
+                456, 460 + offset, 184, Path.Combine(s.state, "logs"));
             cache = ButtonAt(t("Clear WebView2 cache","Очистить кеш WebView2","WebView2-Cache leeren",
                 "Borrar caché de WebView2","Limpar cache do WebView2","清理 WebView2 缓存","WebView2 キャッシュを削除"),
-                16, 517 + offset, 268, async delegate {
+                16, 528 + offset, 282, async delegate {
                     if (clearing || state() != "running") return;
                     clearing = true;
                     cache.Enabled = false;
@@ -319,16 +403,30 @@ internal sealed class DesktopSettings {
                         }
                     }
                 });
-            var cancel = ButtonAt(t("Cancel","Отмена","Abbrechen","Cancelar","Cancelar","取消","キャンセル"), 302, 517 + offset, 130, null);
+            cache.Symbol = "\uEA99";
+            cache.ForeColor = Muted;
+            cache.SymbolColor = DesktopStyle.Amber;
+            cache.Quiet = true;
+            check = ButtonAt(t("Check for updates","Проверить обновления","Nach Updates suchen","Buscar actualizaciones",
+                "Verificar atualizações","检查更新","更新を確認"), 326, 528 + offset, 314, CheckUpdates);
+            check.Symbol = "\uE895";
+            check.ForeColor = Mint;
+            check.Quiet = true;
+            footer.Controls.Add(new Panel { BackColor = Line, Dock = DockStyle.Top, Height = Px(1) });
+            var github = FooterButton("GitHub", 20, 120, delegate { Open(Releases); });
+            github.Symbol = "\uE8A7";
+            github.Quiet = true;
+            var cancel = FooterButton(t("Cancel","Отмена","Abbrechen","Cancelar","Cancelar","取消","キャンセル"), 0, 130, null);
+            cancel.Symbol = "\uE8BB";
+            cancel.SymbolColor = Muted;
             cancel.DialogResult = DialogResult.Cancel;
             CancelButton = cancel;
-            var save = ButtonAt(t("Save","Сохранить","Speichern","Guardar","Salvar","保存","保存"), 440, 517 + offset, 144, Apply);
+            var save = FooterButton(t("Save","Сохранить","Speichern","Guardar","Salvar","保存","保存"), 0, 158, Apply);
             save.Primary = true;
+            save.Symbol = "\uE73E";
             AcceptButton = save;
-            if (offset != 0) {
-                content.Height += Px(offset);
-                ClientSize = new Size(ClientSize.Width, Math.Min(content.Height, ClientSize.Height));
-            }
+            save.Left = ClientSize.Width - save.Width - Px(28);
+            cancel.Left = save.Left - cancel.Width - Px(8);
             RefreshStatus();
             timer.Interval = 750;
             timer.Tick += delegate { RefreshStatus(); };
@@ -348,7 +446,10 @@ internal sealed class DesktopSettings {
             toggle.Text = running ? s.T("Stop","Остановить","Anhalten","Detener","Parar","停止","停止")
                 : s.T("Start","Запустить","Starten","Iniciar","Iniciar","启动","起動");
             toggle.ForeColor = running ? Color.FromArgb(255, 177, 160) : Mint;
-            status.ForeColor = running ? Mint : Muted;
+            toggle.SymbolColor = toggle.ForeColor;
+            toggle.Symbol = running ? "\uE71A" : "\uE768";
+            status.ForeColor = running ? Mint : next == "error" ? Color.FromArgb(255, 177, 160)
+                : next == "stopped" ? Muted : DesktopStyle.Amber;
             switch (next) {
                 case "running": status.Text = s.T("Running","Работает","Aktiv","En ejecución","Em execução","运行中","稼働中"); break;
                 case "starting": status.Text = s.T("Starting…","Запускается…","Startet…","Iniciando…","Iniciando…","正在启动…","起動中…"); break;
@@ -356,7 +457,6 @@ internal sealed class DesktopSettings {
                 case "error": status.Text = s.T("Error","Ошибка","Fehler","Error","Erro","错误","エラー"); break;
                 default: status.Text = s.T("Stopped","Остановлен","Angehalten","Detenido","Parado","已停止","停止中"); break;
             }
-            status.Text = "●  " + status.Text;
         }
 
         private void Position(Control control, int x, int y, int w, int h) {
@@ -365,7 +465,20 @@ internal sealed class DesktopSettings {
         }
 
         private void Divider(int y) {
-            Position(new Panel { BackColor = Line }, 16, y, 568, 1);
+            Position(new Panel { BackColor = Line }, 16, y, 624, 1);
+        }
+
+        private void IconAt(string icon, int x, int y, int height, Color color) {
+            var symbol = LabelAt(icon, x, y, 40, height);
+            symbol.Font = glyphs;
+            symbol.ForeColor = color;
+            symbol.TextAlign = ContentAlignment.MiddleCenter;
+            symbol.AccessibleRole = AccessibleRole.None;
+        }
+
+        private void Section(string icon, string title, int y) {
+            IconAt(icon, 6, y, 30, Mint);
+            LabelAt(title, 43, y, 320, 30).Font = sectionTitle;
         }
 
         private Label LabelAt(string text, int x, int y, int width, int height) {
@@ -381,15 +494,35 @@ internal sealed class DesktopSettings {
             return button;
         }
 
-        private Switch SwitchAt(string text, int y, bool value) {
-            var toggle = new Switch { Text = text, Cursor = Cursors.Hand, Checked = value };
-            Position(toggle, 16, y, 568, 40);
+        private ActionButton FooterButton(string text, int x, int width, EventHandler click) {
+            var button = new ActionButton { Text = text, Cursor = Cursors.Hand, Font = strong };
+            if (click != null) button.Click += click;
+            button.SetBounds(Px(x), Px(13), Px(width), Px(38));
+            footer.Controls.Add(button);
+            return button;
+        }
+
+        private ActionButton Folder(string symbol, Color color, string title, string detail, int x, int y, int width, string path) {
+            var button = ButtonAt(title, x, y, width, delegate { Open(path); });
+            button.Height = Px(62);
+            button.Symbol = symbol;
+            button.SymbolColor = color;
+            button.Detail = detail;
+            button.AccessibleDescription = detail + ", " + path;
+            paths.SetToolTip(button, path);
+            return button;
+        }
+
+        private Switch SwitchAt(string icon, string text, int y, bool value) {
+            var toggle = new Switch { Text = text, Cursor = Cursors.Hand, Checked = value, Symbol = icon };
+            Position(toggle, 14, y, 636, 40);
             return toggle;
         }
 
-        private void Choice(string label, int y, string[] items, int selected, Action<int> set) {
-            LabelAt(label, 16, y, 282, 38);
-            var button = ButtonAt(items[selected], 306, y, 278, null);
+        private void Choice(string icon, string label, int y, string[] items, int selected, Action<int> set) {
+            IconAt(icon, 14, y, 38, Muted);
+            LabelAt(label, 54, y, 282, 38);
+            var button = ButtonAt(items[selected], 348, y, 292, null);
             button.Dropdown = true;
             button.AccessibleName = label + ", " + button.Text;
             var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = Ink, Font = Font,
@@ -519,6 +652,9 @@ internal sealed class DesktopSettings {
                 timer.Dispose();
                 strong.Dispose();
                 heading.Dispose();
+                glyphs.Dispose();
+                sectionTitle.Dispose();
+                paths.Dispose();
             }
             base.Dispose(disposing);
         }

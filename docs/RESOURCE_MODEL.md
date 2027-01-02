@@ -92,7 +92,7 @@ Admission is rechecked at launch and continuation boundaries. A queued provider 
 
 ## Configure and observe
 
-Use Settings → Orchestration Capacity for current use, limits, recommendations, and draining state. Capacity changes are protected by [Operator authorization](OPERATOR_AUTHORIZATION.md) and are audited.
+Settings → General → Configure records changes to launch limits. Choose used space (70/85/92% by default, with an additional warning below 10 GiB free) or remaining space in GiB only. Set three decreasing values for free space. [Local access](OPERATOR_AUTHORIZATION.md)
 
 The command-line status view is:
 

@@ -87,7 +87,7 @@ def test_privileged_helper_client_uses_durable_bounded_unix_protocol(
         operation_id=operation_id,
         expected_plan_id=plan_id,
         confirmed=True,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         config={
             "full_cleanup_helper_socket": str(socket_path),
             "full_cleanup_helper_timeout_seconds": 1,
@@ -306,7 +306,7 @@ def test_privileged_helper_client_preserves_safe_diagnostic_id(short_unix_socket
             operation_id=operation_id,
             expected_plan_id=plan_id,
             confirmed=True,
-            actor_kind="operator_bearer",
+            actor_kind="local_cli",
             config={
                 "full_cleanup_helper_socket": str(socket_path),
                 "full_cleanup_helper_timeout_seconds": 1,
@@ -358,7 +358,7 @@ def test_client_recovers_committed_report_when_helper_disconnects(
         operation_id=operation_id,
         expected_plan_id=plan_id,
         confirmed=True,
-        actor_kind="operator_session",
+        actor_kind="local_browser",
         config={
             "full_cleanup_helper_socket": str(socket_path),
             "full_cleanup_helper_timeout_seconds": 1,
@@ -419,7 +419,7 @@ def test_client_terminalizes_unclaimed_operation_after_invalid_response(
             operation_id=operation_id,
             expected_plan_id=plan_id,
             confirmed=True,
-            actor_kind="operator_session",
+            actor_kind="local_browser",
             config={
                 "full_cleanup_helper_socket": str(socket_path),
                 "full_cleanup_helper_timeout_seconds": 1,
@@ -663,7 +663,7 @@ def test_helper_client_requires_exact_operation_authority(tmp_path):
             operation_id="short",
             expected_plan_id="c" * 64,
             confirmed=True,
-            actor_kind="operator_session",
+            actor_kind="local_browser",
             config=config,
         )
     with pytest.raises(FullCleanupHelperError, match="OPERATOR_AUTHORITY_INVALID"):

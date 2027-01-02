@@ -184,7 +184,40 @@ def test_registry_and_spawn_profile_apis_share_the_exact_canonical_inventory(reg
     assert all(record["built_in"] and record["enabled"] for record in spawn_records)
     specialist = next(record for record in spawn_records if record["name"] == "frontend")
     assert specialist["execution_mode"] == "executor"
+    assert "UX/UI designer" in specialist["description"]
     assert "owner_authorization_required" not in specialist
+
+
+def test_designer_upgrade_preserves_existing_sessions_and_custom_copies(registry_db, monkeypatch):
+    registry = build_provider_adapter_registry(discover=False)
+    registry_service.initialize_control_plane_registries(registry)
+    designer = registry_service.get_profile("frontend")
+    old_doc = {
+        **designer["document"],
+        "instructions": "Legacy frontend instructions.",
+        "description": "Builds accessible interfaces and checks desktop and mobile layouts.",
+    }
+    registry_service.save_profile(old_doc, actor="packaged_builtin", built_in=True)
+    old = registry_service.resolve_launch("frontend", fallback_provider="codex")
+    registry_service.save_profile(
+        {**old_doc, "profile_id": "my-frontend", "display_name": "My frontend"},
+        actor="local_browser",
+    )
+    copy = registry_service.get_profile("my-frontend")
+
+    monkeypatch.setattr(registry_service, "_registry_initialized", False)
+    registry_service.initialize_control_plane_registries(registry)
+
+    new = registry_service.resolve_launch("frontend", fallback_provider="codex")
+    assert new.profile_revision_id == designer["revision_id"] != old.profile_revision_id
+    assert new.profile.role == "developer"
+    assert new.profile.codexConfig["sandbox_mode"] == "workspace-write"
+    assert "UX/UI Designer" in new.profile.system_prompt
+    restored = registry_service.restore_runtime_profile(
+        old.profile_revision_id, "frontend", "codex"
+    )
+    assert restored.system_prompt == old_doc["instructions"]
+    assert registry_service.get_profile("my-frontend") == copy
 
 
 def test_packaged_inventory_upgrades_after_legacy_receipt_without_rescan(
@@ -339,7 +372,7 @@ def test_public_provider_projection_redacts_secret_reference_values(registry_db)
             "settings": {},
             "secret_refs": {"authentication": "secret-store/private-codex"},
         },
-        actor="operator_session:test",
+        actor="local_browser",
         registry=adapters,
     )
 
@@ -592,3 +625,144 @@ def test_portable_cli_selection_and_delegation(registry_db, adapter, monkeypatch
     assert launch.profile.model == "example/model"
     assert launch.snapshot["team"]["developer"] == {"provider": adapter, "model": "example/model"}
     assert launch.snapshot["team"]["reviewer"]["provider"] == "codex"
+
+
+def test_removed_model_prevents_start_of_mixed_team(registry_db, tmp_path, monkeypatch):
+    from cli_agent_orchestrator.models.provider_selection import (
+        InvalidProviderSelection,
+        LaunchSelection,
+    )
+    from cli_agent_orchestrator.providers import connections, model_api
+
+    monkeypatch.setattr(connections, "CAO_HOME_DIR", tmp_path)
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    model = model_api.save(
+        model_api.ModelConnection(
+            vendor="local", name="Team", model="test", endpoint="http://127.0.0.1:9222/v1"
+        )
+    )
+    reviewer = {"provider": "model_api", "model": model["id"]}
+    selection = LaunchSelection.model_validate(
+        {"provider_override": True, "team": {"reviewer": reviewer}}
+    )
+    launch = registry_service.resolve_launch("supervisor", "codex", selection=selection)
+    assert launch.snapshot["team"]["reviewer"] == reviewer
+    model_api.remove(model["id"])
+    with pytest.raises(InvalidProviderSelection):
+        registry_service.resolve_launch("supervisor", "codex", selection=selection)
+
+
+def test_profile_editor_prevents_lost_updates_and_keeps_running_revision(registry_db):
+    from cli_agent_orchestrator.utils.agent_profiles import list_agent_profiles
+
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    doc = _profile(display_name="Проверка интерфейса")
+    first = registry_service.save_profile(doc, actor="local_browser", expected_revision="new")
+    with pytest.raises(registry_service.RegistryConflictError):
+        registry_service.save_profile(doc, actor="local_browser", expected_revision="new")
+    next_doc = dict(doc, instructions="Check focus order.")
+    second = registry_service.save_profile(
+        next_doc, actor="local_browser", expected_revision=first["revision_id"]
+    )
+    with pytest.raises(registry_service.RegistryConflictError):
+        registry_service.save_profile(
+            doc, actor="local_browser", expected_revision=first["revision_id"]
+        )
+    assert first["revision_id"] != second["revision_id"]
+    assert (
+        registry_service.resolve_launch(doc["profile_id"], "codex").profile.system_prompt
+        == "Check focus order."
+    )
+    assert (
+        registry_service.restore_runtime_profile(
+            first["revision_id"], doc["profile_id"], "codex"
+        ).system_prompt
+        == doc["instructions"]
+    )
+    item = next(p for p in list_agent_profiles() if p["name"] == doc["profile_id"])
+    assert item["display_name"] == doc["display_name"]
+    registry_service.set_profile_enabled(doc["profile_id"], False, actor="local_browser")
+    with pytest.raises(registry_service.RegistryConflictError):
+        registry_service.save_profile(
+            doc, actor="local_browser", expected_revision=second["revision_id"]
+        )
+
+
+def test_pinned_custom_profile_rejects_deleted_connection(registry_db, tmp_path, monkeypatch):
+    from cli_agent_orchestrator.models.provider_selection import InvalidProviderSelection
+    from cli_agent_orchestrator.providers import connections, model_api
+
+    monkeypatch.setattr(connections, "CAO_HOME_DIR", tmp_path)
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    model = model_api.save(
+        model_api.ModelConnection(
+            name="Local", model="review:7b", vendor="ollama", endpoint="http://127.0.0.1:11434/v1"
+        )
+    )
+    doc = _profile(provider_config_id="builtin-model_api", model=model["id"])
+    registry_service.save_profile(doc, actor="local_browser", expected_revision="new")
+    launch = registry_service.resolve_launch(doc["profile_id"], "codex")
+    assert launch.profile.model == model["id"] and launch.provider_adapter_id == "model_api"
+    model_api.remove(model["id"])
+    with pytest.raises(InvalidProviderSelection):
+        registry_service.resolve_launch(doc["profile_id"], "codex")
+    with pytest.raises(registry_service.RegistryValidationError):
+        registry_service.save_profile(doc, actor="local_browser")
+
+
+def test_reasoning_selection_round_trip(registry_db):
+    from cli_agent_orchestrator.models.provider_selection import (
+        InvalidProviderSelection,
+        LaunchSelection,
+    )
+    from cli_agent_orchestrator.providers.claude_code import ClaudeCodeProvider
+
+    registry_service.initialize_control_plane_registries(
+        build_provider_adapter_registry(discover=False)
+    )
+    request = LaunchSelection.model_validate(
+        {
+            "provider_override": True,
+            "model": "demo",
+            "reasoning_level": "high",
+            "team": {
+                "reviewer": {
+                    "provider": "claude_code",
+                    "model": "sonnet",
+                    "reasoning_level": "medium",
+                }
+            },
+        }
+    )
+    launch = registry_service.resolve_launch("supervisor", "codex", selection=request)
+    assert launch.snapshot["team"]["developer"]["reasoning_level"] == "high"
+    assert launch.snapshot["team"]["reviewer"]["reasoning_level"] == "medium"
+    restored = registry_service.restore_runtime_profile(
+        launch.profile_revision_id, "supervisor", "codex", snapshot=launch.snapshot
+    )
+    assert restored.model == "demo"
+    assert restored.codexConfig["model_reasoning_effort"] == "high"
+    assert restored.codexConfig["plan_mode_reasoning_effort"] == "high"
+    reviewer = registry_service.resolve_launch(
+        "reviewer",
+        "claude_code",
+        selection=LaunchSelection(provider_override=True, model="sonnet", reasoning_level="medium"),
+    )
+    argv = ClaudeCodeProvider(
+        "tid", "s", "w", resolved_profile=reviewer.profile
+    )._build_claude_argv()
+    assert argv[argv.index("--effort") + 1] == "medium"
+    assert argv[argv.index("--model") + 1] == "sonnet"
+    with pytest.raises(InvalidProviderSelection):
+        registry_service.resolve_launch(
+            "developer",
+            "gemini_cli",
+            selection=LaunchSelection(provider_override=True, reasoning_level="high"),
+        )
+    assert registry_service.resolve_launch("developer", "codex").snapshot["reasoning_level"] is None

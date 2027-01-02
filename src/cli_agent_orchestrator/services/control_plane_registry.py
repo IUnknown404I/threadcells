@@ -317,12 +317,22 @@ def list_provider_configurations(*, redact_secret_refs: bool = False) -> list[di
     return configurations
 
 
+def _require_saved_model(model: str | None) -> None:
+    from cli_agent_orchestrator.providers import model_api
+
+    try:
+        model_api.load(model or "")
+    except model_api.ConnectionFailure:
+        raise InvalidProviderSelection() from None
+
+
 def save_profile(
     raw: Mapping[str, Any],
     *,
     actor: str,
     built_in: bool = False,
     duplicate_builtin: bool = False,
+    expected_revision: str | None = None,
 ) -> dict[str, Any]:
     database._ensure_control_plane_schema()
     raw_profile_id = raw.get("profile_id")
@@ -345,6 +355,13 @@ def save_profile(
                     }
                 ]
             )
+        if provider_record.adapter_id == "model_api":
+            try:
+                _require_saved_model(profile.model)
+            except InvalidProviderSelection:
+                raise RegistryValidationError(
+                    [{"pointer": "/model", "code": "not_found", "message": "Select a saved model"}]
+                ) from None
         current = db.get(database.ProfileRecordModel, profile.profile_id)
         if current is not None and current.built_in and not built_in:
             if not duplicate_builtin:
@@ -359,6 +376,12 @@ def save_profile(
         with database.SessionLocal() as db:
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             record = cast(Any, db.get(database.ProfileRecordModel, profile.profile_id))
+            if expected_revision is not None:
+                current_revision = record.active_revision_id if record else "new"
+                if expected_revision != current_revision or (
+                    record is not None and profile.enabled != record.enabled
+                ):
+                    raise RegistryConflictError("The profile changed while it was being edited")
             if record is not None:
                 if record.built_in and not built_in:
                     raise RegistryConflictError("built-in profiles are immutable")
@@ -582,7 +605,9 @@ def _runtime_profile(definition: ProfileDefinition, adapter_id: str) -> AgentPro
     )
 
 
-def restore_runtime_profile(revision_id: str, profile_id: str, adapter_id: str) -> AgentProfile:
+def restore_runtime_profile(
+    revision_id: str, profile_id: str, adapter_id: str, *, snapshot: dict[str, Any] | None = None
+) -> AgentProfile:
     """Materialize the exact immutable profile admitted for this terminal."""
     with database.SessionLocal() as db:
         row = db.get(database.ProfileRevisionModel, revision_id)
@@ -591,6 +616,20 @@ def restore_runtime_profile(revision_id: str, profile_id: str, adapter_id: str) 
         definition = ProfileDefinition.model_validate_json(row.document_json)
         if is_privileged_revision(definition):
             raise RegistryConflictError("This profile revision has been retired")
+    if snapshot and snapshot.get("provider_override"):
+        choice = AgentChoice.model_validate(
+            {
+                "provider": adapter_id,
+                "model": snapshot.get("model"),
+                "reasoning_level": snapshot.get("reasoning_level"),
+            }
+        )
+        definition = definition.model_copy(
+            update={
+                "model": choice.model,
+                "reasoning_level": choice.reasoning_level or definition.reasoning_level,
+            }
+        )
     return _runtime_profile(definition, adapter_id)
 
 
@@ -638,6 +677,8 @@ def resolve_launch(
     provider_record = get_provider_configuration(definition.provider_config_id)
     if not provider_record["enabled"]:
         raise RegistryConflictError("provider configuration is disabled")
+    if selection is None and provider_record["adapter_id"] == "model_api":
+        _require_saved_model(definition.model)
     route: dict[str, Any] = {}
     if (
         selection is None
@@ -664,6 +705,9 @@ def resolve_launch(
             raise InvalidProviderSelection()
         try:
             chosen = selection.choice(fallback_provider)
+            for choice in (chosen, *selection.team.values()):
+                if choice.provider == "model_api":
+                    _require_saved_model(choice.model)
             provider_record = get_provider_configuration("builtin-" + chosen.provider)
             if (
                 not provider_record["enabled"]
@@ -685,10 +729,16 @@ def resolve_launch(
                     route["team"][role] = {
                         "provider": member.provider,
                         "model": member.effective_model,
+                        **(
+                            {"reasoning_level": member.reasoning_level}
+                            if member.reasoning_level
+                            else {}
+                        ),
                     }
             definition = definition.model_copy(
                 update={
                     "model": chosen.effective_model,
+                    "reasoning_level": chosen.reasoning_level or definition.reasoning_level,
                     "provider_config_id": "builtin-" + chosen.provider,
                 }
             )

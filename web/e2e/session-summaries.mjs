@@ -23,7 +23,6 @@ export function sessionSummaries(sessions, terminals) {
       sessions: sessions.length, agents: agents.length, active: agents.length,
       waiting: 0, owner_gate: 0, cancelled: 0, completed: 0,
     }
-    if (url.pathname === '/operator/session') return { configured: true, authenticated: false }
     const session = url.searchParams.get('session_id')
     if (!['/ui/sessions', '/ui/agents'].includes(url.pathname)) return null
     const items = url.pathname === '/ui/sessions' ? summaries : agents.filter(agent => !session || agent.session_id === session)

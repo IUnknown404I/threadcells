@@ -1,7 +1,7 @@
 ---
 slug: release-process
 source: docs/RELEASE_PROCESS.md
-source_sha256: sha256:3bc7db0f8fa6031527ea54761063bed2b8270543adeb57063af0eaead25532e2
+source_sha256: sha256:758058642d687ae3da0b07a766977522ad235e143603f4bf2c225d5bc6b5fff0
 ---
 # 发布流程
 
@@ -45,6 +45,6 @@ Python 软件包版本对应关系 `v1.0.0-beta` → `1.0.0b0`, `v0.3.3-alpha` �
 - `v0.3.3-alpha` 为已认证界面增加英语和俄语本地化，并让应用与公共网站共用按语言归属的单一规范 Docs 语料库。
 - `v0.4.0-alpha` 让工作流、恢复、删除和 Housekeeping 的持久状态与已认证界面、公共文档及发布媒体保持一致。
 - `v1.0.0-beta` 要求在 Code Quality 作业中使用 `mypy` 检查整个 `src` 目录并通过检查。
-- `v1.2.1-beta` 增加了 Windows x64 安装程序、提供商连接和混合团队。使用同一提交构建两个版本，发布前核对文件和校验和。下载清单见 [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.1-beta/downloads.json)。
+- 请使用同一提交为 `v1.2.2-beta` 构建 Windows 安装程序和 Linux 压缩包。发布前请根据 [downloads.json](https://github.com/IUnknown404I/threadcells/blob/v1.2.2-beta/downloads.json) 核对这两个文件及其校验和。
 
 绝不可移动现有标签。仅仓库治理变更不会触发版本递增或发布。只有当下一个有意义的实现轮廓已准备好发布时，才同时更新所有规范版本承载表面。

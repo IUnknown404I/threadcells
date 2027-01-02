@@ -1,6 +1,8 @@
+import { Cable } from 'lucide-react'
 import type { ConnectionId } from '../api'
 
 export const brands: Record<ConnectionId, [string, string, string]> = {
+  model_api: ['', '#49dec0', 'api ключ подписка локальная модель local models openai anthropic claude gemini google mistral groq openrouter grok xai kimi moonshot lm studio lmstudio ollama vllm'],
   codex: ['codex-color', '#958aff', 'openai chatgpt chat gpt чатгпт кодекс'],
   claude_code: ['claude-color', '#ff9e77', 'anthropic клод клауд'],
   deepseek_api: ['deepseek-color', '#729dff', 'deep seek дипсик'],
@@ -15,6 +17,6 @@ export const brands: Record<ConnectionId, [string, string, string]> = {
 
 export function ProviderLogo({ id, small = false }: {id: ConnectionId; small?: boolean}) {
   return <span className={small ? "inline-grid size-6 shrink-0 place-items-center rounded-md bg-white" : "grid size-10 shrink-0 place-items-center rounded-xl bg-white"} aria-hidden="true">
-    <img src={'/providers/' + brands[id][0] + '.svg'} alt="" className={small ? "size-[18px]" : "size-7"} />
+    {id==='model_api'?<Cable className="text-emerald-800" size={small?16:25}/>:<img src={'/providers/' + brands[id][0] + '.svg'} alt="" className={small ? "size-[18px]" : "size-7"} />}
   </span>
 }

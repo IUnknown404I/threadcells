@@ -82,7 +82,7 @@ preserved. No LLM turn or notification participates in waiting.
 
 ## Agent launch
 
-ThreadCells launches agents without an operator password. Sign in to your provider before the first launch. Protected changes in Settings still require authorization.
+ThreadCells launches agents without an operator password. Sign in to your provider before the first launch.
 
 ## Housekeeping
 

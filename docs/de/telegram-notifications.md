@@ -1,7 +1,7 @@
 ---
 slug: telegram-notifications
 source: docs/TELEGRAM_NOTIFICATIONS.md
-source_sha256: sha256:c9d009740a5494f2285b6152b780c07bd13d8ffd50f8a0eeb4895f0e57518b6a
+source_sha256: sha256:b8b0aab81ad39026f548e487a326877d83580f77a2114064de521f9db847f0ef
 ---
 
 # Telegram-Benachrichtigungen
@@ -14,7 +14,7 @@ ThreadCells kann geräuscharme Lebenszyklusbenachrichtigungen an ein Telegram-Zi
 
 1. Erstellen oder wählen Sie einen Telegram-Bot über den unterstützten Bot-Verwaltungsablauf von Telegram.
 2. Ermitteln Sie die Chat-ID des Ziels. Ermitteln Sie für ein Forum-Thema außerdem dessen positive Message-Thread-ID.
-3. Öffnen Sie **Settings → Telegram** und entsperren Sie Operator-Änderungen.
+3. **Settings → Telegram**
 4. Geben Sie Bot-Token, Chat-ID und optionale Topic-/Thread-ID ein.
 5. Speichern Sie, während Benachrichtigungen deaktiviert sind.
 6. Verwenden Sie **Check connection**, um die Bot-Anmeldedaten zu validieren, und anschließend **Send test notification**, um das Ziel zu validieren.
@@ -66,4 +66,4 @@ Prüfen Sie nach der Wiederherstellung Geheimnispfad und Berechtigungen, lassen 
 - **Invalid token storage:** Prüfen Sie, dass das Token eine reguläre Datei ohne Symlink ist, dem Laufzeitkonto gehört und keine Gruppen-/Andere-Berechtigungen besitzt.
 - **Connection failed:** Prüfen Sie ausgehendes HTTPS/DNS und rotieren oder ersetzen Sie ein abgelehntes Bot-Token; sichere UI-Fehler lassen Telegram-Antwortdetails absichtlich aus.
 - **Connection works but test fails:** Bestätigen Sie, dass der Bot zum Ziel gehört und dort posten kann; prüfen Sie Chat- und optionale Topic-IDs.
-- **No lifecycle message:** Bestätigen Sie, dass Enabled eingeschaltet ist, und denken Sie daran, dass nur Top-Level-Abschluss, Owner-Aufmerksamkeit und unerwarteter Top-Level-Fehler benachrichtigen. Ereignisse, die im deaktivierten Zustand auftraten, werden nicht erneut ausgegeben.
+3. **Settings → Telegram**

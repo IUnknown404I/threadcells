@@ -12,8 +12,10 @@ This skill covers how supervisors should dispatch work, decide between `assign` 
 ## Routing work
 
 Use `supervisor` for end-to-end coordination. Give one writer ownership of each
-change. Route implementation to `developer` and interface work to `frontend`.
-Use `investigator` for read-only diagnosis, `architect` for design and migration
+change. Route general implementation to `developer`. Assign UX reviews, screen
+design and interface implementation to the UX/UI designer (`frontend`). Say
+whether the task calls for a proposal or a working change.
+Use `investigator` for read-only diagnosis, `architect` for technical design and migration
 planning, and `reviewer` for independent acceptance checks. Keep configured
 team choices for developer and reviewer. A profile name does not confer
 permission to publish, deploy or change unrelated files.

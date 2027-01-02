@@ -1,5 +1,6 @@
 import { ArrowRight, Github } from '@/components/Icons'
 import { DocsNavigation } from '@/components/DocsNavigation'
+import { StartGuides } from '@/components/StartGuides'
 import { docsByGroup, getDocs, navigationItems } from '@/lib/docs'
 import { assetPath, site } from '@/lib/site'
 import { docsPath, localeCopy, type Locale } from '@/lib/locales'
@@ -34,6 +35,7 @@ export function DocsIndex({ locale }: { locale: Locale }) {
               <a key={document.slug} href={assetPath(docsPath(locale, document.slug))}><strong>{document.title}</strong><ArrowRight size={18} /></a>
             ))}
           </nav>
+          <StartGuides locale={locale} />
           {groups.map(({ group, docs }) => (
             <section className="docs-group" key={group}>
               <div><h2>{group}</h2><span>{articleCount(docs.length)}</span></div>

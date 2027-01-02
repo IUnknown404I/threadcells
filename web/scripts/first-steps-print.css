@@ -1,0 +1,24 @@
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; margin: 0; }
+body { color: #152e40; font: 500 15px/1.48 manrope, sans-serif; }
+main { width: 210mm; padding: 38px 48px 22px; }
+header { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -.7px; }
+header img { width: 39px; border-radius: 9px; }
+header span { margin-left: auto; font: 650 24px caveat; color: #457172; transform: rotate(-3deg); }
+h1 { margin: 21px 0 44px; font-size: 41px; line-height: 1.14; letter-spacing: -1.6px; text-align: center; }
+.step-underline { display: block; height: 14px; width: 292px; margin: 0 auto; color: #22b69e; }
+section { position: relative; display: grid; grid-template-columns: 104px 1fr; min-height: 149px; }
+.providers { color: #1768a8; }
+.profiles { color: #7047ac; }
+.projects { color: #995710; }
+.session { color: #037360; }
+.step-art { width: 74px; margin-top: 8px; transform: rotate(-4deg); }
+.step-arrow { display: block; position: absolute; width: 54px; top: 104px; left: 10px; color: #6f8793; transform: rotate(90deg); }
+.profiles .step-arrow { transform: rotate(90deg) scaleY(-1); }
+h2 { font-size: 21px; font-weight: 800; letter-spacing: -.6px; line-height: 1.3; }
+b { display: block; font-size: 13.5px; margin: 4px 0 6px; font-weight: 800; }
+p { color: #243e50; text-wrap: pretty; }
+aside { position: absolute; right: 2px; top: -4px; font: 650 23px/1.2 caveat; transform: rotate(-3deg); }
+article { padding: 17px 23px; border-radius: 20px; background: #edf8f6; color: #056453; }
+blockquote { font-size: 16px; color: #113d42; font-weight: 800; margin: 10px 0 12px; padding: 4px 0 4px 13px; border-left: 3px solid #23b99e; }
+footer { margin-top: 18px; text-align: center; color: #496473; font-size: 13px; text-wrap: balance; }

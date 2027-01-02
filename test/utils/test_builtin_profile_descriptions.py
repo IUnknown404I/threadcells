@@ -17,7 +17,7 @@ def _contains_cyrillic(text: str) -> bool:
 def test_active_builtin_profile_descriptions_are_english_metadata():
     store = resources.files("cli_agent_orchestrator.agent_store")
     descriptions = [
-        frontmatter.loads(item.read_text()).metadata.get("description", "")
+        frontmatter.loads(item.read_text(encoding="utf-8")).metadata.get("description", "")
         for item in store.iterdir()
         if item.name.endswith(".md")
     ]

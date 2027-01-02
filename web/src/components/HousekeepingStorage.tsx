@@ -61,8 +61,8 @@ export function StorageOverview({ disk, revision }: {
     ? Math.min(100, Math.max(0, Math.round(inventory.used_bytes / inventory.total_bytes * 1000) / 10))
     : disk?.used_percent
   const free = inventory ? bytes(inventory.free_bytes) : disk ? bytes(disk.free_gib * 1024 ** 3) : null
-  const health = disk?.state || (percent == null ? undefined : percent >= 92 ? 'CRITICAL' : percent >= 85 ? 'RED' : percent >= 70 ? 'YELLOW' : 'GREEN')
-  const tone = health === 'CRITICAL' || health === 'RED' ? 'text-rose-300' : health === 'YELLOW' ? 'text-amber-300' : 'text-emerald-300'
+  const health = disk?.state
+  const tone = health === 'CRITICAL' || health === 'RED' ? 'text-rose-300' : health === 'YELLOW' ? 'text-amber-300' : health === 'GREEN' ? 'text-emerald-300' : 'text-gray-400'
   const rows = [...(inventory?.categories || [])].sort((a, b) => b.bytes - a.bytes)
   const total = rows.reduce((sum, row) => sum + row.bytes, 0)
   return <section aria-label={t('storage.title')} aria-busy={loading} className="grid min-w-0 gap-5 rounded-2xl border border-gray-700/70 bg-gradient-to-br from-gray-800/90 to-gray-900 p-4 sm:p-5 lg:grid-cols-[minmax(16rem,0.9fr)_minmax(0,1.6fr)]">

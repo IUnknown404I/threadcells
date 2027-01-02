@@ -145,6 +145,9 @@ def stage_source(stage: Path, include_untracked: bool) -> str:
             (
                 "docs/assets/windows-installer.png",
                 "docs/assets/provider-connections.png",
+                "web/public/threadcells-start-en.pdf",
+                "web/public/threadcells-start-ru.pdf",
+                "web/public/caveat-OFL.txt",
                 "downloads.json",
             )
         )

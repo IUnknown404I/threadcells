@@ -44,24 +44,21 @@ class TestBuildCommandMcpServerModelDump:
 class TestDatabaseListAllTerminals:
     """Test list_all_terminals database function (lines 149-151)."""
 
-    @patch("cli_agent_orchestrator.clients.database.SessionLocal")
-    def test_list_all_terminals(self, mock_session_class):
-        from cli_agent_orchestrator.clients.database import list_all_terminals
+    def test_list_all_terminals(self, monkeypatch):
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
 
-        mock_terminal = MagicMock()
-        mock_terminal.id = "tid1"
-        mock_terminal.tmux_session = "ses"
-        mock_terminal.tmux_window = "win"
-        mock_terminal.provider = "kiro_cli"
-        mock_terminal.agent_profile = "dev"
-        mock_terminal.last_active = None
+        from cli_agent_orchestrator.clients import database
 
-        mock_db = MagicMock()
-        mock_db.query.return_value.all.return_value = [mock_terminal]
-        mock_session_class.return_value.__enter__ = MagicMock(return_value=mock_db)
-        mock_session_class.return_value.__exit__ = MagicMock(return_value=False)
-
-        result = list_all_terminals()
+        engine = create_engine("sqlite://")
+        monkeypatch.setattr(database, "engine", engine)
+        monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=engine))
+        try:
+            database.Base.metadata.create_all(engine)
+            database.create_terminal("tid1", "ses", "win", "kiro_cli", "dev")
+            result = database.list_all_terminals()
+        finally:
+            engine.dispose()
 
         assert len(result) == 1
         assert result[0]["id"] == "tid1"

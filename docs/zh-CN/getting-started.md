@@ -1,13 +1,15 @@
 ---
 slug: getting-started
 source: QUICK_SETUP.md
-source_sha256: sha256:f4753021706e61e3bcd4daf0ba392baed322a5c6bb0ad531e05a5f0feed3bbd5
+source_sha256: sha256:0881f51357dbbc6a92550153bdc755ba4d3b91c876ebdcc56a35bf0f53d724e3
 ---
 # 快速启动 ThreadCells
 
+[发行说明](https://github.com/IUnknown404I/threadcells/releases/tag/v1.2.2-beta) · 第一个任务 · [PDF English](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-en.pdf) · [PDF Русский](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/threadcells-start-ru.pdf)
+
 ## Windows x64 预览版
 
-**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.1-beta/ThreadCells-1.2.1-beta-windows-x64-preview-setup.exe.sha256)
+**[下载 Windows 11 x64 安装程序](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe)** · [SHA-256](https://github.com/IUnknown404I/threadcells/releases/download/v1.2.2-beta/ThreadCells-1.2.2-beta-windows-x64-preview-setup.exe.sha256)
 
 此预览版未签名。运行安装程序前请核对校验和。 安装 Git for Windows，将安装程序和校验文件下载到同一文件夹。
 
@@ -30,7 +32,7 @@ source_sha256: sha256:f4753021706e61e3bcd4daf0ba392baed322a5c6bb0ad531e05a5f0fee
 ## 克隆仓库并启动
 
 ```bash
-git clone --branch v1.2.1-beta https://github.com/IUnknown404I/threadcells.git &&
+git clone --branch v1.2.2-beta https://github.com/IUnknown404I/threadcells.git &&
 cd threadcells &&
 python3 scripts/quickstart.py --check &&
 python3 scripts/quickstart.py
@@ -58,8 +60,8 @@ curl -fsS http://127.0.0.1:9889/health
 
 ## 启动智能体并恢复工作
 
-在服务器上登录或更改密钥前，请先解锁操作员权限。若未配置操作员，Windows 桌面应用将弹窗确认。
+在设置 → 项目中管理文件夹。 设置无需单独密码。Windows 提示时，请在系统对话框中确认敏感操作。
 
-在“设置”→“提供商”中[连接](providers.md) Codex、Claude Code、DeepSeek Harness 或 DeepSeek API。组建混合团队时，可分别为主管、开发和审核角色选择提供商。直连 API 只需 DeepSeek 密钥。按照[第一个项目和智能体](first-agent.md)的步骤让智能体修改一个示例 README，再把差异发给另一个智能体审核。[委派示例](../../examples/threadcells-starter/README.md)演示了由主管智能体分配任务的另一种做法。
+在**设置 → 提供商**中[连接](providers.md) Codex、Claude Code 等 CLI。要直接使用云端或本地模型，请选择 Model API。混合团队的每个角色都可以有自己的提供商。按照[第一个项目和智能体](first-agent.md)的步骤让智能体修改一个示例 README，再把差异发给另一个智能体审核。[委派示例](../../examples/threadcells-starter/README.md)演示了由主管智能体分配任务的另一种做法。
 
 按 `Ctrl-C` 停止服务器。再次运行 `python3 scripts/quickstart.py` 即可复用已安装的版本。在“智能体”中检查仍在 tmux 内运行的终端。数据库和历史记录默认保存在仓库之外。[升级](upgrading.md)前请先备份。

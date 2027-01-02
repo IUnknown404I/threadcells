@@ -142,7 +142,7 @@ class TestCapacitySettings:
         with (
             patch(
                 "cli_agent_orchestrator.api.main._require_operator",
-                return_value="operator_session:test",
+                return_value="local_browser",
             ),
             patch("cli_agent_orchestrator.api.main.set_capacity_settings") as update,
             patch(
@@ -154,7 +154,7 @@ class TestCapacitySettings:
 
         assert response.status_code == 200
         assert response.json() == projection
-        update.assert_called_once_with(payload, actor="operator_session:test")
+        update.assert_called_once_with(payload, actor="local_browser")
 
     def test_put_capacity_settings_rejects_bool_and_partial_payloads(self, client):
         payload = {
@@ -167,244 +167,48 @@ class TestCapacitySettings:
         assert response.status_code == 422
 
 
-class TestOperatorGrantBoundary:
-    def _configure_secret(self, tmp_path, monkeypatch):
-        from cli_agent_orchestrator.services.operator_auth_service import (
-            build_operator_verifier,
+class TestLocalSettingsBoundary:
+    def test_password_routes_are_retired(self, client):
+        assert client.post("/operator/session", json={"secret": "unused"}).status_code in (404, 405)
+
+    @pytest.mark.parametrize(
+        "host,headers,allowed",
+        [
+            ("127.0.0.1", {"origin": "http://127.0.0.1:9889"}, True),
+            ("127.0.0.1", {"X-ThreadCells-Client": "cli"}, True),
+            ("127.0.0.1", {"origin": "http://127.0.0.1:4444"}, False),
+            ("127.0.0.1", {"origin": "null"}, False),
+            ("127.0.0.1", {"origin": "https://example.org", "X-ThreadCells-Client": "cli"}, False),
+            ("127.0.0.1", {"X-Forwarded-For": "127.0.0.1", "X-ThreadCells-Client": "cli"}, False),
+            ("127.0.0.1", {}, False),
+            ("192.0.2.1", {"origin": "http://127.0.0.1:9889"}, False),
+        ],
+    )
+    def test_local_changes(self, host, headers, allowed):
+        from fastapi import HTTPException
+        from starlette.requests import Request
+
+        from cli_agent_orchestrator.api.main import _require_operator
+
+        req = Request(
+            {
+                "type": "http",
+                "method": "PUT",
+                "scheme": "http",
+                "path": "/settings",
+                "client": (host, 123),
+                "headers": [
+                    (k.lower().encode(), v.encode())
+                    for k, v in {"host": "127.0.0.1:9889", **headers}.items()
+                ],
+            }
         )
-
-        secret = "A7!qz"
-        verifier_file = tmp_path / "operator-verifier.json"
-        verifier_file.write_text(json.dumps(build_operator_verifier(secret)))
-        verifier_file.chmod(0o440)
-        monkeypatch.setenv("THREADCELLS_OPERATOR_VERIFIER_FILE", str(verifier_file))
-        monkeypatch.setattr(
-            "cli_agent_orchestrator.services.operator_auth_service.os.geteuid",
-            lambda: verifier_file.stat().st_uid + 1,
-        )
-        monkeypatch.setattr(
-            "cli_agent_orchestrator.services.operator_auth_service._validate_operator_verifier_parent_chain",
-            lambda _path: None,
-        )
-        return secret
-
-    def test_operator_session_fails_closed_when_auth_is_unconfigured(self, client, monkeypatch):
-        monkeypatch.delenv("THREADCELLS_OPERATOR_VERIFIER_FILE", raising=False)
-        monkeypatch.delenv("THREADMESH_OPERATOR_VERIFIER_FILE", raising=False)
-        response = client.post(
-            "/operator/session",
-            json={"secret": "x" * 32},
-        )
-
-        assert response.status_code == 503
-        assert response.json()["detail"]["reason_code"] == "OPERATOR_AUTH_NOT_CONFIGURED"
-
-    def test_operator_session_status_is_non_secret_and_projects_expiry(
-        self, client, tmp_path, monkeypatch
-    ):
-        secret = self._configure_secret(tmp_path, monkeypatch)
-
-        locked = client.get("/operator/session")
-        assert locked.json() == {
-            "configured": True,
-            "configuration_state": "ready",
-            "authenticated": False,
-            "expires_in_seconds": 0,
-            "session_ttl_seconds": 300,
-            "verifier_reference": "THREADCELLS_OPERATOR_VERIFIER_FILE",
-        }
-        assert str(tmp_path) not in locked.text
-        assert secret not in locked.text
-
-        assert client.post("/operator/session", json={"secret": secret}).status_code == 200
-        unlocked = client.get("/operator/session").json()
-        assert unlocked["configured"] is True
-        assert unlocked["authenticated"] is True
-        assert 1 <= unlocked["expires_in_seconds"] <= 300
-        assert secret not in json.dumps(unlocked)
-
-        from cli_agent_orchestrator.clients import database
-
-        with database.SessionLocal() as db:
-            row = db.query(database.OperatorSessionModel).one()
-            row.expires_at = datetime.now() - timedelta(seconds=1)
-            db.commit()
-        expired = client.get("/operator/session").json()
-        assert expired["configured"] is True
-        assert expired["authenticated"] is False
-        assert expired["expires_in_seconds"] == 0
-
-    def test_operator_session_status_reports_unconfigured_without_internal_details(
-        self, client, monkeypatch
-    ):
-        monkeypatch.delenv("THREADCELLS_OPERATOR_VERIFIER_FILE", raising=False)
-        monkeypatch.delenv("THREADMESH_OPERATOR_VERIFIER_FILE", raising=False)
-
-        response = client.get("/operator/session")
-
-        assert response.status_code == 200
-        assert response.json() == {
-            "configured": False,
-            "configuration_state": "missing",
-            "authenticated": False,
-            "expires_in_seconds": 0,
-            "session_ttl_seconds": 300,
-            "verifier_reference": "THREADCELLS_OPERATOR_VERIFIER_FILE",
-        }
-
-    def test_legacy_verifier_reference_is_a_read_only_transition_fallback(
-        self, client, tmp_path, monkeypatch
-    ):
-        from cli_agent_orchestrator.services.operator_auth_service import (
-            build_operator_verifier,
-        )
-
-        secret = "A7!qz"
-        verifier_file = tmp_path / "operator-verifier.json"
-        verifier_file.write_text(json.dumps(build_operator_verifier(secret)))
-        verifier_file.chmod(0o440)
-        monkeypatch.delenv("THREADCELLS_OPERATOR_VERIFIER_FILE", raising=False)
-        monkeypatch.setenv("THREADMESH_OPERATOR_VERIFIER_FILE", str(verifier_file))
-        monkeypatch.setattr(
-            "cli_agent_orchestrator.services.operator_auth_service.os.geteuid",
-            lambda: verifier_file.stat().st_uid + 1,
-        )
-        monkeypatch.setattr(
-            "cli_agent_orchestrator.services.operator_auth_service._validate_operator_verifier_parent_chain",
-            lambda _path: None,
-        )
-
-        response = client.post("/operator/session", json={"secret": secret})
-
-        assert response.status_code == 200
-        status = client.get("/operator/session")
-        assert status.json()["verifier_reference"] == "THREADCELLS_OPERATOR_VERIFIER_FILE"
-        assert "THREADMESH" not in status.text
-
-    def test_operator_session_reports_present_but_unsafe_verifier(
-        self, client, tmp_path, monkeypatch
-    ):
-        from cli_agent_orchestrator.services.operator_auth_service import (
-            build_operator_verifier,
-        )
-
-        verifier_file = tmp_path / "operator-verifier.json"
-        verifier_file.write_text(json.dumps(build_operator_verifier("A7!qz")))
-        verifier_file.chmod(0o600)
-        monkeypatch.setenv("THREADCELLS_OPERATOR_VERIFIER_FILE", str(verifier_file))
-
-        response = client.get("/operator/session")
-
-        assert response.status_code == 200
-        assert response.json()["configured"] is False
-        assert response.json()["configuration_state"] == "invalid"
-        assert str(verifier_file) not in response.text
-
-    def test_operator_session_rejects_four_character_secret(self, client, tmp_path, monkeypatch):
-        self._configure_secret(tmp_path, monkeypatch)
-
-        response = client.post("/operator/session", json={"secret": "A7!q"})
-
-        assert response.status_code == 422
-
-    def test_operator_session_rejects_wrong_secret_without_reflecting_it(
-        self, client, tmp_path, monkeypatch
-    ):
-        self._configure_secret(tmp_path, monkeypatch)
-        wrong_secret = "wrong-operator-secret"
-
-        response = client.post("/operator/session", json={"secret": wrong_secret})
-
-        assert response.status_code == 401
-        assert response.json()["detail"]["reason_code"] == "OPERATOR_AUTHENTICATION_FAILED"
-        assert wrong_secret not in response.text
-
-    def test_browser_session_is_http_only_strict_and_cannot_mint_grants(
-        self, client, tmp_path, monkeypatch
-    ):
-        secret = self._configure_secret(tmp_path, monkeypatch)
-        login = client.post("/operator/session", json={"secret": secret})
-
-        assert login.status_code == 200
-        cookie = login.headers["set-cookie"].lower()
-        assert "httponly" in cookie
-        assert "samesite=strict" in cookie
-        grant = client.post(
-            "/operator/xhigh-grants",
-            json={
-                "agent_profile": "critical_sol_xhigh_owner",
-                "provider": "codex",
-                "working_directory": str(tmp_path),
-                "requested_session_name": None,
-                "confirmed": True,
-            },
-        )
-
-        assert grant.status_code in (404, 405)
-
-    def test_explicit_https_proxy_origin_preserves_operator_cookie_mutations(
-        self, client, tmp_path, monkeypatch
-    ):
-        secret = self._configure_secret(tmp_path, monkeypatch)
-        origin = "https://threadcells.example.com"
-        monkeypatch.setenv("THREADCELLS_TRUSTED_PROXY_ORIGINS", origin)
-
-        login = client.post(
-            "/operator/session",
-            json={"secret": secret},
-            headers={"Origin": origin},
-        )
-        logout = client.delete(
-            "/operator/session",
-            # The fixture transport is HTTP while the modeled public browser
-            # origin is HTTPS, so forward the Secure cookie explicitly.
-            headers={
-                "Origin": origin,
-                "Cookie": f"threadcells_operator_session={client.cookies.get('threadcells_operator_session')}",
-            },
-        )
-
-        assert login.status_code == 200
-        assert "secure" in login.headers["set-cookie"].lower()
-        assert logout.status_code == 200
-
-    def test_canonical_proxy_origin_overrides_the_transition_fallback(
-        self, client, tmp_path, monkeypatch
-    ):
-        secret = self._configure_secret(tmp_path, monkeypatch)
-        canonical = "https://threadcells.example.com"
-        monkeypatch.setenv("THREADCELLS_TRUSTED_PROXY_ORIGINS", canonical)
-        monkeypatch.setenv("THREADMESH_TRUSTED_PROXY_ORIGINS", "https://legacy.example.com")
-
-        response = client.post(
-            "/operator/session",
-            json={"secret": secret},
-            headers={"Origin": canonical},
-        )
-
-        assert response.status_code == 200
-
-    def test_unconfigured_or_malformed_proxy_origin_fails_closed(
-        self, client, tmp_path, monkeypatch
-    ):
-        secret = self._configure_secret(tmp_path, monkeypatch)
-        origin = "https://threadcells.example.com"
-
-        unconfigured = client.post(
-            "/operator/session",
-            json={"secret": secret},
-            headers={"Origin": origin},
-        )
-        monkeypatch.setenv("THREADCELLS_TRUSTED_PROXY_ORIGINS", f"{origin}/not-an-origin")
-        malformed = client.post(
-            "/operator/session",
-            json={"secret": secret},
-            headers={"Origin": origin},
-        )
-
-        assert unconfigured.status_code == 401
-        assert malformed.status_code == 401
-        assert origin not in unconfigured.text + malformed.text
+        if allowed:
+            assert _require_operator(req) in ("local_cli", "local_browser")
+        else:
+            with pytest.raises(HTTPException) as denied:
+                _require_operator(req)
+            assert denied.value.status_code == 403
 
 
 class TestPublicControlPlaneApi:
@@ -598,7 +402,7 @@ class TestPublicControlPlaneApi:
         with (
             patch(
                 "cli_agent_orchestrator.api.main._require_operator",
-                return_value="operator_bearer",
+                return_value="local_cli",
             ) as authorize,
             patch(
                 "cli_agent_orchestrator.services.full_cleanup_helper.execute_via_privileged_helper",
@@ -617,7 +421,7 @@ class TestPublicControlPlaneApi:
                     "confirmed": True,
                     "retire_dirty_worktrees": retire_dirty_worktrees,
                 },
-                headers={"Authorization": "Bearer existing-secret"},
+                headers={"X-ThreadCells-Client": "cli"},
             )
 
         assert response.status_code == 200
@@ -627,7 +431,7 @@ class TestPublicControlPlaneApi:
             expected_plan_id=plan_id,
             confirmed=True,
             retire_dirty_worktrees=retire_dirty_worktrees,
-            actor_kind="operator_bearer",
+            actor_kind="local_cli",
         )
         service.assert_called_once_with(
             expected_plan_id=plan_id,
@@ -658,7 +462,7 @@ class TestPublicControlPlaneApi:
         with (
             patch(
                 "cli_agent_orchestrator.api.main._require_operator",
-                return_value="operator_bearer",
+                return_value="local_cli",
             ),
             patch(
                 "cli_agent_orchestrator.services.housekeeping_service.run_full_cleanup",
@@ -679,7 +483,7 @@ class TestPublicControlPlaneApi:
         with (
             patch(
                 "cli_agent_orchestrator.api.main._require_operator",
-                return_value="operator_bearer",
+                return_value="local_cli",
             ),
             patch(
                 "cli_agent_orchestrator.services.full_cleanup_helper.execute_via_privileged_helper",
@@ -693,7 +497,7 @@ class TestPublicControlPlaneApi:
             response = client.post(
                 "/api/v1/housekeeping/full-cleanup/run",
                 json={"operation_id": "d" * 32, "expected_plan_id": "a" * 64, "confirmed": True},
-                headers={"Authorization": "Bearer existing-secret"},
+                headers={"X-ThreadCells-Client": "cli"},
             )
 
         assert response.status_code == 409
@@ -706,7 +510,7 @@ class TestPublicControlPlaneApi:
         with (
             patch(
                 "cli_agent_orchestrator.api.main._require_operator",
-                return_value="operator_bearer",
+                return_value="local_cli",
             ),
             patch(
                 "cli_agent_orchestrator.services.full_cleanup_helper.execute_via_privileged_helper",
@@ -722,7 +526,7 @@ class TestPublicControlPlaneApi:
             response = client.post(
                 "/api/v1/housekeeping/full-cleanup/run",
                 json={"operation_id": "e" * 32, "expected_plan_id": "a" * 64, "confirmed": True},
-                headers={"Authorization": "Bearer existing-secret"},
+                headers={"X-ThreadCells-Client": "cli"},
             )
 
         assert response.status_code == 503
@@ -747,7 +551,7 @@ class TestPublicControlPlaneApi:
         with (
             patch(
                 "cli_agent_orchestrator.api.main._require_operator",
-                return_value="operator_session:test",
+                return_value="local_browser",
             ),
             patch(
                 "cli_agent_orchestrator.clients.database.get_full_cleanup_operation",
@@ -881,7 +685,7 @@ class TestAgentProviders:
 
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 10
+        assert len(data) == 11
         names = [p["name"] for p in data]
         assert "deepseek_api" in names
         assert "deepseek_harness" in names
@@ -903,7 +707,7 @@ class TestAgentProviders:
 
         assert response.status_code == 200
         data = response.json()
-        assert [p["name"] for p in data if p["installed"]] == ["deepseek_api"]
+        assert [p["name"] for p in data if p["installed"]] == ["deepseek_api", "model_api"]
 
     def test_list_providers_mixed_installed(self, client):
         """GET /agents/providers returns mixed installation status."""
@@ -2997,7 +2801,9 @@ class TestMainEntryPoint:
 
             main()
 
-            mock_uvicorn.assert_called_once_with(app, host="0.0.0.0", port=9999)
+            mock_uvicorn.assert_called_once_with(
+                app, host="0.0.0.0", port=9999, proxy_headers=False
+            )
             assert os.environ["CAO_API_HOST"] == "127.0.0.1"
             assert os.environ["CAO_API_PORT"] == "9999"
 

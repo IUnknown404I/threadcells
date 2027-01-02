@@ -38,7 +38,6 @@ const server = http.createServer((request, response) => {
   if (url.pathname === '/ui/sessions') return json(response, { items: [], total: 0, limit: 10, offset: 0, next_offset: null })
   if (url.pathname === '/ui/agents') return json(response, { items: [], total: 0, limit: 40, offset: 0, next_offset: null, facets: { activities: [], workflow_states: [], profiles: ['developer'] } })
   if (url.pathname === '/settings/branding') return json(response, { title: 'ThreadCells', logoUrl: '/threadcells-symbol.png', customLogo: false })
-  if (request.method === 'GET' && url.pathname === '/operator/session') return json(response, { configured: false, configuration_state: 'missing', authenticated: false, expires_in_seconds: 0, session_ttl_seconds: 900, verifier_reference: '' })
   if (request.method === 'GET' && url.pathname === '/sessions') return json(response, [])
   if (request.method === 'GET' && url.pathname === '/agents/providers') return json(response, [{ name: 'codex', binary: 'codex', installed: true }])
   if (request.method === 'GET' && url.pathname === '/agents/profiles') return json(response, [profile])

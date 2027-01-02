@@ -15,7 +15,8 @@ npm ci --prefix website
 node launch-media/capture-product.mjs
 ```
 
-Use `screens` for eight 1440×960 captures, `videos` for the two recorded
+Use `screens` for eight 1440×960 captures and the 1440×860 provider setup
+image in `docs/assets/`, `videos` for the two recorded
 walkthroughs or `check` to exercise the screenshot routes without writing
 files. Run resource-heavy jobs through `threadcells-heavy-run` on managed hosts.
 

@@ -126,10 +126,10 @@ def _ticket_path(ticket: str) -> Path:
     return _directory() / (ticket + ".ticket")
 
 
-def make_deepseek_ticket(terminal_id: str) -> str:
+def make_deepseek_ticket(terminal_id: str, *, connection_id: str | None = None) -> str:
     """Transfer an environment key to just one agent without exporting it to tmux."""
-    key = deepseek_key()
-    if not key:
+    key = None if connection_id else deepseek_key()
+    if connection_id is None and not key:
         raise ConnectionFailure("DEEPSEEK_KEY_INVALID")
     now = time.time()
     directory = _directory(create=True)
@@ -141,21 +141,34 @@ def make_deepseek_ticket(terminal_id: str) -> str:
             continue
     ticket = secrets.token_hex(24)
     # Store only a reference when a persistent per-user connection exists.
-    payload = [terminal_id, now, key if key_source() == "environment" else None]
+    payload = [
+        terminal_id,
+        now,
+        key if key and key_source() == "environment" else None,
+        connection_id,
+    ]
     _store(_ticket_path(ticket), json.dumps(payload).encode())
     return ticket
 
 
-def consume_deepseek_ticket(terminal_id: str, ticket: str) -> str:
+def consume_deepseek_ticket(
+    terminal_id: str, ticket: str, *, connection_id: str | None = None
+) -> str:
     path = _ticket_path(ticket)
     claimed = path.with_name(secrets.token_hex(24) + ".claimed")
     try:
         os.rename(path, claimed)
         try:
-            owner, issued, key = json.loads(_load(claimed))
+            owner, issued, key, bound_model = json.loads(_load(claimed))
         finally:
             claimed.unlink(missing_ok=True)
-        if owner == terminal_id and 0 <= time.time() - issued < 120:
+        if (
+            owner == terminal_id
+            and 0 <= time.time() - issued < 120
+            and bound_model == connection_id
+        ):
+            if connection_id:
+                return ""
             return validate_key(key or deepseek_key() or "")
     except Exception:
         pass

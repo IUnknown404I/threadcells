@@ -3,7 +3,7 @@ import { ChangeEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboar
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { ChevronDown, Paperclip, Send, Terminal as TermIcon, Trash2, X, Mail, FileText } from 'lucide-react'
+import { ChevronDown, Lightbulb, Paperclip, Send, Terminal as TermIcon, Trash2, X, Mail, FileText } from 'lucide-react'
 import { api } from '../api'
 import { useStore } from '../store'
 import {
@@ -599,7 +599,7 @@ export function TerminalView({ terminalId, provider, model, agentProfile, inbox,
             </ul>
           )}
           <div className="mt-2 flex items-center justify-between gap-2">
-            <div>
+            <div className="flex items-center gap-1 sm:gap-4">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -611,13 +611,27 @@ export function TerminalView({ terminalId, provider, model, agentProfile, inbox,
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={sending}
-                className="flex min-h-11 items-center gap-1.5 rounded-lg text-sm text-gray-300 hover:text-white disabled:opacity-50"
+                aria-label={uploading ? t('terminal.attaching') : t('terminal.attachFile')}
+                className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-sm text-gray-300 hover:text-white disabled:opacity-50"
               >
-                <Paperclip size={14} /> {uploading ? t('terminal.attaching') : t('terminal.attachFile')}
+                <Paperclip size={16} />
+                <span className="hidden sm:inline">{uploading ? t('terminal.attaching') : t('terminal.attachFile')}</span>
               </button>
+              {!draft && !attachments.length && !sending && !uploading && (
+                <button type="button" aria-label={t('start.insert')}
+                  onClick={() => {
+                    setDraft(t('start.prompt'))
+                    composerRef.current?.focus()
+                  }}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:text-emerald-100 sm:text-sm">
+                  <Lightbulb size={15} aria-hidden="true" className="hidden min-[380px]:block"/>
+                  <span className="sm:hidden">{t('start.short')}</span>
+                  <span className="hidden sm:inline">{t('start.insert')}</span>
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-3">
-              <span className="hidden text-xs text-gray-400 md:inline">{t('terminal.keyboardHint')}</span>
+              <span className="hidden text-xs text-gray-400 lg:inline">{t('terminal.keyboardHint')}</span>
               <button
                 type="button"
                 onClick={() => void submitWorkflowInput()}

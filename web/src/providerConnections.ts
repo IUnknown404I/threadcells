@@ -13,6 +13,7 @@ export function usesDeepSeekKey(id: ConnectionId) {
 
 export function connectionStatus(connection: ProviderConnection): TranslationKey {
   const { adapter_id, runtime, api_key_configured } = connection
+  if (adapter_id === 'model_api') return connection.models.length ? 'models.ready' : 'models.add'
   if (runtime.reason_code === 'KIMI_MCP_LINUX_ONLY') return 'connections.linuxOnly'
   if (runtime.state === 'disabled') return 'provider.configurationDisabled'
   if (!runtime.installed && adapter_id !== 'deepseek_api') return 'connections.missing'
@@ -27,12 +28,13 @@ export function connectionStatus(connection: ProviderConnection): TranslationKey
 }
 
 export function canLaunch(connection: ProviderConnection) {
+  if (connection.adapter_id === 'model_api') return connection.models.length > 0 && providerIsAvailable(connection.runtime)
   return providerIsAvailable(connection.runtime) && connection.runtime.state !== 'disabled'
     && (!usesDeepSeekKey(connection.adapter_id) || Boolean(connection.api_key_configured))
 }
 
 export function connectedFirst(items: ProviderConnection[]) {
-  const rank = (item: ProviderConnection) => connectionStatus(item) === 'connections.ready' ? 0
+  const rank = (item: ProviderConnection) => ['connections.ready','models.ready'].includes(connectionStatus(item)) ? 0
     : canLaunch(item) ? 1 : item.runtime.installed && item.runtime.state !== 'incompatible' ? 2 : 3
   return [...items].sort((a, b) => rank(a) - rank(b))
 }

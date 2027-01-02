@@ -1,7 +1,7 @@
 ---
 slug: web-ui
 source: docs/WEB_UI.md
-source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570ce29b54
+source_sha256: sha256:51fe527d6f9d03a6d2eedb06e4984e4e48470e89a52c1c2bf091aa9740627db7
 ---
 # 使用网页控制台
 
@@ -11,11 +11,13 @@ source_sha256: sha256:14cf9938010400db3208e78b1dc438c04b4b0d9ca0ba21fb15b581570c
 
 ![首页中的示例会话和活动筛选项](../../web/public/media/screenshots/threadcells-home.webp)
 
+还没有会话时，主页会显示 **Your first task**。连接提供商、选择角色并创建会话。如果只想提问，不需要访问文件，可以跳过项目。在 **Agents** 中展开会话，依次选择 **Task → Use example → Send task**。在终端中阅读回复，在历史记录中查看已保存的结果。
+
 ## 查找或启动会话
 
 1. 在 **Home** 查找会话或选择 **Create Session**。选择项目、配置、提供商和模型。使用主管时，可以分别指定开发和审核的提供商。请检查各项[连接](providers.md)。
 2. 选择会话标题、项目、日期或状态摘要，即可按添加顺序查看代理。对于大型团队，**First** 和 **Last** 分别标出最先和最后加入的代理。在 **Agents → Sessions** 中选择 **Add Agent** 可打开另一个终端。同名会话的历史记录互相独立。
-3. 打开 **Terminal → Workflow Composer** 给代理布置任务。在 **Home** 选择 **Needs attention** 查找等待你做决定的工作流。在代理卡片上查看原因，然后选择 **Continue workflow** 提交决定。
+3. 在智能体卡片上选择 **Task**，输入请求，然后点击 **Send task**。 打开 **Terminal → Workflow Composer** 给代理布置任务。在 **Home** 选择 **Needs attention** 查找等待你做决定的工作流。在代理卡片上查看原因，然后选择 **Continue workflow** 提交决定。
 4. 在 **Agents → Statuses** 中分别查看提供商的活动状态和工作流状态。即使代理显示 **Ready**，它仍可能有尚未结束的工作流。要按角色查找代理，请打开 **Profiles**。
 
 ![展开的示例会话和三个代理](../../web/public/media/screenshots/threadcells-agents.webp)
@@ -54,7 +56,7 @@ Inbox 按时间从早到晚列出符合所选状态的最近 50 条消息。向�
 
 - 在 **Flows** 中为重复任务设置计划，在 **Agents** 中跟踪每次运行。提供商上报用量后，可在 [Statistics](statistics.md) 中查看。
 - 使用 **Docs** 搜索当前版本附带的指南。在 **Settings → General** 中选择显示时区，适用于带有时区偏移量的时间戳。该偏好仅在当前浏览器中生效。
-- 在 **Settings** 中管理提供商、代理配置、容量和 [Telegram 通知](telegram-notifications.md)。敏感更改需要[操作员授权](operator-authorization.md)。请仔细检查 Housekeeping 的预览。Full Cleanup 可能会移除可用于回滚的旧版本。
+- 在设置 → 项目中管理文件夹。 [本地访问](operator-authorization.md) · [Telegram](telegram-notifications.md). 删除前检查并确认预览计划。计划有变化时请重新确认。
 
 ## 手机与键盘操作
 

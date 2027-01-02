@@ -1,7 +1,7 @@
 ---
 slug: architecture
 source: docs/ARCHITECTURE.md
-source_sha256: sha256:0fa43fdddc696e3203367cd85ab6b0ca6ec9d4c03753ebdfea3fc1d336507447
+source_sha256: sha256:d424d698d6b99d35bee121a7005bdbd60ef88ea611991c1832911266f0b10bbe
 ---
 # 架构
 
@@ -60,6 +60,6 @@ SQLite 保存会话、终端、项目、配置文件/提供商修订版本、资
 
 ## 安全边界
 
-ThreadCells 假定存在一个受信任的主机和操作员环境。常规 UI 访问由回环/SSH 或经过认证的反向代理在外部保护。敏感的 Settings 变更使用独立的操作员验证器/会话边界，但这不是通用登录系统。
+请使用可信电脑或私有 SSH 隧道。本地进程可以控制 ThreadCells，远程访问需要外部身份验证。
 
 提供商包和原生 CLI 是受信任的可执行代码。导入的配置是受约束的声明性数据。请参阅[安全模型](security-model.md)。

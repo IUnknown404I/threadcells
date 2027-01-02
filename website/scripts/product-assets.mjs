@@ -16,6 +16,12 @@ for (const entry of [releases.windows, releases.linux]) {
   assert.equal(entry.sha256_url, entry.url + '.sha256')
 }
 await copyFile(manifest, 'public/downloads.json')
+for (const language of ['en', 'ru']) {
+  const name = 'threadcells-start-' + language + '.pdf'
+  const source = path.join(root, 'web', 'public', name)
+  assert.equal((await readFile(source)).toString('ascii', 0, 5), '%PDF-', name + ' must be a PDF')
+  await copyFile(source, path.join('public', name))
+}
 for (const name of ['windows-installer.png', 'provider-connections.png']) {
   await copyFile(path.join(root, 'docs', 'assets', name), path.join('public', 'media', name))
 }

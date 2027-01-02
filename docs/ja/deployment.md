@@ -1,7 +1,7 @@
 ---
 slug: deployment
 source: docs/DEPLOYMENT.md
-source_sha256: sha256:b499799b9b394334c8812098e0863398174700973be5c21eb1ee0c06a75e8e9a
+source_sha256: sha256:e54610d07eb905458519a8492452f281c3c32a02c1eea7a52b7b140b6902fd80
 ---
 # ローカルデプロイメント
 
@@ -63,7 +63,7 @@ sudo python3 deployment/promote-ops-p1.py \
 - ヘルスと Settings → About のビルド ID。
 - Home、Agents、Flows、Statistics、Settings、Docs、Spawn Agent。
 - プロバイダーインベントリーと安全な事前検査一つ。
-- オペレーターの設定済み／ロック済み／ロック解除／保護された変更の動作。
+- ローカル接続を確認し、外部からアクセスできないことを確認します。
 - グローバル Telegram の安全な設定状態、およびネイティブ認証情報がすでに設定済みの場合に限る明示的な接続／テスト動作。
 - 端末接続と再接続。
 - ワークフロー／結果の継続。
